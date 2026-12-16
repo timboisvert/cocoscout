@@ -1,0 +1,4 @@
+<%# What a field still needs, under it. Locals: field. %>
+<% if @errors&.dig(field.to_s) %>
+  <p class="mt-1.5 text-sm font-medium text-red-700" id="<%= field %>-error"><%= @errors[field.to_s] %></p>
+<% end %>

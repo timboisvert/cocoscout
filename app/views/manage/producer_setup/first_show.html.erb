@@ -1,0 +1,75 @@
+<%
+  input = "block w-full min-w-0 min-h-[46px] px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-base text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+  label = "block text-sm font-medium text-gray-700 mb-1.5"
+  at_a_venue = @setup.venue?
+  repeats = @details["repeats"].presence || "weekly"
+  lengths = ((2..12).map { |quarters| quarters * 15 } + [ 210, 240, 300, 360, 480 ]).map do |minutes|
+    hours, rest = minutes.divmod(60)
+    [ [ (pluralize(hours, "hour") if hours.positive?), ("#{rest} minutes" if rest.positive?) ].compact.join(" "), minutes ]
+  end
+%>
+<%= tag.div data: { controller: "setup-show setup-venue", action: "setup-venue:chosen->setup-show#venueChosen setup-venue:cleared->setup-show#venueCleared",
+      setup_show_zone_value: TimeZones.words(@setup.organization.time_zone), setup_show_venue_value: @venue&.name.to_s,
+      setup_venue_search_url_value: search_venues_path, setup_venue_url_value: manage_producer_setup_venue_path, setup_venue_window_value: "setup-new-venue" } do %>
+  <%= render layout: "manage/producer_setup/step", locals: { step: 3, name: "Your first show", title: "Tell us about your first show",
+        sub: "You can change any of this later, and add more shows once you're set up.", url: manage_producer_setup_first_show_path,
+        back: manage_producer_setup_organization_path, later: "I'll add a show later" } do %>
+    <div class="flex flex-col gap-[18px]">
+      <div class="grid sm:grid-cols-2 gap-3.5">
+        <div>
+          <label for="show_name" class="<%= label %>">Name of the show</label>
+          <%= text_field_tag "show[name]", @details["name"], maxlength: 120, autocomplete: "off", class: input %>
+          <%= render "manage/producer_setup/error", field: "name" %>
+        </div>
+        <div>
+          <label for="show_genre" class="<%= label %>">Kind of show</label>
+          <%= select_tag "show[genre]", options_for_select([ [ "Choose one", "" ] ] + ProductionGenres.keys.map { |key| [ ProductionGenres.label(key), key ] }, @details["genre"]), class: input %>
+          <%= render "manage/producer_setup/error", field: "genre" %>
+        </div>
+      </div>
+
+      <fieldset class="grid grid-cols-2 gap-1 p-1 bg-gray-100 rounded-[10px]">
+        <legend class="sr-only">How often is it?</legend>
+        <% { "once" => "On one date", "weekly" => "Every week" }.each do |value, words| %>
+          <label class="min-h-11 flex items-center justify-center rounded-lg text-[15px] text-gray-700 cursor-pointer has-[:checked]:bg-white has-[:checked]:shadow has-[:checked]:font-semibold has-[:checked]:text-pink-700 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-pink-500">
+            <%= radio_button_tag "show[repeats]", value, repeats == value, class: "sr-only accent-pink-500", data: { setup_show_target: "repeats", action: "change->setup-show#update" } %>
+            <%= words %>
+          </label>
+        <% end %>
+      </fieldset>
+
+      <% unless at_a_venue %>
+        <div><%= render "manage/producer_setup/venue", label: "Venue", venue: @venue %></div>
+      <% end %>
+
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+        <div>
+          <label for="show_first_date" class="<%= label %>" data-setup-show-target="firstLabel"><%= repeats == "weekly" ? "First date" : "Date" %></label>
+          <%= date_field_tag "show[first_date]", @details["first_date"], min: Date.current.iso8601, class: input, data: { setup_show_target: "first", action: "change->setup-show#update" } %>
+          <%= render "manage/producer_setup/error", field: "first_date" %>
+        </div>
+        <div data-setup-show-target="lastField" class="<%= "hidden" unless repeats == "weekly" %>">
+          <label for="show_last_date" class="<%= label %>">Last date</label>
+          <%= date_field_tag "show[last_date]", @details["last_date"], min: Date.current.iso8601, class: input, data: { setup_show_target: "last", action: "change->setup-show#update" } %>
+          <%= render "manage/producer_setup/error", field: "last_date" %>
+        </div>
+        <div>
+          <label for="show_time" class="<%= label %>">Starts at</label>
+          <%= time_field_tag "show[time]", @details["time"].presence || "20:00", include_seconds: false, class: input, data: { setup_show_target: "time", action: "change->setup-show#update" } %>
+          <%= render "manage/producer_setup/error", field: "time" %>
+        </div>
+        <div>
+          <label for="show_duration" class="<%= label %>">Lasts</label>
+          <%= select_tag "show[duration]", options_for_select(lengths, (@details["duration"].presence || 120).to_i), class: input %>
+          <%= render "manage/producer_setup/error", field: "duration" %>
+        </div>
+      </div>
+
+      <div class="hidden flex items-start gap-3 bg-pink-50 border border-pink-200 rounded-[10px] px-4 py-3.5" data-setup-show-target="summary" aria-live="polite">
+        <span class="flex-none text-pink-600"><%= render "manage/producer_setup/icon", icon: "calendar", class: "w-[22px] h-[22px]" %></span>
+        <p class="text-[15px] text-gray-800" data-setup-show-target="words"></p>
+      </div>
+    </div>
+  <% end %>
+  <%= render "manage/producer_setup/new_venue" unless at_a_venue %>
+<% end %>

@@ -14,7 +14,10 @@
   membership = local_assigns[:membership]
   members_presale = local_assigns[:members_presale] && !listing.selling?
   member_pct = membership ? membership.discount_percent : 0
-  selling = (listing.selling? || (members_presale && membership&.presale?)) && !inventory.sold_out? && !preview
+  # A box office that isn't open yet: its managers can try the page the way
+  # buyers will use it, and it stops where a checkout would begin.
+  trying = preview && !profile.enabled? && listing.status == "draft" && local_assigns[:seat_payload].blank?
+  selling = trying || ((listing.selling? || (members_presale && membership&.presale?)) && !inventory.sold_out? && !preview)
   max_per_order = listing.effective_max_per_order
   taxed = tax && tax.lines.any? { |line| !line.exempt }
   tax_added = taxed && tax.mode == "added"
@@ -212,7 +215,7 @@
     <% end %>
     <%= form_with url: tickets_start_checkout_path(org: profile.slug, event: listing.slug), method: :post,
           html: (local_assigns[:checkout_page] ? { target: "_blank" } : {}),
-          data: { turbo: false, controller: "ticket-picker",
+          data: { turbo: false, controller: "ticket-picker#{" ticket-preview" if trying}", **(trying ? { action: "submit->ticket-preview#stop" } : {}),
                   ticket_picker_listing_id_value: listing.id,
                   ticket_picker_hold_url_value: tickets_checkout_hold_path(token: "TOKEN", **embed_params),
                   ticket_picker_fee_mode_value: listing.effective_fee_mode,
@@ -345,6 +348,9 @@
         <% end %>
         <%= render "shared/button", text: local_assigns[:submit_label].presence || "Continue to checkout", variant: "primary", size: "jumbo", type: :submit, classes: "disabled:opacity-50",
               data: { ticket_picker_target: "submit" } %>
+        <% if trying %>
+          <p class="hidden rounded-lg bg-gray-800 px-3 py-2.5 text-center text-sm text-white" data-ticket-preview-target="words" role="status">This is a preview, so it stops here. Your buyers will go on to checkout.</p>
+        <% end %>
         <% if discount %>
           <%# What the code does, and under its minimum, how many more tickets it takes. %>
           <p class="text-sm text-center text-pink-800 bg-pink-50 rounded-lg px-3 py-2" data-ticket-picker-target="codeNote" aria-live="polite"><%= discount.buyer_sentence %></p>

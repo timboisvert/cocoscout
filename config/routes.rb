@@ -1116,13 +1116,21 @@ Rails.application.routes.draw do
     # Producer setup — combined first-run flow for brand-new producers with no
     # organization: what are you creating -> name it -> pick a plan. Creates the
     # Organization and Production together; existing-org users use the wizard.
-    get    "/setup",          to: "producer_setup#genre",      as: "producer_setup"
-    post   "/setup/genre",    to: "producer_setup#save_genre", as: "producer_setup_save_genre"
-    get    "/setup/name",     to: "producer_setup#name",       as: "producer_setup_name"
-    post   "/setup/name",     to: "producer_setup#save_name",  as: "producer_setup_save_name"
-    get    "/setup/plan",     to: "producer_setup#plan",       as: "producer_setup_plan"
-    post   "/setup/complete", to: "producer_setup#complete",   as: "producer_setup_complete"
-    delete "/setup/cancel",   to: "producer_setup#cancel",     as: "producer_setup_cancel"
+    get    "/setup",              to: "producer_setup#show",              as: "producer_setup"
+    get    "/setup/who",          to: "producer_setup#who",               as: "producer_setup_who"
+    post   "/setup/who",          to: "producer_setup#save_who"
+    get    "/setup/organization", to: "producer_setup#organization",      as: "producer_setup_organization"
+    post   "/setup/organization", to: "producer_setup#save_organization"
+    post   "/setup/venue",        to: "producer_setup#venue",             as: "producer_setup_venue"
+    get    "/setup/first-show",   to: "producer_setup#first_show",        as: "producer_setup_first_show"
+    post   "/setup/first-show",   to: "producer_setup#save_first_show"
+    get    "/setup/tickets",      to: "producer_setup#tickets",           as: "producer_setup_tickets"
+    post   "/setup/tickets",      to: "producer_setup#save_tickets"
+    get    "/setup/price",        to: "producer_setup#price",             as: "producer_setup_price"
+    get    "/setup/ticket-page",  to: "producer_setup#ticket_page",       as: "producer_setup_ticket_page"
+    post   "/setup/put-on-sale",  to: "producer_setup#put_on_sale",       as: "producer_setup_put_on_sale"
+    get    "/setup/on-sale",      to: "producer_setup#on_sale",           as: "producer_setup_on_sale"
+    delete "/setup/later",        to: "producer_setup#later",             as: "producer_setup_later"
 
     # Productions > Wizard
     get    "/productions/new",                to: "production_wizard#name",          as: "productions_wizard"

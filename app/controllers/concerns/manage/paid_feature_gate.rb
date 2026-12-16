@@ -257,6 +257,14 @@ module Manage
       return if Current.organization.nil?
 
       organization = Current.organization
+      # Their first show is ready and not on sale yet: Ticketing is the list
+      # of what's left to do (FirstSetup), on any plan.
+      if controller_path == "manage/ticketing" && (setup = FirstSetup.waiting_to_sell(organization)) && setup.user_id == Current.user&.id
+        @setup = setup
+        show_manage_sidebar
+        return render(template: "manage/producer_setup/waiting_to_sell")
+      end
+
       # Access by module (OrganizationAccess): a bookkeeper, accountant or
       # box office gets the parts their grid gives them.
       theirs = !MANAGER_ONLY_FEATURES.include?(feature) || Current.user&.superadmin? ||

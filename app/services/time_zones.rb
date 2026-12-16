@@ -54,4 +54,22 @@ module TimeZones
     us = ActiveSupport::TimeZone.us_zones
     us + (ActiveSupport::TimeZone.all - us)
   end
+
+  # The choice that keeps a place's clock: "America/New_York" is "Eastern
+  # Time (US & Canada)". A zone with no choice of its own (Toronto) takes the
+  # one that reads the same in winter and in summer.
+  def named_for(identifier)
+    choices.find { |zone| zone.tzinfo.name == identifier }&.name || begin
+      year = Time.current.year
+      clock = ->(zone) { [ Time.utc(year, 1, 1), Time.utc(year, 7, 1) ].map { |at| zone.utc_to_local(at).utc_offset } }
+      wanted = ActiveSupport::TimeZone[identifier]
+      (wanted && choices.find { |zone| clock.call(zone.tzinfo) == clock.call(wanted.tzinfo) })&.name || default
+    end
+  end
+
+  # How a zone reads in a sentence: "Eastern Time", "Arizona time".
+  def words(name)
+    short = name.to_s.sub(/ \(US & Canada\)\z/, "")
+    short.end_with?("Time") ? short : "#{short} time"
+  end
 end

@@ -8,7 +8,7 @@ import { Controller } from "@hotwired/stimulus"
 export default class extends Controller {
     static targets = ["step", "search", "query", "results", "resultTemplate", "pin", "plus", "error", "place", "corrected", "same", "sameWords", "sameTemplate",
         "last", "chosen", "chosenName", "chosenAddress", "withVenue", "rooms", "roomTemplate", "asked", "askedWords"]
-    static values = { searchUrl: String, checkUrl: String, saveUrl: String, for: String, first: String }
+    static values = { searchUrl: String, checkUrl: String, saveUrl: String, for: String, first: String, direct: Boolean }
 
     connect() {
         this.saveUrl = this.saveUrlValue
@@ -28,7 +28,11 @@ export default class extends Controller {
 
     // change: { url, title, save, venue, fields } fills it in, to change
     // something added before.
+    // { newPlace: "The Little Room" } opens it at a new venue's address, for a
+    // page that has its own search (setup_venue_controller).
     openWindow(change) {
+        const newPlace = change?.newPlace
+        if (newPlace !== undefined) change = null
         this.openedBy = document.activeElement
         this.reset()
         this.saveUrl = change?.url || this.saveUrlValue
@@ -46,6 +50,7 @@ export default class extends Controller {
             this.element.dispatchEvent(new CustomEvent("venue-finder:filled", { bubbles: true }))
         }
         this.element.classList.remove("hidden")
+        if (newPlace !== undefined) { this.at = null; return this.enterNew(newPlace) }
         this.go(this.firstValue)
     }
 
@@ -76,7 +81,7 @@ export default class extends Controller {
         this.show(name)
     }
 
-    back() { this.show(this.trail.pop() || this.firstValue) }
+    back() { this.directValue && !this.trail.length ? this.close() : this.show(this.trail.pop() || this.firstValue) }
 
     show(name) {
         this.at = name
@@ -169,8 +174,11 @@ export default class extends Controller {
     pick(venue) {
         if (!venue) return
         if (!venue.newPlace) return this.settle({ venue })
-        const name = this.placeTarget.querySelector("[data-field=name]")
-        name.value = this.queryTarget.value.trim()
+        this.enterNew(this.queryTarget.value.trim())
+    }
+
+    enterNew(name) {
+        this.placeTarget.querySelector("[data-field=name]").value = name
         this.go("new")
         // Its name is there already: the address is what's missing.
         if (window.matchMedia("(min-width: 640px)").matches) this.placeTarget.querySelector("[data-field=address1]").focus()
@@ -249,6 +257,8 @@ export default class extends Controller {
         this.showChosen()
         this.drawRooms(choice.venue?.rooms || [])
         this.clearErrors("venue")
+        // A page that needs the venue alone: there is nothing more to ask.
+        if (this.directValue) return this.send(this.current.querySelector("[data-main]"))
         this.at === "last" ? this.show("last") : this.go("last")
     }
 

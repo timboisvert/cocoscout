@@ -78,7 +78,7 @@
     ]
     # The app doesn't pitch producing (that's Pro, sold on the web).
     unless turbo_native_app?
-      talent_welcome_cards << { icon: "calendar", text: "Producing your own shows?", description: "Set up your production and run it on CocoScout", path: manage_producer_setup_path }
+      talent_welcome_cards << { icon: "calendar", text: "Producing your own shows?", description: "Set up your production and run it on CocoScout", path: manage_producer_setup_path(from: "producer") }
     end
   %>
   <%= render "shared/intro_guide",

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_16_160000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_16_170000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1651,6 +1651,23 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_160000) do
     t.index ["active"], name: "index_feature_credits_on_active"
     t.index ["code"], name: "index_feature_credits_on_code", unique: true
     t.index ["feature_type"], name: "index_feature_credits_on_feature_type"
+  end
+
+  create_table "first_setups", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "organization_id"
+    t.bigint "location_id"
+    t.bigint "production_id"
+    t.string "kind"
+    t.jsonb "answers", default: {}, null: false
+    t.datetime "sale_requested_at"
+    t.datetime "finished_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["location_id"], name: "index_first_setups_on_location_id"
+    t.index ["organization_id"], name: "index_first_setups_on_organization_id"
+    t.index ["production_id"], name: "index_first_setups_on_production_id"
+    t.index ["user_id"], name: "index_first_setups_on_user_id", unique: true
   end
 
   create_table "follower_email_blocks", force: :cascade do |t|
@@ -6739,6 +6756,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_160000) do
   add_foreign_key "expense_items", "show_financials", column: "show_financials_id"
   add_foreign_key "feature_credit_redemptions", "feature_credits"
   add_foreign_key "feature_credit_redemptions", "organizations"
+  add_foreign_key "first_setups", "locations", on_delete: :nullify
+  add_foreign_key "first_setups", "organizations", on_delete: :nullify
+  add_foreign_key "first_setups", "productions", on_delete: :nullify
+  add_foreign_key "first_setups", "users", on_delete: :cascade
   add_foreign_key "follower_email_blocks", "follower_emails", on_delete: :nullify
   add_foreign_key "follower_email_blocks", "organizations", on_delete: :cascade
   add_foreign_key "follower_email_blocks", "users", column: "bought_by_id", on_delete: :nullify

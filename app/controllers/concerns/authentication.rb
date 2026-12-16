@@ -81,7 +81,18 @@ module Authentication
     # to fill in, and never the dashboard.
     return profile_path if new_signup && intent == "page"
 
-    first_visit_path_for(user) || contract_to_place_path_for(user) || last_mode_path(user)
+    waiting = first_visit_path_for(user) || contract_to_place_path_for(user)
+    return waiting if waiting
+    return manage_producer_setup_path if new_signup && intent.nil? && asks_what_brings_them?(user)
+
+    last_mode_path(user)
+  end
+
+  # A new person who said nothing about why they came is asked: "What brings
+  # you to CocoScout?" (FirstSetup; Tim, 2026-12-16). Not in the app, which
+  # never offers producing, and not someone already on a team.
+  def asks_what_brings_them?(user)
+    !turbo_native_app? && user.accessible_organizations.none?
   end
 
   # Someone who runs an organization has a live contract that lives nowhere
@@ -135,9 +146,9 @@ module Authentication
   # by the setup flow.
   def producer_intent_landing_path(plan: nil, interval: nil)
     if plan == "pro"
-      manage_producer_setup_path(plan: plan, interval: interval)
+      manage_producer_setup_path(from: "producer", plan: plan, interval: interval)
     else
-      manage_producer_setup_path
+      manage_producer_setup_path(from: "producer")
     end
   end
 

@@ -5,6 +5,8 @@ module Manage
   # plan, start a Stripe Checkout to upgrade to Pro, and open the Stripe billing
   # portal to manage/cancel. Restricted to org owners and managers.
   class BillingController < ManageController
+    include Manage::ProCheckout
+
     # #upgrade is informational (the modal explaining a locked feature) — any team
     # member can view it; only owners/managers can actually check out.
     before_action :ensure_org_owner_or_manager, except: :upgrade
@@ -77,6 +79,15 @@ module Manage
     def success
       @organization = Current.organization
       sync_from_checkout_session(params[:session_id]) if params[:session_id].present?
+
+      # They pressed "Put it on sale" in their first setup and paid: it's on
+      # sale now, or it is as soon as Pro has started (FirstSetup).
+      setup = FirstSetup.find_by(organization: @organization)
+      FirstSetup.pro_started!(@organization) if @organization.reload.on_paid_plan?
+      if setup&.sale_requested_at
+        return redirect_to(manage_producer_setup_on_sale_path) if setup.reload.on_sale?
+        return redirect_to(manage_ticketing_path, notice: "Your payment is still being confirmed. #{setup.production.name} goes on sale as soon as it is.") if setup.unfinished_sale?
+      end
 
       # Producer setup routes through checkout mid-flow — send those users to
       # the manage home (where the what's-next panel is) instead of billing.
@@ -152,54 +163,6 @@ module Manage
       section_manage_organization_url(@organization, section: "billing")
     end
 
-    # Create a subscription Checkout Session for the given interval and redirect
-    # to Stripe. Shared by the checkout action and the auto-upgrade path in show.
-    def start_checkout(interval)
-      monthly = interval.to_s.in?(%w[month monthly])
-      # Monthly Pro has no price of its own (it's a line on the monthly bill);
-      # only the yearly plan needs one.
-      price_id = SubscriptionPlan.price_id(interval) unless monthly
-
-      if !monthly && price_id.blank?
-        redirect_to org_billing_tab_path, alert: "That plan isn't available right now."
-        return
-      end
-
-      ensure_stripe_customer!
-
-      # Monthly: Pro goes on the one monthly bill with the usage, so checkout
-      # only saves the card or bank that bill is paid from (ProMonthlyStart).
-      if monthly
-        session = Stripe::Checkout::Session.create(
-          ProMonthlyStart.session_params(@organization, success_url: manage_billing_success_url + "?session_id={CHECKOUT_SESSION_ID}",
-                                                        cancel_url: org_billing_tab_url)
-        )
-        redirect_to session.url, allow_other_host: true
-        return
-      end
-
-      # Annual: the Pro plan on its own, paid once a year; usage still comes on
-      # the monthly bill (StaffMeterService). Still on a comp, the first year
-      # starts when the comp ends.
-      subscription_data = { metadata: { organization_id: @organization.id } }
-      comp_end = @organization.comped_indefinitely? ? nil : @organization.comped_until
-      subscription_data[:trial_end] = comp_end.to_i if comp_end && comp_end > 3.days.from_now
-      session = Stripe::Checkout::Session.create(
-        mode: "subscription",
-        customer: @organization.stripe_customer_id,
-        line_items: [ { price: price_id, quantity: 1 } ],
-        success_url: manage_billing_success_url + "?session_id={CHECKOUT_SESSION_ID}",
-        cancel_url: org_billing_tab_url,
-        metadata: { organization_id: @organization.id },
-        subscription_data: subscription_data
-      )
-
-      redirect_to session.url, allow_other_host: true
-    rescue Stripe::StripeError => e
-      Rails.logger.error "Stripe subscription checkout failed for org #{@organization.id}: #{e.message}"
-      redirect_to org_billing_tab_path, alert: "Unable to connect to our payment processor. Please try again."
-    end
-
     # A card or bank the monthly bill can be paid from.
     def payment_method_on_file?
       return false if @organization.stripe_customer_id.blank?
@@ -207,17 +170,6 @@ module Manage
       Stripe::Customer.retrieve(@organization.stripe_customer_id).invoice_settings&.default_payment_method.present?
     rescue Stripe::StripeError
       false
-    end
-
-    def ensure_stripe_customer!
-      return if @organization.stripe_customer_id.present?
-
-      customer = Stripe::Customer.create(
-        name: @organization.name,
-        email: Current.user.email_address,
-        metadata: { organization_id: @organization.id }
-      )
-      @organization.update!(stripe_customer_id: customer.id)
     end
 
     def sync_from_checkout_session(session_id)

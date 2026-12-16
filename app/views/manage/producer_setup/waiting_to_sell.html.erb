@@ -1,0 +1,48 @@
+<%# Ticketing, for an organization whose first show is ready and not on sale:
+    what's done, and the one thing left (FirstSetup.waiting_to_sell). %>
+<% content_for :title, "Ticketing" %>
+<%
+  production = @setup.production
+  organization = @setup.organization
+  small = { variant: "secondary", size: "small", classes: "min-h-10" }
+  prices = @setup.tiers.map { |tier| "#{tier.name} tickets are #{number_to_currency(tier.price_cents / 100.0)}, with #{pluralize(tier.quantity, "seat")} on each date" }
+  passed = @setup.first_listing.nil?
+  done = [
+    [ "Your show has dates", "#{@setup.schedule_words}.", "Edit", manage_producer_setup_first_show_path, {} ],
+    [ "Your tickets have prices", "#{prices.to_sentence}.", "Edit", manage_producer_setup_tickets_path, {} ],
+    [ "Your ticket page is ready", "You can see it the way your buyers will.", "Preview", ticket_production_path(TicketingProfile.for(organization), production, from: "ticketing"), {} ]
+  ]
+  done.shift if passed
+%>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render "shared/module_header", title: "Ticketing", description: "<p>Sell tickets to your shows from your own ticket page, and keep track of every sale.</p>", actions: [] %>
+  <div class="bg-white border border-gray-200 rounded-2xl shadow-sm overflow-hidden" data-waiting-to-sell>
+    <div class="px-4 sm:px-5 py-[18px] flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4">
+      <div class="flex-1 min-w-0">
+        <h2 class="text-lg font-semibold text-gray-900 break-words">Get <%= production.name %> on sale</h2>
+        <p class="mt-0.5 text-sm text-gray-600"><%= passed ? "Every date of this show has passed, so choose new ones first." : "There's one thing left to do. Nobody can purchase a ticket yet." %></p>
+      </div>
+      <span class="self-start sm:self-auto px-3 py-1 rounded-full bg-gray-100 text-[13px] font-semibold text-gray-700 whitespace-nowrap">Not on sale</span>
+    </div>
+    <ol class="border-t border-gray-200 divide-y divide-gray-200">
+      <% done.each do |title, line, button, path, more| %>
+        <li class="flex items-start sm:items-center gap-3.5 px-4 sm:px-5 py-4">
+          <span class="flex-none w-[30px] h-[30px] rounded-full bg-green-100 text-green-700 flex items-center justify-center"><%= render "manage/producer_setup/icon", icon: "check", class: "w-4 h-4" %></span>
+          <div class="flex-1 min-w-0"><div class="text-base font-semibold text-gray-900"><%= title %><span class="sr-only"> (done)</span></div><p class="mt-0.5 text-sm text-gray-600 break-words"><%= line %></p></div>
+          <div class="flex-none"><%= render "shared/button", text: button, path: path, **small, **more %></div>
+        </li>
+      <% end %>
+      <li class="flex flex-wrap sm:flex-nowrap items-start sm:items-center gap-3.5 px-4 sm:px-5 py-4 bg-pink-50/60">
+        <span class="flex-none w-[30px] h-[30px] rounded-full border-2 border-pink-500 bg-white text-sm font-bold text-pink-700 flex items-center justify-center"><%= done.size + 1 %></span>
+        <% if passed %>
+          <div class="flex-1 min-w-0 basis-[calc(100%-44px)] sm:basis-0"><div class="text-base font-semibold text-gray-900">Choose new dates</div><p class="mt-0.5 text-sm text-gray-600">Your ticket types and prices are saved.</p></div>
+          <div class="flex-none ml-11 sm:ml-0"><%= render "shared/button", text: "Choose dates", variant: "primary", size: "small", path: manage_producer_setup_first_show_path, classes: "min-h-10" %></div>
+        <% else %>
+          <div class="flex-1 min-w-0 basis-[calc(100%-44px)] sm:basis-0"><div class="text-base font-semibold text-gray-900">Put it on sale</div><p class="mt-0.5 text-sm text-gray-600"><%= organization.feature_available?(:ticketing) ? "You're on Pro, so people can purchase tickets as soon as you do." : "This starts Pro at $#{SubscriptionPlan.monthly_dollars} per month. Nothing is charged today." %></p></div>
+          <div class="flex-none ml-11 sm:ml-0"><%= render "shared/button", text: "Put it on sale", variant: "primary", size: "small", path: manage_producer_setup_ticket_page_path, classes: "min-h-10" %></div>
+        <% end %>
+      </li>
+    </ol>
+  </div>
+</div>

@@ -10,10 +10,10 @@ RSpec.describe "Post-authentication landing", type: :request do
   let(:password) { "Password123!" }
 
   describe "signup" do
-    it "lands a brand-new signup on the talent dashboard" do
+    it "asks a brand-new signup what brings them to CocoScout" do
       complete_signup("new@example.com")
 
-      expect(response).to redirect_to(my_dashboard_path)
+      expect(response).to redirect_to(manage_producer_setup_path)
     end
 
     it "returns to an auth-walled page the visitor was trying to reach" do

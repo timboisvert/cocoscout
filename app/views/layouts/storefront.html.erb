@@ -38,6 +38,15 @@
   <% themed = @page_colors && !@page_colors.standard? %>
   <body class="inter-regular text-slate-700 bg-white" <% if themed %>data-page-colors style="<%= @page_colors.style %>"<% end %>>
   <%= render "shared/dev_indicator" %>
+    <%# Their own page, before their first show is on sale (FirstSetup). %>
+    <% if @setup_preview %>
+      <div class="sticky top-0 z-40 bg-gray-800 text-white" data-setup-preview>
+        <div class="mx-auto max-w-4xl px-4 sm:px-6 py-2.5 flex items-center justify-between gap-4">
+          <p class="min-w-0 text-sm">This is a preview that only you can see. Nobody can purchase a ticket yet.</p>
+          <div class="flex-none"><%= render "shared/button", text: "Go back", variant: "secondary", size: "small", path: @setup_preview, classes: "min-h-10" %></div>
+        </div>
+      </div>
+    <% end %>
     <%# Someone who works this door, on its show's page while the door is
         open: where to sell instead (TicketsController#door_banner_for). %>
     <% if @door_banner_listing %>
@@ -54,7 +63,7 @@
           <% else %>
             <span class="page-heading text-lg font-semibold text-gray-900 truncate"><%= storefront_organization.name %></span>
           <% end %>
-          <% if @preview %>
+          <% if @preview && !@setup_preview %>
             <span class="flex-shrink-0 inline-flex items-center rounded-md bg-amber-100 px-2 py-1 text-xs font-medium text-amber-800">Preview — not public yet</span>
           <% end %>
           <%= yield :storefront_header_right %>

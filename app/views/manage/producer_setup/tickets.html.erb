@@ -1,0 +1,33 @@
+<%
+  input = "block w-full min-h-[46px] px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-base text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+  label = "block text-sm font-medium text-gray-700 mb-1.5"
+  rows = @tiers.presence || [ { "name" => "General" } ]
+%>
+<%= render layout: "manage/producer_setup/step", locals: { step: 4, name: "Tickets", title: "How will people get tickets to #{@setup.production.name}?",
+      sub: "Every date of the show will use this answer.", url: manage_producer_setup_tickets_path, back: manage_producer_setup_first_show_path, later: "I'll do this later" } do %>
+  <div class="flex flex-col gap-3">
+    <%= render layout: "manage/producer_setup/answer", locals: { value: "cocoscout", title: "Sell them on CocoScout",
+          line: "You'll have your own ticket page and checkout, and you can check people in with your phone." } do %>
+      <div class="flex flex-col gap-3.5" data-controller="setup-tickets" data-setup-tickets-url-value="<%= manage_producer_setup_price_path %>">
+        <div class="flex flex-col gap-4" data-setup-tickets-target="rows">
+          <% rows.each_with_index do |row, index| %><%= render "manage/producer_setup/ticket_row", index: index, row: row, first: index.zero? %><% end %>
+        </div>
+        <template data-setup-tickets-target="template"><%= render "manage/producer_setup/ticket_row", index: "NEW", row: {}, first: false %></template>
+        <% if @errors&.dig("tiers") %><p class="text-sm font-medium text-red-700" role="alert"><%= @errors["tiers"] %></p><% end %>
+        <div><%= render "shared/button", text: "Add a ticket type", variant: "secondary", size: "small", type: :button, icon: "plus", classes: "min-h-10", data: { action: "click->setup-tickets#add" } %></div>
+        <div>
+          <label for="tickets_fee_mode" class="<%= label %>">Fees</label>
+          <%= select_tag "tickets[fee_mode]", options_for_select([ [ "Buyers pay the fees", "buyer" ], [ "You absorb the fees", "org" ] ], @fee_mode), class: input, data: { setup_tickets_target: "fees", action: "change->setup-tickets#update" } %>
+        </div>
+        <p class="hidden px-3.5 py-3 rounded-lg bg-gray-50 text-[15px] text-gray-800" data-setup-tickets-target="words" aria-live="polite"></p>
+        <p class="text-sm text-gray-600">If your tickets are taxed, you can add your sales tax once the show is set up. If your seats are numbered, you can draw your seating chart then, too.</p>
+      </div>
+    <% end %>
+    <%= render layout: "manage/producer_setup/answer", locals: { value: "elsewhere", title: "They're sold somewhere else", line: "You can paste the link where people get them." } do %>
+      <label for="tickets_url" class="<%= label %>">Link to the tickets</label>
+      <%= text_field_tag "tickets[url]", @url, inputmode: "url", autocomplete: "off", placeholder: "https://", class: input %>
+      <%= render "manage/producer_setup/error", field: "url" %>
+    <% end %>
+    <%= render(layout: "manage/producer_setup/answer", locals: { value: "none", title: "There are no tickets", line: "The show costs nothing, or people just turn up." }) { nil } %>
+  </div>
+<% end %>
