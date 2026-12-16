@@ -1,0 +1,14 @@
+<%# An organization's own details, for adding a lead and changing one. %>
+<% programs = SalesProgram.in_order %>
+<div class="grid sm:grid-cols-2 gap-4">
+  <%= sales_field "Organization", "lead-name" do %><input type="text" id="lead-name" name="lead[name]" value="<%= lead.name %>" required class="<%= sales_input %>"><% end %>
+  <%= sales_field "Kind", "lead-kind" do %><input type="text" id="lead-kind" name="lead[kind]" value="<%= lead.kind %>" placeholder="Comedy club" class="<%= sales_input %>"><% end %>
+  <%= sales_field "City", "lead-city" do %><input type="text" id="lead-city" name="lead[city]" value="<%= lead.city %>" class="<%= sales_input %>"><% end %>
+  <%= sales_field "State", "lead-state" do %><%= select_tag "lead[state]", options_for_select([ [ "Choose state", "" ], *UsStates::NAMES.invert.sort ], UsStates.code(lead.state)), id: "lead-state", class: sales_input %><% end %>
+  <%= sales_field "Website", "lead-website" do %><input type="text" id="lead-website" name="lead[website]" value="<%= lead.website %>" class="<%= sales_input %>"><% end %>
+  <%= sales_field "Where they sell tickets now", "lead-ticketing" do %><input type="text" id="lead-ticketing" name="lead[ticketing_site]" value="<%= lead.ticketing_site %>" class="<%= sales_input %>"><% end %>
+  <%= sales_field "Program", "lead-program", hint: "Which four emails they get." do %><%= select_tag "lead[sales_program_id]", options_for_select([ *programs.map { |program| [ program.name, program.id ] }, [ "None, no program emails", "" ] ], lead.sales_program_id), id: "lead-program", class: sales_input %><% end %>
+  <%= sales_field "Sales rep", "lead-rep" do %><%= select_tag "lead[sales_rep_id]", options_for_select([ *SalesRep.current.map { |rep| [ rep.name, rep.id ] }, [ "No rep yet", "" ] ], lead.sales_rep_id), id: "lead-rep", class: sales_input %><% end %>
+</div>
+<div class="mt-4"><%= sales_field "Notes", "lead-notes" do %><textarea id="lead-notes" name="lead[notes]" rows="3" class="<%= sales_input %>"><%= lead.notes %></textarea><% end %></div>
+<label class="mt-4 flex items-start gap-2.5 text-[15px] text-gray-900 cursor-pointer"><input type="hidden" name="lead[nonprofit]" value="0"><input type="checkbox" name="lead[nonprofit]" value="1" <%= "checked" if lead.nonprofit? %> class="mt-1 h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500"><span>It's a nonprofit<span class="block text-sm text-gray-600">They get the nonprofit offer, with no monthly fee.</span></span></label>

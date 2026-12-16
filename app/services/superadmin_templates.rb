@@ -8,6 +8,11 @@
 # body is kept for the template's editor and says the same.
 class SuperadminTemplates
   TEMPLATES = [
+    { key: "superadmin_sales_reply", name: "A lead replied (to their sales rep)", channel: "message",
+      subject: "{{sender}} at {{lead_name}} replied",
+      body: %(<p>{{sender}} at <strong>{{lead_name}}</strong> replied: {{excerpt}}</p><p><a href="{{lead_url}}">Answer</a></p>),
+      variables: [ { "name" => "sender", "description" => "Who replied" }, { "name" => "lead_name", "description" => "The lead" },
+                   { "name" => "excerpt", "description" => "The start of what they wrote" }, { "name" => "lead_url", "description" => "The lead in Sales" } ] },
     { key: "superadmin_venues_look_alike", name: "Venues that might be the same (to superadmins)", channel: "message",
       subject: "{{what}}",
       body: %(<p>{{what}}.</p><p><a href="{{venues_url}}">Compare them</a></p>),

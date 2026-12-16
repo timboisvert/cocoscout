@@ -1,0 +1,53 @@
+<%# Sales, Leads, Add a sheet: its columns, then what each row becomes. %>
+<% content_for :title, "Add a sheet" %>
+<div class="w-full mb-10">
+  <%= sales_top "Add a sheet", [ "Leads", superadmin_sales_leads_path ] %>
+  <%= render "superadmin/sales_sheets/steps", current: (@step == :columns ? 1 : 2) %>
+  <% if @step == :columns %>
+    <% first = ->(heading) { i = @import.headers.index(heading); i && @import.rows.lazy.map { |row| row[i].to_s.strip }.find(&:present?) } %>
+    <%= form_with url: superadmin_sales_sheet_path(@import), method: :patch do %>
+      <%= sales_card "Match the columns", sub: "#{@import.filename}, #{pluralize(number_with_delimiter(@import.rows.size), 'row')}", flush: true do %>
+        <div class="hidden sm:grid grid-cols-3 gap-4 px-5 py-2 text-[13px] text-gray-500"><span>In CocoScout</span><span>In the sheet</span><span>The first one</span></div>
+        <% LeadImport::FIELDS.each do |field, words| %>
+          <% heading = @import.columns[field] %>
+          <div class="grid grid-cols-[1fr_1.4fr] sm:grid-cols-3 gap-x-4 gap-y-1 items-center px-4 sm:px-5 py-2">
+            <label for="column-<%= field %>" class="text-[15px] font-semibold text-gray-900"><%= words %></label>
+            <%= select_tag "columns[#{field}]", options_for_select([ [ "Nothing in this sheet", "" ], *@import.headers.map { |one| [ one, one ] } ], heading), id: "column-#{field}", class: "#{sales_input} #{'!bg-amber-50 !border-amber-300' if heading.blank?}" %>
+            <span class="hidden sm:block text-sm text-gray-600 truncate"><%= heading ? first[heading] || "(blank)" : "" %></span>
+          </div>
+        <% end %>
+      <% end %>
+      <%= sales_card "Where did this list come from?" do %>
+        <input type="text" name="source" value="<%= @import.source %>" aria-label="Where this list came from" placeholder="Collected from public websites, December 2026" maxlength="200" class="<%= sales_input %>">
+        <p class="mt-2 text-sm text-gray-600">Kept on every lead, with the page each address came from.</p>
+      <% end %>
+      <div class="flex justify-end gap-2"><%= render "shared/button", text: "Back", variant: "secondary", size: "medium", path: new_superadmin_sales_sheet_path %><%= render "shared/button", text: "Review #{pluralize(number_with_delimiter(@import.rows.size), 'row')}", size: "medium" %></div>
+    <% end %>
+  <% else %>
+    <% waiting = @review.unanswered %>
+    <% stopped = @review.count(:stopped) %>
+    <%= sales_tiles [ "New leads", number_with_delimiter(@review.count(:new)), "#{waiting.size} of them need a look, #{@review.to_call} have no email" ], [ "Already a lead", @review.count(:already), "What's new in their notes is added" ],
+          [ "Already on CocoScout", @review.count(:on_cocoscout), "Left out" ], [ "Left out", stopped + @review.count(:left_out), (stopped.positive? ? "#{stopped} unsubscribed or bounced" : "Doubles, no name, or abroad") ] %>
+    <% { elsewhere: "The address was found somewhere else", same_name: "Same name as a lead in another city" }.each do |question, words| %>
+      <% rows = waiting.select { |row| row.question == question } %>
+      <% next if rows.empty? %>
+      <% answers = Sales::ImportReview::ANSWERS.fetch(question) %>
+      <% answer = ->(row, value, text) { render "shared/button", text: text, variant: "secondary", size: "small", path: superadmin_sales_sheet_answer_path(@import, row: row, answer: value, question: question), method: :post, form: { data: { turbo_action: "replace" } } } %>
+      <%= sales_card words, sub: (question == :elsewhere ? "#{pluralize(rows.size, 'row')}. An address on another site may be out of date. You can also check each one before its first email." : pluralize(rows.size, "row")), flush: true,
+            right: (safe_join(answers.map { |value, text| answer["all", value, question == :elsewhere ? (value == "use" ? "Use them all" : "Leave them all blank") : (value == "two" ? "All are two" : "All are the same")] }) if rows.many?) do %>
+        <% rows.first(50).each do |row| %><%= sales_row "#{row.values['name']}#{", #{row.values['email']}" if question == :elsewhere}", row.words do %><%= safe_join(answers.map { |value, text| answer[row.index, value, text] }) %><% end %><% end %>
+        <% if rows.size > 50 %><p class="px-4 sm:px-5 py-3 text-sm text-gray-600">And <%= rows.size - 50 %> more. They come up as you answer these.</p><% end %>
+      <% end %>
+    <% end %>
+    <% { "Leads to call" => @review.rows.select { |row| row.new? && row.question.nil? && row.words }, "Left out" => %i[on_cocoscout stopped left_out].flat_map { |result| @review.with(result) }, "Already a lead" => @review.with(:already), "New leads" => @review.rows.select { |row| row.new? && row.words.nil? } }.each do |words, rows| %>
+      <% next if rows.empty? %>
+      <details class="bg-white border border-gray-200 rounded-xl mb-4 group"><summary class="cursor-pointer px-4 sm:px-5 py-3 text-[15px] font-semibold text-gray-900"><%= words %> (<%= number_with_delimiter(rows.size) %>)</summary>
+        <div class="divide-y divide-gray-100 border-t border-gray-200 max-h-[28rem] overflow-y-auto"><% rows.each do |row| %><div class="px-4 sm:px-5 py-2.5 text-[15px]"><span class="font-semibold text-gray-900"><%= row.values["name"] || "Row #{row.index + 2}" %></span> <span class="text-gray-600"><%= [ row.values.values_at("city", "state").compact.join(", ").presence, row.words || row.values["email"] ].compact.join(". ") %></span></div><% end %></div></details>
+    <% end %>
+    <div class="flex flex-wrap items-center justify-end gap-2">
+      <% if waiting.any? %><p class="mr-auto text-sm text-gray-600">Rows you don't answer are added as they are.</p><% end %>
+      <%= render "shared/button", text: "Back", variant: "secondary", size: "medium", path: superadmin_sales_sheet_path(@import, step: "columns") %>
+      <%= render "shared/button", text: "Add #{pluralize(number_with_delimiter(@review.count(:new)), 'lead')}", size: "medium", path: superadmin_sales_sheet_add_path(@import), method: :post, disabled: @review.count(:new).zero? && @review.count(:already).zero? %>
+    </div>
+  <% end %>
+</div>

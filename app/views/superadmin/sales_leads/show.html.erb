@@ -1,0 +1,142 @@
+<%# Sales, Leads, one: the next thing to do, what has happened, and who they
+    are. %>
+<% content_for :title, @lead.name %>
+<%
+  history = (@events.map { |event| [ event.happened_at, event ] } + @emails.map { |email| [ email.sent_at, email ] }).sort_by { |at, item| [ at, item.id ] }.reverse
+  organization = @lead.organization
+  due = @lead.next_step_at
+%>
+<div class="w-full mb-10">
+  <%= sales_top @lead.name, [ "Leads", superadmin_sales_leads_path ], links: [ { text: "Edit", path: edit_superadmin_sales_lead_path(@lead), variant: "secondary" } ] %>
+
+  <% @matches.each do |match| %>
+    <div class="mb-4 rounded-xl bg-pink-50 border border-pink-200 px-5 py-4 flex flex-wrap items-center justify-between gap-3" data-match="<%= match.id %>">
+      <p class="text-[15px] text-gray-900 min-w-0 flex-1 basis-72"><strong>Is this your lead?</strong> <%= link_to match.organization.name, organization_detail_path(match.organization), class: "underline" %> signed up on <%= sales_date(match.organization.created_at) %>. <%= match.reason %></p>
+      <div class="flex gap-2"><%= render "shared/button", text: "Not this one", variant: "secondary", size: "small", path: superadmin_sales_match_path(match, answer: "no"), method: :post %><%= sales_opens "Yes, link it", "match-#{match.id}", variant: "primary" %></div>
+    </div>
+    <%= render "superadmin/sales_leads/link_window", id: "match-#{match.id}", url: superadmin_sales_match_path(match, answer: "yes"), organization: match.organization %>
+  <% end %>
+
+  <div class="grid lg:grid-cols-[1.7fr_1fr] gap-4 items-start">
+    <div class="min-w-0">
+      <% if @to_answer %>
+        <%= sales_card "#{@to_answer.from_name.presence || @contacts.find { |one| one.email == @to_answer.from_email }&.name || 'They'} replied", sub: sales_time(@to_answer.sent_at), right: sales_pill("To answer", :amber) do %>
+          <div class="text-[15px] text-gray-900 whitespace-pre-line break-words"><%= @to_answer.body.presence || "(No words. Look at it in the inbox.)" %></div>
+          <div class="mt-4 flex flex-wrap gap-2"><%= render "shared/button", text: "Answer", size: "medium", path: reply_superadmin_sales_lead_path(@lead) %><%= render "shared/button", text: "I answered another way", variant: "secondary", size: "medium", path: answered_superadmin_sales_lead_path(@lead), method: :post %></div>
+        <% end %>
+      <% end %>
+
+      <%= sales_card "What happens next" do %>
+        <% if @lead.next_step %>
+          <p class="text-[17px] font-semibold text-gray-900"><%= @lead.next_step %><%= ", #{sales_time(due)}" if due %></p>
+          <% if due&.past? %><p class="text-sm text-amber-800">It was due <%= time_ago_in_words(due) %> ago.</p><% end %>
+          <div class="mt-4 flex flex-wrap gap-2"><%= sales_opens "Done", "step-done", variant: "primary", size: "medium" %><%= sales_opens "Change it", "next-step", size: "medium" %></div>
+        <% elsif @lead.stage == "chosen" && @lead.email && @coming.nil? %>
+          <p class="text-[15px] text-gray-900">Its first email is yours to approve<%= ", from #{sales_day(@lead.sales_program.starts_on)}" if @lead.sales_program&.starts_on&.future? %>.</p>
+          <% if @lead.sales_program.nil? %><p class="text-sm text-amber-800">It's in no program, so no emails go out. Edit it to choose one.</p><% end %>
+          <div class="mt-4 flex flex-wrap gap-2"><%= render "shared/button", text: "Today's emails", variant: "secondary", size: "medium", path: superadmin_sales_today_path(lead: @lead.id) %><%= sales_opens "Enter something else", "next-step", size: "medium" %></div>
+        <% elsif @coming %>
+          <p class="text-[15px] text-gray-900">Email <%= @coming.step %><%= @coming.status == "held" ? " is held. #{@coming.held_because}" : " goes out #{@coming.due_on && @coming.due_on > Date.current ? sales_day([ @coming.due_on, @lead.emails_wait_until ].compact.max) : 'today'}, unless they reply first." %></p>
+          <div class="mt-4 flex flex-wrap gap-2"><%= sales_opens "Enter something else", "next-step", size: "medium" %></div>
+        <% else %>
+          <p class="text-[15px] text-gray-600">Nothing yet. Enter one thing to do, and the day.</p>
+          <div class="mt-4"><%= sales_opens "Enter what happens next", "next-step", size: "medium", variant: (@to_answer ? "secondary" : "primary") %></div>
+        <% end %>
+      <% end %>
+
+      <%= sales_card "What has happened", right: safe_join([ sales_opens("Add a note", "add-note"), (@contacts.any?(&:email) ? render("shared/button", text: "Write to them", variant: "secondary", size: "small", path: reply_superadmin_sales_lead_path(@lead)) : nil) ].compact) do %>
+        <ol class="space-y-0">
+          <% history.each do |at, item| %>
+            <li class="border-l-2 border-pink-200 pl-4 pb-4 last:pb-0">
+              <p class="text-sm text-gray-500"><%= sales_time(at) %></p>
+              <% if item.is_a?(SalesEmail) %><%= render "superadmin/sales_leads/email", email: item, titles: @titles, lead: @lead %>
+              <% else %>
+                <% label = { "call" => "Call", "demo" => "Demo", "note" => "Note" }[item.kind] %>
+                <p class="text-[15px] text-gray-900 whitespace-pre-line break-words"><% if label %><strong><%= label %><%= " by #{item.user.person.first_name}" if item.user&.person %>:</strong> <% end %><%= item.body %><% if !label && item.user&.person %> <span class="text-gray-500"><%= item.user.person.first_name %></span><% end %></p>
+              <% end %>
+            </li>
+          <% end %>
+        </ol>
+        <% if history.empty? %><p class="text-[15px] text-gray-600">Nothing yet.</p><% end %>
+      <% end %>
+    </div>
+
+    <div class="min-w-0">
+      <%= sales_card "Stage", right: (sales_opens("Change", "stage") unless @lead.stage == "unsubscribed") do %>
+        <%= sales_stage(@lead) %>
+        <% if @lead.emails_wait_until&.future? %><p class="mt-2 text-sm text-gray-600">Their emails wait until <%= sales_date(@lead.emails_wait_until) %>, after an automatic answer.</p><% end %>
+        <% if @lead.write_again_on %><p class="mt-2 text-sm text-gray-600">Write again in <%= @lead.write_again_on.strftime("%B %Y") %>.</p><% end %>
+      <% end %>
+      <%= sales_card "Who to talk to", right: sales_opens("Add", "contact-new"), flush: true do %>
+        <% @contacts.each do |contact| %>
+          <div class="px-4 sm:px-5 py-3 flex items-start gap-3">
+            <div class="min-w-0 flex-1 text-[15px] text-gray-900 break-words">
+              <p><strong><%= contact.name || "No name yet" %></strong><%= ", #{contact.title}" if contact.title %></p>
+              <% if contact.email %><p class="break-all"><%= contact.email %></p><% end %>
+              <% if contact.phone %><p><%= link_to contact.phone, "tel:#{contact.phone.gsub(/[^\d+]/, '')}", class: "underline" %></p><% end %>
+              <% if contact.email && SalesStop.stopped?(contact.email) %><p class="text-sm text-amber-800">Never written to again</p><% end %>
+            </div>
+            <%= render "shared/row_actions", id: "contact-#{contact.id}", title: contact.name || contact.email || "this person",
+                  edit: { text: "Edit", data: { controller: "modal", action: "click->modal#open", modal_id: "contact-#{contact.id}-edit" } },
+                  remove: { text: "Remove", data: { controller: "modal", action: "click->modal#open", modal_id: "contact-#{contact.id}-remove" } } %>
+          </div>
+        <% end %>
+        <% if @contacts.empty? %><p class="px-4 sm:px-5 py-4 text-[15px] text-gray-600">Nobody yet.</p><% end %>
+      <% end %>
+      <%= sales_card "About them" do %>
+        <div class="text-[15px] text-gray-900 space-y-1 break-words">
+          <p><%= [ @lead.kind, @lead.city_and_state.presence ].compact.join(", ").presence || "Nothing yet" %><%= ". A nonprofit" if @lead.nonprofit? %></p>
+          <% if @lead.website %><p><%= link_to Lead.domain_of(@lead.website) || @lead.website, (@lead.website.match?(%r{\Ahttps?://}i) ? @lead.website : "https://#{@lead.website}"), target: "_blank", rel: "noopener", class: "underline" %></p><% end %>
+          <% if @lead.ticketing_site %><p>Sells tickets on <%= @lead.ticketing_site %></p><% end %>
+          <p><%= @lead.sales_program&.name || "In no program" %></p>
+          <% if @lead.notes.present? %><p class="whitespace-pre-line pt-1"><%= @lead.notes %></p><% end %>
+          <% if @lead.email_found_at %><p class="text-sm text-gray-600 pt-1">Email found at <%= @lead.email_found_at %></p><% end %>
+          <% if @lead.source %><p class="text-sm text-gray-600"><%= @lead.source %></p><% end %>
+        </div>
+      <% end %>
+      <%= sales_card "Sales rep" do %><p class="text-[15px] text-gray-900"><%= @lead.sales_rep&.name || "No rep yet" %></p><% end %>
+      <%= sales_card "Organization on CocoScout" do %>
+        <% if organization %>
+          <p class="text-[15px] text-gray-900"><%= link_to organization.name, organization_detail_path(organization), class: "font-semibold underline" %>, since <%= sales_date(organization.created_at) %></p>
+          <% if organization.comped_until&.future? %><p class="text-sm text-gray-600"><%= @lead.nonprofit? ? "No monthly fee" : "Pro is free" %> through <%= sales_date(organization.comped_until) %></p><% end %>
+        <% else %>
+          <p class="text-[15px] text-gray-700 mb-3"><%= @lead.signed_up_user ? "#{@lead.signed_up_user.person&.name || 'Someone'} signed up with their link, and hasn't made an organization yet." : "Not signed up yet." %></p>
+          <%= sales_opens "Link an organization", "link" %>
+          <div class="mt-4"><p class="text-sm text-gray-600 mb-1.5">Their own sign-up link, with the free months in it</p><%= render "shared/copy_url", url: Sales::Settings.url("/l/#{@lead.token}") %></div>
+        <% end %>
+      <% end %>
+    </div>
+  </div>
+
+  <%= sales_window "next-step", "What happens next", submit: "Save", url: next_step_superadmin_sales_lead_path(@lead), method: :patch do %>
+    <%= sales_field "What", "step-what" do %><input type="text" id="step-what" name="next_step" value="<%= @lead.next_step %>" placeholder="Call Priya" required maxlength="150" class="<%= sales_input %>"><% end %>
+    <div class="grid grid-cols-2 gap-3">
+      <%= sales_field "Day", "step-on" do %><input type="date" id="step-on" name="on" value="<%= (due || Sales::Day.next_working(Date.current + 1)).to_date.iso8601 %>" required class="<%= sales_input %>"><% end %>
+      <%= sales_field "Time, Central", "step-at" do %><input type="time" id="step-at" name="at" value="<%= due ? due.strftime('%H:%M') : '10:00' %>" class="<%= sales_input %>"><% end %>
+    </div>
+  <% end %>
+  <% if @lead.next_step %>
+    <%= sales_window "step-done", "Done: #{@lead.next_step}", submit: "Done", url: next_step_superadmin_sales_lead_path(@lead, done: 1), method: :patch do %>
+      <%= sales_field "How it went", "done-note" do %><input type="text" id="done-note" name="note" placeholder="Optional" maxlength="500" class="<%= sales_input %>"><% end %>
+      <label class="flex items-center gap-2.5 text-[15px] text-gray-900"><input type="checkbox" name="demo" value="1" class="h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500">I showed them CocoScout</label>
+    <% end %>
+  <% end %>
+  <%= sales_window "add-note", "Add a note", submit: "Add", url: note_superadmin_sales_lead_path(@lead) do %>
+    <%= sales_field "What happened", "note-kind" do %><%= select_tag :kind, options_for_select([ [ "A note", "note" ], [ "A call", "call" ], [ "A demo", "demo" ] ]), id: "note-kind", class: sales_input %><% end %>
+    <%= sales_field "Note", "note-body" do %><textarea id="note-body" name="body" rows="4" required class="<%= sales_input %>"></textarea><% end %>
+  <% end %>
+  <%= sales_window "stage", "Change the stage", submit: "Save", url: stage_superadmin_sales_lead_path(@lead), method: :patch do %>
+    <%= sales_field "Stage", "stage-choice", hint: "Talking, Not now, and Not a fit stop their emails." do %><%= select_tag :stage, options_for_select(Lead::BY_HAND.map { |key| [ Lead::STAGES[key], key ] }, @lead.stage), id: "stage-choice", class: sales_input %><% end %>
+    <%= sales_field "For Not now, the month to write again", "write-again" do %><input type="month" id="write-again" name="write_again" value="<%= @lead.write_again_on&.strftime('%Y-%m') %>" min="<%= Date.current.strftime('%Y-%m') %>" placeholder="2027-04" class="<%= sales_input %>"><% end %>
+  <% end %>
+  <% [ nil, *@contacts ].each do |contact| %>
+    <% id = contact ? "contact-#{contact.id}-edit" : "contact-new" %>
+    <%= sales_window id, (contact ? "Edit #{contact.name || 'this person'}" : "Add someone"), submit: (contact ? "Save" : "Add"), url: contacts_superadmin_sales_lead_path(@lead) do %>
+      <% if contact %><%= hidden_field_tag :contact_id, contact.id, id: nil %><% end %>
+      <%= render "superadmin/sales_leads/contact_fields", contact: contact, key: id %>
+      <% if @contacts.any? && !contact&.main? %><label class="flex items-center gap-2.5 text-[15px] text-gray-900"><input type="checkbox" name="main" value="1" class="h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500">Write to them first</label><% end %>
+    <% end %>
+    <% if contact %><%= render "shared/confirm_modal", id: "contact-#{contact.id}-remove", title: "Remove #{h(contact.name || 'this person')}?", message: "Their emails stay in what has happened.", confirm_text: "Remove", url: contact_superadmin_sales_lead_path(@lead, contact), method: :delete %><% end %>
+  <% end %>
+  <% unless organization %><%= render "superadmin/sales_leads/link_window", id: "link", url: link_superadmin_sales_lead_path(@lead), organization: nil %><% end %>
+</div>

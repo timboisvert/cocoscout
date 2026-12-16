@@ -1,0 +1,25 @@
+<%# Sales, Emails: today's, the programs, and the texts. %>
+<% content_for :title, "Sales emails" %>
+<div class="w-full mb-10">
+  <%= sales_top "Emails" %>
+  <%= sales_card "Today's emails", flush: true do %>
+    <% if @day %>
+      <%= sales_row "#{pluralize(@day.to_read.size, 'first email')} to approve", "#{pluralize(@day.sent_today, 'email')} sent today. At most #{@day.most} can go out." do %><%= render "shared/button", text: "Review", size: "small", path: superadmin_sales_today_path %><% end %>
+      <%= sales_row "#{pluralize(@day.follow_ups.size, 'follow-up')} due", (@held.positive? ? "#{pluralize(@held, 'email')} held for a look." : "They go out by themselves. Hold any you'd like to stop.") do %><%= render "shared/button", text: "Look through them", size: "small", variant: "secondary", path: superadmin_sales_follow_ups_path %><% end %>
+    <% else %>
+      <%= sales_row "Add a sales rep first", "First emails go out from their inbox." do %><%= render "shared/button", text: "Settings", size: "small", path: superadmin_sales_settings_path %><% end %>
+    <% end %>
+  <% end %>
+  <%= sales_card "Programs", sub: "Four emails to each kind of organization, on days 1, 5, 12, and 26.", flush: true do %>
+    <% @programs.each do |program| %>
+      <% starts = program.starts_on ? (program.started? ? "Started #{sales_date(program.starts_on)}" : "Starts #{sales_date(program.starts_on)}") : "Held" %>
+      <%= sales_row program.name, "#{starts}. #{pluralize(@lead_counts[program.id].to_i, 'lead')}, #{@written_to[program.id].to_i} written to.", path: superadmin_sales_program_path(program) do %>
+        <%= program.paused? ? sales_pill("Paused", :amber) : (program.started? ? sales_pill("Running", :green) : sales_pill("Not started")) %>
+        <%= render "shared/button", text: "Open", size: "small", variant: "secondary", path: superadmin_sales_program_path(program) %>
+      <% end %>
+    <% end %>
+  <% end %>
+  <%= sales_card "Texts", flush: true do %>
+    <%= sales_row "Change any text", "Every sales email, every starting text for a reply, and the footer." do %><%= render "shared/button", text: "Open texts", size: "small", variant: "secondary", path: superadmin_sales_texts_path %><% end %>
+  <% end %>
+</div>

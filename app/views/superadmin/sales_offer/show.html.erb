@@ -1,0 +1,41 @@
+<%# Sales, The offer: free months, set once, and named by every email. %>
+<% content_for :title, "The offer" %>
+<% words = ->(count) { "#{Sales::Offer.words(count).capitalize} #{'month'.pluralize(count)}" } %>
+<% open = @offer.open? %>
+<div class="w-full mb-10">
+  <%= sales_top "The offer" %>
+
+  <%= sales_card "Free months", right: (open ? sales_pill("On", :green) : sales_pill(@offer.on ? "Ended" : "Off")) do %>
+    <dl class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 text-[15px]">
+      <% [ [ "Everyone", "#{words[@offer.months]} of Pro" ], [ "Nonprofits", "#{words[@offer.nonprofit_months]}, no monthly fee" ], [ "Sign up by", sales_date(@offer.ends_on) ], [ "Then", "They choose monthly, yearly, or the free plan" ] ].each do |label, value| %>
+        <div><dt class="text-sm text-gray-600"><%= label %></dt><dd class="font-semibold text-gray-900"><%= value %></dd></div>
+      <% end %>
+    </dl>
+    <p class="mt-4 text-[15px] text-gray-600">Only the monthly fee is free. Ticket fees, card processing, and the fees for people paid still apply.</p>
+    <div class="mt-4 flex flex-wrap gap-2">
+      <%= sales_opens "Change the offer", "change-offer" %>
+      <% if @offer.on %><%= sales_opens "End it early", "end-offer" %>
+      <% else %><%= render "shared/button", text: "Turn it on", size: "small", path: superadmin_sales_offer_path(on: 1), method: :patch %><% end %>
+    </div>
+  <% end %>
+
+  <%= sales_tiles [ "Offered to", @offered_count, nil ], [ "Signed up with it", @started_count, nil ], [ "Kept Pro after", @kept_count, (@next_end ? "The next free months end #{sales_date(@next_end)}" : nil) ] %>
+
+  <%= sales_card "How it gets onto an organization" do %>
+    <ul class="list-disc pl-5 text-[15px] text-gray-700 space-y-1">
+      <li>Every lead has a sign-up link of its own, and the free months come with it</li>
+      <li>Signing up with the address we wrote to works too, without the link</li>
+      <li>Each organization gets it once, and never on top of a plan it already pays for</li>
+    </ul>
+  <% end %>
+
+  <%= sales_window "change-offer", "Change the offer", submit: "Save", url: superadmin_sales_offer_path, method: :patch do %>
+    <div class="grid grid-cols-2 gap-3">
+      <%= sales_field "Months for everyone", "offer-months" do %><input type="number" min="1" max="12" id="offer-months" name="months" value="<%= @offer.months %>" required class="<%= sales_input %>"><% end %>
+      <%= sales_field "Months for nonprofits", "offer-nonprofit" do %><input type="number" min="1" max="12" id="offer-nonprofit" name="nonprofit_months" value="<%= @offer.nonprofit_months %>" required class="<%= sales_input %>"><% end %>
+    </div>
+    <%= sales_field "Last day to sign up", "offer-ends" do %><input type="date" id="offer-ends" name="ends_on" value="<%= @offer.ends_on.iso8601 %>" required class="<%= sales_input %>"><% end %>
+    <p class="text-sm text-gray-600">Emails that haven't gone out change with it. <%= @named_count.positive? ? "The #{pluralize(@named_count, 'lead')} whose emails already named an offer keep that one." : "Nobody's emails have named an offer yet." %></p>
+  <% end %>
+  <%= render "shared/confirm_modal", id: "end-offer", title: "End the offer early?", message: "Emails that name it are held for you to look at. Anyone whose email already named it can still use it until #{sales_date(@offer.ends_on)}.", confirm_text: "End it", url: superadmin_sales_offer_path, method: :patch, params: { on: "0" } %>
+</div>

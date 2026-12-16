@@ -1,0 +1,8 @@
+<%# A text with a made-up lead's details filled in. %>
+<div data-sales-text-preview>
+  <% if body %>
+    <p class="text-[15px] font-semibold text-gray-900 break-words"><%= subject %></p>
+    <div class="text-[15px] text-gray-900"><%= sales_mail_words(body) %></div>
+  <% end %>
+  <% if footer %><div class="<%= 'mt-4 pt-3 border-t border-gray-100' if body %> text-[13px] text-gray-500"><%= sales_mail_words(footer, classes: "mt-0") %></div><% end %>
+</div>

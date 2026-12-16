@@ -1,0 +1,28 @@
+<%# Sales, Emails, one program: how it is doing, and its four emails. %>
+<% content_for :title, @program.name %>
+<% share = ->(count) { @written_to.positive? ? "#{(count * 100.0 / @written_to).round} in 100" : nil } %>
+<div class="w-full mb-10">
+  <%= sales_top @program.name, [ "Emails", superadmin_sales_emails_path ] do %>
+    <%= render "shared/button", text: (@program.paused? ? "Start again" : "Pause"), variant: "secondary", size: "small", path: superadmin_sales_program_path(@program, do: (@program.paused? ? "resume" : "pause")), method: :patch %>
+  <% end %>
+  <% if @program.paused? %><p class="mb-4 rounded-xl bg-amber-50 border border-amber-200 px-5 py-4 text-[15px] text-amber-900"><strong>Paused.</strong> Nothing in this program goes out until you start it again.</p><% end %>
+  <%= sales_tiles [ "Written to", @written_to, nil ], [ "Replied", @replied, share[@replied] ], [ "Demos", @demos, nil ], [ "Signed up", @signed_up, share[@signed_up] ] %>
+
+  <%= sales_card "The four emails", flush: true, right: sales_opens("Try it on me", "try-it") do %>
+    <% @texts.each_with_index do |text, i| %>
+      <%= sales_row "Email #{i + 1}, #{SalesProgram.day_words(i + 1).downcase}", text.name do %>
+        <span class="text-sm text-gray-600"><%= @sent_by_step[i + 1].to_i %> sent</span><%= render "shared/button", text: "Change the text", variant: "secondary", size: "small", path: edit_superadmin_sales_text_path(text) %>
+      <% end %>
+    <% end %>
+  <% end %>
+  <%= sales_card "First emails start", right: sales_opens("Change the day", "change-day") do %>
+    <p class="text-[15px] text-gray-700"><strong><%= @program.starts_on ? sales_day(@program.starts_on) : "Held" %></strong>. <%= pluralize(@waiting, "chosen lead") %> waiting.</p>
+  <% end %>
+  <%= sales_card "It stops by itself when" do %>
+    <ul class="list-disc pl-5 text-[15px] text-gray-700 space-y-1"><li>they reply</li><li>they sign up</li><li>they unsubscribe</li><li>an email bounces</li><li>you move the lead to Talking, Not now, or Not a fit</li></ul>
+  <% end %>
+  <%= render "shared/confirm_modal", id: "try-it", title: "Send all four to yourself?", message: (sales_rep&.inbox_connected? ? "They go to #{h sales_rep.inbox_email}, with a made-up organization's details filled in. No lead is written to." : "Connect an inbox in Sales settings first."), confirm_text: "Send them to me", url: superadmin_sales_program_test_path(@program), method: :post %>
+  <%= sales_window "change-day", "When first emails start", submit: "Save", url: superadmin_sales_program_path(@program), method: :patch do %>
+    <%= sales_field "First day", "starts-on", hint: "No first email in this program goes out before it." do %><input type="date" id="starts-on" name="starts_on" value="<%= @program.starts_on&.iso8601 %>" required class="<%= sales_input %>"><% end %>
+  <% end %>
+</div>

@@ -33,7 +33,7 @@ module Superadmin
         end
         format.csv do
           finances = CocoScoutFinances.new(params[:period], give_back: UsageOverbilling.all_rows)
-          send_data ledger_csv(finances.entries.includes(:organization).order(:occurred_at), finances.outside_costs.order(:period_month, :vendor, :id)),
+          send_data ledger_csv(finances.entries.includes(:organization).order(:occurred_at), finances.outside_costs.order(:period_month, :vendor, :id), finances.commissions),
                     filename: "cocoscout-ledger-#{finances.period}-#{Date.current.iso8601}.csv", type: "text/csv"
         end
       end
@@ -281,8 +281,9 @@ module Superadmin
     end
 
     # CocoScout's ledger for the period, then the bills paid outside Stripe
-    # (the Costs page), each dated to the month it's for.
-    def ledger_csv(entries, outside_costs = [])
+    # (the Costs page), each dated to the month it's for, then what sales
+    # reps earned each month.
+    def ledger_csv(entries, outside_costs = [], commissions = nil)
       require "csv"
       CSV.generate do |csv|
         csv << [ "Date", "Kind", "Organization", "Amount", "Description" ]
@@ -293,6 +294,9 @@ module Superadmin
         outside_costs.each do |bill|
           csv << [ bill.period_month.iso8601, "#{bill.category_label} (paid outside Stripe)", nil, format("%.2f", -bill.amount_cents / 100.0),
                    [ bill.vendor, bill.description, bill.bill_number ].compact.join(" ") ]
+        end
+        commissions&.joins(:sales_rep)&.group(:month, "sales_reps.name")&.sum(:commission_cents)&.sort&.each do |(month, rep), cents|
+          csv << [ month.iso8601, "Sales commission", nil, format("%.2f", -cents / 100.0), rep ]
         end
       end
     end

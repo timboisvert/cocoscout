@@ -1,0 +1,20 @@
+<% content_for :title, "Emails from CocoScout" %>
+<div class="mx-auto max-w-md px-5 py-14 flex flex-col items-center gap-4 text-center">
+  <p class="text-3xl coustard-regular text-pink-600">CocoScout</p>
+  <% if params[:back] && !@stopped %>
+    <h1 class="text-2xl font-bold text-gray-900">You're back on our list</h1>
+    <p class="text-[15px] text-gray-700 break-words"><strong><%= @email %></strong> may hear from us again.</p>
+  <% elsif @stopped %>
+    <h1 class="text-2xl font-bold text-gray-900">You won't get any more sales emails from us</h1>
+    <p class="text-[15px] text-gray-700 break-words">We have taken <strong><%= @email %></strong> off our list, for good.</p>
+    <% if @stopped.reason == "unsubscribed" %>
+      <p class="text-[15px] text-gray-600">Pressed it by mistake?</p>
+      <%= form_with url: sales_resubscribe_path(token: params[:token]), data: { turbo: false } do %><%= render "shared/button", text: "Put me back", variant: "secondary", size: "medium" %><% end %>
+    <% end %>
+  <% else %>
+    <%# Still on the list: this form posts on load. %>
+    <h1 class="text-2xl font-bold text-gray-900">Stop sales emails from CocoScout?</h1>
+    <%= form_with url: sales_unsubscribe_path(token: params[:token]), method: :post, data: { controller: "submit-on-load", turbo: false }, class: "w-full" do %><%= render "shared/button", text: "Unsubscribe", size: "medium", classes: "w-full" %><% end %>
+    <p class="text-[15px] text-gray-600 break-words"><%= @email %></p>
+  <% end %>
+</div>

@@ -1,0 +1,28 @@
+<%# Sales, Leads, Add a sheet: the file. %>
+<% content_for :title, "Add a sheet" %>
+<div class="w-full mb-10">
+  <%= sales_top "Add a sheet", [ "Leads", superadmin_sales_leads_path ] %>
+  <%= render "superadmin/sales_sheets/steps", current: 0 %>
+  <%= sales_card "Choose a file" do %>
+    <%= form_with url: superadmin_sales_sheets_path, multipart: true do %>
+      <label for="sheet-file" class="<%= sales_label %>">A CSV or Excel (.xlsx) sheet</label>
+      <input type="file" id="sheet-file" name="file" accept=".csv,.xlsx,text/csv" required class="block w-full text-[15px] text-gray-700 file:mr-4 file:rounded file:border file:border-gray-300 file:bg-white file:px-4 file:py-2 file:text-sm file:font-medium file:text-gray-700 hover:file:bg-gray-50">
+      <p class="mt-2 text-sm text-gray-600">The first row should be the headings, with one organization on each row after it. Nothing is saved as a lead, and nobody is written to, until you have looked it over.</p>
+      <div class="mt-4"><%= render "shared/button", text: "Continue", size: "medium" %></div>
+    <% end %>
+  <% end %>
+  <% if @before.any? %>
+    <%= sales_card "Sheets so far", flush: true do %>
+      <% @before.each do |import| %>
+        <% waiting = !import.added? %>
+        <%= sales_row import.filename, (waiting ? "#{pluralize(import.rows.size, 'row')}. Not added yet" : "#{pluralize(import.added_count, 'lead')} added #{sales_date(import.added_at)}#{", #{import.updated_count} updated" if import.updated_count.positive?}"), path: (superadmin_sales_sheet_path(import) if waiting) do %>
+          <% if waiting %><%= render "shared/button", text: "Finish it", size: "small", path: superadmin_sales_sheet_path(import) %><% end %>
+          <% if waiting || import.can_undo? %><%= sales_opens(waiting ? "Remove" : "Undo", "remove-sheet-#{import.id}") %><% end %>
+        <% end %>
+      <% end %>
+    <% end %>
+    <% @before.select { |import| !import.added? || import.can_undo? }.each do |import| %>
+      <%= render "shared/confirm_modal", id: "remove-sheet-#{import.id}", title: (import.added? ? "Undo this sheet?" : "Remove this sheet?"), message: (import.added? ? "The #{pluralize(import.added_count, 'lead')} it added are deleted. None of them has been worked." : "None of its rows were added."), confirm_text: (import.added? ? "Undo" : "Remove"), url: superadmin_sales_sheet_path(import), method: :delete %>
+    <% end %>
+  <% end %>
+</div>

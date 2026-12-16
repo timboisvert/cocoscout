@@ -1,0 +1,39 @@
+<%# Answering a lead: a starting text, changed, and sent from the rep's own
+    inbox in the same thread. %>
+<% content_for :title, "Reply" %>
+<% name = @contact&.name || @lead.name %>
+<% offer = Sales::Offer.for(@lead) %>
+<div class="w-full mb-10">
+  <%= sales_top "Reply", [ "Leads", superadmin_sales_leads_path ], [ @lead.name, superadmin_sales_lead_path(@lead) ] %>
+  <div class="grid lg:grid-cols-[1.7fr_1fr] gap-4 items-start">
+    <%= sales_card "To #{name}", sub: @to do %>
+      <form action="<%= reply_superadmin_sales_lead_path(@lead) %>" method="get" data-controller="auto-submit" data-turbo-action="replace">
+        <label for="start-from" class="<%= sales_label %>">Start from</label>
+        <%= hidden_field_tag :to, @to, id: nil %>
+        <%= select_tag :text, options_for_select([ [ "Your own words", "" ], *@texts.map { |text| [ text.name, text.id ] } ], @text&.id), id: "start-from", class: sales_input, data: { action: "auto-submit#submit" } %>
+        <noscript><%= render "shared/button", text: "Use it", variant: "secondary", size: "small" %></noscript>
+      </form>
+      <%= form_with url: reply_superadmin_sales_lead_path(@lead), class: "mt-4" do %>
+        <%= hidden_field_tag :to, @to, id: nil %>
+        <% unless @in_thread %>
+          <label for="subject" class="<%= sales_label %>">Subject</label><input type="text" id="subject" name="subject" value="<%= @subject %>" maxlength="150" required class="<%= sales_input %> mb-4">
+        <% end %>
+        <label for="reply-body" class="<%= sales_label %>">Your reply</label>
+        <textarea id="reply-body" name="body" rows="14" required class="<%= sales_input %> leading-relaxed"><%= @body %></textarea>
+        <p class="mt-2 text-sm text-gray-600"><%= from_rep.inbox_connected? ? "It goes out now from #{from_rep.inbox_email}#{', in the same thread' if @in_thread}." : "Connect #{from_rep.first_name}'s inbox in Settings to send it. You can save it until then." %></p>
+        <div class="mt-4 flex flex-wrap gap-2"><%= render "shared/button", text: "Send reply", size: "medium", name: "do", value: "send", disabled: !from_rep.inbox_connected? %><%= render "shared/button", text: "Save for later", variant: "secondary", size: "medium", name: "do", value: "save" %></div>
+      <% end %>
+    <% end %>
+    <div class="min-w-0">
+      <% if @received %>
+        <%= sales_card "What #{@received.from_name.presence&.split&.first || 'they'} wrote", sub: sales_time(@received.sent_at) do %><div class="text-[15px] text-gray-900 whitespace-pre-line break-words"><%= @received.body.presence || "(No words. Look at it in the inbox.)" %></div><% end %>
+      <% end %>
+      <%= sales_card "The offer" do %>
+        <% if offer.open? %>
+          <p class="text-[15px] text-gray-900"><strong><%= Sales::Offer.words(offer.months_for(@lead)).capitalize %> months <%= @lead.nonprofit? ? "with no monthly fee" : "of Pro free" %></strong><br>If they sign up by <%= sales_date(offer.ends_on) %></p>
+          <div class="mt-3"><%= render "shared/copy_url", url: Sales::Settings.url("/l/#{@lead.token}") %></div>
+        <% else %><p class="text-[15px] text-gray-600">There is no offer right now.</p><% end %>
+      <% end %>
+    </div>
+  </div>
+</div>

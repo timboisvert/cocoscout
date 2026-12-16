@@ -24,6 +24,9 @@ class ChargeDispute < ApplicationRecord
 
   validates :stripe_dispute_id, :status, presence: true
 
+  # A dispute takes back the sales rep's commission, and winning it restores it.
+  after_commit -> { Sales::CommissionPoster.post_for!(source) }, on: %i[create update]
+
   scope :still_open, -> { where.not(status: CLOSED) }
   scope :open_inquiries, -> { still_open.where(status: INQUIRY) }
 

@@ -1,0 +1,15 @@
+<%# Put a lead and its organization together, and start the same free months
+    the link would have. Locals: id, url, organization (nil to choose). %>
+<% offer = Sales::Offer.for(@lead) %>
+<% usual = offer.open? ? offer.months_for(@lead) : 0 %>
+<%= sales_window id, "Link an organization", submit: "Link it", url: url do %>
+  <% if organization %>
+    <p class="text-[15px] text-gray-700"><strong><%= organization.name %></strong> signed up on <%= sales_date(organization.created_at) %> without the link.</p>
+  <% else %>
+    <%= sales_field "Organization", "#{id}-organization" do %><%= select_tag :organization_id, options_for_select(@organizations), id: "#{id}-organization", include_blank: "Choose an organization", required: true, class: sales_input %><% end %>
+  <% end %>
+  <%= sales_field "Sales rep", "#{id}-rep", hint: "They earn commission on what it sells from now on." do %><%= select_tag :rep, options_for_select(@reps.map { |rep| [ rep.name, rep.id ] }, @lead.sales_rep_id || sales_rep&.id), id: "#{id}-rep", class: sales_input %><% end %>
+  <%= sales_field @lead.nonprofit? ? "No monthly fee" : "Free Pro", "#{id}-months", hint: "Skipped if it already has Pro." do %>
+    <%= select_tag :months, options_for_select([ *([ offer.months, offer.nonprofit_months ].uniq.sort.map { |count| [ "#{Sales::Offer.words(count).capitalize} #{'month'.pluralize(count)}, through #{sales_date(count.months.from_now)}", count ] } if offer.open?), [ "None", 0 ] ], usual), id: "#{id}-months", class: sales_input %>
+  <% end %>
+<% end %>

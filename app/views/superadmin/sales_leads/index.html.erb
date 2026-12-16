@@ -1,0 +1,65 @@
+<%# Sales, Leads: every one, with the dropdown filters, and one button for
+    the ticked ones. %>
+<% content_for :title, "Leads" %>
+<% filter = ->(label, name, options) { render "shared/filters/dropdown_filter", label: label, name: name, options: options, selected: @filters[name], extra_url_params: @filters.except(name, "calls").symbolize_keys } %>
+<div class="w-full mb-10">
+  <%= sales_top @filters["calls"] ? "Calls to make" : "Leads", *(@filters["calls"] ? [ [ "Leads", superadmin_sales_leads_path ] ] : []), links: [
+        { text: "Add a sheet", path: new_superadmin_sales_sheet_path, variant: "secondary" }, { text: "Add a lead", path: new_superadmin_sales_lead_path, variant: "secondary" } ] %>
+
+  <% unless @filters["calls"] %>
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-3 mb-4">
+      <%= filter["Stage", "stage", [ { value: nil, text: "All stages" }, *Lead::STAGES.map { |value, text| { value: value, text: text } } ]] %>
+      <%= filter["Kind", "program", [ { value: nil, text: "All kinds" }, *@programs.map { |program| { value: program.id, text: program.name } }, { value: "none", text: "In no program" } ]] %>
+      <%= filter["State", "state", [ { value: nil, text: "All states" }, *@states.map { |state| { value: state, text: UsStates.name(state) || state } } ]] %>
+      <%= filter["Rep", "rep", [ { value: nil, text: "Everyone's leads" }, *@reps.map { |rep| { value: rep.id, text: rep.name } }, { value: "none", text: "No rep" } ]] %>
+      <%= filter["Email", "email", [ { value: nil, text: "Any" }, { value: "yes", text: "Has an email" }, { value: "no", text: "No email" } ]] %>
+      <%= form_with url: superadmin_sales_leads_path, method: :get, class: "w-full sm:w-72", data: { turbo_action: "replace" } do %>
+        <% @filters.except("q").each do |key, value| %><%= hidden_field_tag key, value, id: nil %><% end %>
+        <label for="lead-search" class="sr-only">Search by name, city, or email</label>
+        <input type="search" id="lead-search" name="q" value="<%= @filters["q"] %>" placeholder="Search by name, city, or email" class="<%= sales_input.sub('py-2.5', 'py-1.5') %>">
+      <% end %>
+    </div>
+  <% end %>
+
+  <% if @leads.any? %>
+    <div data-controller="bulk-select">
+      <%= form_with url: bulk_superadmin_sales_leads_path, id: "bulk", data: { turbo_action: "replace" } do %>
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-2 mb-3 min-h-11">
+          <label class="flex items-center gap-2.5 text-[15px] text-gray-700 cursor-pointer pl-4 sm:pl-5"><input type="checkbox" data-bulk-select-target="selectAllCheckbox" data-action="bulk-select#toggleAll" class="h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500">
+            <%= @pagy.pages > 1 ? "This page" : "All" %> <span class="text-gray-500">(<%= number_with_delimiter(@total) %> <%= "lead".pluralize(@total) %>)</span></label>
+          <div data-bulk-select-target="actionBar" class="hidden flex flex-wrap items-center gap-2 rounded-lg bg-pink-50 px-3 py-2 flex-1">
+            <span data-bulk-select-target="count" class="mr-auto text-[15px] font-semibold text-gray-900"></span>
+            <%= render "shared/button", text: "Choose these to work", size: "small", name: "do", value: "choose" %>
+            <% if @reps.many? %><%= select_tag :rep, options_for_select(@reps.map { |rep| [ rep.name, rep.id ] }, sales_rep&.id), "aria-label": "Sales rep", class: "px-2 py-1.5 text-sm border border-gray-300 rounded bg-white" %><% end %>
+            <%= render "shared/button", text: (@reps.one? ? "Assign to #{@reps.first.first_name}" : "Assign"), variant: "secondary", size: "small", name: "do", value: "assign" %>
+          </div>
+        </div>
+      <% end %>
+      <section class="bg-white border border-gray-200 rounded-xl divide-y divide-gray-100">
+        <% @leads.each do |lead| %>
+          <div class="flex items-center gap-3 sm:gap-4 px-4 sm:px-5 py-3" data-lead="<%= lead.id %>">
+            <input type="checkbox" name="ids[]" value="<%= lead.id %>" form="bulk" aria-label="Tick <%= lead.name %>" data-bulk-select-target="checkbox" data-action="bulk-select#toggle" class="h-4 w-4 flex-none text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500">
+            <div class="min-w-0 flex-1">
+              <%= link_to lead.name, superadmin_sales_lead_path(lead), class: "block text-[15px] font-semibold text-gray-900 hover:underline break-words" %>
+              <p class="text-sm text-gray-600 break-words"><%= lead.about %></p>
+            </div>
+            <p class="hidden md:block w-[30%] text-sm text-gray-600"><%= sales_next(lead, @next_emails[lead.id]) %></p>
+            <div class="flex items-center justify-end gap-2 sm:w-40 flex-none"><%= sales_stage(lead) %>
+              <%= render "shared/action_menu", id: "lead-#{lead.id}", title: lead.name, label: "Actions for #{lead.name}", fixed: true, items: [
+                    { text: "Open", path: superadmin_sales_lead_path(lead) }, { text: "Edit", path: edit_superadmin_sales_lead_path(lead) },
+                    ({ text: "Choose to work", path: stage_superadmin_sales_lead_path(lead, stage: "chosen"), method: :patch } if lead.stage.in?(%w[new not_now])),
+                    ({ text: "Not a fit", path: stage_superadmin_sales_lead_path(lead, stage: "not_a_fit"), method: :patch } unless lead.won? || lead.stage.in?(%w[not_a_fit unsubscribed])) ].compact %></div>
+          </div>
+        <% end %>
+      </section>
+    </div>
+    <% if @pagy.pages > 1 %>
+      <div class="mt-4 flex items-center justify-between gap-4"><p class="text-sm text-gray-600">Page <%= @pagy.page %> of <%= @pagy.pages %></p>
+        <div class="flex gap-2"><% { "Previous" => @pagy.previous, "Next" => @pagy.next }.each do |words, page| %><% if page %><%= render "shared/button", text: words, variant: "secondary", size: "small", path: superadmin_sales_leads_path(@filters.merge(page: page)) %><% end %><% end %></div></div>
+    <% end %>
+  <% elsif @filters.empty? %>
+    <%= render "shared/empty_state", title: "No leads yet", body: "Add a sheet of organizations, or one by hand.", icon: "people", actions: [ { text: "Add a sheet", path: new_superadmin_sales_sheet_path }, { text: "Add a lead", path: new_superadmin_sales_lead_path } ] %>
+  <% else %>
+    <%= render "shared/empty_state", title: (@filters["calls"] ? "No calls to make today" : "No leads match"), body: (@filters["calls"] ? "Leads with a next step due today show up here." : "Change the filters to see more."), icon: "search", actions: [ { text: "See every lead", path: superadmin_sales_leads_path } ] %>
+  <% end %>
+</div>

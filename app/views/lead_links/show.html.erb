@@ -1,0 +1,16 @@
+<% content_for :title, "CocoScout for #{@lead.name}" %>
+<% words = @offer && Sales::Offer.words(@offer.months_for(@lead)) %>
+<div class="mx-auto max-w-md px-5 py-14 flex flex-col items-center gap-4 text-center">
+  <p class="text-3xl coustard-regular text-pink-600">CocoScout</p>
+  <% if @lead.organization_id %>
+    <h1 class="text-2xl font-bold text-gray-900"><%= @lead.name %> is already on CocoScout</h1>
+    <div class="w-full"><%= render "shared/button", text: "Sign in", size: "medium", path: Sales::Settings.home_url("/signin"), classes: "w-full" %></div>
+  <% else %>
+    <% if @offer && @lead.nonprofit? %><h1 class="text-2xl font-bold text-gray-900 text-balance"><%= words.capitalize %> months of CocoScout with no monthly fee, for <%= @lead.name %></h1>
+    <% elsif @offer %><h1 class="text-2xl font-bold text-gray-900 text-balance"><%= words.capitalize %> months of CocoScout Pro, free for <%= @lead.name %></h1>
+    <% else %><h1 class="text-2xl font-bold text-gray-900 text-balance">CocoScout for <%= @lead.name %></h1><% end %>
+    <p class="text-[15px] text-gray-700"><% if @offer %>Sign up by <%= @offer.ends_on.strftime("%B %-d, %Y") %>. <% end %>Nothing becomes a paid plan unless you choose it.</p>
+    <p class="text-[15px] text-gray-600">You pay 50 cents per paid ticket, card processing at cost, and $3 per performer or $5 per staff member in the months you pay them through CocoScout.</p>
+    <div class="w-full"><%= render "shared/button", text: "Sign up", size: "medium", path: @signup_url, classes: "w-full", data: { turbo: false } %></div>
+  <% end %>
+</div>

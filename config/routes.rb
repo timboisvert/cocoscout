@@ -1,6 +1,22 @@
 # frozen_string_literal: true
 
 Rails.application.routes.draw do
+  # The sales domain (Sales::Settings.host), kept apart from ours: a lead's
+  # own sign-up link, the unsubscribe page, and everything else on to
+  # cocoscout.com.
+  constraints(->(request) { Sales::Settings.host && request.host.delete_prefix("www.") == Sales::Settings.host }) do
+    get  "/l/:token", to: "lead_links#show"
+    get  "/u/:token", to: "sales_unsubscribes#show", constraints: { token: %r{[^/]+} }
+    post "/u/:token", to: "sales_unsubscribes#create", constraints: { token: %r{[^/]+} }
+    post "/u/:token/back", to: "sales_unsubscribes#undo", constraints: { token: %r{[^/]+} }
+    get "/ticketing", to: redirect("https://cocoscout.com/ticketing", status: 302), as: :sales_domain_ticketing
+    root to: redirect("https://cocoscout.com/", status: 302), as: :sales_domain_root
+  end
+  get  "/l/:token",      to: "lead_links#show",            as: "lead_link"
+  get  "/u/:token",      to: "sales_unsubscribes#show",    as: "sales_unsubscribe",  constraints: { token: %r{[^/]+} }
+  post "/u/:token",      to: "sales_unsubscribes#create",  constraints: { token: %r{[^/]+} }
+  post "/u/:token/back", to: "sales_unsubscribes#undo",    as: "sales_resubscribe", constraints: { token: %r{[^/]+} }
+
   root "home#new_landing"
 
   # Utility
@@ -451,6 +467,68 @@ Rails.application.routes.draw do
 
   # Superadmin
   scope "/superadmin" do
+    # Sales (Superadmin::Sales*Controller): leads, their emails, the offer,
+    # and commission. Superadmins only; never shown to an organization.
+    get   "/sales",                           to: "superadmin/sales#index",                    as: "superadmin_sales"
+    get   "/sales/settings",                  to: "superadmin/sales_settings#show",            as: "superadmin_sales_settings"
+    patch "/sales/settings",                  to: "superadmin/sales_settings#update"
+    post  "/sales/pause",                     to: "superadmin/sales_settings#pause",           as: "superadmin_sales_pause"
+    delete "/sales/pause",                    to: "superadmin/sales_settings#resume"
+    post  "/sales/reps",                      to: "superadmin/sales_settings#create_rep",      as: "superadmin_sales_reps"
+    patch "/sales/reps/:id",                  to: "superadmin/sales_settings#update_rep",      as: "superadmin_sales_rep"
+    get   "/sales/reps/:id/inbox",            to: "superadmin/sales_settings#connect",         as: "superadmin_sales_inbox"
+    delete "/sales/reps/:id/inbox",           to: "superadmin/sales_settings#disconnect"
+    get   "/sales/inbox/callback",            to: "superadmin/sales_settings#callback",        as: "superadmin_sales_inbox_callback"
+    post  "/sales/stops",                     to: "superadmin/sales_settings#stop",            as: "superadmin_sales_stops"
+    get   "/sales/offer",                     to: "superadmin/sales_offer#show",               as: "superadmin_sales_offer"
+    patch "/sales/offer",                     to: "superadmin/sales_offer#update"
+    get   "/sales/commission",                to: "superadmin/sales_commission#show",          as: "superadmin_sales_commission"
+    post  "/sales/commission/:id/paid",       to: "superadmin/sales_commission#paid",          as: "superadmin_sales_commission_paid"
+    get   "/sales/emails",                    to: "superadmin/sales_emails#index",             as: "superadmin_sales_emails"
+    get   "/sales/emails/today",              to: "superadmin/sales_emails#today",             as: "superadmin_sales_today"
+    post  "/sales/emails/today/:lead_id/approve", to: "superadmin/sales_emails#approve",       as: "superadmin_sales_approve"
+    post  "/sales/emails/today/:lead_id/skip", to: "superadmin/sales_emails#skip",             as: "superadmin_sales_skip"
+    get   "/sales/emails/follow_ups",         to: "superadmin/sales_emails#follow_ups",        as: "superadmin_sales_follow_ups"
+    patch "/sales/emails/follow_ups/:id",     to: "superadmin/sales_emails#hold",              as: "superadmin_sales_follow_up"
+    get   "/sales/emails/programs/:id",       to: "superadmin/sales_emails#program",           as: "superadmin_sales_program"
+    patch "/sales/emails/programs/:id",       to: "superadmin/sales_emails#update_program"
+    post  "/sales/emails/programs/:id/test",  to: "superadmin/sales_emails#test_program",      as: "superadmin_sales_program_test"
+    get   "/sales/emails/texts",              to: "superadmin/sales_texts#index",              as: "superadmin_sales_texts"
+    post  "/sales/emails/texts",              to: "superadmin/sales_texts#create"
+    get   "/sales/emails/texts/:id/edit",     to: "superadmin/sales_texts#edit",               as: "edit_superadmin_sales_text"
+    patch "/sales/emails/texts/:id",          to: "superadmin/sales_texts#update",             as: "superadmin_sales_text"
+    delete "/sales/emails/texts/:id",         to: "superadmin/sales_texts#destroy"
+    post  "/sales/emails/texts/:id/preview",  to: "superadmin/sales_texts#preview",            as: "superadmin_sales_text_preview"
+    post  "/sales/emails/texts/:id/test",     to: "superadmin/sales_texts#test",               as: "superadmin_sales_text_test"
+    get   "/sales/emails/texts/:id/versions", to: "superadmin/sales_texts#versions",           as: "superadmin_sales_text_versions"
+    post  "/sales/emails/texts/:id/versions/:version_id", to: "superadmin/sales_texts#bring_back", as: "superadmin_sales_text_version"
+    get   "/sales/leads",                     to: "superadmin/sales_leads#index",              as: "superadmin_sales_leads"
+    post  "/sales/leads",                     to: "superadmin/sales_leads#create"
+    get   "/sales/leads/new",                 to: "superadmin/sales_leads#new",                as: "new_superadmin_sales_lead"
+    post  "/sales/leads/bulk",                to: "superadmin/sales_leads#bulk",               as: "bulk_superadmin_sales_leads"
+    get   "/sales/leads/sheets/new",          to: "superadmin/sales_sheets#new",               as: "new_superadmin_sales_sheet"
+    post  "/sales/leads/sheets",              to: "superadmin/sales_sheets#create",            as: "superadmin_sales_sheets"
+    get   "/sales/leads/sheets/:id",          to: "superadmin/sales_sheets#show",              as: "superadmin_sales_sheet"
+    patch "/sales/leads/sheets/:id",          to: "superadmin/sales_sheets#update"
+    delete "/sales/leads/sheets/:id",         to: "superadmin/sales_sheets#destroy"
+    post  "/sales/leads/sheets/:id/answer",   to: "superadmin/sales_sheets#answer",            as: "superadmin_sales_sheet_answer"
+    post  "/sales/leads/sheets/:id/add",      to: "superadmin/sales_sheets#add",               as: "superadmin_sales_sheet_add"
+    get   "/sales/leads/:id",                 to: "superadmin/sales_leads#show",               as: "superadmin_sales_lead"
+    get   "/sales/leads/:id/edit",            to: "superadmin/sales_leads#edit",               as: "edit_superadmin_sales_lead"
+    patch "/sales/leads/:id",                 to: "superadmin/sales_leads#update"
+    delete "/sales/leads/:id",                to: "superadmin/sales_leads#destroy"
+    patch "/sales/leads/:id/stage",           to: "superadmin/sales_leads#stage",              as: "stage_superadmin_sales_lead"
+    patch "/sales/leads/:id/next_step",       to: "superadmin/sales_leads#next_step",          as: "next_step_superadmin_sales_lead"
+    post  "/sales/leads/:id/note",            to: "superadmin/sales_leads#note",               as: "note_superadmin_sales_lead"
+    post  "/sales/leads/:id/contacts",        to: "superadmin/sales_leads#save_contact",       as: "contacts_superadmin_sales_lead"
+    delete "/sales/leads/:id/contacts/:contact_id", to: "superadmin/sales_leads#remove_contact", as: "contact_superadmin_sales_lead"
+    get   "/sales/leads/:id/reply",           to: "superadmin/sales_replies#new",              as: "reply_superadmin_sales_lead"
+    post  "/sales/leads/:id/reply",           to: "superadmin/sales_replies#create"
+    post  "/sales/leads/:id/answered",        to: "superadmin/sales_replies#answered",         as: "answered_superadmin_sales_lead"
+    post  "/sales/leads/:id/link",            to: "superadmin/sales_links#create",             as: "link_superadmin_sales_lead"
+    post  "/sales/matches/:id",               to: "superadmin/sales_links#answer",             as: "superadmin_sales_match"
+    post  "/organizations/:id/sales_rep",     to: "superadmin/sales_links#give_rep",           as: "organization_sales_rep"
+    delete "/organizations/:id/sales_rep",    to: "superadmin/sales_links#end_commission"
     get  "/",                   to: "superadmin#index",               as: "superadmin"
     post "/impersonate",        to: "superadmin#impersonate",         as: "impersonate_user"
     get  "/search_users",       to: "superadmin#search_users",        as: "search_users"

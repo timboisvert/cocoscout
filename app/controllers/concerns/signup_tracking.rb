@@ -38,6 +38,9 @@ module SignupTracking
   # Last touch wins — intent is about what the visitor wants NOW, and the most
   # recent CTA they clicked is the best evidence of that.
   def capture_signup_intent
+    # A sales lead's own link (LeadLinksController): who signed up, and the
+    # free months that come with it.
+    session[:signup_lead] = params[:lead].to_s if params[:lead].to_s.match?(/\A[a-zA-Z0-9]{6,20}\z/)
     intent = params[:intent].to_s
     return unless SIGNUP_INTENTS.include?(intent)
 
