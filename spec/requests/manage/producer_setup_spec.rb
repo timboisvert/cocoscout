@@ -18,7 +18,7 @@ RSpec.describe "The first setup", type: :request do
   after { travel_back }
 
   # Read again each time: the requests change them.
-  def setup = FirstSetup.find_by(user: user)
+  def setup = FirstSetup.where(user: user).order(:id).last
   def organization = setup.organization
   def production = setup.production
 
@@ -179,7 +179,7 @@ RSpec.describe "The first setup", type: :request do
     it "can wait: the organization stays, and Manage opens on it" do
       delete manage_producer_setup_later_path
       expect(response).to redirect_to(manage_path)
-      expect(organization).to be_present
+      expect(setup).to be_open
     end
   end
 
@@ -315,6 +315,152 @@ RSpec.describe "The first setup", type: :request do
       post handle_signin_path, params: { step: "code", code: emailed_code_for(email) }
       get manage_ticketing_path
       expect(response.body).to include("Every date of this show has passed", "Choose dates")
+    end
+  end
+
+  describe "Home's reminder to finish" do
+    def reminder
+      get manage_path
+      page.at_css("[data-setup-reminder]")
+    end
+
+    before do
+      complete_signup(email)
+      as_venue
+    end
+
+    it "asks for the first show, then the tickets, then putting it on sale" do
+      expect(reminder.text).to include("Finish setting up The Little Black Box", "Your venue is saved", "Next, add your first show")
+      expect(reminder.at_css("a[href='#{manage_producer_setup_first_show_path}']")).to be_present
+      expect(page.css("a").map { |link| link["href"] }).to include(manage_course_wizard_start_path)
+
+      post manage_producer_setup_first_show_path, params: { show: show }
+      expect(reminder.text).to include("Finish setting up Friday Night Laughs", "Your show has dates", "Next, set up your tickets")
+
+      post manage_producer_setup_tickets_path, params: { tickets: tickets }
+      expect(reminder.text).to include("Your tickets have prices", "Next, put it on sale")
+      expect(reminder.at_css("a[href='#{manage_producer_setup_ticket_page_path}']")).to be_present
+      expect(page.at_css("[data-intro-guide]")).to be_nil
+    end
+
+    it "is gone for good once it's closed, and the welcome guide takes over" do
+      post manage_producer_setup_first_show_path, params: { show: show }
+      delete manage_producer_setup_reminder_path
+      expect(response).to redirect_to(manage_path)
+      expect(reminder).to be_nil
+      expect(page.at_css("[data-intro-guide=production_next_steps]").text).to include("Welcome to running your venue on CocoScout", "Sell your tickets", "Add your rooms")
+    end
+
+    it "gives way to following sales once the show is on sale" do
+      post manage_producer_setup_first_show_path, params: { show: show }
+      post manage_producer_setup_tickets_path, params: { tickets: tickets }
+      organization.update!(comped_until: 1.year.from_now)
+      post manage_producer_setup_put_on_sale_path
+      expect(reminder).to be_nil
+      expect(page.at_css("[data-intro-guide=production_next_steps]").text).to include("Follow your ticket sales")
+    end
+
+    it "asks for nothing already done another way" do
+      organization.productions.create!(name: "Made in the wizard", casting_source: "talent_pool")
+      expect(reminder).to be_nil
+    end
+
+    it "asks for nothing about tickets answered on the show's own page" do
+      post manage_producer_setup_first_show_path, params: { show: show }
+      production.update!(tickets_mode: "none")
+      expect(reminder).to be_nil
+    end
+
+    it "asks for new dates when every one has passed" do
+      post manage_producer_setup_first_show_path, params: { show: show }
+      production.shows.each { |date| date.update_columns(date_and_time: 1.day.ago) }
+      expect(reminder.text).to include("Every date you entered has passed.", "Choose dates")
+      expect(reminder.text).not_to include("Your show has dates")
+    end
+
+    it "is only for the person whose setup it is" do
+      other = create(:user, password: "Password123!")
+      create(:organization_role, :manager, user: other, organization: organization)
+      post handle_signin_path, params: { email_address: other.email_address, password: "Password123!" }
+      get select_organization_path
+      expect(reminder).to be_nil
+    end
+  end
+
+  describe "another organization" do
+    let(:first) { create(:organization, :pro, name: "The Little Black Box", owner: user) }
+
+    before do
+      complete_signup(email)
+      create(:organization_role, :manager, user: user, organization: first)
+      get select_organization_path
+    end
+
+    def make_another
+      post manage_producer_setup_who_path(new: 1), params: { kind: "producer" }
+      post manage_producer_setup_organization_path(new: 1), params: { name: "Harbor Comedy", time_zone: "America/Chicago" }
+    end
+
+    it "asks what the new one is for, and saves nothing until it's answered" do
+      get new_manage_organization_path
+      expect(response).to redirect_to(manage_producer_setup_who_path(new: 1))
+      follow_redirect!
+      expect(page.css("input[name=kind]").map { |choice| choice["value"] }).to eq(%w[venue producer])
+      expect(response.body).to include("What is your new organization for?", "Each organization has its own team, shows, and plan.", "Cancel")
+      expect(FirstSetup.count).to eq(0)
+    end
+
+    it "makes it beside the first, and goes on with its first show" do
+      expect { make_another }.to change(Organization, :count).by(1)
+      expect(response).to redirect_to(manage_producer_setup_first_show_path)
+      expect(organization).to have_attributes(name: "Harbor Comedy", owner: user)
+      follow_redirect!
+      expect(response).to have_http_status(:ok)
+
+      post manage_producer_setup_first_show_path, params: { show: show, venue_id: venue.id }
+      expect(organization.productions.map(&:name)).to eq([ "Friday Night Laughs" ])
+      expect(first.productions).to be_empty
+    end
+
+    it "keeps each organization's setup apart" do
+      make_another
+      harbor = setup
+      post manage_producer_setup_who_path(new: 1), params: { kind: "producer" }
+      post manage_producer_setup_organization_path(new: 1), params: { name: "Third Street Improv", time_zone: "America/Chicago" }
+      expect(setup).not_to eq(harbor)
+
+      post select_organization_path, params: { id: harbor.organization_id }
+      post manage_producer_setup_first_show_path, params: { show: show, venue_id: venue.id }
+      expect(harbor.reload.production.organization.name).to eq("Harbor Comedy")
+      expect(setup.production).to be_nil
+    end
+
+    it "says the plan is for the new one only" do
+      make_another
+      post manage_producer_setup_first_show_path, params: { show: show, venue_id: venue.id }
+      post manage_producer_setup_tickets_path, params: { tickets: tickets }
+      get manage_producer_setup_ticket_page_path
+      expect(page.at_css("[data-other-plans]").text).to eq("This plan is for Harbor Comedy only. The Little Black Box keeps its own plan and its own bill.")
+    end
+
+    it "leaves nothing behind when they cancel" do
+      post manage_producer_setup_who_path(new: 1), params: { kind: "venue" }
+      expect { delete manage_producer_setup_later_path(new: 1) }.to change(FirstSetup, :count).by(-1)
+      expect(response).to redirect_to(manage_path)
+    end
+
+    it "stops at the organization for someone connecting a contract, and goes back to it" do
+      get new_manage_organization_path(contract: 42)
+      follow_redirect!
+      expect(response.body).to include("Step 1 of 2")
+      post manage_producer_setup_who_path(new: 1, contract: 42), params: { kind: "producer" }
+      expect(response).to redirect_to(manage_producer_setup_organization_path(new: 1, contract: 42))
+      follow_redirect!
+      expect(response.body).to include("Step 2 of 2", "Create the organization")
+      expect(response.body).not_to include("choose its venue next")
+      post manage_producer_setup_organization_path(new: 1), params: { name: "Harbor Comedy" }
+      expect(response).to redirect_to(my_connect_contract_path(42))
+      expect(setup).not_to be_open
     end
   end
 

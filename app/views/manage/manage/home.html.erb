@@ -10,6 +10,10 @@
     <div class="mb-4 sm:mb-6"><%= render "shared/whats_new/card", item: @whats_new_card %></div>
   <% end %>
 
+  <%# They stopped partway through a first setup: the way back to it. The
+      welcome guide waits until this is gone. %>
+  <%= render "manage/manage/setup_reminder", setup: @setup_to_finish if @setup_to_finish %>
+
   <% if @production_dashboards.any? %>
     <%# Actions (one line per thing waiting), the welcome guide, then the
         week show by show (one day at a time on a phone). %>
@@ -33,19 +37,40 @@
           place to start. Here are the paths most producers take first:
         </p>
       HTML
+      title = "Welcome to running your production on CocoScout"
+      selling = Current.organization.ticketing_profile&.enabled?
+      tickets = { icon: "ticket", text: selling ? "Follow your ticket sales" : "Sell your tickets", path: manage_ticketing_path,
+                  description: selling ? "See every order, and what each date has sold." : "Use your own ticket page and checkout." }
+      tickets = nil unless module_access?(:ticketing)
+      people = { icon: "user-plus", text: "Invite your people", description: "Bring in your performers and staff", path: manage_contacts_path }
+      cards = [
+        { icon: "calendar", text: "Schedule your shows", description: "Put dates on the calendar — everything else points at them", path: manage_shows_new_wizard_path },
+        { icon: "clipboard-list", text: "Run auditions", description: "Collect sign-ups, review, and build your cast", path: manage_signups_auditions_new_wizard_path },
+        { icon: "user-group", text: "Cast your shows", description: "Assign people to roles, show by show", path: manage_casting_path },
+        people, tickets
+      ]
+      # A venue starts with its ticket sales; its shows are usually cast by
+      # whoever produces them (Tim, 2026-12-16).
+      at_a_venue = FirstSetup.exists?(organization: Current.organization, kind: "venue")
+      if at_a_venue
+        title = "Welcome to running your venue on CocoScout"
+        next_steps_body = tag.p("#{tickets && selling ? "Your ticket sales, your calendar, and your people" : "Your calendar and your people"} are all here. These are good places to start.")
+        cards = [
+          tickets,
+          { icon: "calendar", text: "Schedule your shows", description: "Put more dates on the calendar.", path: manage_shows_new_wizard_path },
+          { icon: "building", text: "Add your rooms", description: "Name each room at your venue.", path: section_manage_organization_path(Current.organization, section: "locations") },
+          people.merge(description: "Bring in your staff and your performers.")
+        ]
+      end
     %>
     <%= render "shared/intro_guide",
           guide_key: "production_next_steps",
           variant: "welcome",
           default_visible: @productions.any? && runs_own_production,
-          title: "Welcome to running your production on CocoScout",
+          title: title,
           body: next_steps_body,
-          cards: [
-            { icon: "calendar", text: "Schedule your shows", description: "Put dates on the calendar — everything else points at them", path: manage_shows_new_wizard_path },
-            { icon: "clipboard-list", text: "Run auditions", description: "Collect sign-ups, review, and build your cast", path: manage_signups_auditions_new_wizard_path },
-            { icon: "user-group", text: "Cast your shows", description: "Assign people to roles, show by show", path: manage_casting_path },
-            { icon: "user-plus", text: "Invite your people", description: "Bring in your performers and staff", path: manage_contacts_path }
-          ] %>
+          cards: cards.compact,
+          wide_cards: at_a_venue unless @setup_to_finish %>
 
     <%# The week, show by show (Design B, Tim 2026-10-27). %>
     <%= render "manage/manage/home_week" %>
@@ -59,6 +84,16 @@
     <%# No production yet, and still something waiting: a contract to sign,
         a payment due (ContractToDos). %>
     <%= render "manage/manage/actions" if @home_status.any? %>
+    <% if @setup_to_finish %>
+      <%# The reminder above is the way to a first show. %>
+      <h2 class="mt-6 sm:mt-7 mb-3 text-base font-semibold text-gray-900">Teaching a course instead?</h2>
+      <div class="grid sm:grid-cols-2 gap-3">
+        <%= link_to manage_course_wizard_start_path, class: "flex items-start gap-3.5 p-[18px] bg-white border border-gray-200 rounded-xl hover:border-pink-300 transition-colors" do %>
+          <span class="flex-none w-[42px] h-[42px] rounded-[10px] bg-pink-50 text-pink-600 flex items-center justify-center"><%= render "shared/module_header_icon", icon: "book" %></span>
+          <span class="min-w-0"><span class="block text-base font-semibold text-gray-900">Create a course</span><span class="block mt-0.5 text-sm text-gray-600">For workshops and classes, with registration and payments.</span></span>
+        <% end %>
+      </div>
+    <% else %>
     <!-- Empty state: new org, no productions yet -->
     <div class="max-w-2xl mx-auto mt-10">
       <div class="text-center mb-8">
@@ -115,5 +150,6 @@
         </p>
       </div>
     </div>
+    <% end %>
   <% end %>
 </div>

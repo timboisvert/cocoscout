@@ -1131,6 +1131,7 @@ Rails.application.routes.draw do
     post   "/setup/put-on-sale",  to: "producer_setup#put_on_sale",       as: "producer_setup_put_on_sale"
     get    "/setup/on-sale",      to: "producer_setup#on_sale",           as: "producer_setup_on_sale"
     delete "/setup/later",        to: "producer_setup#later",             as: "producer_setup_later"
+    delete "/setup/reminder",     to: "producer_setup#close_reminder",    as: "producer_setup_reminder"
 
     # Productions > Wizard
     get    "/productions/new",                to: "production_wizard#name",          as: "productions_wizard"
@@ -1575,10 +1576,7 @@ Rails.application.routes.draw do
     get "/contacts/people/:id", to: "people#show", as: "contacts_person"
     patch "/contacts/people/:id", to: "people#update", as: "update_contacts_person"
 
-    resources :organizations, except: %i[edit] do
-      collection do
-        get :setup_guide
-      end
+    resources :organizations, except: %i[edit create] do
       member do
         get :confirm_delete
         post :transfer_ownership

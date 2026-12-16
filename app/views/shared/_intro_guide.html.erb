@@ -18,6 +18,8 @@
                                    rendered as the boxed shared/module_actions
                                    grid. Use instead of (or after) a step list
                                    when the guide is a launchpad, not a how-to.
+      wide_cards      (optional) — the cards two across, white, with their
+                                   words in full.
       variant         (optional) — "standard" (default) or "welcome": bigger
                                    coustard title on a soft pink wash, for the
                                    home-page greeting.
@@ -65,7 +67,7 @@
     </div>
     <% if cards.any? %>
       <div class="mt-5">
-        <%= render "shared/module_actions", actions: cards %>
+        <%= render "shared/module_actions", actions: cards, wide: local_assigns[:wide_cards] %>
       </div>
     <% end %>
     <% if actions.any? || dismiss_text.present? %>

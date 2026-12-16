@@ -4,7 +4,7 @@
     and one pink button.
 
     Locals:
-      step       1 to 5
+      step       1 to 5 (1 or 2 when a contract is waiting for the organization)
       name       what this step is about, at the right of the bar
       title, sub the question, and a line under it (optional)
       url        where the step's form goes; the block is the form's fields
@@ -17,6 +17,7 @@
 <% content_for :title, "#{name} | Set up CocoScout" %>
 <% back = local_assigns[:back] %>
 <% later = local_assigns[:later] %>
+<% steps = @contract_id ? 2 : 5 %>
 <% quiet = "min-h-11 px-3 inline-flex items-center text-sm text-gray-600 hover:text-gray-900 bg-transparent border-0 cursor-pointer" %>
 <div class="min-h-screen bg-gradient-to-b from-pink-50/70 via-white to-white">
   <div class="max-w-2xl mx-auto px-4 sm:px-6 pt-6 sm:pt-9 pb-12">
@@ -25,11 +26,11 @@
 
     <div class="mb-7 sm:mb-9">
       <div class="flex items-center justify-between gap-4 mb-2 text-xs">
-        <span class="font-semibold uppercase tracking-wider text-pink-700">Step <%= step %> of 5</span>
+        <span class="font-semibold uppercase tracking-wider text-pink-700">Step <%= step %> of <%= steps %></span>
         <span class="text-gray-600"><%= name %></span>
       </div>
       <div class="flex gap-1.5" aria-hidden="true">
-        <% (1..5).each do |i| %><div class="h-1 flex-1 rounded-full <%= i <= step ? "bg-pink-500" : "bg-gray-200" %>"></div><% end %>
+        <% (1..steps).each do |i| %><div class="h-1 flex-1 rounded-full <%= i <= step ? "bg-pink-500" : "bg-gray-200" %>"></div><% end %>
       </div>
     </div>
 
@@ -54,7 +55,7 @@
     <% if back || later %>
       <div class="flex justify-center gap-3 mt-2.5">
         <% if back %><%= link_to "Back", back, class: quiet %><% end %>
-        <% if later %><%= button_to later, manage_producer_setup_later_path, method: :delete, class: quiet %><% end %>
+        <% if later %><%= button_to later, manage_producer_setup_later_path(draft_params), method: :delete, class: quiet %><% end %>
       </div>
     <% end %>
     <%= local_assigns[:after] %>

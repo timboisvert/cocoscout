@@ -77,7 +77,7 @@
       <%= render "shared/button", text: "Back", variant: "secondary", size: "medium", path: contract_home %>
     <% end %>
     <% if none_yet %>
-      <%= render "shared/button", text: "Create your organization", variant: "primary", size: "medium", path: new_manage_organization_path %>
+      <%= render "shared/button", text: "Create your organization", variant: "primary", size: "medium", path: new_manage_organization_path(contract: @contract.id) %>
     <% else %>
       <%= render "shared/button", text: "Continue", variant: "primary", size: "medium",
             path: my_connect_contract_production_path(@contract) %>

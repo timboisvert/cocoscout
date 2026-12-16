@@ -131,6 +131,7 @@ module Manage
                             incoming_overdue: todo.incoming.overdue_count.to_i, incoming_overdue_amount: todo.incoming.overdue_amount }
       end
       @home_status = home_status_items(pro_manager)
+      @setup_to_finish = FirstSetup.to_remind(Current.user, Current.organization)
 
       set_whats_new("production_teams")
       render "home"

@@ -3,7 +3,7 @@
 module Manage
   class OrganizationsController < Manage::ManageController
     before_action :set_organization, only: %i[ show update destroy transfer_ownership remove_logo confirm_delete time_zone change_time_zone ]
-    skip_before_action :show_manage_sidebar, only: %i[ new create index ]
+    skip_before_action :show_manage_sidebar, only: %i[ new index ]
     before_action :ensure_user_is_owner, only: %i[destroy transfer_ownership confirm_delete]
     before_action :ensure_user_can_manage, only: %i[ show update remove_logo time_zone change_time_zone ]
 
@@ -47,35 +47,10 @@ module Manage
       load_section_data
     end
 
+    # The first setup's own screens (Tim, 2026-12-16). `contract`: the
+    # contract they're creating it to connect.
     def new
-      @organization = Organization.new
-    end
-
-    def create
-      @organization = Organization.new(organization_params)
-      @organization.owner = Current.user
-
-      if @organization.save
-        # Assign creator as manager via organization role
-        OrganizationRole.create!(user: Current.user, organization: @organization, company_role: "manager")
-
-        ensure_person_in_organization!(@organization)
-
-        # Set as current organization
-        session[:current_organization_id] ||= {}
-        session[:current_organization_id][Current.user&.id.to_s] = @organization.id
-
-        # If they chose Pro at signup, take them straight into checkout. The org
-        # stays on the free tier until Stripe confirms the subscription.
-        if params[:plan] == "pro"
-          interval = %w[month year].include?(params[:interval]) ? params[:interval] : "year"
-          redirect_to manage_billing_path(upgrade: interval) and return
-        end
-
-        redirect_to_intent_or(manage_path, notice: "#{@organization.name} was successfully created")
-      else
-        render :new, status: :unprocessable_content
-      end
+      redirect_to manage_producer_setup_who_path(new: 1, contract: params[:contract].presence&.to_i)
     end
 
     def update
@@ -164,8 +139,6 @@ module Manage
       redirect_to manage_organization_path(@organization),
                   notice: "Ownership transferred to #{new_owner.person&.name || new_owner.email_address}"
     end
-
-    def setup_guide; end
 
     private
 

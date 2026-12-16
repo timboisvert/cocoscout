@@ -5,7 +5,9 @@ module Manage
   # CocoScout?" to their first show on sale: who they are, their venue or
   # organization, their first show, its tickets, and their ticket page, where
   # Pro is explained and started. Each step saves, and "I'll do this later"
-  # keeps what's there. Anyone already on a team uses the normal pages.
+  # keeps what's there. Anyone already on a team uses the normal pages, unless
+  # they chose "Create an organization": the same screens with `new` in the
+  # address until the organization is made, and its own setup after that.
   class ProducerSetupController < Manage::ManageController
     include Manage::ProCheckout
 
@@ -24,15 +26,15 @@ module Manage
     def who; end
 
     def save_who
-      return leave_for_my if params[:kind] == "performer"
+      return leave_for_my if params[:kind] == "performer" && !@another
 
       unless params[:kind].in?(FirstSetup::KINDS)
         @errors = { "kind" => "Choose one to continue." }
         return render :who, status: :unprocessable_content
       end
       # A producer turned venue still has the venue to choose.
-      @setup.update!(kind: params[:kind])
-      redirect_to manage_producer_setup_organization_path
+      @setup.update!(kind: params[:kind], answers: @setup.answers.merge("another" => @another, "contract_id" => @contract_id).compact)
+      redirect_to manage_producer_setup_organization_path(draft_params)
     end
 
     def organization
@@ -53,6 +55,10 @@ module Manage
       end
       ensure_person_in_organization!(@setup.organization)
       make_current(@setup.organization)
+      if @contract_id
+        @setup.finish! if @setup.open?
+        return redirect_to(my_connect_contract_path(@contract_id), notice: "#{@setup.organization.name} is ready.")
+      end
       redirect_to manage_producer_setup_first_show_path
     rescue FirstSetup::Invalid => e
       again :organization, e
@@ -122,6 +128,7 @@ module Manage
       @listing = @setup.first_listing
       @pro = @setup.organization.feature_available?(:ticketing)
       @bill = FirstSetup.first_bill
+      @also_on_pro = @pro || !@another ? [] : other_organizations_on_pro
       return unless @listing.nil?
 
       redirect_to manage_producer_setup_first_show_path, alert: "Every date of this show has passed. Choose new dates."
@@ -154,25 +161,41 @@ module Manage
     # Everything entered so far stays. With tickets still to finish, the show
     # waits on Ticketing's own list; with no organization yet, back to My.
     def later
-      return leave_for_my if @setup.organization.nil?
+      return cancel if @setup.organization.nil?
 
       Current.user.activate_guide!(:production_next_steps) if @setup.production
       return redirect_to(manage_ticketing_path) if @setup.tickets_ready?
 
-      @setup.finish! if @setup.production.nil?
       redirect_to_intent_or(manage_path, notice: "#{@setup.organization.name} is ready. Finish the rest whenever you like.")
+    end
+
+    # The X on Home's reminder: it's gone for good, and the rest stays.
+    def close_reminder
+      @setup.update!(reminder_closed_at: Time.current)
+      redirect_to manage_path, status: :see_other
     end
 
     private
 
     def load_setup
-      @setup = FirstSetup.for(Current.user)
+      @setup = params[:new].present? ? FirstSetup.draft_for(Current.user) : FirstSetup.for(Current.user, organization: Current.organization)
+      @another = @setup.organization ? @setup.another? : Current.user.accessible_organizations.any?
+      # On the first screen it comes from the address; from then on it's saved.
+      asked = action_name.in?(%w[show who save_who]) && @setup.organization.nil?
+      @contract_id = asked ? params[:contract].presence&.to_i : @setup.contract_id
     end
+
+    # What keeps these pages on the organization being made.
+    def draft_params
+      params[:new].present? && @setup.organization.nil? ? { new: 1, contract: @contract_id }.compact : {}
+    end
+    helper_method :draft_params
 
     # For someone with no organization, or on their way through this one. Its
     # last screen stays open once it's done.
     def ensure_first_run
       return if Current.user.accessible_organizations.none?
+      return if params[:new].present? && @setup.organization.nil?
 
       organization = @setup.organization
       mine = organization && Current.user.accessible_organizations.exists?(id: organization.id) && organization.manageable_by?(Current.user)
@@ -198,8 +221,8 @@ module Manage
 
     def step_path(step)
       case step
-      when :who then manage_producer_setup_who_path
-      when :organization then manage_producer_setup_organization_path
+      when :who then manage_producer_setup_who_path(draft_params)
+      when :organization then manage_producer_setup_organization_path(draft_params)
       when :show then manage_producer_setup_first_show_path
       when :tickets then manage_producer_setup_tickets_path
       else manage_producer_setup_ticket_page_path
@@ -239,6 +262,19 @@ module Manage
         return redirect_to(manage_billing_path(upgrade: plan["interval"]))
       end
       redirect_to_intent_or(manage_path, notice: "#{@setup.production.name} is ready!")
+    end
+
+    # Out of a setup with nothing made: back to where they came from.
+    def cancel
+      return leave_for_my unless @another || @contract_id
+
+      @setup.destroy! if @setup.persisted?
+      redirect_to @contract_id ? my_connect_contract_path(@contract_id) : manage_path
+    end
+
+    def other_organizations_on_pro
+      theirs = Organization.where(owner: Current.user).or(Organization.where(id: Current.user.organization_roles.where(company_role: "manager").select(:organization_id)))
+      theirs.where.not(id: @setup.organization_id).order(:name).select(&:on_paid_plan?)
     end
 
     # Not manage_path: with no organization that goes through the

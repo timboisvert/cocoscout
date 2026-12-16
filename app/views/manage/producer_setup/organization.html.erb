@@ -1,14 +1,18 @@
 <%
   input = "block w-full min-h-[46px] px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-base text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
   at_a_venue = @setup.venue?
+  unmade = @setup.organization.nil?
+  # A contract is waiting for the organization: no show comes next.
+  show_next = @contract_id.nil?
 %>
-<%= tag.div data: at_a_venue ? { controller: "setup-venue", setup_venue_search_url_value: search_venues_path, setup_venue_url_value: manage_producer_setup_venue_path, setup_venue_window_value: "setup-new-venue" } : { controller: "setup-organization" } do %>
+<%= tag.div data: at_a_venue ? { controller: "setup-venue", setup_venue_search_url_value: search_venues_path, setup_venue_url_value: manage_producer_setup_venue_path(draft_params), setup_venue_window_value: "setup-new-venue" } : { controller: "setup-organization" } do %>
   <%= render layout: "manage/producer_setup/step", locals: {
-        step: 2, name: at_a_venue ? "Your venue" : "Your organization",
-        title: at_a_venue ? "Which venue is yours?" : "What's your organization called?",
+        step: 2, name: unmade && @another ? "New organization" : (at_a_venue ? "Your venue" : "Your organization"),
+        title: at_a_venue ? "Which venue is yours?" : "What's your #{"new " if @another}organization called?",
         sub: at_a_venue ? (@venue ? nil : "Start entering its name. If it's already on CocoScout, you can choose it here.") : "It can be a company, a team, or your own name.",
         sub_data: at_a_venue ? { setup_venue_target: "before" } : {},
-        url: manage_producer_setup_organization_path, back: manage_producer_setup_who_path, later: "I'll do this later",
+        url: manage_producer_setup_organization_path(draft_params), back: manage_producer_setup_who_path(draft_params),
+        later: unmade && (@another || @contract_id) ? "Cancel" : "I'll do this later", next_text: ("Create the organization" if @contract_id),
         hide_next: at_a_venue && @venue.nil?, next_data: at_a_venue ? { setup_venue_target: "after" } : {} } do %>
     <% if at_a_venue %>
       <%= render "manage/producer_setup/venue", label: "Name of the venue", venue: @venue, time_zone: @time_zone.presence || @venue&.time_zone || TimeZones.default %>
@@ -16,18 +20,18 @@
         <label for="name" class="block text-sm font-medium text-gray-700 mb-1.5">Your organization's name</label>
         <%= text_field_tag :name, @name, maxlength: 120, autocomplete: "organization", class: input, data: { setup_venue_target: "organization" } %>
         <%= render "manage/producer_setup/error", field: "name" %>
-        <p class="mt-1.5 text-sm text-gray-600">Buyers will see this name on their tickets. It can be different from the venue's name, and you'll name your show next.</p>
+        <p class="mt-1.5 text-sm text-gray-600">Buyers will see this name on their tickets. It can be different from the venue's name<%= ", and you'll name your show next" if show_next %>.</p>
       </div>
     <% else %>
       <label for="name" class="block text-sm font-medium text-gray-700 mb-1.5" data-setup-organization-target="label" data-other="Name of the show">Organization's name</label>
       <%= text_field_tag :name, @name, maxlength: 120, autocomplete: "organization", class: input %>
       <%= render "manage/producer_setup/error", field: "name" %>
-      <p class="mt-1.5 text-sm text-gray-600" data-setup-organization-target="hint" data-other="Buyers will see this name on their tickets. Your organization will have the same name, and you can change it later.">Buyers will see this name on their tickets. You'll name your show and choose its venue next.</p>
+      <p class="mt-1.5 text-sm text-gray-600" data-setup-organization-target="hint" data-other="Buyers will see this name on their tickets. Your organization will have the same name, and you can change it later.">Buyers will see this name on their tickets.<%= " You'll name your show and choose its venue next." if show_next %></p>
       <%= hidden_field_tag :show_name_too, "", id: nil, data: { setup_organization_target: "same" } %>
       <% if @setup.organization.nil? %>
         <%= hidden_field_tag :time_zone, "", id: nil, data: { setup_organization_target: "zone" } %>
       <% end %>
-      <% if @setup.production.nil? %>
+      <% if @setup.production.nil? && show_next %>
         <div class="mt-3 flex [&>*]:w-full sm:[&>*]:w-auto">
           <%= render "shared/button", text: "I only have one show, so use its name", variant: "secondary", size: "small", type: :button, classes: "min-h-11",
                 data: { action: "click->setup-organization#sameName", setup_organization_target: "button", other: "Enter a name for the organization instead" } %>

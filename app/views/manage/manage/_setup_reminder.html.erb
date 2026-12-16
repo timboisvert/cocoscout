@@ -1,0 +1,44 @@
+<%# Home's reminder for someone who stopped partway through a first setup
+    (FirstSetup.to_remind; the screens Tim approved on 2026-12-16): what's
+    done, the next step, and one button back to it. The X closes it for good.
+    Local: setup %>
+<%
+  production = setup.production
+  step = setup.next_step
+  dates = step.in?(%i[tickets page]) && setup.dates_passed?
+  step = :dates if dates
+  next_title, line, button, path = {
+    show: [ "Next, add your first show", "Enter its name, its dates, and the time it starts.", "Add your first show", manage_producer_setup_first_show_path ],
+    dates: [ "Next, choose new dates", "Every date you entered has passed.", "Choose dates", manage_producer_setup_first_show_path ],
+    tickets: [ "Next, set up your tickets", "Choose how people get tickets, and what they cost.", "Set up tickets", manage_producer_setup_tickets_path ],
+    page: [ "Next, put it on sale", "Nobody can purchase a ticket until you do.", "Put it on sale", manage_producer_setup_ticket_page_path ]
+  }.fetch(step)
+  done = if setup.tickets_ready?
+    [ ("Your show has dates" unless dates), "Your tickets have prices", ("Your ticket page is ready" unless dates) ]
+  else
+    [ ("Your organization is ready" unless production), ("Your venue is saved" if setup.location), ("Your show has dates" if production && !dates) ]
+  end.compact
+%>
+<section class="mb-[18px] sm:mb-6 bg-white border border-pink-200 rounded-2xl shadow-sm overflow-hidden" aria-labelledby="setup-reminder-title" data-setup-reminder="<%= step %>">
+  <div class="px-4 sm:px-[22px] py-[18px] sm:py-5">
+    <div class="flex items-start gap-3">
+      <h2 id="setup-reminder-title" class="flex-1 min-w-0 text-lg font-semibold leading-snug text-gray-900 break-words">Finish setting up <%= production&.name || setup.organization.name %></h2>
+      <%= button_to manage_producer_setup_reminder_path, method: :delete, form_class: "flex-none -my-2.5 -mr-3", "aria-label": "Close this reminder", title: "Close this reminder",
+            class: "w-11 h-11 flex items-center justify-center bg-transparent border-0 text-gray-500 hover:text-gray-700 cursor-pointer" do %>
+        <svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+      <% end %>
+    </div>
+    <ul class="mt-2.5 flex flex-col sm:flex-row sm:flex-wrap gap-1.5 sm:gap-x-5">
+      <% done.each do |words| %>
+        <li class="flex items-center gap-[7px] text-sm text-gray-700"><span class="flex-none text-green-700"><%= render "manage/producer_setup/icon", icon: "check", class: "w-4 h-4" %></span><%= words %></li>
+      <% end %>
+    </ul>
+  </div>
+  <div class="px-4 sm:px-[22px] py-4 border-t border-pink-200 bg-pink-50/60 flex flex-col sm:flex-row sm:items-center gap-3.5 sm:gap-5">
+    <div class="flex-1 min-w-0">
+      <div class="text-base font-semibold text-gray-900"><%= next_title %></div>
+      <p class="mt-0.5 text-sm text-gray-600"><%= line %></p>
+    </div>
+    <div class="flex-none flex [&>*]:w-full sm:[&>*]:w-auto"><%= render "shared/button", text: button, path: path, variant: "primary", size: "medium", classes: "min-h-11 justify-center" %></div>
+  </div>
+</section>

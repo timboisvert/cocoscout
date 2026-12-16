@@ -6,8 +6,9 @@
 #
 # Each step saves real records: the organization with its venue and time
 # zone, then the production with its dates, then its ticket types. Going back
-# changes those same records. One row per person remembers what was answered,
-# so they can leave and finish another day. Nothing is on sale, and Pro isn't
+# changes those same records. One row per organization remembers what was
+# answered, so they can leave and finish another day. Someone who already has an
+# organization sets up another the same way ("another" in its answers). Nothing is on sale, and Pro isn't
 # requested, until "Put it on sale".
 class FirstSetup < ApplicationRecord
   KINDS = %w[venue producer].freeze
@@ -37,14 +38,31 @@ class FirstSetup < ApplicationRecord
 
   validates :kind, inclusion: { in: KINDS }, allow_nil: true
 
-  # This person's setup, ready to go on with. One that ended, and whose
+  # The setup this person goes on with: the one of the organization they're
+  # in, or a new one.
+  def self.for(user, organization: nil)
+    mine = where(user: user)
+    return mine.find_by(organization: organization) || draft_for(user) if organization
+
+    mine.where(organization: user.accessible_organizations).order(:id).last || draft_for(user)
+  end
+
+  # The setup with no organization yet. One that ended, and whose
   # organization is gone, starts over.
-  def self.for(user)
-    setup = find_or_initialize_by(user: user)
-    if setup.organization.nil? && (setup.finished_at || setup.production_id)
-      setup.assign_attributes(kind: nil, location: nil, production: nil, answers: {}, sale_requested_at: nil, finished_at: nil)
+  def self.draft_for(user)
+    setup = where(user: user, organization: nil).order(:id).last || new(user: user)
+    if setup.finished_at || setup.production_id
+      setup.assign_attributes(kind: nil, location: nil, production: nil, answers: {}, sale_requested_at: nil, finished_at: nil, reminder_closed_at: nil)
     end
     setup
+  end
+
+  # The setup Home reminds this person to finish: theirs, not closed, and
+  # still the way to a show on sale. Someone who added a show or answered
+  # about tickets somewhere else in CocoScout has nothing left to finish here.
+  def self.to_remind(user, organization)
+    setup = unfinished.where(reminder_closed_at: nil).find_by(user: user, organization: organization)
+    setup if setup&.left_to_finish?
   end
 
   # Pro has started for an organization, from the page they came back to or
@@ -85,6 +103,23 @@ class FirstSetup < ApplicationRecord
 
     tickets_ready? ? :page : :tickets
   end
+
+  def left_to_finish?
+    return false unless open? && organization
+    return organization.productions.none? if production.nil?
+
+    !on_sale? && !production.archived? && !production.tickets_mode.in?(%w[elsewhere none]) && !organization.ticketing_profile&.enabled?
+  end
+
+  # Every date entered has passed, or none is left.
+  def dates_passed? = production.present? && production.shows.where(canceled: false, date_and_time: Time.current..).none?
+
+  # For someone who already had an organization, or was on a team.
+  def another? = answers["another"] == true
+
+  # The contract they're creating an organization to connect: it needs the
+  # organization only, so the setup ends there.
+  def contract_id = answers["contract_id"]
 
   def answer(step) = answers.fetch(step.to_s, {})
 

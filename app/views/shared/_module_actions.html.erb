@@ -4,17 +4,19 @@
 
   Locals:
     actions: array of { icon:, text:, description:, path:, data:, badge:, locked:, feature: }
+    wide: two across at most, white, with each description in full (optional)
 %>
 <% actions ||= [] %>
+<% wide = local_assigns[:wide] %>
 <% if actions.any? %>
   <%# One full-width card a row on a phone, two from a small tablet up. %>
-  <div class="grid grid-cols-1 sm:grid-cols-2 <%= actions.size.in?([ 5, 6 ]) ? 'md:grid-cols-3' : 'md:grid-cols-4' %> gap-2 sm:gap-3">
+  <div class="grid grid-cols-1 sm:grid-cols-2 <%= (actions.size.in?([ 5, 6 ]) ? 'md:grid-cols-3' : 'md:grid-cols-4') unless wide %> gap-2 sm:gap-3">
     <% actions.each do |action| %>
       <% action_data = action[:data] || {} %>
       <% if action[:locked] && action[:feature].present? %>
         <% action_data = action_data.merge(action: "click->upgrade-modal#open", upgrade_feature: action[:feature]) %>
       <% end %>
-      <%= link_to action[:path], class: "relative flex items-center gap-3 p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors border border-gray-200#{action[:locked] ? ' opacity-90' : ''}", data: action_data do %>
+      <%= link_to action[:path], class: "relative flex items-center gap-3 p-3 #{wide ? 'bg-white hover:bg-pink-50' : 'bg-gray-50 hover:bg-gray-100'} rounded-lg transition-colors border border-gray-200#{action[:locked] ? ' opacity-90' : ''}", data: action_data do %>
         <%# Pro feature you already have access to (paid plan): a quiet corner tag.
             When locked (free plan) the inline lock + "Pro" below handles it. %>
         <% if action[:feature].present? && !action[:locked] %>
@@ -34,7 +36,7 @@
             <% end %>
           </div>
           <% if action[:description].present? %>
-            <div class="text-xs text-gray-500 truncate"><%= action[:locked] ? "Pro" : action[:description] %></div>
+            <div class="<%= wide ? "text-[13px] text-gray-600" : "text-xs text-gray-500 truncate" %>"><%= action[:locked] ? "Pro" : action[:description] %></div>
           <% end %>
         </div>
       <% end %>
