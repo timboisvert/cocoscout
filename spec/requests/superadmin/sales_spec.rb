@@ -34,6 +34,16 @@ RSpec.describe "Superadmin sales", type: :request do
       end
     end
 
+    it "explains the limit wherever it's shown" do
+      [ superadmin_sales_path, superadmin_sales_emails_path, superadmin_sales_today_path ].each do |path|
+        get path
+        page = Nokogiri::HTML(response.body)
+        window = page.at_css("[data-controller='help-modal']")
+        expect(window.at_css("button[data-action='click->help-modal#open']").text.strip).to eq("Why?")
+        expect(window.at_css("[data-help-modal-target='modal']").text.squish).to include("10 emails per working day, then go to 15, 20, 25, and 30")
+      end
+    end
+
     it "changes a text, and shows it as it's written" do
       text = Sales::Texts.for_step(SalesProgram.find_by(key: "comedy"), 2)
       post superadmin_sales_text_preview_path(text), params: { body: "Hello {{organization}}. <b>x</b>" }

@@ -65,7 +65,7 @@
         <p class="text-[15px] text-gray-700 mb-3">These go out by themselves, in the same thread. Each one is checked again for a reply just before it is sent.</p>
         <%= render "shared/button", text: "Look through them", variant: "secondary", size: "small", path: superadmin_sales_follow_ups_path %>
       <% end %>
-      <%= sales_card "How many go out" do %>
+      <%= sales_card "How many go out", right: render("superadmin/sales_emails/why_limit") do %>
         <p class="text-[15px] text-gray-700">At most <%= @day.most %> today and <%= @day.week_most %> this week: first emails, follow-ups, and new emails written by hand in the inbox. So far, <%= @day.sent_today %> went out today and <%= @day.sent_this_week %> this week. Sales emails are spread between 10:00 AM and 3:00 PM where each lead is.</p>
       <% end %>
     </div>

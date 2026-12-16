@@ -1,0 +1,22 @@
+<%# "Why?" beside the sales emails' limit: how Google treats a new inbox, for
+    the sales rep (Tim, 2026-12-16: "educate them a little on how Google works
+    and why we need to do this"). What it says of Google is from Google's email
+    sender guidelines, support.google.com/mail/answer/81126; the numbers per
+    day are ours (Sales::Day::MOST). %>
+<div data-controller="help-modal" class="inline-block">
+  <%= render "shared/button", text: "Why?", variant: "secondary", size: "small", type: :button, data: { action: "click->help-modal#open" } %>
+  <%= render layout: "shared/help_modal", locals: { title: "Why we send only a few at a time" } do %>
+    <div class="space-y-4 text-[15px] leading-relaxed text-gray-700 text-left">
+      <% [
+        [ "Google is deciding whether to trust us", "Gmail looks at who an email is from before it chooses the inbox or the spam folder. Our sales inbox is new, so it has no history for Google to go by. Every email we send now builds that history." ],
+        [ "A sudden jump looks like spam", "Google's advice is to start low, send steadily, and raise the number slowly. When a new sender sends a lot at once, its emails can be slowed down, turned away, or marked as spam." ],
+        [ "A bad start is hard to undo", "Google wants fewer than 1 spam report for every 1,000 emails. We send so few that a single report puts us over that. After reports like that, our later emails are more likely to be marked as spam too, even the ones people would want, and recovering takes time." ],
+        [ "So we go up in steps", "We start at #{Sales::Day::MOST.first} emails per working day, then go to #{Sales::Day::MOST.drop(1).to_sentence}. The number goes up after a week that sent at least half of its limit, so steady weeks get us there fastest. Google doesn't publish exact numbers. These are ours, and they are careful on purpose." ]
+      ].each do |heading, words| %>
+        <div><h4 class="font-semibold text-gray-900"><%= heading %></h4><p><%= words %></p></div>
+      <% end %>
+      <div class="rounded-lg bg-pink-50 px-4 py-3"><h4 class="font-semibold text-gray-900">What you can do</h4>
+        <ul class="mt-1 list-disc pl-5 space-y-1"><li>Write to people you know first, and ask them to write back.</li><li>Make the sentence about each organization true and specific.</li><li>Answer every reply the same day. Answers don't count toward the limit.</li></ul></div>
+    </div>
+  <% end %>
+</div>
