@@ -11,7 +11,7 @@
     <% else %>
       <span class="absolute top-1.5 right-1.5 w-11 h-11 flex items-center justify-center text-gray-600"><svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 18 18 6M6 6l12 12"/></svg></span>
     <% end %>
-    <div class="order-2 @2xl:order-1 @2xl:flex-none <%= "@2xl:w-[300px]" if item.page %> <%= "max-@2xl:hidden" unless item.page %>">
+    <div class="order-2 @2xl:order-1 @2xl:flex-none <%= "@2xl:w-[300px]" if item.page %> <%= "@max-2xl:hidden" unless item.page %>">
       <% if item.page %><%= render item.page.partial("card") %><% else %><%= render "shared/whats_new/tile", item: item %><% end %>
     </div>
     <div class="contents @2xl:order-2 @2xl:flex @2xl:flex-1 @2xl:min-w-0 @2xl:flex-col @2xl:items-start @2xl:gap-3 @2xl:pr-10">
