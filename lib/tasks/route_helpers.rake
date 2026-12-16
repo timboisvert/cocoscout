@@ -75,6 +75,11 @@ namespace :routes do
           # FollowerEmailClickMap.short_url is a service method that shortens
           # an address for a list of clicked links.
           next if %w[newsletter_template_use_path short_url].include?(helper_name)
+          # My Profile: ProfileEditorHelper#profile_editor_path picks the real
+          # route for a section of the default profile or of a second one;
+          # PublicProfilesHelper#profile_resume_download_path picks the one for
+          # the résumé someone uploaded or the one CocoScout makes.
+          next if %w[profile_editor_path profile_resume_download_path].include?(helper_name)
 
           unless valid_helpers.include?(helper_name)
             relative_path = Pathname.new(file).relative_path_from(Rails.root)

@@ -155,11 +155,16 @@ class TicketingDashboard
                         body: "The buyer hasn't been refunded. Open the order to try again.",
                         actions: [ { text: "See orders", path: routes.manage_ticket_orders_path(status: "paid") } ], tone: :amber)
     end
-    disputed = OrgCashEntry.where(organization_id: @organization.id, entry_type: "ticket_dispute").where(amount_cents: ...0)
-    if disputed.exists?
-      list << Alert.new(eyebrow: "Disputes", headline: "#{disputed.count} disputed #{disputed.count == 1 ? 'charge' : 'charges'}",
+    # Only the disputes still waiting for a response (ChargeDispute): one
+    # that was answered is with the bank, and one that was lost is over, so
+    # neither is asked about again (Tim, 2026-12-14).
+    waiting = ChargeDispute.waiting_sources(@organization)
+    if waiting.any?
+      order_id = waiting.one? && waiting.first.first == "TicketOrder" ? waiting.first.last : nil
+      list << Alert.new(eyebrow: "Disputes", headline: "#{waiting.size} disputed #{waiting.one? ? 'charge' : 'charges'} #{waiting.one? ? 'needs' : 'need'} a response",
                         body: "A buyer requested the money back from their bank. Respond in Stripe; check-in times on the order are good evidence.",
-                        actions: [ { text: "See orders", path: routes.manage_ticket_orders_path } ], tone: :amber)
+                        actions: [ order_id ? { text: "Open the order", path: routes.manage_ticket_order_path(order_id) } : { text: "See orders", path: routes.manage_ticket_orders_path } ],
+                        tone: :amber)
     end
     count = drafts_soon.count
     if count.positive?

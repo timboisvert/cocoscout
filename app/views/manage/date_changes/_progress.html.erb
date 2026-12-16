@@ -1,7 +1,7 @@
 <%#
   The steps of a change as they finish, and anything that couldn't be
   done. Reloads itself every two seconds until everything is done
-  (date_change_progress_controller). Locals: change, reloads (true on the
+  (progress_frame_controller). Locals: change, reloads (true on the
   page, which reloads this; never in the answer to a reload)
 %>
 <%
@@ -19,7 +19,7 @@
     answer to a reload must not: Turbo refuses a frame whose address points
     back at itself, and leaves the frame empty. %>
 <%= tag.turbo_frame id: "date-change-progress", target: "_top", src: (manage_date_change_progress_path(change) if local_assigns[:reloads]) do %>
-  <div class="space-y-6" data-controller="date-change-progress" data-date-change-progress-finished-value="<%= finished %>">
+  <div class="space-y-6" data-controller="progress-frame" data-progress-frame-finished-value="<%= finished %>">
     <div class="bg-white border border-gray-200 rounded-xl">
       <%= render "shared/section_heading", title: "Progress",
             intro: finished ? (done == steps.size ? "All #{steps.size} done" : "#{done} of #{steps.size} done; the rest are below") : "#{done} of #{steps.size} done#{running ? " · #{running['label'].to_s.downcase_first}" : ''}" %>

@@ -2,7 +2,8 @@
     2026-11-24): the tab shows the list; this is where a code is typed.
     Edit is the same form filled in. Locals: id, url (where it posts),
     what ("every date of Stargazers" / "this date only"), input_class,
-    code (the code being edited; nil adds one). %>
+    code (the code being edited; nil adds one), tiers (the ticket types
+    the code can be limited to). %>
 <% code = local_assigns[:code] %>
 <% uses = code ? code.uses_count : 0 %>
 <div id="<%= id %>" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
@@ -20,7 +21,7 @@
           Buyers enter it at checkout. Good for <%= what %>.
           <% if uses.positive? %>It has been used <%= pluralize(uses, "time") %>, and those orders keep what they paid.<% end %>
         </p>
-        <%= render "manage/ticketing/code_fields", cf: cf, input_class: input_class, code: code, uid: (code ? code.id : "new") %>
+        <%= render "manage/ticketing/code_fields", cf: cf, input_class: input_class, code: code, uid: (code ? code.id : "new"), tiers: local_assigns[:tiers] %>
       </div>
       <div class="px-6 py-4 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-2">
         <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>

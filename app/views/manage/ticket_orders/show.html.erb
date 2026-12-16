@@ -33,10 +33,27 @@
   <div class="max-w-2xl space-y-6">
     <% if @disputed %>
       <% stripe_root = "https://dashboard.stripe.com#{'/test' unless Rails.env.production?}" %>
+      <%# Where the dispute stands (ChargeDispute): a response is only asked
+          for while Stripe still waits for one. %>
+      <%
+        due = @dispute&.evidence_due_by
+        dispute_headline, dispute_body = if @dispute&.under_review?
+          [ "The bank is reviewing this dispute",
+            "Your response was sent. The amount and Stripe's $15 fee stay out of your balance until the bank decides, and both come back if the dispute is won." ]
+        elsif @dispute&.lost?
+          [ "The bank sided with the buyer",
+            "The dispute is closed. The amount and Stripe's $15 fee were not returned to your balance." ]
+        elsif @dispute&.closed?
+          [ "This dispute is closed", "The amount and Stripe's $15 fee came out of your balance." ]
+        else
+          [ "The buyer disputed this charge with their bank",
+            "The amount and Stripe's $15 fee came out of your balance. If the dispute is won, both come back. Respond to it in Stripe#{" by #{due.strftime('%B %-d, %Y')}" if due}; the check-in times below are good evidence." ]
+        end
+      %>
       <%= render "shared/alert_panel",
             eyebrow: "Disputed",
-            headline: "The buyer disputed this charge with their bank",
-            body: "The amount and Stripe's $15 fee came out of your balance. If the dispute is won, both come back. Respond to it in Stripe; the check-in times below are good evidence.",
+            headline: dispute_headline,
+            body: dispute_body,
             actions: [ { text: "Open the dispute in Stripe",
                          path: (@order.stripe_dispute_id.present? ? "#{stripe_root}/disputes/#{@order.stripe_dispute_id}" : "#{stripe_root}/payments/#{@order.payment_intent_id}"),
                          target: "_blank" } ] %>

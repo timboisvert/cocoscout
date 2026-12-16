@@ -23,6 +23,9 @@ class RetryParkedPayoutsJob < ApplicationJob
 
     batches.each do |batch|
       next unless batch.ready_to_retry?
+      # A manager's pass is paying this run right now (PayoutRunPaying): two
+      # passes never pay one run at once. The next sweep looks again.
+      next if batch.paying?
 
       paid_before = batch.items.where(status: "paid").pluck(:id).to_set
       PayoutBatchService.pay_remaining!(batch)

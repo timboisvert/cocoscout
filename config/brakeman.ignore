@@ -651,6 +651,29 @@
         22
       ],
       "note": ""
+    },
+    {
+      "warning_type": "Redirect",
+      "warning_code": 18,
+      "fingerprint": "699a485668a1f16c3ec9e994e9c245bd6754fe6c2046a1db243f2a8625424e90",
+      "check_name": "Redirect",
+      "message": "Possible unprotected redirect",
+      "file": "app/controllers/whats_new_controller.rb",
+      "line": 23,
+      "link": "https://brakemanscanner.org/docs/warning_types/redirect/",
+      "code": "redirect_to(((WhatsNewItem.showing.find_by(:id => params[:id]).second_destination or WhatsNewItem.showing.find_by(:id => params[:id]).destination) or whats_new_path), :allow_other_host => true, :status => :see_other)",
+      "render_path": null,
+      "location": {
+        "type": "method",
+        "class": "WhatsNewController",
+        "method": "open"
+      },
+      "user_input": "WhatsNewItem.showing.find_by(:id => params[:id]).second_destination",
+      "confidence": "Weak",
+      "cwe_id": [
+        601
+      ],
+      "note": "Accepted: the address is the What's new item's own, written by a superadmin and checked when it is saved (WhatsNewItem#check_address: http or https, or a path here). The visitor only chooses which showing item to open."
     }
   ],
   "brakeman_version": "8.1.0"

@@ -2,9 +2,13 @@
     and a date's Discount codes tabs, and by Add and Edit (the same form,
     Tim, 2026-11-24). On a phone the code has its own line, then the kind
     and amount. The two limits are toggles: turning one on shows its number.
+    A third toggle limits the code to some ticket types (Tim, 2026-12-14:
+    single tickets and not the family bundle), when there is more than one
+    type to choose from.
     Locals: cf (the form builder), input_class, code (the code being
     edited, nil when adding), uid (a suffix that keeps this form's ids apart
-    from the page's other code forms). %>
+    from the page's other code forms), tiers (the ticket types of the
+    production or date the code is for). %>
 <%
   label_class = "block text-xs font-medium text-gray-600 mb-1"
   code = local_assigns[:code]
@@ -13,6 +17,9 @@
   minimum_id = "code-require-minimum-#{uid}"
   number_class = "w-20 px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-center text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
   uses = code ? code.uses_count : 0
+  types_id = "code-limit-types-#{uid}"
+  tiers = Array(local_assigns[:tiers])
+  limited_to = code ? code.ticket_tier_ids.map(&:to_i) : []
 %>
 <div class="grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_7rem_7rem] gap-x-2 gap-y-3">
   <div class="col-span-2 sm:col-span-1">
@@ -60,6 +67,28 @@
       </div>
     </div>
   </div>
+  <% if tiers.size > 1 %>
+    <div class="flex items-start gap-3 px-4 py-3" data-code-types>
+      <%= render "shared/toggle_switch", name: "ticket_discount_code[limit_types]", id: types_id, checked: limited_to.any?,
+            hidden_false: true, aria_label: "Limit it to some ticket types" %>
+      <div class="min-w-0 flex-1">
+        <label for="<%= types_id %>" class="block text-sm font-medium text-gray-900 cursor-pointer">Limit it to some ticket types</label>
+        <p class="mt-0.5 text-xs text-gray-500" data-show-unless="<%= types_id %>">The code works on every ticket type.</p>
+        <div data-show-when="<%= types_id %>">
+          <p class="mt-2 text-sm text-gray-700">The code only takes money off:</p>
+          <div class="mt-2 space-y-2">
+            <% tiers.each do |tier| %>
+              <label class="flex items-center gap-2 text-sm text-gray-900">
+                <%= check_box_tag "ticket_discount_code[ticket_tier_ids][]", tier.id, limited_to.include?(tier.id), id: "code-type-#{tier.id}-#{uid}",
+                      class: "h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %>
+                <span><%= tier.name %> <span class="text-gray-500">· <%= number_to_currency(tier.price_cents / 100.0) %><%= " · admits #{tier.admits}" if tier.admits.to_i > 1 %></span></span>
+              </label>
+            <% end %>
+          </div>
+        </div>
+      </div>
+    </div>
+  <% end %>
 </div>
 <%# Who sees the code beside the ticket link on their pages (Tim, 2026-10-17). %>
 <fieldset class="mt-3">

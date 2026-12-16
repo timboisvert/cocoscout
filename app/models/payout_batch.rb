@@ -55,6 +55,16 @@ class PayoutBatch < ApplicationRecord
     status == "draft"
   end
 
+  # A manager's pass is paying this run right now, in a job (PayoutRunPaying):
+  # the page shows each payee being paid, and its buttons wait. A pass that
+  # has shown no sign of life for ten minutes is taken for dead, so its run
+  # can be paid again; a pass pays a payee every second or two.
+  PAYING_STALE_AFTER = 10.minutes
+
+  def paying?
+    paying_seen_at.present? && paying_seen_at > PAYING_STALE_AFTER.ago
+  end
+
   # Submitted and money moving: funding debit in progress, funded, paying out,
   # or funded-but-partially-paid. The payee-facing "we've sent it" state.
   def in_flight?
@@ -113,14 +123,6 @@ class PayoutBatch < ApplicationRecord
     end
   end
 
-  # LEGACY: a course-kind run pays out money CocoScout already holds, so it has
-  # no funding (ACH/card) step at all. New runs are never created with this
-  # kind — course money now rides the performer run as held-funds lines (see
-  # #held_cents) — but old course runs still render and pay this way.
-  def skips_funding?
-    kind == "course"
-  end
-
   # Money on this run's unpaid items that CocoScout already holds for the org —
   # course sales and collected contract payments (see
   # PayoutContribution#held_funds?). Funding the run debits the org's bank only
@@ -153,7 +155,7 @@ class PayoutBatch < ApplicationRecord
   # items and skipped it forever.
   def awaiting_retry?
     status == "partially_paid" &&
-      (funding_status == "succeeded" || skips_funding?) &&
+      funding_status == "succeeded" &&
       items.any? { |i| RETRYABLE_ITEM_STATUSES.include?(i.status) }
   end
 

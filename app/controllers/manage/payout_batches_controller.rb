@@ -88,6 +88,17 @@ module Manage
       @balance_first = PayoutBatchService.balance_first?(@batch)
       @items = PayoutPayOrder.sort(@batch, @items) if @balance_first
 
+      # A pass is paying this run right now (PayoutRunPaying): the page is
+      # each payee being paid, and nothing to press, until it's done.
+      return render(:paying) if @batch.paying?
+
+      # The pass just finished, and the progress view sent the manager back
+      # here: say what it did, once.
+      if params[:finished].present?
+        kind, words = finished_flash(@batch)
+        return redirect_to(manage_payout_batch_path(@batch), kind => words)
+      end
+
       # Every dollar on the run, by payee state (paid / ready / waiting on bank /
       # returned) — the boxes up top, and the list filter below.
       @breakdown = @batch.money_by_item_state(@items)
@@ -131,11 +142,21 @@ module Manage
       @pay_rank = @balance_plan ? PayoutPayOrder.sort(@batch, @balance_plan[:now] + @balance_plan[:later]).each_with_index.to_h { |item, i| [ item.id, i + 1 ] } : {}
       # Unpaid items whose payee has since become payable (connected a bank, or
       # a failed transfer worth retrying) — what "Pay remaining" would send.
-      @payable_remaining_items = if @batch.status == "partially_paid" && (@batch.funding_status == "succeeded" || @batch.skips_funding?)
+      @payable_remaining_items = if @batch.status == "partially_paid" && @batch.funding_status == "succeeded"
         @items.select { |i| PayoutBatch.item_state(i) == :ready }
       else
         []
       end
+    end
+
+    # The payees of a run that's being paid, each with where they stand. The
+    # run's page reloads this every two seconds until the pass is done
+    # (progress_frame_controller), then goes back to the run.
+    def progress
+      batch = organization.payout_batches.find(params[:id])
+      items = batch.items.includes(:payee, :payout_contributions).order(:created_at).to_a
+      items = PayoutPayOrder.sort(batch, items) if PayoutBatchService.balance_first?(batch)
+      render partial: "manage/payout_batches/paying_progress", locals: { batch: batch, items: items }
     end
 
     # DEV ONLY: pretend Stripe's payment_intent.succeeded webhook arrived, so a
@@ -170,47 +191,52 @@ module Manage
     # Send transfers to whoever in an already-funded, partially-paid run has
     # become payable since the last pass. No new funding — the original ACH
     # debit covered the whole run.
+    #
+    # The transfers go out in a job (PayoutRunPaying), one payee after
+    # another, and the run's page shows each as it's paid. A press while a
+    # pass is already paying this run does nothing.
     def pay_remaining
       batch = organization.payout_batches.find(params[:id])
-      PayoutBatchService.pay_remaining!(batch)
-      redirect_to manage_payout_batch_path(batch),
-                  notice: batch.reload.completed? ? "Everyone in this run is paid — run complete." : "Paid everyone who's ready. The rest stay on this run until they connect a bank."
-    rescue PayoutBatchService::Error => e
-      redirect_to manage_payout_batch_path(batch), alert: e.message
+      return redirect_to(manage_payout_batch_path(batch), status: :see_other) if batch.paying?
+
+      if (problem = PayoutBatchService.pay_remaining_problem(batch))
+        redirect_to(manage_payout_batch_path(batch), alert: problem) and return
+      end
+
+      start_paying(batch, "pay_remaining")
     end
 
     # Fund and pay an existing open run (e.g. a performer run built via
     # "add to payout run"). ACH-debits the org for whatever held money (course
     # sales, collected contract payments) doesn't cover, then transfers to each
     # payee — a fully-held run debits nothing and pays immediately.
+    #
+    # None of that happens in this request (Tim, 2026-12-14: a run with 20 or
+    # more payees outlived the proxy's wait and got a 504 while the payments
+    # carried on). The run is claimed for a job (PayoutRunPaying) and its
+    # page shows each payee being paid. A second press of Pay now, or a
+    # second tab, finds the run already being paid and does nothing.
     def fund
       batch = organization.payout_batches.find(params[:id])
+      return redirect_to(manage_payout_batch_path(batch), status: :see_other) if batch.paying?
+
       unless batch.open? && batch.items.pending.any?
         redirect_to(manage_payout_batch_path(batch), alert: "There's nothing to pay in this run.") and return
       end
-      # A fund-free run pays from money already held — ACH-debiting the org to
-      # pay itself would charge them twice. pay_now is that run's button.
-      if batch.skips_funding?
-        redirect_to(manage_payout_batch_path(batch), alert: "This run pays from money CocoScout already holds — use Pay now.") and return
-      end
-
-      PayoutBatchService.fund!(batch, method: "ach")
-      redirect_to manage_payout_batch_path(batch), notice: fund_notice(batch.reload)
-    rescue PayoutBatchService::Error => e
-      redirect_to manage_payout_batch_path(batch), alert: e.message
+      start_paying(batch, "fund")
     end
 
-    # A run paying from the balance: the bank pays everyone left, now.
+    # A run paying from the balance: the bank pays everyone left, now. In a
+    # job, like Pay now.
     def pay_rest
       batch = organization.payout_batches.find(params[:id])
+      return redirect_to(manage_payout_batch_path(batch), status: :see_other) if batch.paying?
+
       unless batch.status == "funding" && batch.funding_status == "awaiting_balance"
         redirect_to(manage_payout_batch_path(batch), alert: "This run isn't waiting on your balance.") and return
       end
 
-      PayoutBatchService.advance_from_balance!(batch, bank: true)
-      redirect_to manage_payout_batch_path(batch), notice: fund_notice(batch.reload)
-    rescue PayoutBatchService::Error => e
-      redirect_to manage_payout_batch_path(batch), alert: e.message
+      start_paying(batch, "pay_rest")
     end
 
     # A run paying from the balance: move the day the bank pays the rest,
@@ -252,32 +278,6 @@ module Manage
                                    "payees" => Array(params[:payees]).map(&:to_s) & keys })
       end
       redirect_to manage_payout_batch_path(batch), notice: "Pay order saved."
-    end
-
-    # LEGACY: pay a pre-fold course-kind run (skips_funding?) — the money is
-    # already in CocoScout's balance, so there's no ACH step. New runs carry
-    # held money as held-funds lines on the performer run and go through #fund,
-    # which debits nothing when held money covers the run.
-    def pay_now
-      batch = organization.payout_batches.find(params[:id])
-      unless batch.skips_funding?
-        redirect_to(manage_payout_batch_path(batch), alert: "This run needs funding first.") and return
-      end
-      unless batch.items.pending.any?
-        redirect_to(manage_payout_batch_path(batch), alert: "There's nothing to pay in this run.") and return
-      end
-      if Stripe.api_key.blank?
-        redirect_to(manage_payout_batch_path(batch), alert: "Payouts aren't configured yet.") and return
-      end
-
-      result = CoursePayoutRunExecutor.pay!(batch)
-      if result.error.present?
-        redirect_to manage_payout_batch_path(batch), alert: result.error
-      else
-        notice = "Paid #{result.paid} #{'payout'.pluralize(result.paid)} straight to their bank."
-        notice += " #{result.failed} couldn't be sent — see below." if result.failed.positive?
-        redirect_to manage_payout_batch_path(batch), notice: notice
-      end
     end
 
     # Discard an unfunded draft run: undo everything it staged. Staff hours it
@@ -410,6 +410,32 @@ module Manage
     end
 
     private
+
+    # Hand the run to the job that pays it, and show its page, where each
+    # payee is seen being paid. When there was nothing to claim (someone else
+    # pressed first, or the run moved on), the page says where it stands.
+    def start_paying(batch, action)
+      PayoutRunPaying.start!(batch, action)
+      redirect_to manage_payout_batch_path(batch), status: :see_other
+    end
+
+    # What a pass that just finished did, for the run's page: [:notice or
+    # :alert, the words]. Whoever wasn't paid comes first, with why.
+    def finished_flash(batch)
+      failed = batch.items.where(status: "failed").count
+      if batch.paying_seen_at.present?
+        # Claimed, then silent for ten minutes (PayoutBatch#paying?).
+        [ :alert, "Paying this run stopped before it finished. Everyone marked Paid was paid, and nobody is paid twice. You can start it again." ]
+      elsif batch.paying_error.present?
+        [ :alert, batch.paying_error ]
+      elsif failed.positive?
+        [ :alert, "#{helpers.pluralize(failed, 'payee')} #{failed == 1 ? "wasn't" : "weren't"} paid. This run lists each one with the reason, and you can try again." ]
+      elsif batch.paying_action == "pay_remaining"
+        [ :notice, batch.completed? ? "Everyone in this run is paid — run complete." : "Paid everyone who's ready. The rest stay on this run until they connect a bank." ]
+      else
+        [ :notice, fund_notice(batch) ]
+      end
+    end
 
     # What just happened when a run was paid: who the balance paid, and when
     # the rest are paid.

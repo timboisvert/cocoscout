@@ -297,6 +297,12 @@ production:
     class: StipendsDailyJob
     schedule: at 7am every day America/Chicago
 
+  # Where each disputed charge stands at Stripe, so a notice stops asking for
+  # a response once one was sent (ChargeDispute).
+  charge_dispute_refresh:
+    class: ChargeDisputeRefreshJob
+    schedule: every hour at minute 20
+
   payout_balance_waves:
     class: PayoutBalanceWavesJob
     schedule: at 8am every day America/Chicago

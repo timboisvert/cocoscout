@@ -389,10 +389,11 @@ class TicketCheckout
   end
 
   # A code works when it's active, inside its dates and uses, and covers this
-  # show (directly, through its production, or org-wide).
+  # show (directly, through its production, or org-wide) and, when it's
+  # limited to some ticket types, one of the types this date has.
   def self.find_discount(listing, code)
     TicketDiscountCode.where(organization_id: listing.organization_id, code: code, active: true)
-                      .detect { |discount| discount.applies_to?(listing) && discount.usable? }
+                      .detect { |discount| discount.applies_to?(listing) && discount.covers_a_type_on?(listing) && discount.usable? }
   end
 
   def self.requested_tiers(listing, quantities, code, at_door: false)

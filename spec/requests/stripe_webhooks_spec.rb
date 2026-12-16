@@ -414,6 +414,15 @@ RSpec.describe "StripeWebhooksController", type: :request do
       deliver("payment_intent.succeeded", intent)
       deliver("payment_intent.succeeded", intent)
 
+      # The webhook only hands the run to a job (a run's transfers take longer
+      # than a webhook may); nobody is paid until it runs.
+      expect(funding.reload.funded_at).to be_nil
+      expect(Stripe::Transfer).not_to have_received(:create)
+      expect(enqueued_jobs.select { |j| j["job_class"] == "PayoutRunDebitClearedJob" }.map { |j| j["arguments"] })
+        .to eq([ [ funding.id, 5_000 ], [ funding.id, 5_000 ] ])
+      perform_enqueued_jobs(only: PayoutRunDebitClearedJob)
+      expect(Stripe::Transfer).to have_received(:create).once
+
       funded = enqueued_jobs.select { |j| j["job_class"] == "PayoutRunFundedNotificationJob" }
       expect(funded.map { |j| j["arguments"] }).to eq([ [ funding.id ] ])
       expect(funding.reload.funded_at).to be_present
@@ -467,6 +476,11 @@ RSpec.describe "StripeWebhooksController", type: :request do
       dispute = ->(status) { Stripe::Dispute.construct_from(id: "dp_1", payment_intent: "pi_tix", charge: "ch_tix", amount: order.total_cents, status: status) }
 
       deliver("charge.dispute.created", dispute.call("needs_response"))
+      expect(OrgCashEntry.where(source: order, entry_type: "ticket_dispute").sum(:amount_cents)).to eq(-(order.total_cents + 1_500))
+
+      # A response sent at Stripe: the money stays out, and the status is kept (ChargeDispute).
+      deliver("charge.dispute.updated", dispute.call("under_review"))
+      expect(ChargeDispute.sole).to have_attributes(source: order, status: "under_review")
       expect(OrgCashEntry.where(source: order, entry_type: "ticket_dispute").sum(:amount_cents)).to eq(-(order.total_cents + 1_500))
 
       deliver("charge.dispute.closed", dispute.call("won"))

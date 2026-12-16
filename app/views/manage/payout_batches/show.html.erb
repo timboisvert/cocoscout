@@ -96,6 +96,36 @@
     <%# ---- Sidebar (first in DOM so the next-step card leads on phones):
         what to do next, then the run's particulars. ---- %>
     <aside class="space-y-6 lg:order-2">
+      <%# Who wasn't paid, by name and with the reason, before anything else:
+          a transfer that didn't go through leaves its payee on this run, and
+          Try again is Pay remaining (it asks first, in the same window). %>
+      <% not_paid_items = @items.select { |i| i.status == "failed" } %>
+      <% if not_paid_items.any? %>
+        <div class="rounded-lg border border-amber-200 bg-amber-50 p-5" data-not-paid>
+          <h2 class="text-sm font-semibold text-amber-900"><%= pluralize(not_paid_items.size, "payee") %> <%= not_paid_items.size == 1 ? "wasn't" : "weren't" %> paid</h2>
+          <p class="text-sm text-amber-800 mt-1">
+            <%= not_paid_items.size == 1 ? "This payment" : "These payments" %> didn't go through. The money is still on this run, and nobody else on it is affected.
+          </p>
+          <ul class="mt-3 space-y-2 text-sm">
+            <% not_paid_items.each do |item| %>
+              <li>
+                <div class="flex items-center justify-between gap-3">
+                  <span class="min-w-0 truncate font-medium text-gray-900"><%= item.payee&.name %></span>
+                  <span class="flex-shrink-0 tabular-nums text-gray-900"><%= number_to_currency(item.amount_cents / 100.0) %></span>
+                </div>
+                <% if item.error.present? %><p class="text-xs text-amber-900 mt-0.5"><%= item.error %></p><% end %>
+              </li>
+            <% end %>
+          </ul>
+          <% if @payable_remaining_items.any? %>
+            <div class="mt-3">
+              <%= render "shared/button", text: "Try again", variant: "secondary", size: "small", type: :button,
+                    data: { controller: "modal", action: "click->modal#open", modal_id: "confirm-pay-remaining" } %>
+            </div>
+          <% end %>
+        </div>
+      <% end %>
+
       <%# Next step — one card, whichever applies. %>
       <% if @awaiting_balance %>
         <%= render "manage/payout_batches/awaiting_balance_box", batch: @batch, items: @items %>
@@ -175,30 +205,6 @@
               <% end %>
             </div>
           <% end %>
-        </div>
-      <% elsif @batch.open? && @items.any? && @batch.skips_funding? %>
-        <%# Fund-free run: the money (course sales, collected contract payments)
-            is already sitting in CocoScout's balance for this org — no ACH,
-            just send it. %>
-        <div class="rounded-lg border border-pink-200 bg-pink-50 p-5">
-          <h2 class="text-sm font-semibold text-gray-900">
-            Ready to send <%= number_to_currency(@batch.total_cents / 100.0) %>
-          </h2>
-          <p class="text-xs text-gray-600 mt-1">CocoScout is already holding this money for you — no bank debit. <%= send_words %></p>
-          <% if @breakdown[:waiting][:count].positive? %>
-            <p class="text-xs text-gray-600 mt-1">The <%= number_to_currency(@breakdown[:waiting][:cents] / 100.0) %> for payees without a connected bank stays on this run until they connect.</p>
-          <% end %>
-          <div class="mt-3">
-            <% pay_now_cid = "confirm-pay-now-batch" %>
-            <%= render "shared/button", text: "Pay now", variant: "primary", size: "medium", type: :button,
-                  data: { controller: "modal", action: "click->modal#open", modal_id: pay_now_cid } %>
-            <%= render "shared/confirm_modal", id: pay_now_cid,
-                  title: "Send this money now?",
-                  message: "Send #{number_to_currency(@breakdown[:ready][:cents] / 100.0)} straight from the money CocoScout holds for you? No bank debit.",
-                  confirm_text: "Pay now",
-                  url: manage_pay_now_payout_batch_path(@batch),
-                  method: :post %>
-          </div>
         </div>
       <% elsif @batch.open? && @items.any? %>
         <%= render "manage/payout_batches/pay_box", batch: @batch, items: @items, breakdown: @breakdown, plan: @balance_plan, balance_first: @balance_first %>
@@ -280,12 +286,10 @@
               <dd class="text-gray-900 text-right"><%= @batch.payday.strftime("%b %-d, %Y") %></dd>
             </div>
           <% end %>
-          <% unless @batch.skips_funding? %>
-            <div class="flex justify-between gap-3">
-              <dt class="text-gray-500">Funding</dt>
-              <dd class="text-gray-900 text-right"><%= @batch.funding_status&.titleize || "Not started" %></dd>
-            </div>
-          <% end %>
+          <div class="flex justify-between gap-3">
+            <dt class="text-gray-500">Funding</dt>
+            <dd class="text-gray-900 text-right"><%= @batch.funding_status&.titleize || "Not started" %></dd>
+          </div>
           <% if @batch.completed_at %>
             <div class="flex justify-between gap-3">
               <dt class="text-gray-500">Completed</dt>
