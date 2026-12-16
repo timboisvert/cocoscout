@@ -137,9 +137,9 @@ module Superadmin
     end
 
     def rename_rooms
-      params.fetch(:rooms, {}).permit!.to_h.each do |id, name|
-        room = @venue.venue_rooms.find(id)
-        room.update!(name: name.to_s.squish) if name.present? && name.to_s.squish != room.name
+      @venue.venue_rooms.in_use.each do |room|
+        name = params.dig(:rooms, room.id.to_s).to_s.squish
+        room.update!(name: name) if name.present? && name != room.name
       end
     end
 

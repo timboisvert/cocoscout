@@ -27,7 +27,7 @@ RSpec.describe "A public profile with very little or a great deal on it", type: 
     it "gives one date a single line, and two their cards" do
       first = cast!(5)
       open!
-      expect(page.css("[data-coming-line]").map { |line| line["data-coming-date"] }).to eq([ first.id.to_s ])
+      expect(page.css("[data-coming-line]").map { |line| line["data-coming-date"] }).to eq([ "show-#{first.id}" ])
       expect(page.at_css("[data-coming-line]").text).to include("The Friday Showcase", "Host", "8:00 PM")
 
       cast!(6)
