@@ -2912,9 +2912,11 @@ Rails.application.routes.draw do
   get    "/profile",         to: "profile#index",   as: "profile"
   # A section of the profile, each at its own address (ProfileEditorHelper::SECTIONS).
   get    "/profile/:section", to: "profile#index", as: "profile_section",
-         constraints: { section: /about|headshots|links|videos|credits|training|skills|resumes|post/ }
+         constraints: { section: /about|headshots|links|shows|videos|credits|training|skills|resumes|post/ }
   patch  "/profile", to: "profile#update"  # Fallback for requests without ID (uses default profile)
   patch  "/profile/visibility", to: "profile#update_visibility", as: "update_profile_visibility"
+  # One date on or off the public profile (ProfileHiddenDate).
+  patch  "/profile/shows/:show_id/visibility", to: "profile#update_date_visibility", as: "update_profile_date_visibility", constraints: { show_id: /\d+/ }
   post   "/profile/video_details", to: "profile#video_details", as: "profile_video_details"
   patch  "/profile/headshots/:id/set_primary", to: "profile#set_primary_headshot", as: "set_primary_headshot"
 
@@ -2924,7 +2926,7 @@ Rails.application.routes.draw do
   # Profile routes with ID (for editing specific profiles)
   get    "/profile/:id", to: "profile#show", as: "edit_profile", constraints: { id: /\d+/ }
   get    "/profile/:id/:section", to: "profile#show", as: "edit_profile_section",
-         constraints: { id: /\d+/, section: /about|headshots|links|videos|credits|training|skills|resumes|post/ }
+         constraints: { id: /\d+/, section: /about|headshots|links|shows|videos|credits|training|skills|resumes|post/ }
   patch  "/profile/:id", to: "profile#update", as: "update_profile", constraints: { id: /\d+/ }
   post   "/profile/:id/check-url-availability", to: "profile#check_url_availability", as: "check_url_availability_profile", constraints: { id: /\d+/ }
   patch  "/profile/:id/update-url", to: "profile#update_url", as: "update_url_profile", constraints: { id: /\d+/ }

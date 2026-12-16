@@ -174,18 +174,6 @@
               <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-pink-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-pink-500"></div>
             </label>
           </div>
-          <div class="flex items-center justify-between mt-4">
-            <div class="flex-1">
-              <p class="text-sm font-medium text-gray-900">Show the dates you are cast in</p>
-              <p class="text-sm text-gray-600 mt-1">
-                Your public profile lists your coming dates, with a ticket button where tickets are on sale. A date appears once you have been notified that you are cast, and only when its organization shows its cast.
-              </p>
-            </div>
-            <label class="relative inline-flex items-center cursor-pointer ml-4">
-              <%= person_form.check_box :coming_dates_visible, { class: "sr-only peer", data: { action: "change->profile-auto-save#save" } } %>
-              <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-pink-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-pink-500"></div>
-            </label>
-          </div>
         </div>
       </div>
     </div>
@@ -194,6 +182,8 @@
     <%= render "shared/profiles/headshots", entity: @person %>
   <% when "links" %>
     <%= render "shared/profiles/social_media", entity: @person %>
+  <% when "shows" %>
+    <%= render "profile/upcoming_shows", person: @person %>
   <% when "videos" %>
     <%= render "shared/profiles/videos", entity: @person %>
   <% when "credits" %>

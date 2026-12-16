@@ -1,0 +1,67 @@
+<%#
+  My Profile's Upcoming shows (canvas screens 96 and 97; Tim, 2026-12-15): the
+  dates they are cast in, each with a switch that keeps it off their public
+  profile, under the one switch for all of them. Nothing here is typed in: the
+  dates come from the casting (ProfileComingDates), hidden ones included.
+
+  Each switch saves as it is pressed (visibility_toggle_controller), and what
+  is gray or tagged Hidden follows the switch itself, so a save that fails puts
+  the row back too.
+
+  Locals: person.
+%>
+<%
+  dates = ProfileComingDates.new(person, whatever_their_switch: true, hidden_too: true).entries
+  hidden = person.profile_hidden_dates.pluck(:show_id).to_set
+  switch = "block w-11 h-6 bg-gray-300 peer-focus-visible:outline-none peer-focus-visible:ring-4 peer-focus-visible:ring-pink-300 rounded-full peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-pink-500"
+%>
+<section id="upcoming-shows">
+  <div class="mb-5">
+    <h2 class="coustard-regular text-[26px] sm:text-[28px] leading-tight text-gray-900">Upcoming shows</h2>
+    <p class="mt-1.5 max-w-2xl text-[15px] text-gray-600">The dates you are cast in, once you have been notified and when the organization shows its cast.</p>
+  </div>
+  <div class="group/all <%= profile_card_class("overflow-hidden") %>">
+    <label class="flex items-center gap-4 min-h-[60px] px-4 sm:px-6 py-4 cursor-pointer"
+           data-controller="visibility-toggle" data-visibility-toggle-url-value="<%= update_profile_visibility_path(id: person.id) %>" data-visibility-toggle-field-value="coming_dates_visible">
+      <span class="flex-1 min-w-0 text-[15px] font-semibold text-gray-900">Show my upcoming shows on my public profile</span>
+      <span class="relative flex-none">
+        <input type="checkbox" <%= "checked" if person.coming_dates_visible? %> class="sr-only peer" data-all-dates data-action="change->visibility-toggle#toggle">
+        <span class="<%= switch %>"></span>
+      </span>
+    </label>
+
+    <% if dates.any? %>
+      <p class="hidden group-has-[[data-all-dates]:not(:checked)]/all:block px-4 sm:px-6 pb-5 text-sm text-gray-600" data-all-off>None of them are on your public profile.</p>
+      <ul class="divide-y divide-gray-100 border-t border-gray-100 group-has-[[data-all-dates]:not(:checked)]/all:hidden">
+        <% dates.each do |date| %>
+          <% starts = date.starts_at %>
+          <li>
+            <label class="group/date flex items-center gap-3.5 sm:gap-5 px-4 sm:px-6 py-3.5 cursor-pointer"
+                   data-profile-date="<%= date.show.id %>" data-controller="visibility-toggle" data-visibility-toggle-url-value="<%= update_profile_date_visibility_path(date.show.id, id: person.id) %>">
+              <span class="flex-none w-10 text-center text-pink-700 group-has-[input:not(:checked)]/date:text-gray-500">
+                <span class="block text-[11px] font-bold tracking-widest uppercase"><%= starts.strftime("%b") %></span>
+                <span class="block coustard-regular text-[22px] leading-[26px] text-gray-900 group-has-[input:not(:checked)]/date:text-gray-500"><%= starts.day %></span>
+              </span>
+              <span class="flex-1 min-w-0 text-gray-900 group-has-[input:not(:checked)]/date:text-gray-500">
+                <span class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[15px] font-semibold">
+                  <span class="min-w-0 break-words"><%= date.name %></span>
+                  <span class="hidden group-has-[input:not(:checked)]/date:inline-flex px-2.5 py-0.5 rounded-full bg-gray-100 text-xs font-semibold text-gray-700" data-hidden-tag>Hidden</span>
+                </span>
+                <% if date.subtitle %><span class="block mt-0.5 text-sm break-words"><%= date.subtitle %></span><% end %>
+                <span class="block mt-0.5 text-sm text-gray-600 group-has-[input:not(:checked)]/date:text-gray-500 break-words">
+                  <% if (venue = profile_date_venue(date)) %><span class="max-sm:block"><%= venue %></span><span class="max-sm:hidden"> · </span><% end %><%= starts.strftime("%A, %-l:%M %p") %>
+                </span>
+              </span>
+              <span class="relative flex-none">
+                <input type="checkbox" <%= "checked" unless hidden.include?(date.show.id) %> class="sr-only peer" aria-label="Show <%= date.name %>, <%= starts.strftime("%B %-d") %>, on your public profile" data-action="change->visibility-toggle#toggle">
+                <span class="<%= switch %>"></span>
+              </span>
+            </label>
+          </li>
+        <% end %>
+      </ul>
+    <% else %>
+      <p class="px-4 sm:px-6 py-5 border-t border-gray-100 text-[15px] text-gray-600" data-no-dates>You have no upcoming shows yet. When you are cast in one, it is listed here.</p>
+    <% end %>
+  </div>
+</section>

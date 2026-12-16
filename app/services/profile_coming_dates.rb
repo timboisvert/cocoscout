@@ -10,7 +10,8 @@
 # - the organization shows this kind of date publicly, and the production
 #   shows its cast, so an organization that hides its cast hides it here too;
 # - it is not a course, whose "cast" is its students;
-# - the performer has not turned coming dates off.
+# - the performer has not turned coming dates off, or hidden this one
+#   (ProfileHiddenDate).
 #
 # Each date carries where its tickets are (TicketLink, the one answer every
 # page gives).
@@ -38,13 +39,15 @@ class ProfileComingDates
 
   # through: the last moment a date may start at. whatever_their_switch: for
   # the performer's own post (ProfilePost), which does not ask the switch
-  # that keeps coming dates off their public profile.
-  def initialize(person, at: Time.current, through: nil, limit: LIMIT, whatever_their_switch: false)
+  # that keeps coming dates off their public profile. hidden_too: for My
+  # Profile, which lists the dates they hid, to show them again.
+  def initialize(person, at: Time.current, through: nil, limit: LIMIT, whatever_their_switch: false, hidden_too: false)
     @person = person
     @at = at
     @through = through
     @limit = limit
     @whatever_their_switch = whatever_their_switch
+    @hidden_too = hidden_too
   end
 
   # Whether there is a date to list, without working out where its tickets are.
@@ -78,6 +81,7 @@ class ProfileComingDates
             .where(shows: { canceled: false })
             .where("shows.date_and_time >= ?", @at)
     found = found.where("shows.date_and_time <= ?", @through) if @through
+    found = found.where.not(show_id: @person.profile_hidden_dates.select(:show_id)) unless @hidden_too
     found.includes(:role, show: [ :location, { production: [ :organization ] }, { ticket_listing: :ticket_tiers } ])
   end
 

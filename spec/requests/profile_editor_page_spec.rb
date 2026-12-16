@@ -271,14 +271,14 @@ RSpec.describe "The profile editor, My Profile", type: :request do
 
   describe "the sections" do
     let(:parts) do
-      { "about" => %w[bio contact], "headshots" => %w[headshots], "links" => %w[social-media], "videos" => %w[videos], "credits" => %w[performance-history],
+      { "about" => %w[bio contact], "headshots" => %w[headshots], "links" => %w[social-media], "shows" => %w[upcoming-shows], "videos" => %w[videos], "credits" => %w[performance-history],
         "training" => %w[training], "skills" => %w[skills], "resumes" => %w[resumes] }
     end
 
     it "are listed down the left of the page, and in one row and sheet on a phone, in the public profile's order" do
       get profile_path
 
-      labels = [ "Overview", "About you", "Headshots", "Links", "Reel and clips", "Credits", "Training", "Skills", "Résumés", "My shows this month" ]
+      labels = [ "Overview", "About you", "Headshots", "Links", "Upcoming shows", "Reel and clips", "Credits", "Training", "Skills", "Résumés", "My shows this month" ]
       paths = [ "/profile" ] + parts.keys.map { |section| "/profile/#{section}" } + [ "/profile/post" ]
       list = page.css("[data-section-list] a")
       expect(list.map { |a| [ a.text.squish, a["href"] ] }).to eq(labels.zip(paths))
@@ -412,7 +412,7 @@ RSpec.describe "The profile editor, My Profile", type: :request do
         expect(response.body).not_to include("My Groups", "New Group", "Group invitations", "join a group"), path
       end
       get profile_path
-      expect(page.css("[data-section-list] a").map { |link| link.text.squish }).to eq([ "Overview", "About you", "Headshots", "Links", "Reel and clips", "Credits", "Training", "Skills", "Résumés", "My shows this month" ])
+      expect(page.css("[data-section-list] a").map { |link| link.text.squish }).to eq([ "Overview", "About you", "Headshots", "Links", "Upcoming shows", "Reel and clips", "Credits", "Training", "Skills", "Résumés", "My shows this month" ])
     end
 
     it "have no pages of their own" do

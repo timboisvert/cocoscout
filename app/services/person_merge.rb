@@ -43,6 +43,7 @@ class PersonMerge
     [ "show_change_notices", "person_id", nil ],
     [ "people", "signed_up_from_person_id", nil ],
     [ "profile_inquiries", "person_id", nil ],
+    [ "profile_hidden_dates", "person_id", nil ],
     [ "message_recipients", "recipient_id", "recipient_type" ],
     [ "email_logs", "recipient_entity_id", "recipient_entity_type" ]
   ].freeze

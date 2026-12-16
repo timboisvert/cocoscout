@@ -10,6 +10,7 @@
 # (ProfileComingDates): nobody is announced before they were told, and an
 # organization that hides its cast hides it here too. Their own "Show on
 # profile" switch for coming dates is not asked: a post is theirs to make.
+# A date they hid is left out of it, so it isn't posted by accident.
 class ProfilePost
   include Rails.application.routes.url_helpers
 

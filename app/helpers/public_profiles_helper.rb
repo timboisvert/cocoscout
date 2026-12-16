@@ -101,9 +101,12 @@ module PublicProfilesHelper
 
   # A date's line under its name: the role, then where it is.
   def profile_date_place(date)
+    [ date.role_names.to_sentence.presence, profile_date_venue(date) ].compact.join(" · ")
+  end
+
+  def profile_date_venue(date)
     show = date.show
-    place = [ show.location&.name, show.location&.city ].compact.uniq.join(", ").presence || ("Online" if show.is_online?)
-    [ date.role_names.to_sentence.presence, place ].compact.join(" · ")
+    [ show.location&.name, show.location&.city ].compact.uniq.join(", ").presence || ("Online" if show.is_online?)
   end
 
   # Tickets for a date, as [what its button says, what plain words say]: a

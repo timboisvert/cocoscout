@@ -66,6 +66,14 @@ RSpec.describe ProfilePost do
     expect(post.entries.map(&:show)).to eq([ shown ])
   end
 
+  it "leaves out a date they hid" do
+    shown = date!(Time.utc(2026, 12, 19, 2, 0))
+    hidden = date!(Time.utc(2026, 12, 20, 2, 0))
+    person.profile_hidden_dates.create!(show: hidden)
+
+    expect(post.entries.map(&:show)).to eq([ shown ])
+  end
+
   it "gives the script the month's shape, their name, and their address" do
     expect(post.data).to include(person: person.id, month: "December", month_key: "2026-12", month_number: 12, year: 2026, days: 31,
                                  first_weekday: 2, first_day: 14, name: "Dana Morris", headline: "Comic and host",

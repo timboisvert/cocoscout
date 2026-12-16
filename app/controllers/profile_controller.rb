@@ -199,6 +199,7 @@ class ProfileController < ApplicationController
     allowed_fields = %w[
       bio_visible headshots_visible resumes_visible social_media_visible
       videos_visible performance_credits_visible training_credits_visible profile_skills_visible
+      coming_dates_visible
     ]
 
     unless allowed_fields.include?(field)
@@ -216,6 +217,24 @@ class ProfileController < ApplicationController
       end
     else
       head :unprocessable_content
+    end
+  end
+
+  # Show or hide one date they are cast in. Hiding the only thing on a
+  # public profile closes it, so what says whether it's open is redrawn.
+  def update_date_visibility
+    if params[:value] == "1"
+      @person.profile_hidden_dates.where(show_id: params[:show_id]).delete_all
+    else
+      date = ProfileComingDates.new(@person, whatever_their_switch: true, hidden_too: true).entries.find { |entry| entry.show.id == params[:show_id].to_i }
+      return head(:not_found) unless date
+
+      ProfileHiddenDate.insert({ person_id: @person.id, show_id: date.show.id }, unique_by: %i[person_id show_id])
+    end
+
+    respond_to do |format|
+      format.turbo_stream { render turbo_stream: public_profile_streams }
+      format.any { head :ok }
     end
   end
 
