@@ -19,6 +19,37 @@ RSpec.describe "Superadmin sales", type: :request do
     end
   end
 
+  describe "the sales domain" do
+    let(:unsubscribe) { "/u/#{Sales::Unsubscribe.token('hello@lanternroom.example')}" }
+
+    it "answers only a lead's link and the unsubscribe page" do
+      [ "sales.example", "www.sales.example" ].each do |domain|
+        host! domain
+        [ "/l/#{lead.token}", unsubscribe ].each do |path|
+          get path
+          expect(response).to have_http_status(:ok), path
+          # Everything the page loads from its own address is a file.
+          own = Nokogiri::HTML(response.body).css("link[href^='/'], script[src^='/'], img[src^='/']").map { |tag| tag["href"] || tag["src"] }
+          expect(own.reject { |address| address.start_with?("/assets/") || Rails.public_path.join(address.delete_prefix("/")).file? }).to be_empty
+        end
+        { "/" => "/", "/signin" => "/signin", "/ticketing?from=sales" => "/ticketing?from=sales", "/superadmin/sales.html" => "/superadmin/sales.html" }.each do |path, ours|
+          get path
+          expect(response).to redirect_to("https://cocoscout.com#{ours}")
+        end
+      end
+      post handle_signin_path, params: { email_address: superadmin.email_address, password: "Password123!" }
+      expect(response).to redirect_to("https://cocoscout.com#{handle_signin_path}")
+      post unsubscribe, params: { "List-Unsubscribe" => "One-Click" }
+      expect(response).to have_http_status(:ok)
+      expect(SalesStop.stopped?("hello@lanternroom.example")).to be(true)
+    end
+
+    it "changes nothing on cocoscout.com" do
+      get "/signin"
+      expect(response).to have_http_status(:ok)
+    end
+  end
+
   context "when signed in" do
     before { sign_in superadmin }
 
