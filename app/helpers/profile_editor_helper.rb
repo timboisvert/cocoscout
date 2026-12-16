@@ -40,4 +40,6 @@ module ProfileEditorHelper
   def profile_editor_sections(person)
     SECTIONS.map { |key, label| { key: key, label: label, path: profile_editor_path(person, key) } }
   end
+
+  def shows_to_skip_words(entries) = entries.one? ? "Skip this one" : "Skip all of these"
 end

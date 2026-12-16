@@ -82,13 +82,13 @@ RSpec.describe "Credits for the shows a performer was in", type: :request do
 
       box = page.at_css("#performance-history [data-shows-you-were-in]")
       expect(box.at_css("h3").text).to eq("1 show you were in is not in your credits")
-      expect(box.text.squish).to include("It arrives confirmed, because the organization cast you. Untick it if you would rather leave it off.")
+      expect(box.text.squish).to include("It arrives confirmed, because the organization cast you. If you skip it, we won't suggest it again.")
       row = box.at_css("[data-show-you-were-in='#{showcase.id}']")
       expect(row.text.squish).to eq("The Friday Showcase Host and Performer · Blue Room Theater · 2024 to 2026 · 3 dates")
       tick = row.at_css("input[type='checkbox']")
       expect([ tick["name"], tick["value"], tick["form"], tick["checked"] ]).to eq([ "production_ids[]", showcase.id.to_s, "shows-offered-form", "checked" ])
       expect(tick["class"]).to include("accent-pink-500")
-      expect(box.at_css("button[type='submit'][form='shows-offered-form']").text.squish).to eq("Add to my credits")
+      expect(box.css("button[type='submit'][form='shows-offered-form']").map { |button| [ button.text.squish, button["name"] ] }).to eq([ [ "Add to my credits", nil ], [ "Skip this one", "skip" ] ])
       # The tick-boxes' own form is not inside the Credits form.
       form = page.at_css("form#shows-offered-form")
       expect(form["action"]).to eq(show_credits_profile_path(person))
@@ -153,7 +153,29 @@ RSpec.describe "Credits for the shows a performer was in", type: :request do
       add(ticked: [], listed: [ showcase.id ])
 
       expect(person.performance_credits.reload).to be_empty
-      expect(notice).to eq("Left off your credits")
+      expect(notice).to eq("Skipped. It is in Credits, under “Shows you left off”.")
+    end
+
+    it "skips them all in one press, ticked or not, and only suggests a show played since" do
+      late = create(:production, organization: blue_room, name: "Late Lineup")
+      cast(late, Time.utc(2025, 9, 1, 20))
+      get profile_path
+      box = page.at_css("[data-shows-you-were-in]")
+      expect(box.css("button").map { |button| button.text.squish }).to eq([ "Add to my credits", "Skip all of these" ])
+
+      post show_credits_profile_path(person), params: { skip: "1", production_ids: [ showcase.id, late.id ], listed: [ showcase.id, late.id ], from: "overview" }
+
+      expect(response).to redirect_to(profile_path)
+      expect(person.performance_credits.reload).to be_empty
+      follow_redirect!
+      expect(page.at_css("[data-shows-you-were-in]")).to be_nil
+      get profile_section_path("credits")
+      expect(page.at_css("[data-shows-left-off] summary").text.squish).to eq("Shows you left off (2)")
+      expect(page.css("[data-shows-left-off] button").map { |button| button.text.squish }).to eq([ "Add to my credits" ])
+
+      cast(create(:production, organization: blue_room, name: "Brand New"), 1.day.ago)
+      get profile_path
+      expect(page.css("[data-show-you-were-in]").map { |row| row.at_css("span span").text.squish }).to eq([ "Brand New" ])
     end
 
     it "adds nothing for a show they were not in, or one that was not listed" do

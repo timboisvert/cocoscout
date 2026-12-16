@@ -25,18 +25,19 @@ class ProfileController < ApplicationController
 
   # "3 shows you were in are not in your credits": the ticked ones become
   # credits the organization confirms, and the ones unticked are left off
-  # and not offered again.
+  # and not offered again. "Skip all of these" leaves them all off.
   def add_show_credits
     shows = ProfileShowCredits.new(@person)
     listed = Array(params[:listed]).map(&:to_i)
-    ticked = Array(params[:production_ids]).map(&:to_i) & listed
+    ticked = params[:skip] ? [] : Array(params[:production_ids]).map(&:to_i) & listed
     added = shows.add!(ticked, section_choice: params[:section_choice])
     shows.leave_off!(listed - ticked)
     @person.reload
 
-    notice = added.any? ? "#{added.size} #{'credit'.pluralize(added.size)} added" : "Left off your credits"
-    # From the Overview there is no credits list on the page to redraw: go to it.
-    return redirect_to(helpers.profile_editor_path(@person, "credits"), notice: notice, status: :see_other) if params[:from] == "overview"
+    notice = added.any? ? "#{added.size} #{'credit'.pluralize(added.size)} added" : "Skipped. #{listed.one? ? "It is" : "They are"} in Credits, under “Shows you left off”."
+    # From the Overview there is no credits list on the page to redraw: go to
+    # it when one was added, and stay when they were all skipped.
+    return redirect_to(helpers.profile_editor_path(@person, added.any? ? "credits" : "overview"), notice: notice, status: :see_other) if params[:from] == "overview"
 
     respond_to do |format|
       format.turbo_stream do

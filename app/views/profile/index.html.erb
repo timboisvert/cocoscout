@@ -80,14 +80,17 @@
         <section id="overview-shows" class="max-xl:order-3 rounded-lg border border-pink-200 bg-pink-50 p-5 sm:p-6" data-shows-you-were-in>
           <h2 class="text-[17px] font-semibold text-gray-900"><%= shows_offered.one? ? "1 show you were in is not in your credits" : "#{shows_offered.size} shows you were in are not in your credits" %></h2>
           <p class="mt-1 mb-3 text-sm text-gray-700">
-            <%= shows_offered.one? ? "It comes with the show, your role, the organization, and its confirmation. Untick it if you would rather leave it off." : "They come with the show, your role, the organization, and its confirmation. Untick any you would rather leave off." %>
+            <%= shows_offered.one? ? "It comes with the show, your role, the organization, and its confirmation. If you skip it, we won't suggest it again." : "They come with the show, your role, the organization, and its confirmation. Untick any you don't want. We won't suggest them again." %>
           </p>
           <div class="rounded-lg bg-white border border-pink-100 px-4 py-2 divide-y divide-gray-100">
             <%= render "shared/profiles/shows_you_were_in", entries: shows_offered, form_id: "overview-shows-form", ticked: true, sections: @person.performance_sections.select(&:persisted?), split: true %>
           </div>
-          <div class="mt-3"><%= render "shared/button", text: "Add to my credits", variant: "primary", type: :submit, form_id: "overview-shows-form", classes: "min-h-11" %></div>
+          <div class="mt-3 flex flex-wrap gap-2">
+            <%= render "shared/button", text: "Add to my credits", variant: "primary", type: :submit, form_id: "overview-shows-form", classes: "min-h-11" %>
+            <%= render "shared/button", text: shows_to_skip_words(shows_offered), variant: "secondary", type: :submit, form_id: "overview-shows-form", name: "skip", value: "1", classes: "min-h-11" %>
+          </div>
         </section>
-        <%= form_with url: show_credits_profile_path(@person), method: :post, id: "overview-shows-form", data: { turbo: true } do %>
+        <%= form_with url: show_credits_profile_path(@person), method: :post, id: "overview-shows-form", data: { turbo: true, turbo_action: "replace" } do %>
           <%= hidden_field_tag :from, "overview", id: nil %>
         <% end %>
       <% end %>

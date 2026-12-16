@@ -48,7 +48,7 @@
         <div class="xl:col-start-2 xl:row-start-1 rounded-lg border border-pink-300 bg-white p-5" data-shows-you-were-in>
           <h3 class="text-[17px] font-semibold text-gray-900"><%= shows_offered.one? ? "1 show you were in is not in your credits" : "#{shows_offered.size} shows you were in are not in your credits" %></h3>
           <p class="mt-1 mb-2 text-sm text-gray-600">
-            <%= shows_offered.one? ? "It arrives confirmed, because the organization cast you. Untick it if you would rather leave it off." : "These arrive confirmed, because the organization cast you. Untick any you would rather leave off." %>
+            <%= shows_offered.one? ? "It arrives confirmed, because the organization cast you. If you skip it, we won't suggest it again." : "These arrive confirmed, because the organization cast you. Untick any you don't want. We won't suggest them again." %>
           </p>
           <%= render "shared/profiles/shows_you_were_in", entries: shows_offered, form_id: "shows-offered-form", ticked: true, sections: sections, narrow: true %>
         </div>

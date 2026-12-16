@@ -1,7 +1,9 @@
 <%#
   Shows the performer was cast in on CocoScout that are not in their
   credits, each with a tick-box, and one button that adds the ticked ones
-  as credits the organization confirms (ProfileShowCredits).
+  as credits the organization confirms (ProfileShowCredits). Beside it,
+  "Skip all of these" adds none. Either one answers for every show listed,
+  and none of them is suggested again.
 
   Its tick-boxes sit inside the Credits form, which never nests another,
   so they belong to a small form of their own drawn after it (form_id).
@@ -36,6 +38,9 @@
       </select>
     </div>
   <% end %>
-  <% unless split %><%= render "shared/button", text: "Add to my credits", variant: "primary", type: :submit, form_id: form_id, classes: "min-h-11" %><% end %>
+  <% unless split %>
+    <%= render "shared/button", text: "Add to my credits", variant: "primary", type: :submit, form_id: form_id, classes: "min-h-11" %>
+    <% if ticked %><%= render "shared/button", text: shows_to_skip_words(entries), variant: "secondary", type: :submit, form_id: form_id, name: "skip", value: "1", classes: "min-h-11" %><% end %>
+  <% end %>
 </div>
 <% end %>
