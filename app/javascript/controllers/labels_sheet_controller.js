@@ -13,6 +13,23 @@ export default class extends Controller {
   // A button elsewhere on the page, with url and title params.
   ask(event) { window.dispatchEvent(new CustomEvent("labels-sheet:open", { detail: event.params })) }
 
+  // The lists opened from a form that's still being filled in: they're saved
+  // without leaving the page, the form is told, and it comes back.
+  async save(event) {
+    const sheet = document.getElementById("labels-sheet")
+    if (!sheet.dataset.modalReturnTo) return
+    event.preventDefault()
+    const form = event.target
+    const response = await fetch(form.action, { method: "POST", body: new FormData(form), headers: { Accept: "application/json" } }).catch(() => null)
+    const data = await response?.json().catch(() => null)
+    if (!response?.ok || !data) {
+      form.querySelector("[data-failed]").textContent = data?.error || "The lists couldn’t be saved. Please try again."
+      return
+    }
+    window.dispatchEvent(new CustomEvent("labels-sheet:changed", { detail: data }))
+    sheet.querySelector("[aria-label='Close']").click()
+  }
+
   async load(url, title) {
     const sheet = document.getElementById("labels-sheet")
     document.getElementById("labels-sheet-title").textContent = title

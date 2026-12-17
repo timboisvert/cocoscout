@@ -6,6 +6,10 @@
   new_pool = can_create_pool?
   header_links = new_pool ? [ { text: "New pool", icon: "plus", variant: "secondary", any_manage_access: true, type: :button,
                                 data: { controller: "modal", action: "click->modal#open", modal_id: "new-pool" } } ] : []
+  if can_change_shared_pools?
+    header_links.unshift({ text: "What people do", variant: "secondary", any_manage_access: true, type: :button,
+                           data: { controller: "labels-sheet", action: "click->labels-sheet#ask", labels_sheet_url_param: manage_casting_labels_path, labels_sheet_title_param: "What people do" } })
+  end
 %>
 <% content_for :title, (@on_a_pool ? @pool.display_name : "Talent Pools") %>
 

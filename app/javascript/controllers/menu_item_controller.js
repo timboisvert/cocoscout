@@ -6,7 +6,9 @@ import { Controller } from "@hotwired/stimulus"
 // closes before the item's own action runs.
 export default class extends Controller {
   close() {
-    this.element.closest("[data-sheet]")?.classList.add("hidden")
-    this.element.closest("[data-dropdown-target='menu']")?.classList.add("hidden")
+    // Only the menu: a dropdown can sit in a window of its own, a sheet too,
+    // and that window stays.
+    const menu = this.element.closest("[data-dropdown-target='menu'], [data-sheet]")
+    menu?.classList.add("hidden")
   }
 }

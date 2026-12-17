@@ -1,7 +1,10 @@
 <%# The windows for one person's "What they do" and for the lists themselves.
     Both load when opened (labels_sheet_controller opens them: an event
-    labels-sheet:open on window, { url, title }). %>
-<div data-controller="labels-sheet" data-action="labels-sheet:open@window->labels-sheet#open" data-labels-sheet-lists-url-value="<%= manage_casting_labels_path %>">
+    labels-sheet:open on window, { url, title }).
+    Drawn once, however many things on the page open it. %>
+<% return if @labels_sheet_drawn %>
+<% @labels_sheet_drawn = true %>
+<div data-controller="labels-sheet" data-action="labels-sheet:open@window->labels-sheet#open submit->labels-sheet#save" data-labels-sheet-lists-url-value="<%= manage_casting_labels_path %>">
   <%= render layout: "shared/sheet", locals: { id: "labels-sheet", title: "What they do", footer: safe_join([
         render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }),
         render("shared/button", text: "Save", variant: "primary", size: "medium", type: :submit, form_id: "labels-form") ]) } do %>

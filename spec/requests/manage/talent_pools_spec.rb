@@ -148,6 +148,15 @@ RSpec.describe "Talent pools", type: :request do
       patch manage_casting_labels_path, params: { new_names: { does: [ "Juggling" ] } }
       expect(org.casting_labels.does.pluck(:name)).to include("Juggling")
 
+      host = org.casting_labels.does.find_by!(name: "Host")
+      patch manage_casting_labels_path(format: :json), params: { names: { host.id => "Emcee" } }
+      expect(response.parsed_body.dig("does", "renamed")).to eq("Host" => "Emcee")
+      expect(response.parsed_body.dig("does", "names")).to include("Emcee", "Juggling")
+      patch manage_casting_labels_path(format: :json), params: { names: { host.id => "Magic" } }
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.parsed_body["error"]).to eq("Magic is already on the list.")
+      host.reload.update!(name: "Host")
+
       get manage_person_path(ana)
       expect(page.at_css("[data-casting-labels]").text.squish).to include("What they do HostMagic", "Good for Family shows", "Only your team sees this.")
 

@@ -19,6 +19,9 @@ export default class extends Controller {
     if (this.checked("who") === "match") this.count()
   }
 
+  // The lists changed: after the pills are redrawn.
+  recount() { if (this.hasMatchesTarget) setTimeout(() => this.count()) }
+
   async count() {
     const params = new URLSearchParams()
     this.formTarget.querySelectorAll('input[name="does[]"]:checked, input[name="good_for[]"]:checked').forEach(box => params.append(box.name, box.value))

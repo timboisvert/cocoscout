@@ -31,7 +31,7 @@
     render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }),
     render("shared/button", text: editing ? "Save" : "Create pool", variant: "primary", size: "medium", type: :submit, form_id: "#{id}-form") ])
 %>
-<div data-controller="pool-form" data-pool-form-match-url-value="<%= manage_casting_pool_match_path %>" data-action="production-selector:pick@window->pool-form#addProduction" data-pool-form-sheet-value="<%= id %>">
+<div data-controller="pool-form" data-pool-form-match-url-value="<%= manage_casting_pool_match_path %>" data-action="production-selector:pick@window->pool-form#addProduction labels-sheet:changed@window->pool-form#recount" data-pool-form-sheet-value="<%= id %>">
   <%= render layout: "shared/sheet", locals: { id: id, title: editing ? "Pool settings" : "New talent pool", footer: footer } do %>
     <%= form_with url: (editing ? manage_casting_pool_path(pool) : manage_casting_talent_pools_path), method: (editing ? :patch : :post), id: "#{id}-form", data: { turbo: false, pool_form_target: "form" } do %>
       <%= hidden_field_tag :use_in, production.id, id: nil if production && !editing %>
@@ -50,7 +50,12 @@
             <div class="pl-7.5 <%= 'hidden' unless who == 'match' %>" data-pool-form-target="extras" data-for="who:match">
               <%= render "manage/talent_pools/label_pills", kind: "does", title: "Does any of these", chosen: labels["does"] || [], prefix: id %>
               <%= render "manage/talent_pools/label_pills", kind: "good_for", title: "And is good for all of these", chosen: labels["good_for"] || [], prefix: id %>
-              <p class="mt-3 text-[15px] font-semibold text-gray-900" data-pool-form-target="matches" aria-live="polite"></p>
+              <p class="mt-3 text-[15px] font-semibold text-gray-900 empty:hidden" data-pool-form-target="matches" aria-live="polite"></p>
+              <% if can_change_shared_pools? %>
+                <div class="mt-3" data-controller="labels-sheet"><%= render "shared/button", text: "Change these lists", variant: "secondary", size: "small", type: :button,
+                      data: { controller: "modal", action: "click->modal#open click->labels-sheet#ask", modal_id: "labels-sheet", modal_close_id: id,
+                              labels_sheet_url_param: manage_casting_labels_path, labels_sheet_title_param: "What people do" } %></div>
+              <% end %>
             </div>
           </div>
         </div>
@@ -85,5 +90,6 @@
       <template data-pool-form-target="blank"><%= production_row.call("PRODUCTION_ID", "PRODUCTION_NAME") %></template>
     <% end %>
   <% end %>
+  <%= render "manage/casting_labels/sheets" if can_change_shared_pools? %>
   <%= render "shared/production_selector_sheet", id: "#{id}-productions", productions: productions %>
 </div>

@@ -38,14 +38,33 @@ module Manage
       render layout: false
     end
 
+    # Asked for as JSON by a form that's still being filled in, which redraws
+    # its own lists.
     def update
+      before = Current.organization.casting_labels.pluck(:id, :kind, :name)
       CastingLabels.new(Current.organization).rewrite_lists!(params.permit(names: {}, new_names: {}, remove: []))
-      redirect_back_or_to(manage_casting_talent_pools_path, notice: "The lists were updated.")
+      respond_to do |format|
+        format.json { render json: lists_as_json(before) }
+        format.html { redirect_back_or_to(manage_casting_talent_pools_path, notice: "The lists were updated.") }
+      end
     rescue ActiveRecord::RecordInvalid => e
-      redirect_back_or_to(manage_casting_talent_pools_path, alert: "#{e.record.name.presence || 'A blank name'} #{e.record.errors[:name].first}.")
+      words = "#{e.record.name.presence || 'A blank name'} #{e.record.errors[:name].first}."
+      respond_to do |format|
+        format.json { render json: { error: words }, status: :unprocessable_content }
+        format.html { redirect_back_or_to(manage_casting_talent_pools_path, alert: words) }
+      end
     end
 
     private
+
+    # { does: { names: [...], renamed: { "Dance" => "Dancing" } }, good_for: ... }
+    def lists_as_json(before)
+      now = Current.organization.casting_labels.pluck(:id, :name).to_h
+      CastingLabel::KINDS.index_with do |kind|
+        renamed = before.select { |id, was_kind, name| was_kind == kind && now[id] && now[id] != name }
+        { names: CastingLabel.choices(Current.organization, kind), renamed: renamed.to_h { |id, _, name| [ name, now[id] ] } }
+      end
+    end
 
     def ensure_can_set_labels
       return redirect_to(select_organization_path, alert: "Please select an organization first.") unless Current.organization
