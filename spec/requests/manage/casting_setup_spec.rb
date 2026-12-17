@@ -91,113 +91,48 @@ RSpec.describe "Casting set-up", type: :request do
       create(:show, production: production, linked_show: theirs, following_contract: true, date_and_time: theirs.date_and_time)
     end
 
-    it "walks who you cast, roles or acts, your roles, the dates, and a review, and changes nothing until Finish" do
+    it "asks how you cast it on one page, saves the choice at once, and goes on to who you cast from" do
       get manage_casting_setup_path(production)
       expect(response).to have_http_status(:ok)
-      expect(text_of(doc.at_css("[data-casting-setup-step='who'] h2"))).to eq("Who do you cast in The Holly Problem?")
-      expect(response.body).not_to include("We don't cast people in this production")
+      expect(doc.css("input[name=way]").map { |radio| radio["value"] }).to eq(%w[lineup roles none])
+      expect(response.body).to include("How do you cast it?", "A new lineup for each date", "The same roles, with different people each date", "Continue to who you cast from")
 
-      post manage_casting_setup_save_who_path(production), params: { casting_source: "manual" }
-      expect(response).to redirect_to(manage_casting_setup_style_path(production))
-      follow_redirect!
-      expect(doc.at_css("[data-casting-setup-step='style']")).to be_present
+      post manage_casting_setup_save_path(production), params: { way: "roles" }
 
-      post manage_casting_setup_save_style_path(production), params: { casting_mode: "role_based" }
-      expect(response).to redirect_to(manage_casting_setup_roles_path(production))
-      follow_redirect!
-      expect(doc.at_css("[data-casting-setup-step='roles'] #roles-list")).to be_present
-      # A role is its name and how many: no Performing / Technical choice.
-      expect(doc.at_css("#roles-list select")).to be_nil
-      expect(response.body).not_to include("Crew / Technical", "Technical")
-
-      post manage_casting_setup_save_roles_path(production),
-           params: { has_roles: "yes", roles: { "0" => { name: "Host", quantity: "1" },
-                                                 "1" => { name: "Performer", quantity: "4", category: "technical" },
-                                                 "2" => { name: "", quantity: "1" } } }
-      expect(response).to redirect_to(manage_casting_setup_dates_path(production))
-      follow_redirect!
-
-      # The choice Ticketing offers for which dates it sells: all
-      # performances (where it starts), by event type, or specific dates.
-      which = doc.at_css("[data-casting-which-dates]")
-      expect(which.css("input[name=matching]").map { |radio| [ radio["value"], radio["checked"].present? ] })
-        .to eq([ [ "all", true ], [ "event_types", false ], [ "manual", false ] ])
-      expect(text_of(which)).to include("All performances", "By event type", "Specific dates")
-      expect(which.css("input[name='event_types[]']").select { |box| box["checked"] }.map { |box| box["value"] }).to eq(%w[show class workshop open_mic])
-      # Under Specific dates, every coming date with its kind: the ones
-      # with casting on today ticked, and the one from a contract says who
-      # it's booked with.
-      rows = which.css("[data-casting-date]")
-      expect(rows.map { |row| row["data-casting-date"].to_i }).to eq([ rehearsal.id, show.id, booked.id ])
-      expect(rows.map { |row| row.at_css("input[type=checkbox]")["checked"].present? }).to eq([ false, true, true ])
-      expect(text_of(rows[0])).to include("Rehearsal")
-      expect(text_of(rows[2])).to include("Show", "Booked at Stars & Garters")
-      expect(which.css("input[type=checkbox]").map { |box| box["class"] }).to all(include("accent-pink-500"))
-
-      post manage_casting_setup_save_dates_path(production), params: { matching: "manual", show_ids: [ show.id, rehearsal.id ] }
-      expect(response).to redirect_to(manage_casting_setup_review_path(production))
-      follow_redirect!
-      review = text_of(doc.at_css("[data-casting-setup-review]"))
-      expect(review).to include("Anyone, added by name or email as you need them.", "Roles: named positions to fill.", "Host and Performer ×4",
-                                "Specific dates: only the ones you picked.", "2 of the 3 dates coming up are cast.",
-                                "A new date starts with casting off until you pick it.")
-
-      expect(production.reload).to have_attributes(casting_source: "talent_pool", casting_setup_completed: false, casting_event_matching: "all")
-      expect(production.roles).to be_empty
-      expect(rehearsal.reload.casting_enabled).to be(false)
-
-      post manage_casting_setup_finish_path(production)
-      expect(response).to redirect_to(manage_casting_production_path(production))
-
-      expect(production.reload).to have_attributes(casting_source: "manual", casting_mode: "role_based", casting_setup_completed: true, casting_state: :on,
-                                                   casting_event_matching: "manual")
-      # Whatever a stale page posts, a role made here is a plain role.
-      expect(production.roles.order(:position).pluck(:name, :quantity, :category)).to eq([ [ "Host", 1, "performing" ], [ "Performer", 4, "performing" ] ])
+      expect(response).to redirect_to(manage_casting_talent_pool_path(production))
+      expect(production.reload).to have_attributes(casting_mode: "role_based", casting_source: "talent_pool", casting_setup_completed: true, casting_state: :on)
+      # Shows are cast, rehearsals are not, and a date booked at a venue follows the rule too
       expect(show.reload.casting_enabled).to be(true)
-      expect(rehearsal.reload.casting_enabled).to be(true)
-      expect(booked.reload.casting_enabled).to be(false)
-
-      follow_redirect!
-      expect(doc.at_css("[data-casting-status='on']")).to be_present
+      expect(rehearsal.reload.casting_enabled).to be(false)
     end
 
-    it "casts only the kinds of event ticked, when that is the choice" do
-      post manage_casting_setup_save_who_path(production), params: { casting_source: "talent_pool" }
-      post manage_casting_setup_save_style_path(production), params: { casting_mode: "role_based" }
-      post manage_casting_setup_save_roles_path(production), params: { has_roles: "no" }
-      post manage_casting_setup_save_dates_path(production), params: { matching: "event_types", event_types: %w[show rehearsal] }
-      follow_redirect!
-      expect(text_of(doc.at_css("[data-casting-setup-review]"))).to include("By event type: shows and rehearsals.", "All 3 dates coming up are cast.")
+    it "builds the running order from a lineup you've used" do
+      org.saved_lineups.create!(name: "Burlesque night", act_based: true, items: [
+        { "name" => "Host", "kind" => "show_role", "quantity" => 1, "fill" => "anyone", "ids" => [] },
+        { "name" => "Burlesque", "kind" => "act", "quantity" => 1, "fill" => "anyone", "ids" => [] },
+        { "name" => "Intermission", "kind" => "break", "quantity" => 1, "fill" => "anyone", "ids" => [] } ])
+      get manage_casting_setup_path(production)
+      expect(response.body).to include("Start from a lineup you’ve used", "Burlesque night, 2 acts")
 
-      post manage_casting_setup_finish_path(production)
-      expect(production.reload).to have_attributes(casting_event_matching: "event_types", casting_event_type_filter: %w[show rehearsal])
-      expect(production.shows.pluck(:casting_enabled)).to all(be(true))
-      expect(production.shows.create!(event_type: "rehearsal", date_and_time: 6.weeks.from_now, is_online: true).casting_enabled).to be(true)
-      expect(production.shows.create!(event_type: "class", date_and_time: 6.weeks.from_now, is_online: true).casting_enabled).to be(false)
+      post manage_casting_setup_save_path(production), params: { way: "lineup", lineup_id: org.saved_lineups.first.id }
+
+      expect(production.reload).to have_attributes(casting_mode: "act_based", casting_state: :on)
+      expect(production.roles.order(:position).pluck(:name)).to eq(%w[Host Burlesque Intermission])
     end
 
-    it "builds a lineup when the production casts by acts" do
-      post manage_casting_setup_save_who_path(production), params: { casting_source: "talent_pool" }
-      post manage_casting_setup_save_style_path(production), params: { casting_mode: "act_based" }
-      follow_redirect!
-      expect(text_of(doc.at_css("[data-casting-setup-step='roles'] h2"))).to eq("Build your lineup")
+    it "stores that people aren't cast in it, and turns casting off on its coming dates" do
+      show.update!(casting_enabled: true)
+      post manage_casting_setup_save_path(production), params: { way: "none" }
 
-      post manage_casting_setup_save_roles_path(production),
-           params: { has_roles: "yes", roles: { "0" => { name: "Magic", category: "performing" }, "1" => { name: "Intermission", category: "break" },
-                                                 "2" => { name: "MC", quantity: "1", category: "show_role" } } }
-      post manage_casting_setup_save_dates_path(production), params: { show_ids: [ show.id ] }
-      post manage_casting_setup_finish_path(production)
-
-      expect(production.reload).to be_act_based
-      expect(production.roles.order(:position).pluck(:name, :category, :standing)).to eq([ [ "Magic", "performing", false ], [ "Intermission", "break", false ], [ "MC", "performing", true ] ])
+      expect(response).to redirect_to(manage_production_path(production))
+      expect(production.reload).to have_attributes(casts_people: false, casting_state: :off)
+      expect(show.reload.casting_enabled).to be(false)
     end
 
-    it "leaves the production as it was when set-up is canceled" do
-      post manage_casting_setup_save_who_path(production), params: { casting_source: "manual" }
-      delete manage_casting_setup_cancel_path(production)
-
-      expect(response).to redirect_to(manage_casting_production_path(production))
-      expect(production.reload).to have_attributes(casting_source: "talent_pool", casting_setup_completed: false)
+    it "changes nothing without a choice" do
+      post manage_casting_setup_save_path(production), params: { way: "whatever" }
+      expect(response).to redirect_to(manage_casting_setup_path(production))
+      expect(production.reload).to have_attributes(casting_setup_completed: false)
     end
 
     it "sends a production that's already set up, or one people aren't cast in, to Casting Settings" do
@@ -563,38 +498,16 @@ RSpec.describe "Casting set-up", type: :request do
     end
   end
 
-  describe "the new-production wizard" do
-    it "stores 'We don't cast people in this production' on the production, and its dates start with casting off" do
-      post manage_productions_wizard_save_name_path, params: { name: "Rental Night" }
-      get manage_productions_wizard_casting_path
-      expect(response.body).to include("We don't cast people in this production")
-      expect(response.body).not_to include("No Casting Needed")
-
-      post manage_productions_wizard_save_casting_path, params: { casting_source: "none" }
-      post manage_productions_wizard_save_schedule_path,
-           params: { schedule_type: "single", details: { event_type: "show", is_online: "true" }, shows: { "0" => { date_and_time: 3.weeks.from_now.strftime("%Y-%m-%dT%H:%M") } } }
-      post manage_productions_wizard_create_path
+  describe "a new production" do
+    it "is not set up for casting until someone chooses, and its dates follow the choice" do
+      post manage_productions_wizard_create_path, params: { name: "Rental Night" }
 
       made = org.productions.find_by!(name: "Rental Night")
-      expect(made).to have_attributes(casts_people: false, casting_state: :off)
-      expect(made.shows.pluck(:casting_enabled)).to eq([ false ])
+      expect(made).to have_attributes(casts_people: true, casting_state: :not_set_up, next_steps: true)
 
-      later = made.shows.create!(event_type: "show", date_and_time: 5.weeks.from_now, is_online: true)
+      post manage_casting_setup_save_path(made), params: { way: "none" }
+      later = made.reload.shows.create!(event_type: "show", date_and_time: 5.weeks.from_now, is_online: true)
       expect(later.casting_enabled).to be(false)
-    end
-
-    it "marks a production whose casting questions were answered as set up, and its rehearsals start with casting off" do
-      post manage_productions_wizard_save_name_path, params: { name: "Improv Jam" }
-      post manage_productions_wizard_save_casting_path, params: { casting_source: "talent_pool" }
-      post manage_productions_wizard_save_casting_style_path, params: { casting_mode: "role_based" }
-      post manage_productions_wizard_save_roles_path, params: { has_roles: "no" }
-      post manage_productions_wizard_save_schedule_path,
-           params: { schedule_type: "single", details: { event_type: "rehearsal", is_online: "true" }, shows: { "0" => { date_and_time: 3.weeks.from_now.strftime("%Y-%m-%dT%H:%M") } } }
-      post manage_productions_wizard_create_path
-
-      made = org.productions.find_by!(name: "Improv Jam")
-      expect(made).to have_attributes(casts_people: true, casting_state: :on)
-      expect(made.shows.pluck(:casting_enabled)).to eq([ false ])
     end
   end
 

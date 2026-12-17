@@ -163,7 +163,7 @@ RSpec.describe "Contract connections", type: :request, landing: false do
         .and include("What Stars and Garters pays you under your contract")
     end
 
-    it "offers to start a new production from the contract, on the production wizard's first step" do
+    it "offers to start a new production from the contract, in the New production window" do
       get manage_productions_wizard_path
       follow_redirect! while response.redirect?
 

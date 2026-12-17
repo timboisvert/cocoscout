@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_18_000000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_18_010000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -3636,7 +3636,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_000000) do
   create_table "productions", force: :cascade do |t|
     t.string "name"
     t.datetime "created_at", null: false
-    t.boolean "no_revenue", default: false, null: false
     t.datetime "updated_at", null: false
     t.integer "organization_id", null: false
     t.string "contact_email"
@@ -3654,9 +3653,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_000000) do
     t.text "show_upcoming_event_types"
     t.string "casting_source", default: "talent_pool", null: false
     t.boolean "casting_setup_completed", default: false, null: false
-    t.boolean "casts_people", default: true, null: false
-    t.string "casting_event_matching", default: "all", null: false
-    t.jsonb "casting_event_type_filter", default: [], null: false
     t.boolean "default_signup_based_casting", default: false, null: false
     t.boolean "default_attendance_enabled", default: false, null: false
     t.string "production_type", default: "in_house", null: false
@@ -3667,14 +3663,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_000000) do
     t.string "genre"
     t.string "casting_mode", default: "role_based", null: false
     t.boolean "pays_performers", default: true, null: false
-    t.string "payout_calculation_mode", default: "production", null: false
     t.string "tickets_mode", default: "unset", null: false
     t.string "tickets_url"
+    t.string "payout_calculation_mode", default: "production", null: false
+    t.boolean "no_revenue", default: false, null: false
+    t.boolean "casts_people", default: true, null: false
+    t.string "casting_event_matching", default: "all", null: false
+    t.jsonb "casting_event_type_filter", default: [], null: false
     t.string "documents_link_url"
     t.string "documents_link_name"
     t.string "tagline"
     t.jsonb "content_note_keys", default: [], null: false
     t.text "content_note_text"
+    t.boolean "next_steps", default: false, null: false
     t.index ["agreement_template_id"], name: "index_productions_on_agreement_template_id"
     t.index ["archived_at"], name: "index_productions_on_archived_at"
     t.index ["casting_mode"], name: "index_productions_on_casting_mode"

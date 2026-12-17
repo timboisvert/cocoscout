@@ -1216,22 +1216,8 @@ Rails.application.routes.draw do
 
     # Productions > Wizard
     get    "/productions/new",                to: "production_wizard#name",          as: "productions_wizard"
-    post   "/productions/wizard/name",        to: "production_wizard#save_name",     as: "productions_wizard_save_name"
-    get    "/productions/wizard/casting",     to: "production_wizard#casting",       as: "productions_wizard_casting"
-    post   "/productions/wizard/casting",     to: "production_wizard#save_casting",  as: "productions_wizard_save_casting"
-    get    "/productions/wizard/casting_style", to: "production_wizard#casting_style",      as: "productions_wizard_casting_style"
-    post   "/productions/wizard/casting_style", to: "production_wizard#save_casting_style", as: "productions_wizard_save_casting_style"
-    get    "/productions/wizard/roles",       to: "production_wizard#roles",         as: "productions_wizard_roles"
-    post   "/productions/wizard/roles",       to: "production_wizard#save_roles",    as: "productions_wizard_save_roles"
-    get    "/productions/wizard/pay",         to: "production_wizard#pay",           as: "productions_wizard_pay"
-    post   "/productions/wizard/pay",         to: "production_wizard#save_pay",      as: "productions_wizard_save_pay"
-    get    "/productions/wizard/schedule",    to: "production_wizard#schedule",      as: "productions_wizard_schedule"
-    post   "/productions/wizard/schedule",    to: "production_wizard#save_schedule", as: "productions_wizard_save_schedule"
-    get    "/productions/wizard/tickets",     to: "production_wizard#tickets",       as: "productions_wizard_tickets"
-    post   "/productions/wizard/tickets",     to: "production_wizard#save_tickets",  as: "productions_wizard_save_tickets"
-    get    "/productions/wizard/review",      to: "production_wizard#review",        as: "productions_wizard_review"
     post   "/productions/wizard/create",      to: "production_wizard#create_production", as: "productions_wizard_create"
-    delete "/productions/wizard/cancel",      to: "production_wizard#cancel",        as: "productions_wizard_cancel"
+    patch  "/productions/:production_id/next-steps/:step/skip", to: "production_wizard#skip_step", as: "production_skip_step"
 
     # Shows & Events - org-level (aggregates all productions)
     get  "/shows",              to: "shows#org_index", as: "shows"
@@ -1568,17 +1554,8 @@ Rails.application.routes.draw do
 
     # Casting > Set up casting, step by step (the first time; later changes
     # happen in Casting Settings)
-    get    "/casting/:production_id/setup",        to: "casting_setup#who",        as: "casting_setup"
-    post   "/casting/:production_id/setup/who",    to: "casting_setup#save_who",   as: "casting_setup_save_who"
-    get    "/casting/:production_id/setup/style",  to: "casting_setup#style",      as: "casting_setup_style"
-    post   "/casting/:production_id/setup/style",  to: "casting_setup#save_style", as: "casting_setup_save_style"
-    get    "/casting/:production_id/setup/roles",  to: "casting_setup#roles",      as: "casting_setup_roles"
-    post   "/casting/:production_id/setup/roles",  to: "casting_setup#save_roles", as: "casting_setup_save_roles"
-    get    "/casting/:production_id/setup/dates",  to: "casting_setup#dates",      as: "casting_setup_dates"
-    post   "/casting/:production_id/setup/dates",  to: "casting_setup#save_dates", as: "casting_setup_save_dates"
-    get    "/casting/:production_id/setup/review", to: "casting_setup#review",     as: "casting_setup_review"
-    post   "/casting/:production_id/setup/finish", to: "casting_setup#finish",     as: "casting_setup_finish"
-    delete "/casting/:production_id/setup/cancel", to: "casting_setup#cancel",     as: "casting_setup_cancel"
+    get    "/casting/:production_id/setup",        to: "casting_setup#how",        as: "casting_setup"
+    post   "/casting/:production_id/setup",        to: "casting_setup#save_how",   as: "casting_setup_save"
 
     # Casting > Availability (new URL pattern: /manage/casting/:production_id/availability)
     get  "/casting/:production_id/availability", to: "casting_availability#index", as: "casting_availability"

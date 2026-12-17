@@ -91,10 +91,5 @@ RSpec.describe "A production's description is rich text", type: :request do
       post apply_amend_basics_manage_contract_path(contract), params: { production_name: "Nuns4Fun", description: "" }
       expect(flash[:notice]).to eq("Nothing to change.")
     end
-
-    it "is the editor in the new-production wizard, and the words it saves keep their formatting" do
-      get manage_productions_wizard_path
-      expect(response.body).to include("<trix-editor", 'name="description"')
-    end
   end
 end

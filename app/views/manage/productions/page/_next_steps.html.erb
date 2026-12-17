@@ -1,0 +1,33 @@
+<%# Next steps, on a production made from the New production window: dates,
+    casting, tickets, and pay, each with its way in. It stays until each
+    one is done or isn't needed. Locals: steps (a ProductionNextSteps). %>
+<%
+  icons = { dates: "M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2z",
+            casting: "M17 20h5v-2a3 3 0 0 0-5.36-1.86M17 20H7m10 0v-2c0-.66-.13-1.28-.36-1.86M7 20H2v-2a3 3 0 0 1 5.36-1.86M7 20v-2c0-.66.13-1.28.36-1.86m0 0a5 5 0 0 1 9.28 0M15 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
+            tickets: "M15 5v2m0 4v2m0 4v2M5 5a2 2 0 0 0-2 2v3a2 2 0 1 1 0 4v3a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3a2 2 0 1 1 0-4V7a2 2 0 0 0-2-2H5z",
+            pay: "M12 8c-1.66 0-3 .9-3 2s1.34 2 3 2 3 .9 3 2-1.34 2-3 2m0-8c1.11 0 2.08.4 2.6 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.4-2.6-1M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" }
+%>
+<section class="mb-5 overflow-hidden rounded-xl border border-gray-200 bg-white" data-production-next-steps>
+  <div class="border-b border-gray-200 px-4 py-3.5">
+    <h2 class="text-lg font-semibold text-gray-900">Next steps</h2>
+    <p class="text-[15px] text-gray-600">This list stays here until each one is done, or you choose that you don’t need it.</p>
+  </div>
+  <% steps.steps.each do |step| %>
+    <div class="flex flex-wrap items-center gap-x-3.5 gap-y-2 border-b border-gray-200 px-4 py-3 last:border-b-0" data-next-step="<%= step.key %>" data-done="<%= step.done %>">
+      <span class="flex h-10 w-10 flex-none items-center justify-center rounded-lg <%= step.done ? 'bg-green-100 text-green-700' : 'bg-pink-100 text-pink-600' %>" aria-hidden="true">
+        <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="<%= step.done ? 'm5 13 4 4L19 7' : icons.fetch(step.key) %>"/></svg>
+      </span>
+      <div class="min-w-0 flex-1 basis-52">
+        <p class="text-[15px] font-semibold text-gray-900"><%= step.title %><% if step.done %><span class="sr-only">, done</span><% end %></p>
+        <p class="text-[15px] text-gray-600"><%= step.words %></p>
+      </div>
+      <div class="flex flex-none flex-wrap gap-2 max-sm:w-full">
+        <%= render "shared/button", text: step.action, variant: (step.key == steps.next_key ? "primary" : "secondary"), size: "small", classes: "max-sm:flex-1 max-sm:py-2.5", path: step.path %>
+        <% if step.skip %>
+          <%= render "shared/button", text: "Not needed", variant: "secondary", size: "small", classes: "max-sm:flex-1 max-sm:py-2.5",
+                path: manage_production_skip_step_path(steps.production, step: step.key), method: :patch %>
+        <% end %>
+      </div>
+    </div>
+  <% end %>
+</section>

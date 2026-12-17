@@ -17,6 +17,9 @@
     links: []
   } %>
 
+  <% next_steps = ProductionNextSteps.new(@production) %>
+  <%= render "manage/productions/page/next_steps", steps: next_steps if page.manager? && next_steps.show? %>
+
   <%= render "manage/productions/page/header", page: page %>
   <%= render "manage/productions/page/next", page: page %>
 
