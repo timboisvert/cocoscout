@@ -1,12 +1,12 @@
 <% content_for :title, "Casting: #{@show.date_and_time.strftime("%A, %B %-d, %Y")}" %>
-<% editing = !@show.casting_finalized? && current_user_can_manage?(@production) %>
+<% editing = @board == :cast %>
 <% arrow = ->(show, words, path) {
      label = "#{words}: #{show.date_and_time.strftime('%A, %B %-d')}" if show
      icon = tag.svg(tag.path(d: path, "stroke-linecap": "round", "stroke-linejoin": "round"), class: "h-5 w-5", fill: "none", stroke: "currentColor", "stroke-width": 2, viewBox: "0 0 24 24", "aria-hidden": true)
      classes = "inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-lg"
      show ? link_to(icon, manage_casting_show_cast_path(@production, show), class: "#{classes} text-gray-600 hover:bg-gray-100 hover:text-gray-900", title: label, "aria-label": label) : tag.span(icon, class: "#{classes} text-gray-300")
    } %>
-<% arrows = editing && (@earlier || @later) ? tag.span(arrow.call(@earlier, "The date before", "m15 6-6 6 6 6") + arrow.call(@later, "The next date", "m9 6 6 6-6 6"), class: "flex flex-none gap-1") : nil %>
+<% arrows = (@earlier || @later) ? tag.span(arrow.call(@earlier, "The date before", "m15 6-6 6 6 6") + arrow.call(@later, "The next date", "m9 6 6 6-6 6"), class: "flex flex-none gap-1") : nil %>
 
 <div class="w-full pb-10">
   <%= render partial: "shared/notice", locals: { notice: notice } %>
@@ -15,7 +15,7 @@
     text: @show.date_and_time.strftime("%A, %b %-d"), extra_buttons: arrows, links_class: "max-sm:hidden"
   } %>
 
-  <% if editing %>
+  <%# Someone who only looks gets the same page with nothing to press (the board's script finds no actions). %>
     <div data-controller="casting-board" data-action="keydown.esc@window->casting-board#escape submit@document->casting-board#saveLabels"
          data-casting-board-choose-url-value="<%= manage_casting_show_choose_path(@production, @show) %>"
          data-casting-board-person-url-value="<%= manage_casting_show_person_path(@production, @show, 0) %>"
@@ -24,15 +24,15 @@
          data-casting-board-replace-url-value="<%= manage_casting_show_replace_assignment_path(@production, @show) %>"
          data-casting-board-move-url-value="<%= manage_casting_show_move_assignment_path(@production, @show) %>"
          data-casting-board-remove-url-value="<%= manage_casting_show_remove_person_path(@production, @show) %>">
-      <div data-casting-board-target="sync"><%= render "manage/casting/linkage_sync_bar_content" %></div>
+      <div data-casting-board-target="sync"><%= render "manage/casting/linkage_sync_bar_content" if editing %></div>
 
       <%# The date's own casting settings open from the bar's menu. %>
-      <div data-controller="casting-settings-modal" data-casting-settings-modal-update-url-value="<%= manage_show_path(@production, @show) %>">
+      <div <%= tag.attributes(data: { controller: "casting-settings-modal", casting_settings_modal_update_url_value: manage_show_path(@production, @show) }) if editing %>>
         <div class="flex items-center justify-between gap-3 sm:contents">
           <div class="min-w-0 flex-1" data-casting-board-target="bar"><%= render "manage/casting/board_bar" %></div>
           <% if arrows %><div class="sm:hidden flex-none -mr-2 mb-3"><%= arrows %></div><% end %>
         </div>
-        <%= render "manage/casting/casting_settings_modal", show: @show, production: @production %>
+        <%= render "manage/casting/casting_settings_modal", show: @show, production: @production if editing %>
       </div>
 
       <p class="mb-4 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-[15px] text-red-800 empty:hidden" data-casting-board-target="failed" role="alert"></p>
@@ -54,6 +54,10 @@
                class="min-w-0 lg:sticky lg:top-4 max-lg:fixed max-lg:inset-0 max-lg:z-50 max-lg:flex max-lg:items-end max-lg:bg-black/50 max-lg:not-data-[open]:hidden">
             <div data-casting-board-target="choosing" hidden class="w-full [&[hidden]]:hidden"></div>
             <section data-casting-board-target="idle" class="max-lg:hidden w-full rounded-xl border border-gray-200 bg-white px-6 py-10 text-center [&[hidden]]:hidden">
+              <% if !editing %>
+                <h2 class="text-lg font-semibold text-gray-900"><%= @show.casting_finalized? ? "The cast is finalized" : "The cast so far" %></h2>
+                <p class="mx-auto mt-1 max-w-sm text-[15px] text-gray-600"><%= @board == :look ? (@show.casting_finalized? ? "Everyone cast has been notified." : "This date is still being cast.") : "Everyone cast has been notified. Press a name to read about them. To change who is cast, reopen casting, and notify the cast again when you are done." %></p>
+              <% else %>
               <div data-casting-board-target="idleOpen">
                 <h2 class="text-lg font-semibold text-gray-900">Choose a spot to cast</h2>
                 <p class="mx-auto mt-1 max-w-sm text-[15px] text-gray-600">Press any empty spot, and the people who can fill it show here.</p>
@@ -63,6 +67,7 @@
                 <h2 class="text-lg font-semibold text-gray-900">Every spot is cast</h2>
                 <p class="mx-auto mt-1 max-w-sm text-[15px] text-gray-600">Press a name to read about them. The menu beside it has everything else, such as choosing someone else.</p>
               </div>
+              <% end %>
             </section>
           </div>
         <% end %>
@@ -70,12 +75,13 @@
 
       <div class="lg:hidden h-20" aria-hidden="true"></div>
       <div data-casting-board-target="foot"><%= render "manage/casting/board_foot" %></div>
-      <div data-casting-board-target="notify"><%= render "manage/casting/notify_modal" %></div>
-      <%= render "manage/casting/board_windows" %>
+      <div data-casting-board-target="notify"><%= render "manage/casting/notify_modal" if editing %></div>
+      <%= render "manage/casting/board_windows" unless @board == :look %>
+      <% if @board == :finalized %>
+        <%= render "shared/confirm_modal", id: "reopen-casting-#{@show.id}", title: "Reopen casting?",
+              message: "You can change who is cast, and the cast is finalized again once everyone is notified.#{' The dates linked to this one reopen too.' if @linked_shows.any?(&:casting_finalized?)}",
+              confirm_text: "Reopen casting", url: manage_casting_show_reopen_path(@production, @show.id), method: :patch %>
+      <% end %>
     </div>
-    <div class="relative z-[70]"><%= render "manage/casting_labels/sheets" %></div>
-  <% else %>
-    <%= render "manage/shows/show_info_card", show: @show %>
-    <%= render "manage/casting/finalized_cast", show: @show, production: @production, roles: @roles, assignments_by_role_id: @assignments_by_role_id, people_by_id: @people_by_id %>
-  <% end %>
+    <div class="relative z-[70]"><%= render "manage/casting_labels/sheets" unless @board == :look %></div>
 </div>

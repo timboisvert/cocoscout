@@ -3,6 +3,8 @@
     While a spot is being chosen for, the others fade back (casting_board_controller). %>
 <%
   acts = @show.act_based?
+  casting = @board == :cast
+  viewing = @board == :look
   numbers = lineup_numbers(@roles, show: @show)
   standing, lineup = acts ? @roles.partition(&:standing?) : [ [], @roles ]
   fades = "transition-opacity group-data-[choosing]/board:not-data-[chosen]:not-hover:not-focus-within:opacity-50"
@@ -11,12 +13,12 @@
 <section class="overflow-hidden rounded-xl border border-gray-200 bg-white" data-board-rows>
   <div class="flex items-center justify-between gap-3 border-b border-gray-200 px-4.5 py-3">
     <h2 class="text-lg font-semibold text-gray-900"><%= casting_structure_label(@show) %></h2>
-    <%= render "shared/button", text: acts ? "Edit the order" : "Edit the roles", variant: "secondary", size: "small", path: manage_casting_show_order_path(@production, @show) if @roles.any? %>
+    <%= render "shared/button", text: acts ? "Edit the order" : "Edit the roles", variant: "secondary", size: "small", path: manage_casting_show_order_path(@production, @show) if @roles.any? && casting %>
   </div>
   <% if @roles.empty? %>
     <div class="px-4.5 py-8 text-center">
       <p class="mb-4 text-[15px] text-gray-700"><%= acts ? "There is no running order for this date yet." : "There are no roles for this date yet." %></p>
-      <%= render "shared/button", text: acts ? "Build the running order" : "Add the roles", variant: "primary", size: "medium", path: manage_casting_show_order_path(@production, @show) %>
+      <%= render "shared/button", text: acts ? "Build the running order" : "Add the roles", variant: "primary", size: "medium", path: manage_casting_show_order_path(@production, @show) if casting %>
     </div>
   <% end %>
   <% (standing + lineup).each do |role| %>
@@ -41,7 +43,13 @@
         # The spot's own name, for one of several: "Dancer, spot 2"
         spot_label = total > 1 ? "#{label}, spot #{spot}" : label
         told = person && @notified_keys.include?([ "Person", person.id, role.id ])
-        items = if cast
+        items = if viewing
+          []
+        elsif !casting
+          # Finalized: nobody is changed here, but someone can drop out
+          [ ({ text: "They can’t make it", data: { action: "click->casting-board#openCantMakeIt" } } if person && !missing),
+            ({ text: "See who can replace #{cast ? 'them' : (vacancy.vacated_by&.name || 'them')}", path: manage_casting_vacancy_path(@production, vacancy) } if vacancy) ]
+        elsif cast
           [ { text: "Choose someone else", data: opens },
             { text: "Move to another #{acts ? 'act or role' : 'role'}", data: { action: "click->casting-board#openMove" } },
             ({ text: "They can’t make it", data: { action: "click->casting-board#openCantMakeIt" } } if person && !missing),
@@ -62,7 +70,9 @@
           <% if cast %>
             <span class="max-lg:col-start-2 max-lg:row-span-2 max-lg:row-start-1 flex-none"><%= face_for(person || cast.guest_name) %></span>
             <span class="min-w-0 flex-1">
-              <% if person %>
+              <% if person && viewing %>
+                <span class="block text-[15px] max-lg:font-semibold text-gray-900"><%= name %></span>
+              <% elsif person %>
                 <button type="button" data-action="click->casting-board#read" class="block max-w-full text-left text-[15px] max-lg:font-semibold text-gray-900 cursor-pointer hover:text-pink-600 after:absolute after:inset-0 focus:outline-none focus-visible:after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-pink-500"><%= name %></button>
               <% else %>
                 <span class="block truncate text-[15px] max-lg:font-semibold text-gray-900"><%= name %></span>
@@ -71,11 +81,16 @@
               <% if person %>
                 <% unless told %><span class="lg:hidden block text-sm text-gray-600">Not notified</span><% end %>
                 <% if missing %><span class="<%= amber %>"><%= missing.finding_replacement? ? "Can’t make it. Looking for a replacement." : (missing.not_filling? ? "Can’t make it. Not being replaced." : "Can’t make it.") %></span><% end %>
-                <% Array(@conflicts_by_member["Person_#{person.id}"]).each do |conflict| %><span class="<%= amber %>"><%= conflict.overlap? ? conflict.message.sub("They're already cast", "Also cast") : "Marked unavailable" %></span><% end %>
+                <% Array((@conflicts_by_member["Person_#{person.id}"] if casting)).each do |conflict| %><span class="<%= amber %>"><%= conflict.overlap? ? conflict.message.sub("They're already cast", "Also cast") : "Marked unavailable" %></span><% end %>
                 <% if (note = @availability[person.id]&.note).present? %><span class="block text-sm text-gray-600">“<%= note %>”</span><% end %>
               <% end %>
             </span>
             <span class="max-lg:hidden flex-none"><%= board_pill(person ? (told ? "Notified" : "Not notified") : "Guest", good: told) %></span>
+          <% elsif !casting %>
+            <span class="min-w-0 flex-1 max-lg:col-start-1">
+              <span class="block text-[15px] text-gray-600">Nobody is cast</span>
+              <% if vacancy %><span class="<%= amber %>"><%= vacancy.vacated_by&.name || "Someone" %> can’t make it. This spot needs a replacement.</span><% end %>
+            </span>
           <% else %>
             <span class="min-w-0 flex-1 max-lg:col-start-1">
               <button type="button" data-action="click->casting-board#choose" aria-label="Choose someone for <%= spot_label %>"
@@ -84,7 +99,7 @@
             </span>
           <% end %>
         </div>
-        <div class="flex-none"><%= render "shared/action_menu", id: "spot-#{role.id}-#{cast ? "cast-#{cast.id}" : spot}", title: [ spot_label, name ].compact.join(": "), label: "Actions for #{spot_label}", fixed: true, items: items %></div>
+        <div class="flex-none <%= 'w-11 lg:w-9' if items.compact.empty? && !viewing %>"><%= render "shared/action_menu", id: "spot-#{role.id}-#{cast ? "cast-#{cast.id}" : spot}", title: [ spot_label, name ].compact.join(": "), label: "Actions for #{spot_label}", fixed: true, items: items.compact if items.compact.any? %></div>
       </div>
     <% end %>
   <% end %>

@@ -53,6 +53,19 @@ RSpec.describe CastingConflicts do
       expect(described_class.for_member(show: show, assignable: person)).not_to be_empty
     end
 
+    it "counts only the call time's clock, not a day it carried over from another date" do
+      # Their show is two weeks later, with a call time still dated a month back
+      later = create(:show, production: other_production, date_and_time: showtime + 2.weeks, duration_minutes: 120,
+                            call_time: showtime - 1.month - 30.minutes, call_time_enabled: true)
+      cast(person, in_show: later)
+      expect(described_class.for_member(show: show, assignable: person)).to be_empty
+
+      # And ours carrying one doesn't make us busy for the weeks between
+      show.update!(call_time: showtime - 1.month - 30.minutes, call_time_enabled: true)
+      expect(described_class.for_member(show: show, assignable: person)).to be_empty
+      expect(described_class.for_member(show: later, assignable: person)).to be_empty
+    end
+
     it "ignores canceled shows" do
       other = create(:show, production: other_production, date_and_time: showtime, duration_minutes: 120, canceled: true)
       cast(person, in_show: other)

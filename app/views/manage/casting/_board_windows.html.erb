@@ -18,7 +18,7 @@
     <div class="-my-1 divide-y divide-gray-200 rounded-xl border border-gray-200" data-casting-board-target="moves"></div>
   <% end %>
   <%= render layout: "shared/sheet", locals: { id: "cant-make-it-sheet", title: "Can’t make it", footer: safe_join([
-        render("shared/button", text: "Just take them out", variant: "secondary", size: "medium", type: :button, data: { action: "click->casting-board#removeAbsent" }),
+        (@board == :cast ? render("shared/button", text: "Just take them out", variant: "secondary", size: "medium", type: :button, data: { action: "click->casting-board#removeAbsent" }) : render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" })),
         render("shared/button", text: "Find a replacement", variant: "primary", size: "medium", type: :submit, form_id: "cant-make-it-form") ]) } do %>
     <%= form_with url: manage_casting_show_create_vacancy_path(@production, @show), method: :post, id: "cant-make-it-form" do %>
       <%= hidden_field_tag :role_id, nil, id: nil %><%= hidden_field_tag :assignable_type, "Person", id: nil %><%= hidden_field_tag :assignable_id, nil, id: nil %>

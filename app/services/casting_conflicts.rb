@@ -115,8 +115,17 @@ class CastingConflicts
   def show_interval(show)
     return [ nil, nil ] if show.date_and_time.blank?
 
-    starts = show.call_time_enabled? && show.call_time.present? ? show.call_time : show.date_and_time
-    starts = [ starts, show.date_and_time ].min
+    starts = show.date_and_time
+    if show.call_time_enabled? && show.call_time.present?
+      # Only the call time's clock counts. A date made from another one can
+      # carry that one's day in its call time, which would make it busy for
+      # weeks and overlap everything in between.
+      zone = show.date_and_time.time_zone
+      call = show.call_time.in_time_zone(zone)
+      call = show.date_and_time.change(hour: call.hour, min: call.min)
+      call -= 1.day if call > show.date_and_time
+      starts = call
+    end
     [ starts, show.ends_at ]
   end
 

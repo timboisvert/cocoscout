@@ -69,7 +69,7 @@ export default class extends Controller {
   }
 
   drawIdle() {
-    if (!this.hasIdleTarget) return
+    if (!this.hasIdleOpenTarget) return
     const first = this.openSpots[0]
     this.idleOpenTarget.hidden = !first
     this.idleDoneTarget.hidden = Boolean(first)

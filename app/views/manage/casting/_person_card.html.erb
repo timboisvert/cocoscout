@@ -100,7 +100,9 @@
   </div>
 
   <div class="flex flex-none gap-2.5 border-t border-gray-200 px-4.5 pt-3 pb-[calc(env(safe-area-inset-bottom)+12px)] max-lg:flex-col-reverse lg:pb-3.5">
-    <% if @assignment %>
+    <% if @show.casting_finalized? %>
+      <%= render "shared/button", text: "Close", variant: "secondary", size: "medium", type: :button, classes: "flex-1", data: { action: "click->casting-board#closeCard" } %>
+    <% elsif @assignment %>
       <%= render "shared/button", text: "Take them out", variant: "secondary", size: "medium", type: :button, data: { action: "click->casting-board#removeFromCard", casting_board_assignment_param: @assignment.id } %>
       <%= render "shared/button", text: "Choose someone else", variant: "primary", size: "medium", type: :button, classes: "flex-1", data: { action: "click->casting-board#replaceFromCard", casting_board_assignment_param: @assignment.id } %>
     <% else %>

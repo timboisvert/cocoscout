@@ -195,13 +195,10 @@ RSpec.describe "Manage::Casting act-based board", type: :request do
       show.finalize_casting!  # finalized shows are visible to performers
       get manage_casting_show_cast_path(production, show)
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("Running Order Finalized")
-      expect(response.body).to include("The running order for this show has been finalized")
-      # The finalized view reads as the running order: number badges carry the
-      # act numbers (no "Act 1 · Magic" labels), intermission divider in place
-      expect(response.body).not_to include("Act 1 · Magic")
-      expect(response.body).to include("Magic")
-      expect(response.body).to include("Intermission")
+      # The finalized board is the same running order, to read: nothing to
+      # choose, and reopening is the one way back to changing it
+      expect(response.body).to include("The cast is finalized", "Reopen casting", "Running order", "Intermission", 'data-label="Act 1 · Magic"')
+      expect(response.body).not_to include("casting-board#choose", "Edit the order", "Take them out")
 
       # The performer's page shows the night in order: numbered acts with
       # who's doing them, intermission as a divider

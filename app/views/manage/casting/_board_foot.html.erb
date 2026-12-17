@@ -3,7 +3,10 @@
 <% if @progress[:total].positive? %>
   <div class="lg:hidden fixed inset-x-0 bottom-0 z-30 bg-white border-t border-gray-200 <%= phone_bar_room %> flex items-center gap-3 min-h-16" data-casting-phone-bar>
     <span class="flex-1 text-[15px] font-semibold text-gray-900"><%= cast_so_far(@progress) %></span>
-    <% if to_notify.positive? %>
+    <% if @board == :finalized %>
+      <%= render "shared/button", text: "Reopen casting", variant: "secondary", size: "medium", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "reopen-casting-#{@show.id}" } %>
+    <% end %>
+    <% if to_notify.positive? && @board == :cast %>
       <%= render "shared/button", text: "Notify #{pluralize(to_notify, 'person')}", variant: "primary", size: "medium", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "notify-modal-#{@show.id}" } %>
     <% end %>
   </div>

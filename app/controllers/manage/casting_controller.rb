@@ -235,14 +235,12 @@ module Manage
     def show_cast
       @linked_shows = @show.linked? ? @show.linked_shows.includes(:show_person_role_assignments).to_a : []
 
-      # Finalized, or someone who only looks: the cast to read
-      if @show.casting_finalized? || !helpers.current_user_can_manage?(@production)
-        @roles = @show.available_roles.to_a
-        @roles.each { |role| role.association(:production).target = @production }
-        @assignments_by_role_id = @show.show_person_role_assignments.includes(:role).group_by(&:role_id)
-        people_ids = @assignments_by_role_id.values.flatten.filter_map { |a| a.assignable_id if a.assignable_type == "Person" }
-        @people_by_id = Person.where(id: people_ids).includes(profile_headshots: { image_attachment: :blob }).index_by(&:id)
-        return
+      # The same board three ways: to cast on, to read once the cast is
+      # finalized (with "They can't make it" and reopening), and to look at
+      # for someone who changes nothing.
+      @board = if !helpers.current_user_can_manage?(@production) then :look
+      elsif @show.casting_finalized? then :finalized
+      else :cast
       end
 
       load_board
@@ -596,6 +594,8 @@ module Manage
     # What the board is drawn from: its roles or acts, who is cast in each,
     # and what there is to know about them.
     def load_board
+      # Every change comes from the board being cast on
+      @board ||= :cast
       @roles = @show.available_roles.reload.to_a
       # Every role on this board belongs to @production: pin the association so
       # per-role mode checks (Role#act?/#display_name) don't each hit the DB.

@@ -50,11 +50,12 @@ RSpec.describe "Production team viewers", type: :request do
   end
 
   it "gives a viewer the cast to read, not the casting board" do
+    create(:role, production: production)
     sign_in(viewer)
     get manage_casting_show_cast_path(production, show)
     expect(response).to have_http_status(:ok)
-    expect(response.body).to include("Cast So Far")
-    expect(response.body).not_to include("Make Changes", "Add Guest")
+    expect(response.body).to include("The cast so far", "This date is still being cast.")
+    expect(response.body).not_to include("Reopen casting", "Add a guest", "Choose someone", "casting-board#choose", "casting-board#read", "Edit the")
   end
 
   # Every production page a viewer can open, read-only: none of the buttons
