@@ -1,78 +1,10 @@
-<%# Moving money from Stripe to the bank: what to do, then the two numbers it comes from and the lines that make each up. Can move is what Stripe can
-    spare; must move is what the bank needs. They're never merged. locals: plan (StripeWithdrawalPlan), money (CocoScoutMoneyNow) %>
+<%# Where the numbers at the top come from: what Stripe can spare (can move) and what the bank needs, line by line.
+    They're never merged: a bill raises what the bank needs and never lowers what can move. locals: plan (StripeWithdrawalPlan) %>
 <% can = plan.can %>
 <% must = plan.must %>
 <% day = ->(date) { date.strftime("%B %-d") } %>
-<% sendable = can.any? && !can.records_differ? %>
-<% tone = { covered: "border-green-200 bg-green-50", choice: "border-green-200 bg-green-50", partly: "border-amber-200 bg-amber-50", none: "border-amber-200 bg-amber-50" }.fetch(plan.state, "border-gray-200 bg-white") %>
-<% tone = "border-amber-200 bg-amber-50" if plan.short_before_it_arrives_cents.to_i.positive? %>
 
-<div class="mt-4 rounded-lg border <%= tone %> p-4 sm:p-5">
-  <div class="flex flex-col sm:flex-row sm:items-start gap-4">
-    <div class="flex-1 min-w-0 text-sm text-gray-700 space-y-2">
-      <h2 class="text-lg font-semibold text-gray-900">
-        <% case plan.state when :unasked %>Stripe hasn't told us its available balance yet
-        <% when :unknown %><%= can.any? ? "Up to #{usd(can.cents)} is safe to move" : "Nothing can move right now" %>
-        <% when :choice %>Nothing has to move
-        <% when :covered %>Withdraw at least <%= usd(plan.suggested_cents) %>
-        <% when :partly %>Withdraw <%= usd(can.cents) %> now; the bank is still short <%= usd(plan.shortfall_cents) %>
-        <% when :none %>Nothing can move right now, and the bank needs <%= usd(must.cents) %>
-        <% end %>
-      </h2>
-      <p>
-        <% case plan.state when :unasked %>Open Stripe check and run it again.
-        <% when :unknown %>Whether any of it has to move isn't known until you enter <%= must.missing_words.to_sentence %>.
-        <% when :choice %>The bank has enough for every bill through <%= day.(must.through) %> and the least you keep there.
-          <%= can.any? ? "Up to #{usd(can.cents)} is safe to move if you'd like to." : "Nothing can move from Stripe right now either." %>
-        <% when :covered %>The bank needs it for the bills due through <%= day.(must.through) %>. Up to <%= usd(can.cents) %> is safe to move, so anything over <%= usd(plan.suggested_cents) %> is a choice.
-        <% when :partly %>The bank needs <%= usd(must.cents) %> through <%= day.(must.through) %>, and <%= usd(can.cents) %> is the most that can safely leave Stripe.
-        <% when :none %>It needs that through <%= day.(must.through) %>, and everything in Stripe is spoken for.
-        <% end %>
-      </p>
-
-      <% if plan.shortfall_cents.positive? %>
-        <div>
-          <p class="font-medium text-gray-900">The <%= usd(plan.shortfall_cents) %> can come from:</p>
-          <ul class="mt-1 list-disc pl-5 space-y-0.5">
-            <% plan.later.each do |row| %>
-              <li><%= row.label %>: <%= usd(row.cents) %>, in the bank about <%= day.(row.in_bank_on) %> with a later withdrawal</li>
-            <% end %>
-            <li>Another account</li>
-          </ul>
-        </div>
-      <% end %>
-
-      <% if can.known? %>
-        <p>
-          A withdrawal made today reaches the bank about <%= day.(plan.arrives_on) %><% first = plan.bills_first %><% if first.any? %>.
-            <span class="font-medium text-amber-900"><%= first.map { |bill| "#{bill.vendor} (#{usd(bill.cents)}, #{day.(bill.due_on)})" }.to_sentence %> could leave the bank first.</span>
-            <% short = plan.short_before_it_arrives_cents %>
-            <% if short.nil? %>Enter the bank's balance to see whether it covers <%= first.one? ? "that bill" : "those bills" %>.
-            <% elsif short.positive? %>The bank is <%= usd(short) %> short of <%= first.one? ? "it" : "them" %> until then, so cover that from another account.
-            <% else %>The bank's balance covers <%= first.one? ? "it" : "them" %>.
-            <% end %>
-          <% elsif (bill = must.next_bills.first) %>, before the next bill: <%= bill.vendor %>, <%= usd(bill.cents) %> on <%= day.(bill.due_on) %>.
-          <% else %>.
-          <% end %>
-        </p>
-      <% end %>
-
-      <% if can.records_differ? %>
-        <p class="text-amber-900">Our records and Stripe don't match right now, so nothing can be sent until they do. <%= link_to "Open Stripe check", finances_stripe_check_path, class: "font-medium underline" %></p>
-      <% end %>
-    </div>
-
-    <% if sendable %>
-      <div class="flex-shrink-0 [&_button]:w-full sm:[&_button]:w-auto">
-        <%= render "shared/button", text: "Withdraw to our bank", variant: plan.state.in?(%i[covered partly]) ? "primary" : "secondary", size: "medium", type: :button,
-              data: { controller: "modal", action: "click->modal#open", modal_id: "withdraw-to-bank" } %>
-      </div>
-    <% end %>
-  </div>
-</div>
-<% if sendable %><%= render "superadmin/finances/withdraw_modal", id: "withdraw-to-bank", money: money, plan: plan %><% end %>
-
-<div class="mt-4 grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
   <%# Can move: from Stripe. %>
   <section class="rounded-lg border border-gray-200 bg-white" id="can-move">
     <div class="px-4 py-3 border-b border-gray-200 flex items-start justify-between gap-4">
@@ -105,8 +37,8 @@
     <% row = "flex justify-between gap-4 px-4 py-2" %>
     <div class="px-4 py-3 border-b border-gray-200 flex items-start justify-between gap-4">
       <div>
-        <h2 class="text-sm font-semibold text-gray-900">Must move</h2>
-        <p class="text-xs text-gray-500 mt-0.5">What the bank needs<%= " for CocoScout's bills through #{day.(must.through)}" if must.through %></p>
+        <h2 class="text-sm font-semibold text-gray-900">What the bank needs</h2>
+        <p class="text-xs text-gray-500 mt-0.5"><%= must.through ? "For CocoScout's bills through #{day.(must.through)}, and the least to keep there" : "For CocoScout's bills, and the least to keep there" %></p>
       </div>
       <div class="text-2xl font-bold tabular-nums text-gray-900" data-number="must-move"><%= must.known? ? usd(must.cents) : "Not known" %></div>
     </div>
@@ -137,59 +69,6 @@
         </div>
       <% end %>
     </dl>
-    <div class="px-4 py-3 border-t border-gray-200">
-      <%= render "shared/button", text: must.known? ? "Update the bank's balance" : "Enter the bank's balance", variant: must.known? ? "secondary" : "primary", size: "small", type: :button,
-            data: { controller: "modal", action: "click->modal#open", modal_id: "bank-balance" } %>
-    </div>
-
-    <div class="px-4 py-3 border-t border-gray-200 flex items-center justify-between gap-4">
-      <div>
-        <h3 class="text-sm font-semibold text-gray-900">Bills coming</h3>
-        <p class="text-xs text-gray-500 mt-0.5">Each monthly vendor's last bill on <%= link_to "Costs", finances_costs_path, class: "underline" %>, carried forward</p>
-      </div>
-      <%= render "shared/button", text: "Add a bill", variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "bank-bill-new" } %>
-    </div>
-    <% if must.bills.empty? %>
-      <p class="px-4 pb-3 text-sm text-gray-500">None<%= " through #{day.(must.through)}" if must.through %>.</p>
-    <% else %>
-      <ul class="border-t border-gray-100 divide-y divide-gray-100 text-sm">
-        <% must.bills.each do |bill| %>
-          <li class="flex items-center gap-3 pl-6 pr-4 py-2 min-h-[52px]">
-            <div class="flex-1 min-w-0">
-              <div class="text-gray-900"><%= bill.vendor %></div>
-              <p class="text-xs text-gray-500"><%= day.(bill.due_on) %> ·
-                <%= { expected: "Expected, from #{bill.expected_from&.period_month&.strftime('%B')}'s bill", corrected: "Expected, changed by you", added: "Added by you", received: "The bill is in" }.fetch(bill.kind) %></p>
-            </div>
-            <span class="tabular-nums text-gray-900"><%= usd(bill.cents) %></span>
-            <% if bill.editable? %>
-              <% open = ->(id) { { controller: "modal", action: "click->modal#open click->dropdown#close", modal_id: id } } %>
-              <%= render "shared/action_menu", id: "#{bill.key}-actions", title: bill.vendor, label: "Actions for #{bill.vendor}, #{day.(bill.due_on)}", items: [
-                    { text: "Edit", path: "#", data: open.("#{bill.key}-edit") },
-                    ({ text: "Go back to what's expected", path: finances_bank_bill_undo_path(bill.record), method: :delete } if bill.kind == :corrected),
-                    { text: "Remove", path: "#", data: open.("#{bill.key}-remove") }
-                  ] %>
-            <% else %>
-              <span class="w-11 sm:w-9" aria-hidden="true"></span>
-            <% end %>
-          </li>
-        <% end %>
-      </ul>
-    <% end %>
-    <% must.upcoming.removed.each do |gone| %>
-      <div class="px-4 py-2 border-t border-gray-100 flex items-center justify-between gap-4 text-xs text-gray-500">
-        <span><%= gone.vendor %>, <%= day.(gone.expected_on) %>: you removed it</span>
-        <%= button_to "Put it back", finances_bank_bill_undo_path(gone), method: :delete, class: "underline cursor-pointer hover:text-gray-700" %>
-      </div>
-    <% end %>
+    <p class="px-4 py-3 border-t border-gray-200 text-xs text-gray-500">The bills themselves are listed day by day at the top of the page.</p>
   </section>
 </div>
-
-<%= render "superadmin/finances/bank_modal", id: "bank-balance", must: must %>
-<%= render "superadmin/finances/bank_bill_modal", id: "bank-bill-new", bill: nil %>
-<% must.bills.select(&:editable?).each do |bill| %>
-  <% ids = { id: (bill.record&.id), expected_from_id: (bill.expected_from.id if bill.record.nil?), expected_on: (bill.expected_on.iso8601 if bill.record.nil?) }.compact %>
-  <%= render "superadmin/finances/bank_bill_modal", id: "#{bill.key}-edit", bill: bill, ids: ids %>
-  <%= render "shared/confirm_modal", id: "#{bill.key}-remove", title: "Remove this bill?",
-        message: "#{h(bill.vendor)}, #{usd(bill.cents)} on #{day.(bill.due_on)}, stops counting in what must move. #{bill.kind == :added ? 'You can add it again.' : 'You can put it back.'}",
-        confirm_text: "Remove", url: finances_bank_bills_path, method: :delete, params: ids %>
-<% end %>

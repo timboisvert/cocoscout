@@ -30,16 +30,19 @@ module Sales
     private
 
     # New emails the rep wrote in the inbox itself, so the week's limit counts
-    # them too. Only how many: a message that began its thread has the
-    # thread's id. Today is counted again each time, and any day since the
-    # last look (this week's days, the first time).
+    # them too. Only how many: the ones that began their thread. Gmail gives an
+    # email written there another id than its thread's (the thread keeps the
+    # draft's), so the thread says which came first. Today is counted again
+    # each time, and the week's days once a day.
     def count_hand_sent(api)
       today = Date.current
-      from = [ @rep.inbox_checked_at&.to_date || today.beginning_of_week, today - 7 ].max
+      looked = @rep.inbox_checked_at&.to_date
+      from = looked == today ? today : [ [ looked, today.beginning_of_week ].compact.min, today - 7 ].max
       counts = (from..today).to_h do |day|
-        ids = api.list("in:sent -to:me after:#{day.beginning_of_day.to_i} before:#{day.next_day.beginning_of_day.to_i}")
-                 .filter_map { |found| found["id"] if found["id"] == found["threadId"] }
-        [ day.iso8601, ids.size - SalesEmail.where(gmail_message_id: ids).count ]
+        found = api.list("in:sent -to:me after:#{day.beginning_of_day.to_i} before:#{day.next_day.beginning_of_day.to_i}")
+        ours = SalesEmail.where(gmail_message_id: found.pluck("id")).pluck(:gmail_message_id)
+        by_hand = found.reject { |one| ours.include?(one["id"]) }.group_by { |one| one["threadId"] }
+        [ day.iso8601, by_hand.count { |thread, written| written.pluck("id").include?(api.first_in_thread(thread)) } ]
       end
       @rep.hand_sent = @rep.hand_sent.merge(counts)
     end

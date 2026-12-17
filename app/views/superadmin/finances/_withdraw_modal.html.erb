@@ -1,8 +1,8 @@
 <%# Send CocoScout's own money from Stripe to its bank: the most that can go, what the bank needs, and an amount.
-    The controller checks Stripe again before anything moves. locals: id, money (CocoScoutMoneyNow), plan (StripeWithdrawalPlan) %>
+    The controller checks Stripe again before anything moves. locals: id, money (CocoScoutMoneyNow), plan (StripeWithdrawalPlan), amount (cents to start from, optional) %>
 <% m = money %>
 <% can = plan.can.cents %>
-<% amount = plan.suggested_cents || can %>
+<% amount = local_assigns[:amount] || plan.suggested_cents || can %>
 <div id="<%= id %>" class="hidden fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center sm:p-4"
      data-controller="modal" data-action="click->modal#closeOnBackdrop">
   <div class="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full sm:max-w-xl overflow-hidden" data-action="click->modal#stopPropagation">

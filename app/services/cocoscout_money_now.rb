@@ -275,8 +275,9 @@ class CocoScoutMoneyNow
     usage_so_far.sum { |row| row[:cents] }
   end
 
+  # Weekends and bank holidays don't count: no money moves on them.
   def business_days_after(day, count)
-    count.times { day = day.next_day; day = day.next_day while day.saturday? || day.sunday? }
+    count.times { day = day.next_day; day = day.next_day until BankHolidays.open?(day) }
     day
   end
 

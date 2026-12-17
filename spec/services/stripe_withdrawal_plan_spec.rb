@@ -254,6 +254,82 @@ RSpec.describe StripeWithdrawalPlan do
     end
   end
 
+  # The top of Finances: the bills day by day, and what to withdraw by when
+  # (Tim, 2026-12-17).
+  describe BankTimeline do
+    def timeline
+      money = CocoScoutMoneyNow.new(check: PlatformReconciliation.latest, give_back: [])
+      BankTimeline.new(plan: StripeWithdrawalPlan.new(money: money), money: money)
+    end
+
+    # Amazon takes $135.13 on January 1, Tim is paid back $115.00 for Claude
+    # that day, and Mailgun takes $18.54 on January 7.
+    def bills_coming
+      bill(13_900, Date.new(2026, 11, 1))
+      bill(13_513, Date.new(2026, 12, 1))
+      bill(18_000, Date.new(2026, 10, 20), vendor: "Anthropic", description: "Claude", share_percent: 50, paid_by: "reimbursed")
+      bill(23_000, Date.new(2026, 11, 20), vendor: "Anthropic", description: "Claude", share_percent: 50, paid_by: "reimbursed")
+      CompanyUpcomingBill.create!(vendor: "Mailgun", amount_cents: 1_854, due_on: Date.new(2027, 1, 7))
+    end
+
+    it "says how much to withdraw, and the last day that gets it there before the first bill" do
+      check
+      earned(25_000)
+      bills_coming
+      bank(balance: 12_577, least: 10_000)
+      expect(timeline).to have_attributes(state: :withdraw, need_cents: 24_290, suggested_cents: 24_290, covers_everything?: true, needed_on: Date.new(2027, 1, 1),
+                                          withdraw_on: Date.new(2026, 12, 29), late?: false, waiting: [], short_cents: 0, dips_to: nil)
+      expect(timeline.rows.map { |row| [ row.on, row.kind, row.after_cents ] }).to eq(
+        [ [ Date.new(2026, 12, 16), :today, 12_577 ], [ Date.new(2026, 12, 29), :withdraw, nil ], [ Date.new(2026, 12, 31), :arrives, 36_867 ],
+          [ Date.new(2027, 1, 1), :bill, 23_354 ], [ Date.new(2027, 1, 1), :bill, 11_854 ], [ Date.new(2027, 1, 7), :bill, 10_000 ] ]
+      )
+      expect(timeline.rows.filter_map { |row| row.label if row.kind == :bill }).to eq([ "Amazon takes its payment", "Pay yourself back for Claude", "Mailgun takes its payment" ])
+    end
+
+    it "withdraws what can move, pays the bills that take their own payment, and has paying Tim back wait" do
+      check(available: 506_982, ours: 6_982)
+      earned(6_982)
+      bills_coming
+      bank(balance: 12_577, least: 10_000)
+      expect(timeline).to have_attributes(state: :withdraw, need_cents: 24_290, suggested_cents: 6_982, covers_everything?: false, withdraw_on: Date.new(2026, 12, 29), short_cents: 0)
+      expect(timeline.waiting.map(&:vendor)).to eq([ "Anthropic" ])
+      expect(timeline.dips_to).to have_attributes(on: Date.new(2027, 1, 7), after_cents: 4_192)
+      expect(timeline.rows.map { |row| [ row.on, row.kind, row.after_cents ] }.last(3)).to eq(
+        [ [ Date.new(2027, 1, 1), :bill, 6_046 ], [ Date.new(2027, 1, 7), :bill, 4_192 ], [ nil, :pay_back, nil ] ]
+      )
+    end
+
+    it "says so when a withdrawal made today gets there after the bill, and how far short the bank is" do
+      check
+      earned(25_000)
+      bank(balance: 3_000)
+      CompanyUpcomingBill.create!(vendor: "Amazon", amount_cents: 20_000, due_on: Date.new(2026, 12, 17))
+      expect(timeline).to have_attributes(state: :withdraw, suggested_cents: 17_000, withdraw_on: Date.new(2026, 12, 16), late?: true, short_cents: 17_000)
+      expect(timeline.bank_day_before(timeline.short_row.on)).to eq(Date.new(2026, 12, 16))
+    end
+
+    it "has nothing to withdraw when the bank covers it all, and no number without the bank's balance" do
+      check
+      earned(25_000)
+      bills_coming
+      expect(timeline).to have_attributes(state: :no_balance, suggested_cents: nil)
+      expect(timeline.rows.map(&:after_cents).compact).to be_empty
+      bank(balance: 50_000, least: 10_000)
+      expect(timeline).to have_attributes(state: :nothing, need_cents: 0, suggested_cents: nil)
+      # Nothing can move, and the bank needs some.
+      bank(balance: 0)
+      earned(-25_000, type: "payout_to_bank", on: 1.year.ago)
+      expect(timeline.state).to eq(:stuck)
+    end
+
+    it "never counts a weekend or a bank holiday as a day money moves" do
+      money = CocoScoutMoneyNow.new(check: nil, give_back: [])
+      expect(money.business_days_after(Date.new(2026, 12, 24), 2)).to eq(Date.new(2026, 12, 29))
+      expect(money.business_days_after(Date.new(2026, 12, 30), 2)).to eq(Date.new(2027, 1, 4))
+      expect([ BankHolidays.open?(Date.new(2027, 1, 1)), BankHolidays.open?(Date.new(2027, 7, 5)), BankHolidays.open?(Date.new(2026, 12, 28)) ]).to eq([ false, false, true ])
+    end
+  end
+
   describe StripeSettling do
     def line(id, record, cents, fee: 0, on: Date.new(2026, 12, 18))
       StripeBalanceTransaction.create!(stripe_id: id, txn_type: "charge", reporting_category: "charge", amount_cents: cents, fee_cents: fee, net_cents: cents - fee,

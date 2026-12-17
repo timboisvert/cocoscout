@@ -25,8 +25,10 @@ class FakeGmail
     @inbox[id] = { "id" => id, "threadId" => thread, "mail" => mail, "internalDate" => (Time.current.to_f * 1000).to_i.to_s }
   end
 
-  # What the rep wrote in the inbox themself today: [{ "id", "threadId" }].
+  # What the rep wrote in the inbox themself today, oldest first:
+  # [{ "id", "threadId" }]. As at Google, the two are never the same.
   def by_hand = @by_hand ||= []
+  def first_in_thread(thread) = (@inbox.values + by_hand).find { |message| message["threadId"] == thread }&.fetch("id") || thread
 
   def list(query, most: 200)
     return (query.include?("after:#{Date.current.beginning_of_day.to_i} ") ? by_hand + @sent.each_index.map { |i| { "id" => "thread#{i + 1}", "threadId" => "thread#{i + 1}" } } : []) if query.start_with?("in:sent")

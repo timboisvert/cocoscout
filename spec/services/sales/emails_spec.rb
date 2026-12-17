@@ -203,10 +203,18 @@ RSpec.describe "Sales emails" do
 
     it "counts new emails the rep wrote in the inbox, once each, and not their answers" do
       start_program
-      gmail.by_hand.push({ "id" => "a", "threadId" => "a" }, { "id" => "b", "threadId" => "b" }, { "id" => "c", "threadId" => "somebody-wrote" })
+      gmail.comes_in(from: "friend@example.com", thread: "somebody-wrote", body: "Hello")
+      gmail.by_hand.push({ "id" => "a", "threadId" => "draft-a" }, { "id" => "b", "threadId" => "draft-b" },
+                         { "id" => "c", "threadId" => "somebody-wrote" }, { "id" => "d", "threadId" => "draft-a" })
       2.times { Sales::Reader.new(rep.reload).read! }
       expect(rep.reload.hand_sent["2027-01-05"]).to eq(2)
       expect(Sales::Day.new(rep)).to have_attributes(sent_today: 3, left: 7)
+    end
+
+    it "counts the week's days again on the first look of a day" do
+      rep.update!(inbox_checked_at: 1.day.ago, hand_sent: {})
+      Sales::Reader.new(rep).read!
+      expect(rep.reload.hand_sent.keys).to eq(%w[2027-01-03 2027-01-04 2027-01-05])
     end
   end
 

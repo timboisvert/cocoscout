@@ -102,6 +102,9 @@ module Sales
     # Who a message is from and what thread it's in, without its words.
     def headers_of(id) = get("messages/#{ERB::Util.url_encode(id)}?format=metadata")
 
+    # The id of the message that began a thread.
+    def first_in_thread(id) = get("threads/#{ERB::Util.url_encode(id)}?format=minimal")["messages"].to_a.first&.fetch("id")
+
     def message(id)
       found = get("messages/#{ERB::Util.url_encode(id)}?format=raw")
       found.merge("mail" => Mail.read_from_string(Base64.urlsafe_decode64(found["raw"].to_s)))
