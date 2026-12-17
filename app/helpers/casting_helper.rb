@@ -106,39 +106,51 @@ module CastingHelper
     (show.unnotified_cast_members.reject(&:guest?).map { |cast| [ cast.assignable_type, cast.assignable_id ] }.uniq + show.removed_cast_members).size
   end
 
-  # One line of time for a person's card: the past year, today three quarters
-  # of the way along, and the four months to come. A dot is a date they were
-  # cast on, a ring is one still to come, and an amber dot is one they needed
-  # a replacement for.
-  def casting_timeline(history)
+  # What a person's card says about each recent date, oldest first: cast,
+  # needed a replacement (shown only to whoever sees those), or still to come.
+  def casting_moments(history)
+    ahead = Time.current + 3.months
+    missed = Array(history.misses).select { |miss| miss.show.date_and_time <= ahead }
+    missed_shows = missed.map { |miss| miss.show.date_and_time }.to_set
+    cast = history.dates.reject { |on| missed_shows.include?(on.at) }.map { |on| { kind: :cast, at: on.at, production_id: on.production_id, production: on.production, as: on.as.to_sentence } }
+    coming = history.coming_dates.select { |on| on.at < ahead && missed_shows.exclude?(on.at) }.map { |on| { kind: :coming, at: on.at, production_id: on.production_id, production: on.production, as: on.as.to_sentence } }
+    gone = missed.map do |miss|
+      show = miss.show
+      after = miss.filled_by ? "#{miss.filled_by.name} replaced them." : ((miss.open? || miss.finding_replacement?) && show.date_and_time.future? ? "Still looking for a replacement." : "Nobody replaced them.")
+      { kind: :missed, at: show.date_and_time, production_id: show.production_id, production: show.production.name, as: miss.role&.name.to_s, after: after }
+    end
+    (cast + coming + gone).sort_by { |moment| moment[:at] }
+  end
+
+  # One line of time for a person's card: the past six months, today two
+  # thirds of the way along, and the three months to come. A dot is a date
+  # they were cast on, a ring is one still to come, and an amber dot is one
+  # they needed a replacement for. A dot from another production carries
+  # data-other, which "Only <this production>" hides.
+  def casting_timeline(moments, production)
     now = Time.current
-    from = now - 1.year
-    upto = now + 4.months
+    from = now - CastingHistory::RECENT
+    upto = now + 3.months
     at = ->(time) { (12 + ((time - from) / (upto - from)) * 416).round(1) }
-    missed_days = Array(history.misses).map { |miss| miss.show.date_and_time.to_date }.to_set
     parts = [ tag.line(x1: 12, y1: 34, x2: at.call(now), y2: 34, stroke: "#9ca3af", "stroke-width": 2),
               tag.line(x1: at.call(now), y1: 34, x2: 428, y2: 34, stroke: "#9ca3af", "stroke-width": 2, "stroke-dasharray": "3 4") ]
     month = from.beginning_of_month + 1.month
     while month < upto
       parts << tag.line(x1: at.call(month), y1: 29, x2: at.call(month), y2: 39, stroke: "#9ca3af", "stroke-width": 1)
-      # Every other month is named, and a new year says so
-      parts << tag.text(month.strftime(month.month == 1 ? "%b %Y" : "%b"), x: at.call(month), y: 58, "text-anchor": "middle", "font-size": 12, fill: "#4b5563") if month.month.odd?
+      parts << tag.text(month.strftime(month.month == 1 ? "%b %Y" : "%b"), x: at.call(month), y: 58, "text-anchor": "middle", "font-size": 12, fill: "#4b5563")
       month += 1.month
     end
     parts << tag.line(x1: at.call(now), y1: 16, x2: at.call(now), y2: 44, stroke: "#111827", "stroke-width": 2)
     parts << tag.text("Today", x: at.call(now), y: 11, "text-anchor": "middle", "font-size": 12, "font-weight": 600, fill: "#111827")
-    # Each dot says what it was when it's pointed at, pressed, or tabbed to (casting_board_controller#tip)
-    dot = ->(time, words, **look) { tag.circle(cx: at.call(time), cy: 34, tabindex: 0, class: "cursor-pointer outline-none focus-visible:stroke-gray-900", data: { tip: words }, "aria-label": words, **look) }
-    said = ->(on) { [ on.at.strftime("%A, %B %-d, %Y"), on.production, on.as.to_sentence.presence ].compact.join(" · ") }
-    history.dates.reject { |on| missed_days.include?(on.at.to_date) }.each { |on| parts << dot.call(on.at, said.call(on), r: 5.5, fill: "#ec4899", stroke: "#fff", "stroke-width": 1.5) }
-    Array(history.misses).select { |miss| miss.show.date_and_time.between?(from, upto) }.each do |miss|
-      show = miss.show
-      after = miss.filled_by ? "#{miss.filled_by.name} replaced them." : ((miss.open? || miss.finding_replacement?) && show.date_and_time.future? ? "Still looking for a replacement." : "Nobody replaced them.")
-      words = "#{[ show.date_and_time.strftime('%A, %B %-d, %Y'), show.production.name, miss.role&.name ].compact.join(' · ')}. Needed a replacement. #{after}"
-      parts << dot.call(show.date_and_time, words, r: 5.5, fill: "#d97706", stroke: "#fff", "stroke-width": 1.5)
+    look = { cast: { r: 5.5, fill: "#ec4899", stroke: "#fff", "stroke-width": 1.5 }, missed: { r: 5.5, fill: "#d97706", stroke: "#fff", "stroke-width": 1.5 }, coming: { r: 4.5, fill: "#fff", stroke: "#ec4899", "stroke-width": 2 } }
+    moments.select { |moment| moment[:at] >= from }.each do |moment|
+      words = [ moment[:at].strftime("%A, %B %-d"), moment[:production], moment[:as].presence ].compact.join(" · ")
+      words += { cast: "", coming: ". Still to come.", missed: ". Needed a replacement. #{moment[:after]}" }.fetch(moment[:kind])
+      # Each dot says what it was when it's pointed at or tabbed to (casting_board_controller#tip)
+      parts << tag.circle(cx: at.call(moment[:at]), cy: 34, tabindex: 0, class: "outline-none focus-visible:stroke-gray-900 group-data-[only]/recent:data-[other]:hidden",
+                          data: { tip: words, other: (moment[:production_id] != production.id).presence }, "aria-label": words, **look.fetch(moment[:kind]))
     end
-    history.coming_dates.select { |on| on.at < upto }.each { |on| parts << dot.call(on.at, "#{said.call(on)}. Still to come.", r: 4.5, fill: "#fff", stroke: "#ec4899", "stroke-width": 2) }
-    tag.svg(safe_join(parts), viewBox: "0 0 440 64", class: "mt-1 block w-full", role: "group", "aria-label": "#{pluralize(history.dates.size, 'date')} in the past year and #{history.coming} to come")
+    tag.svg(safe_join(parts), viewBox: "0 0 440 64", class: "block w-full", role: "group", "aria-label": "The past six months and the next three")
   end
 
   def board_pill(words, good: false)

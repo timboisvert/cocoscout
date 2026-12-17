@@ -325,7 +325,25 @@ export default class extends Controller {
     following.scrollIntoView({ block: "nearest" })
   }
 
-  // --- what a dot on someone's line of time was ---
+  // --- someone's recent performances ---
+
+  // The dates under the line of time
+  toggleRecent(event) {
+    const button = event.currentTarget
+    const dates = document.getElementById("recent-dates")
+    dates.hidden = !dates.hidden
+    button.setAttribute("aria-expanded", String(!dates.hidden))
+    button.setAttribute("aria-label", dates.hidden ? "Show the dates" : "Hide the dates")
+  }
+
+  // "Only <this production>": the other productions' dots and dates go
+  onlyThisProduction(event) {
+    const recent = event.target.closest("[data-recent]")
+    recent.toggleAttribute("data-only", event.target.checked)
+    const none = recent.querySelector("[data-none-here]")
+    if (none) none.hidden = !event.target.checked || Boolean(recent.querySelector("li:not([data-other])"))
+  }
+
 
   tip(event) {
     const dot = event.target.closest?.("[data-tip]")

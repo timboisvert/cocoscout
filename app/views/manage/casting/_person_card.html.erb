@@ -21,18 +21,41 @@
       </div>
     </div>
 
-    <%# How much this organization has cast them, on one line of time, and how often they needed replacing %>
-    <div class="<%= section %>">
-      <div class="flex flex-wrap items-baseline justify-between gap-x-3">
-        <h3 class="text-base font-semibold text-gray-900">Performance</h3>
-        <% if @history.ever.positive? || @history.coming.positive? %>
-          <p class="text-sm text-gray-600"><%= [ "#{@history.dates.size} in the past year", ("#{@history.coming} to come" if @history.coming.positive?), "#{@history.ever + @history.coming} in all" ].compact.join(" · ") %></p>
+    <%# How much this organization has cast them lately, on one line of time. Pressing the line opens the dates under it. %>
+    <% moments = casting_moments(@history) %>
+    <div class="<%= section %> group/recent" data-recent>
+      <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <h3 class="text-base font-semibold text-gray-900">Recent performances</h3>
+        <% if moments.any? { |moment| moment[:production_id] != @production.id } %>
+          <label class="relative flex min-w-0 cursor-pointer items-center gap-2 text-sm text-gray-700" title="Only <%= @production.name %>">
+            <input type="checkbox" class="peer sr-only" data-action="change->casting-board#onlyThisProduction">
+            <span class="h-5 w-9 flex-none rounded-full bg-gray-300 transition-colors peer-checked:bg-pink-500 peer-focus-visible:ring-2 peer-focus-visible:ring-pink-500 peer-focus-visible:ring-offset-2 after:absolute after:left-0.5 after:top-1/2 after:h-4 after:w-4 after:-translate-y-1/2 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-4" aria-hidden="true"></span>
+            <span class="truncate">Only <%= truncate(@production.name, length: 24) %></span>
+          </label>
         <% end %>
       </div>
       <% if @history.ever.zero? && @history.coming.zero? %>
         <p class="mt-1 text-[15px] text-gray-700">You have not cast <%= @person.first_name.presence || @person.name %> before.</p>
       <% else %>
-        <%= casting_timeline(@history) %>
+        <button type="button" data-action="click->casting-board#toggleRecent" aria-expanded="false" aria-controls="recent-dates" aria-label="Show the dates" class="mt-1 block w-full cursor-pointer rounded-lg hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500">
+          <%= casting_timeline(moments, @production) %>
+        </button>
+        <div id="recent-dates" hidden class="mt-2 rounded-lg bg-gray-50 px-3.5 py-1">
+          <ul class="divide-y divide-gray-200">
+            <% moments.reverse_each do |moment| %>
+              <li class="flex items-baseline gap-3 py-2 group-data-[only]/recent:data-[other]:hidden" <%= "data-other" if moment[:production_id] != @production.id %>>
+                <span class="w-24 flex-none text-sm font-medium text-gray-900"><%= moment[:at].strftime(moment[:at].year == Time.current.year ? "%a, %b %-d" : "%b %-d, %Y") %></span>
+                <span class="min-w-0 flex-1 text-sm text-gray-700">
+                  <span class="block"><%= [ moment[:production], moment[:as].presence ].compact.join(" · ") %></span>
+                  <% if moment[:kind] == :missed %><span class="block text-amber-800">Needed a replacement. <%= moment[:after] %></span><% end %>
+                </span>
+                <% if moment[:kind] == :coming %><span class="flex-none text-sm text-gray-600">To come</span><% end %>
+              </li>
+            <% end %>
+          </ul>
+          <% if moments.empty? %><p class="py-2 text-sm text-gray-600">No dates in the past six months, and none in the next three.</p><% end %>
+          <p class="py-2 text-sm text-gray-600" hidden data-none-here>No dates in <%= @production.name %> in this time.</p>
+        </div>
       <% end %>
     </div>
 

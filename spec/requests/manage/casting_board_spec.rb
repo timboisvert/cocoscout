@@ -73,10 +73,14 @@ RSpec.describe "The casting board", type: :request do
 
       expect(response).to have_http_status(:ok)
       words = page.text.squish
-      expect(words).to include("Performance 1 in the past year · 1 in all", "What they do Add Nothing is chosen yet.")
+      expect(words).to include("Recent performances", "What they do Add Nothing is chosen yet.")
       expect(words).not_to include("Needed a replacement 1 time")
       tips = page.css("svg circle[data-tip]").map { |dot| dot["data-tip"] }
-      expect(tips).to eq([ "#{past.date_and_time.strftime('%A, %B %-d, %Y')} · #{production.name} · Magic. Needed a replacement. Bo Finch replaced them." ])
+      expect(tips).to eq([ "#{past.date_and_time.strftime('%A, %B %-d')} · #{production.name} · Magic. Needed a replacement. Bo Finch replaced them." ])
+      expect(page.at_css("#recent-dates").key?("hidden")).to be(true)
+      expect(page.at_css("#recent-dates li").text.squish).to include(production.name, "Magic", "Needed a replacement. Bo Finch replaced them.")
+      # Every date is this production's, so there is nothing for "Only" to hide
+      expect(words).not_to include("Only #{production.name}", "in the past year")
       expect(page.at_css("h2 a")["href"]).to eq(manage_person_path(ada))
       expect(page.text).not_to include("Open in Contacts")
       expect(page.css("button").map { |button| button.text.squish }).to include("Not this person", "Cast as Act 1 · Magic")
@@ -89,6 +93,20 @@ RSpec.describe "The casting board", type: :request do
 
       get manage_casting_show_person_path(production, show, ada, role_id: act("Magic").id)
       expect(page.text.squish).to include("What they do Change Improv Magic Good for Family shows")
+    end
+
+    it "offers “Only” this production once they have dates in another, and marks those" do
+      other = create(:production, organization: org, name: "A Very Long Name For A Production Indeed")
+      there = create(:role, production: other, name: "Host")
+      create(:show_person_role_assignment, show: create(:show, production: other, date_and_time: 2.weeks.ago), role: there, assignable: ada)
+      create(:show_person_role_assignment, show: create(:show, production: production, date_and_time: 1.week.ago).tap { |date| @role = date.custom_roles.first }, role: @role, assignable: ada)
+      create(:show_person_role_assignment, show: create(:show, production: production, date_and_time: 8.months.ago).tap { |date| @old = date.custom_roles.first }, role: @old, assignable: ada)
+
+      get manage_casting_show_person_path(production, show, ada, role_id: act("Magic").id)
+
+      expect(page.at_css("[data-recent] label").text.squish).to eq("Only #{production.name.truncate(24)}")
+      expect(page.css("svg circle[data-tip]").map { |dot| dot["data-other"].present? }).to eq([ true, false ])
+      expect(page.css("#recent-dates li").map { |row| row.key?("data-other") }).to eq([ false, true ])
     end
 
     it "says so for someone never cast" do

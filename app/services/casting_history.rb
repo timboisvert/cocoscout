@@ -19,16 +19,19 @@ class CastingHistory
     assignments(organization, [ person.id ]).joins(:role).where("lower(trim(roles.name)) = ?", name.to_s.strip.downcase).distinct.count(:show_id)
   end
 
+  # How far back a card looks
+  RECENT = 6.months
+
   Detail = Struct.new(:dates, :ever, :coming, :coming_dates, :misses, keyword_init: true)
   # One date on the line: when, the production, and what they were cast as
-  On = Struct.new(:at, :production, :as, keyword_init: true)
+  On = Struct.new(:at, :production_id, :production, :as, keyword_init: true)
 
-  # Everything about one person, for their card: each date in the past year
-  # and each one to come, how many ever, and each time they needed a replacement in the past year (nil
+  # Everything about one person, for their card: each date in the past six months
+  # and each one to come, how many ever, and each time they needed a replacement in that time (nil
   # for someone who isn't shown those).
   def self.detail(organization, person, misses: false)
     past = assignments(organization, [ person.id ])
-    since = 1.year.ago
+    since = RECENT.ago
     ahead = ShowPersonRoleAssignment.joins(show: :production).where(assignable_type: "Person", assignable_id: person.id, productions: { organization_id: organization.id },
                                                                     shows: { canceled: false, date_and_time: Time.current.. })
     missed = if misses
@@ -37,7 +40,7 @@ class CastingHistory
                  .where.not(status: :cancelled).order("shows.date_and_time DESC").to_a.uniq(&:show_id)
     end
     dated = lambda do |cast|
-      cast.includes(:role, show: :production).group_by(&:show).map { |show, theirs| On.new(at: show.date_and_time, production: show.production.name, as: theirs.filter_map { |one| one.role&.name }.uniq) }.sort_by(&:at)
+      cast.includes(:role, show: :production).group_by(&:show).map { |show, theirs| On.new(at: show.date_and_time, production_id: show.production_id, production: show.production.name, as: theirs.filter_map { |one| one.role&.name }.uniq) }.sort_by(&:at)
     end
     coming = dated.call(ahead)
     Detail.new(dates: dated.call(past.where(shows: { date_and_time: since.. })), ever: past.distinct.count(:show_id), coming: coming.size, coming_dates: coming, misses: missed)
