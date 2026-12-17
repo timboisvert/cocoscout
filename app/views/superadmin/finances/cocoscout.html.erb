@@ -8,15 +8,28 @@
   <%= render "superadmin/finances/tabs", current: :cocoscout %>
 
   <p class="mt-4 text-sm text-gray-600 max-w-3xl">
-    CocoScout's own money: what's ours right now, and what we're owed. Where our profit comes from, month by month, is on
+    CocoScout's own money: what to withdraw to the bank and by when, for the bills that are coming. Where our profit comes from, month by month, is on
     <%= link_to "Profit", finances_profit_path, class: "text-pink-600 hover:underline" %>. The organizations' money in the same Stripe balance is on
     <%= link_to "Organizations", finances_organizations_path, class: "text-pink-600 hover:underline" %>.
   </p>
 
   <div class="mt-4"><%= render "superadmin/finances/check_line", check: @check %></div>
 
-  <%# What can leave Stripe, what the bank needs, and what to do about it. %>
-  <%= render "superadmin/finances/moving_money", plan: @plan, money: m %>
+  <%# What to withdraw and by when, and the bills leaving the bank day by day. %>
+  <%= render "superadmin/finances/bills_timeline", timeline: @timeline, plan: @plan, money: m %>
+
+  <%# Everything the top is worked out from. Open when something in it needs doing. %>
+  <% needs_a_look = m.ours_in_stripe_cents.negative? || m.unpaid_bills.any? { |bill| bill.state.in?(%i[late duplicate]) } %>
+  <details class="mt-4 group" id="details" <%= "open" if needs_a_look %>>
+    <summary class="rounded-lg border border-gray-200 bg-white px-4 py-3 cursor-pointer hover:bg-gray-50 flex items-center justify-between gap-4">
+      <span>
+        <span class="block text-sm font-semibold text-gray-900">Where these numbers come from</span>
+        <span class="block text-xs text-gray-500 mt-0.5">What can leave Stripe line by line, what the bank needs, where our profit is, and the bills owed to us</span>
+      </span>
+      <svg class="w-5 h-5 text-gray-400 flex-shrink-0 transition-transform group-open:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+    </summary>
+    <div class="mt-4">
+  <%= render "superadmin/finances/moving_money", plan: @plan %>
 
   <%# Right now: not tied to the period below. %>
   <div class="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -194,6 +207,9 @@
       <% end %>
     </div>
   </div>
+
+    </div>
+  </details>
 
   <%# Charged too much: every bill to give back, when it can go, and the buttons that send it. %>
   <% rows = @give_back %>

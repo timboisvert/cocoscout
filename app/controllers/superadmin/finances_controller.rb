@@ -30,6 +30,7 @@ module Superadmin
           @give_back = UsageOverbilling.all_rows
           @money_now = CocoScoutMoneyNow.new(check: @check, give_back: @give_back)
           @plan = StripeWithdrawalPlan.new(money: @money_now)
+          @timeline = BankTimeline.new(plan: @plan, money: @money_now)
         end
         format.csv do
           finances = CocoScoutFinances.new(params[:period], give_back: UsageOverbilling.all_rows)
@@ -127,7 +128,7 @@ module Superadmin
       most = CocoScoutMoneyNow.new(check: check, give_back: UsageOverbilling.all_rows).withdrawable_cents
       unless most >= 100 && cents.between?(100, most)
         redirect_to finances_path, alert: most >= 100 ? "Withdraw between $1 and #{helpers.usd(most)}, the most that can safely leave Stripe right now." :
-                                                        "Nothing can leave Stripe right now. Can move, on this page, shows why."
+                                                        "Nothing can leave Stripe right now. Where these numbers come from, on this page, shows why."
         return
       end
 

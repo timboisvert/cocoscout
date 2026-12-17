@@ -55,7 +55,7 @@ RSpec.describe "Superadmin Finances - Org Payouts", type: :request do
       get finances_path
       body = response.body
       # Profit $120 (the paid Pro bill counts), $50 already at the bank: $70 ours; Stripe has $120 available, $50 of it the organizations'.
-      expect(body).to include("Can move", "Must move", "Profit since we started", "already gone to our bank", "Ours, still in Stripe")
+      expect(body).to include("Can move", "What the bank needs", "Where these numbers come from", "Profit since we started", "already gone to our bank", "Ours, still in Stripe")
       expect(body).to include("$70.00 can move, $0.00 still arriving")
       # The late bill is earned, just not collected: $162 profit, $42 of it still to collect.
       expect(body).to include("$162.00", "Less bills sent, not collected yet")
@@ -261,12 +261,14 @@ RSpec.describe "Superadmin Finances - Org Payouts", type: :request do
         patch finances_bank_path, params: { balance: "$40.00", least: "0", through: "2027-01-11" }
         get finances_path
         expect([ number("can-move"), number("must-move") ]).to eq([ "$250.00", "$95.00" ])
-        expect(response.body).to include("Withdraw at least $95.00", "Expected, from December&#39;s bill", "before the next bill: Amazon, $135.00 on January 1")
+        expect(response.body).to include("Withdraw $95.00 by Tuesday, December 29", "That covers every bill through January 11", "Expected, from December&#39;s bill, which came December 1",
+                                         "Nothing is expected to leave the bank before January 1", "Amazon takes its payment", "$0.00 left in the bank")
 
         patch finances_bank_path, params: { balance: "0", least: "200", through: "2027-01-11" }
         get finances_path
         expect([ number("can-move"), number("must-move") ]).to eq([ "$250.00", "$335.00" ])
-        expect(response.body).to include("the bank is still short $85.00", "Another account", "Withdraw to our bank", 'value="250.00"')
+        expect(response.body).to include("Withdraw $250.00 by Tuesday, December 29", "all that can safely leave Stripe today", "The bank needs $335.00",
+                                         "The bank goes down to $115.00 on January 1, under the $200.00 you keep there", "Withdraw to our bank", 'value="250.00"')
       end
 
       it "saves nothing it can't read, and clears what's blank" do
