@@ -87,7 +87,7 @@
 
   <% @reps.each do |rep| %>
     <%= sales_window "change-rep-#{rep.id}", "Change #{rep.name}", submit: "Save", url: superadmin_sales_rep_path(rep), method: :patch do %>
-      <%= sales_field "Name", "name-#{rep.id}" do %><input type="text" id="name-<%= rep.id %>" name="name" value="<%= rep.name %>" required class="<%= sales_input %>"><% end %>
+      <%= sales_field "Name", "name-#{rep.id}", hint: "Emails come from \"#{rep.sender_name}\", with the full name in the signature." do %><input type="text" id="name-<%= rep.id %>" name="name" value="<%= rep.name %>" required class="<%= sales_input %>"><% end %>
       <div class="grid grid-cols-2 gap-3">
         <%= sales_field "Year one, percent", "first-#{rep.id}" do %><input type="number" min="0" max="100" id="first-<%= rep.id %>" name="first_year_percent" value="<%= rep.first_year_percent %>" required class="<%= sales_input %>"><% end %>
         <%= sales_field "After that, percent", "later-#{rep.id}" do %><input type="number" min="0" max="100" id="later-<%= rep.id %>" name="later_percent" value="<%= rep.later_percent %>" required class="<%= sales_input %>"><% end %>

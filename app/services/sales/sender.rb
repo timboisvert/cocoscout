@@ -61,7 +61,7 @@ module Sales
 
       subject = subject.presence || (last ? "Re: #{last.subject.to_s.sub(/\ARe:\s*/i, '')}" : raise(NotReady, "Enter a subject."))
       email = lead.sales_emails.create!(kind: "answer", status: "sending", sales_rep: @rep, subject: subject, body: body.gsub(/\r\n?/, "\n").strip,
-                                        to_email: to, from_email: @rep.inbox_email, from_name: @rep.name, approved_by: by, sent_at: Time.current)
+                                        to_email: to, from_email: @rep.inbox_email, from_name: @rep.sender_name, approved_by: by, sent_at: Time.current)
       hand_over!(email, Message.raw(email, @rep, after: last), thread: last&.gmail_thread_id)
       lead.sales_emails.to_answer.update_all(answered_at: Time.current)
       lead.sales_emails.where(kind: "answer", status: "draft").delete_all
@@ -89,7 +89,7 @@ module Sales
         next unless Day.working?(local.to_date) && Day::HOURS.cover?(local.hour)
         next unless ready!(email, lead, now)
 
-        email.update!(status: "sending", sent_at: now, to_email: lead.email, from_email: @rep.inbox_email, from_name: @rep.name)
+        email.update!(status: "sending", sent_at: now, to_email: lead.email, from_email: @rep.inbox_email, from_name: @rep.sender_name)
         return email
       end
       nil

@@ -32,6 +32,9 @@ class SalesRep < ApplicationRecord
 
   def current? = ended_on.nil? || ended_on >= Date.current
   def first_name = name.split.first
+  # Who their emails say they're from (Tim, 2026-12-17: "Andy at Coco Scout
+  # here instead"). Their full name is in the signature.
+  def sender_name = "#{first_name} at CocoScout"
   def inbox_connected? = inbox_status == "connected"
 
   def inbox_tokens = inbox_credentials.present? ? JSON.parse(inbox_credentials) : {}

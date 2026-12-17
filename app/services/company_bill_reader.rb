@@ -6,10 +6,12 @@
 # that stays "to check" until someone confirms it against the PDF, so a
 # misread never reaches Spent on its own.
 #
-# Knows four layouts: Amazon Web Services' monthly invoice, Anthropic's
-# receipt (Stripe's standard receipt), GitHub's payment receipt (Copilot)
-# and Mailgun's invoice (sending CocoScout's email). Anything else gets a
-# best guess at the total and the date, and the rest is typed in.
+# Knows five layouts: Amazon Web Services' monthly invoice, Anthropic's
+# receipt, GitHub's payment receipt (Copilot), Mailgun's invoice (sending
+# CocoScout's email), and the standard receipt of any company that takes its
+# payments through Stripe, such as Vercel (Tim, 2026-12-17: "I need the Super
+# admin costs section to support these kinds of receipts"). Anything else gets
+# a best guess at the total and the date, and the rest is typed in.
 class CompanyBillReader
   # "$1,284.37", "-$12.00", and Amazon's "USD 139.46" and "-USD 50.00".
   MONEY = /(-)?(?:USD\s?|\$\s?)(-)?([\d,]+\.\d{2})/
@@ -21,6 +23,9 @@ class CompanyBillReader
   US_DATE = %r{(\d{1,2})/(\d{1,2})/(\d{4})}
   # Lines in an Amazon invoice's Detail that are parts of a service, not one.
   NOT_A_SERVICE = /\A(charges|credits?|tax|vat|gst|ct|total|net charges|subtotal|discounts?|estimated|usage|summary|detail|aws service charges|savings plan \()/i
+
+  # What a company's name on its receipt ends in, left out of who it's from.
+  COMPANY_ENDINGS = /,?\s+(?:inc|llc|ltd|limited|corp|corporation|co|pbc|gmbh|pte\.? ltd)\.?\z/i
 
   Result = Data.define(:attributes, :found) do
     # Enough was read to count the bill once it's confirmed.
@@ -47,7 +52,9 @@ class CompanyBillReader
   end
 
   def result
-    attrs = if @flat.match?(/Amazon Web Services/i) then amazon
+    # First, since what was purchased can name one of the others.
+    attrs = if receipt_from && !receipt_from.match?(/Anthropic/i) then standard_receipt
+    elsif @flat.match?(/Amazon Web Services/i) then amazon
     elsif @flat.match?(/Anthropic/i) then anthropic
     elsif @flat.match?(/GitHub/i) then github
     elsif @flat.match?(/Mailgun/i) then mailgun
@@ -116,6 +123,47 @@ class CompanyBillReader
     }
   end
 
+  # Who sent a Stripe receipt: the name beside "Bill to", without its handle
+  # or "Inc." ("Vercel Inc. @vercel      Bill to"). Nil when it isn't one.
+  def receipt_from
+    return @receipt_from if defined?(@receipt_from)
+
+    name = @flat[/^ ?(\S.*?) Bill to\s*$/i, 1] if @flat.match?(/Receipt number \d{4}-\d{4}/i) && @flat.match?(/Date paid/i)
+    @receipt_from = name&.sub(/\s+@\S+\z/, "")&.sub(COMPANY_ENDINGS, "")&.squish.presence&.truncate(60)
+  end
+
+  # Stripe's receipt from anyone: what was purchased is its description, and
+  # each line with any tax is the breakdown when there is more than one. It
+  # counts in the month it was paid.
+  def standard_receipt
+    paid = date_after(/Date paid/i)
+    lines = receipt_lines
+    items = lines.reject { |name, _| name.match?(/\btax\b|\bvat\b|\bgst\b/i) }
+    what = items.first&.first
+    what = "#{what}, and #{items.size - 1} more" if items.many?
+    {
+      vendor: receipt_from, category: (what.to_s.match?(/\b(domain|hosting)\b/i) ? "hosting" : "other"), description: what&.truncate(120),
+      bill_number: @flat[/Receipt number\s+([A-Z0-9-]+)/i, 1],
+      bill_total_cents: money_after(/Amount paid/i) || money_after(/^\s*Total/i),
+      period_month: paid&.beginning_of_month,
+      billed_on: paid, paid_on: paid,
+      breakdown: (lines if lines.many?)
+    }
+  end
+
+  # "Domain purchase - example.com 1 $11.90 $11.90" between the table's
+  # heading and the total, and "Sales tax - Illinois (6.25%) $0.74" after it.
+  def receipt_lines
+    table = @flat[/^ ?Description Qty.*?$(.*?)^ ?Amount paid/mi, 1].to_s
+    table.lines.map(&:strip).filter_map do |line|
+      match = line.match(/\A(.+?) #{MONEY.source}\z/)
+      next if match.nil? || match[1].match?(/\A(sub ?total|total)\b/i)
+
+      name = match[1].sub(/(?: [\d,]+)? -?\$[\d,.]+(?: [\d.]+%)?\z/, "").squish
+      [ name, cents(match[2] || match[3], match[4]) ]
+    end
+  end
+
   # GitHub's payment receipt: "Total: $10.00 USD", "Transaction ID: ...",
   # "Date: 15 Jan 2026" (or 2026-01-15). The charge is for the month ahead,
   # so the day it was paid is the month it counts in.
@@ -169,7 +217,7 @@ class CompanyBillReader
       bill_number: @flat[/(?:Invoice|Receipt) (?:number|no\.?|#):?\s*([A-Z0-9-]+)/i, 1],
       bill_total_cents: money_after(/Amount paid/i) || money_after(/Amount due/i) || money_after(/Total due/i) || money_after(/^\s*Total/i),
       period_month: day&.beginning_of_month,
-      billed_on: day
+      billed_on: day, paid_on: date_after(/Date paid/i)
     }
   end
 
