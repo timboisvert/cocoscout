@@ -41,6 +41,20 @@ RSpec.describe "Superadmin Finances - Costs", type: :request do
   describe "as a superadmin" do
     before { sign_in(superadmin_user) }
 
+    it "gives a receipt that doesn't say what kind of cost it is the kind last confirmed for that vendor" do
+      receipt = ->(number) do
+        pdf_upload([ "Receipt", "Receipt number #{number}", "Date paid December 16, 2026", "Lantern Tools, LLC Bill to", "Description Qty Unit price Amount",
+                     "Seats 1 $20.00 $20.00", "Total $20.00", "Amount paid $20.00" ], "Receipt-#{number}.pdf")
+      end
+      post finances_costs_upload_path, params: { files: [ receipt.call("2111-2222-3333") ], paid_by: "reimbursed" }
+      first = CompanyExpense.sole
+      expect(first).to have_attributes(vendor: "Lantern Tools", category: "other", description: "Seats", bill_total_cents: 2_000, paid_by: "reimbursed", paid_on: Date.new(2026, 12, 16))
+      first.update!(category: "software", confirmed_at: Time.current)
+      post finances_costs_upload_path, params: { files: [ receipt.call("2111-2222-4444"), receipt.call("2111-2222-3333") ] }
+      expect(CompanyExpense.to_check.sole).to have_attributes(category: "software", bill_number: "2111-2222-4444")
+      expect(flash[:alert]).to include("Receipt-2111-2222-3333.pdf (this file is already here)")
+    end
+
     it "reads uploaded bills, and counts none of them until each is confirmed" do
       post finances_costs_upload_path, params: { files: [ amazon_pdf, claude_pdf ], paid_by: "company", share_percent: "100" }
       expect(response).to redirect_to(finances_costs_path)

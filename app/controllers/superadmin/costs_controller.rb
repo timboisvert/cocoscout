@@ -47,6 +47,7 @@ module Superadmin
         result = file.content_type == "application/pdf" ? CompanyBillReader.read(file.tempfile, filename: file.original_filename) :
                                                            CompanyBillReader.from_text("", filename: file.original_filename)
         attrs = result.attributes
+        attrs = attrs.merge(category: usual_category(attrs[:vendor])) if attrs[:category] == "other"
         if attrs[:bill_number] && CompanyExpense.exists?(vendor: attrs[:vendor], bill_number: attrs[:bill_number])
           next skipped << "#{file.original_filename} (#{attrs[:vendor]} #{attrs[:bill_number]} is already here)"
         end
@@ -140,6 +141,11 @@ module Superadmin
 
         expense.documents.attach(io: file.tempfile, filename: file.original_filename, content_type: file.content_type)
       end
+    end
+
+    # The kind of cost last confirmed for this vendor, when the bill doesn't say.
+    def usual_category(vendor)
+      CompanyExpense.confirmed.where(vendor: vendor).order(confirmed_at: :desc).pick(:category) || "other"
     end
 
     def paid_by_param

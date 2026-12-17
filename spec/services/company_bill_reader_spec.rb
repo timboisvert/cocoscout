@@ -109,6 +109,65 @@ RSpec.describe CompanyBillReader do
                                          period_month: Date.new(2026, 10, 1), paid_on: Date.new(2026, 10, 20))
   end
 
+  # Stripe's receipt as its PDF reads, in two columns (Tim, 2026-12-17, with
+  # Vercel's for a domain).
+  describe "a standard receipt" do
+    let(:vercel) do
+      <<~TEXT
+        Receipt
+
+        Invoice number ABCDEF12-0017
+        Receipt number 2111-2222-3333
+
+        Date paid        December 16, 2026
+
+        Vercel Inc. @vercel                               Bill to
+
+        1 Example Avenue                                  somebody's projects
+        Covina, California 91723                          2 Example Street
+        support@vercel.example                            somebody@example.com
+
+        $11.90 paid on December 16, 2026
+
+        Description                                                          Qty      Unit price     Amount
+
+        Domain purchase - lanternroom.example                                  1        $11.90       $11.90
+
+                                                           Subtotal                                  $11.90
+                                                           Total                                     $11.90
+                                                           Amount paid                               $11.90
+
+        Payment history
+
+        Payment method                        Date                            Amount paid          Receipt number
+
+        Visa - 4242                           December 16, 2026                   $11.90            2111-2222-
+                                                                                                         3333
+      TEXT
+    end
+
+    it "reads who it's from, what it was for, the number, the total, and the day paid" do
+      result = described_class.from_text(vercel)
+      expect(result).to be_complete
+      expect(result.attributes).to eq(vendor: "Vercel", category: "hosting", description: "Domain purchase - lanternroom.example", bill_number: "2111-2222-3333",
+                                      bill_total_cents: 1_190, period_month: Date.new(2026, 12, 1), billed_on: Date.new(2026, 12, 16), paid_on: Date.new(2026, 12, 16))
+    end
+
+    it "lists several lines and the tax, and isn't taken for a company one of them names" do
+      receipt = vercel.sub("Vercel Inc. @vercel", "Lantern Tools, LLC ")
+                      .sub(/^Domain purchase.*$/, "Seats for GitHub     2    $1,000.00   $2,000.00\nDec 16, 2026 - Jan 16, 2027\nSupport     1     $50.00     $50.00")
+                      .sub(/^( +)Total .*$/, "\\1Sales tax - Illinois (6.25%)      $128.13\n\\1Total      $2,178.13").sub(/^( +)Amount paid .*$/, "\\1Amount paid     $2,178.13")
+      expect(described_class.from_text(receipt).attributes).to include(
+        vendor: "Lantern Tools", category: "other", description: "Seats for GitHub, and 1 more", bill_total_cents: 217_813,
+        breakdown: [ [ "Seats for GitHub", 200_000 ], [ "Support", 5_000 ], [ "Sales tax - Illinois (6.25%)", 12_813 ] ]
+      )
+    end
+
+    it "still reads Anthropic's as Claude" do
+      expect(described_class.from_text(vercel.sub("Vercel Inc. @vercel", "Anthropic, PBC     ")).attributes).to include(vendor: "Anthropic", category: "development", description: "Claude")
+    end
+  end
+
   it "reads a GitHub receipt for Copilot, whichever way it writes the date" do
     receipt = <<~TEXT
       GitHub
