@@ -31,10 +31,10 @@
       <label class="relative min-w-40 flex-1"><span class="sr-only">Search by name</span>
         <svg class="pointer-events-none absolute left-3 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-gray-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path stroke-linecap="round" d="m20 20-3.5-3.5"/></svg>
         <input type="search" name="q" placeholder="Search by name" class="<%= field %> pl-9.5"></label>
-      <label class="relative flex flex-none cursor-pointer items-center gap-2 text-sm text-gray-700">
+      <label class="relative flex flex-none cursor-pointer items-center gap-1.5 text-[13px] text-gray-700">
         <input type="hidden" name="available" value="0">
         <input type="checkbox" name="available" value="1" class="peer sr-only" <%= "checked" if @choices.only_available? %>>
-        <span class="h-5 w-9 flex-none rounded-full bg-gray-300 transition-colors peer-checked:bg-pink-500 peer-focus-visible:ring-2 peer-focus-visible:ring-pink-500 peer-focus-visible:ring-offset-2 after:absolute after:left-0.5 after:top-1/2 after:h-4 after:w-4 after:-translate-y-1/2 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-4" aria-hidden="true"></span>
+        <span class="h-4 w-7 flex-none rounded-full bg-gray-300 transition-colors peer-checked:bg-pink-500 peer-focus-visible:ring-2 peer-focus-visible:ring-pink-500 peer-focus-visible:ring-offset-2 after:absolute after:left-0.5 after:top-1/2 after:h-3 after:w-3 after:-translate-y-1/2 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-3" aria-hidden="true"></span>
         Only show available
       </label>
     </div>

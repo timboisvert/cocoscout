@@ -27,9 +27,9 @@
       <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <h3 class="text-base font-semibold text-gray-900">Recent performances</h3>
         <% if moments.any? { |moment| moment[:production_id] != @production.id } %>
-          <label class="relative flex min-w-0 cursor-pointer items-center gap-2 text-sm text-gray-700" title="Only <%= @production.name %>">
+          <label class="relative flex min-w-0 cursor-pointer items-center gap-1.5 text-[13px] text-gray-700" title="Only <%= @production.name %>">
             <input type="checkbox" class="peer sr-only" data-action="change->casting-board#onlyThisProduction">
-            <span class="h-5 w-9 flex-none rounded-full bg-gray-300 transition-colors peer-checked:bg-pink-500 peer-focus-visible:ring-2 peer-focus-visible:ring-pink-500 peer-focus-visible:ring-offset-2 after:absolute after:left-0.5 after:top-1/2 after:h-4 after:w-4 after:-translate-y-1/2 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-4" aria-hidden="true"></span>
+            <span class="h-4 w-7 flex-none rounded-full bg-gray-300 transition-colors peer-checked:bg-pink-500 peer-focus-visible:ring-2 peer-focus-visible:ring-pink-500 peer-focus-visible:ring-offset-2 after:absolute after:left-0.5 after:top-1/2 after:h-3 after:w-3 after:-translate-y-1/2 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-3" aria-hidden="true"></span>
             <span class="truncate">Only <%= truncate(@production.name, length: 24) %></span>
           </label>
         <% end %>
