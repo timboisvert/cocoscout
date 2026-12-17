@@ -9,8 +9,11 @@ Rails.application.routes.draw do
     get  "/u/:token", to: "sales_unsubscribes#show", constraints: { token: %r{[^/]+} }
     post "/u/:token", to: "sales_unsubscribes#create", constraints: { token: %r{[^/]+} }
     post "/u/:token/back", to: "sales_unsubscribes#undo", constraints: { token: %r{[^/]+} }
-    get "/ticketing", to: redirect("https://cocoscout.com/ticketing", status: 302), as: :sales_domain_ticketing
-    root to: redirect("https://cocoscout.com/", status: 302), as: :sales_domain_root
+    # Every other address, the sign-in page too, opens on cocoscout.com
+    # (Tim, 2026-12-16): no part of the app answers on the sales domain.
+    on_ours = redirect(status: 302) { |_params, request| "https://cocoscout.com#{request.fullpath}" }
+    root to: on_ours, as: :sales_domain_root
+    match "*path", to: on_ours, via: :all, format: false, as: :sales_domain_rest
   end
   get  "/l/:token",      to: "lead_links#show",            as: "lead_link"
   get  "/u/:token",      to: "sales_unsubscribes#show",    as: "sales_unsubscribe",  constraints: { token: %r{[^/]+} }
