@@ -19,6 +19,9 @@ module Manage
 
     def update_person
       CastingLabels.new(Current.organization).set!(@person, does: Array(params[:does]), good_for: Array(params[:good_for]))
+      # The casting board saves from its window and stays where it is
+      return head(:no_content) if request.xhr?
+
       redirect_back_or_to(manage_person_path(@person), notice: "#{@person.name} was updated.")
     end
 

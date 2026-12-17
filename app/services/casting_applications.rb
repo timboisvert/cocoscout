@@ -10,6 +10,9 @@ class CastingApplications
 
   def self.words(answer)
     Array(answer.value_as_array).map { |value| value.to_s.strip }.compact_blank.to_sentence
+  rescue StandardError
+    # An answer stored in a shape its question's type can't read is shown as it was written
+    answer.value.to_s.strip
   end
 
   # One answer read with no question above it: a bare "Yes" says nothing, so

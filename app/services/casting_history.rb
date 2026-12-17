@@ -19,13 +19,12 @@ class CastingHistory
     assignments(organization, [ person.id ]).joins(:role).where("lower(trim(roles.name)) = ?", name.to_s.strip.downcase).distinct.count(:show_id)
   end
 
-  Detail = Struct.new(:dates, :ever, :coming, :coming_dates, :acts, :roles, :misses, keyword_init: true)
+  Detail = Struct.new(:dates, :ever, :coming, :coming_dates, :misses, keyword_init: true)
   # One date on the line: when, the production, and what they were cast as
   On = Struct.new(:at, :production, :as, keyword_init: true)
 
   # Everything about one person, for their card: each date in the past year
-  # and each one to come, how many ever, the acts and the roles they're cast
-  # as most, and each time they needed a replacement in the past year (nil
+  # and each one to come, how many ever, and each time they needed a replacement in the past year (nil
   # for someone who isn't shown those).
   def self.detail(organization, person, misses: false)
     past = assignments(organization, [ person.id ])
@@ -40,12 +39,8 @@ class CastingHistory
     dated = lambda do |cast|
       cast.includes(:role, show: :production).group_by(&:show).map { |show, theirs| On.new(at: show.date_and_time, production: show.production.name, as: theirs.filter_map { |one| one.role&.name }.uniq) }.sort_by(&:at)
     end
-    # An act is a spot in a running order; anything else is a role.
-    act = "(COALESCE(NULLIF(shows.casting_mode, ''), productions.casting_mode) = 'act_based' AND roles.standing = FALSE)"
-    most = ->(which) { past.joins(:role).where(Arel.sql("#{act} = #{which}")).group("roles.name").order(Arel.sql("COUNT(DISTINCT show_person_role_assignments.show_id) DESC")).limit(5).distinct.count(:show_id).to_a }
     coming = dated.call(ahead)
-    Detail.new(dates: dated.call(past.where(shows: { date_and_time: since.. })), ever: past.distinct.count(:show_id), coming: coming.size, coming_dates: coming,
-               acts: most.call("TRUE"), roles: most.call("FALSE"), misses: missed)
+    Detail.new(dates: dated.call(past.where(shows: { date_and_time: since.. })), ever: past.distinct.count(:show_id), coming: coming.size, coming_dates: coming, misses: missed)
   end
 
   def self.assignments(organization, person_ids)

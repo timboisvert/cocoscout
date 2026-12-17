@@ -73,10 +73,20 @@ RSpec.describe "The casting board", type: :request do
 
       expect(response).to have_http_status(:ok)
       words = page.text.squish
-      expect(words).to include("Performance 1 in the past year · 1 in all", "Needed a replacement 1 time in the past year", "Roles and acts Acts Magic 1")
+      expect(words).to include("Performance 1 in the past year · 1 in all", "What they do Add Nothing is chosen yet.")
+      expect(words).not_to include("Needed a replacement 1 time")
       tips = page.css("svg circle[data-tip]").map { |dot| dot["data-tip"] }
       expect(tips).to eq([ "#{past.date_and_time.strftime('%A, %B %-d, %Y')} · #{production.name} · Magic. Needed a replacement. Bo Finch replaced them." ])
       expect(page.css("button").map { |button| button.text.squish }).to include("Not this person", "Cast as Act 1 · Magic")
+    end
+
+    it "shows what they do and what they are good for, set from the card without leaving the board" do
+      CastingLabel::KINDS.each { |kind| CastingLabel.start_list!(org, kind) }
+      patch manage_casting_labels_person_path(ada), params: { does: %w[Magic Improv], good_for: [ "Family shows" ] }, headers: { "X-Requested-With" => "XMLHttpRequest" }
+      expect(response).to have_http_status(:no_content)
+
+      get manage_casting_show_person_path(production, show, ada, role_id: act("Magic").id)
+      expect(page.text.squish).to include("What they do Change Improv Magic Good for Family shows")
     end
 
     it "says so for someone never cast" do

@@ -20,7 +20,7 @@ module QuestionTypes
 
     def self.parse_answer_value(value)
       parsed_value = JSON.parse(value.gsub("=>", ":"))
-      parsed_value.keys
+      parsed_value.is_a?(Hash) ? parsed_value.keys : [ value ]
     rescue JSON::ParserError
       [] # If parsing fails, return an empty array
     end

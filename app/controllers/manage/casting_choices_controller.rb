@@ -29,6 +29,7 @@ module Manage
       @choice = CastingChoices.for_person(@person, **choosing(@role))
       @times_as = CastingHistory.times_as(Current.organization, @person, @role.name)
       @history = CastingHistory.detail(Current.organization, @person, misses: sees_misses?)
+      @good_for = CastingLabels.new(Current.organization).names_by_person([ @person.id ], CastingLabel::GOOD_FOR)[@person.id] || []
       @application = applications.latest(@person)
       @note = CastingNote.find_by(organization: Current.organization, person: @person)
       render partial: "manage/casting/person_card"

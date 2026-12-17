@@ -5,7 +5,6 @@
   about = @person.city.presence.to_s
   section = "border-t border-gray-200 px-4.5 py-3.5"
   items = [ { text: "Open in Contacts", path: manage_person_path(@person) } ]
-  items << { text: "Change what they do", data: { controller: "labels-sheet", action: "click->labels-sheet#ask", labels_sheet_url_param: manage_casting_labels_person_path(@person), labels_sheet_title_param: @person.name } } if can_set_labels?
 %>
 <section class="flex w-full flex-col border border-gray-200 bg-white shadow-xl max-lg:max-h-[88dvh] max-lg:overflow-hidden max-lg:rounded-t-2xl lg:rounded-xl" data-person-card data-person-id="<%= @person.id %>">
   <div class="min-h-0 flex-1 max-lg:overflow-y-auto max-lg:overscroll-contain">
@@ -36,24 +35,28 @@
         <p class="mt-1 text-[15px] text-gray-700">You have not cast <%= @person.first_name.presence || @person.name %> before.</p>
       <% else %>
         <%= casting_timeline(@history) %>
-        <% if @history.misses&.any? %><p class="text-sm font-medium text-amber-800">Needed a replacement <%= pluralize(@history.misses.size, "time") %> in the past year</p><% end %>
       <% end %>
     </div>
 
-    <%# What the team says they do, and what they've been cast as: acts apart from roles %>
-    <% chips = ->(list) { safe_join(list.map { |name, times| tag.span(safe_join([ name, (tag.span(times, class: "text-gray-600 font-normal") if times) ].compact, " "), class: "rounded-full bg-gray-100 px-2.5 py-0.5 text-sm font-medium text-gray-900") }) } %>
-    <% kinds = [ [ "They do", @choice.does.map { |thing| [ thing, nil ] } ], [ "Acts", @history.acts ], [ "Roles", @history.roles ] ].reject { |_, list| list.empty? } %>
-    <% if kinds.any? %>
-      <div class="<%= section %>">
-        <h3 class="mb-2 text-base font-semibold text-gray-900">Roles and acts</h3>
-        <dl class="grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-2">
-          <% kinds.each do |kind, list| %>
-            <dt class="text-sm text-gray-600"><%= kind %></dt>
-            <dd class="flex flex-wrap gap-1.5"><%= chips.call(list) %></dd>
-          <% end %>
-        </dl>
+    <%# The team's own two lists about them, set from here (the window saves without leaving the board) %>
+    <div class="<%= section %>">
+      <div class="mb-2 flex items-center justify-between gap-3">
+        <h3 class="text-base font-semibold text-gray-900">What they do</h3>
+        <% if can_set_labels? %>
+          <%= render "shared/button", text: @choice.does.any? || @good_for.any? ? "Change" : "Add", title: "Change what #{@person.name} does", variant: "secondary", size: "small", type: :button,
+                data: { controller: "labels-sheet", action: "click->labels-sheet#ask", labels_sheet_url_param: manage_casting_labels_person_path(@person), labels_sheet_title_param: @person.name } %>
+        <% end %>
       </div>
-    <% end %>
+      <% chips = ->(list) { safe_join(list.map { |name| tag.span(name, class: "rounded-full bg-gray-100 px-2.5 py-0.5 text-sm font-medium text-gray-900") }, " ") } %>
+      <% if @choice.does.any? %>
+        <div class="flex flex-wrap gap-1.5"><%= chips.call(@choice.does) %></div>
+      <% else %>
+        <p class="text-[15px] text-gray-600">Nothing is chosen yet.</p>
+      <% end %>
+      <% if @good_for.any? %>
+        <div class="mt-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1.5"><span class="text-sm text-gray-600">Good for</span> <%= chips.call(@good_for) %></div>
+      <% end %>
+    </div>
 
     <% if @application %>
       <div class="<%= section %>">

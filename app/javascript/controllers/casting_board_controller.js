@@ -115,6 +115,7 @@ export default class extends Controller {
     const html = await this.load("card", `${this.personUrlValue.replace(/0$/, person)}?role_id=${role}`)
     if (html === null) return
     this.person = person
+    this.cardRole = role
     this.cardTarget.innerHTML = html
     this.cardTarget.hidden = false
     if (this.wide) this.leftTarget.hidden = true
@@ -148,6 +149,24 @@ export default class extends Controller {
   markPerson() {
     if (!this.hasPeopleTarget) return
     this.peopleTarget.querySelectorAll("[data-choice]").forEach(row => row.toggleAttribute("data-chosen", row.dataset.personId === String(this.person)))
+  }
+
+  // "What they do", saved from its window: the card is drawn again where it
+  // is, and so is the list, which may be narrowed by what people do.
+  async saveLabels(event) {
+    const form = event.target
+    if (form.id !== "labels-form" || !form.action.includes("/people/")) return
+    event.preventDefault()
+    const person = this.person
+    const role = this.cardRole
+    const response = await this.send(form.action, new FormData(form))
+    if (!response?.ok) return this.fail("This couldn’t be saved. Check your connection and try again.")
+    document.getElementById("labels-sheet").classList.add("hidden")
+    if (person && this.person === person) {
+      const html = await this.load("card", `${this.personUrlValue.replace(/0$/, person)}?role_id=${role}`)
+      if (html !== null && this.person === person) this.cardTarget.innerHTML = html
+    }
+    this.search()
   }
 
   editNote() { this.showNote(true); this.noteTarget.querySelector("textarea").focus() }

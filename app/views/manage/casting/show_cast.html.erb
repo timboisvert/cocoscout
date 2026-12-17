@@ -16,7 +16,7 @@
   } %>
 
   <% if editing %>
-    <div data-controller="casting-board" data-action="keydown.esc@window->casting-board#escape"
+    <div data-controller="casting-board" data-action="keydown.esc@window->casting-board#escape submit@document->casting-board#saveLabels"
          data-casting-board-choose-url-value="<%= manage_casting_show_choose_path(@production, @show) %>"
          data-casting-board-person-url-value="<%= manage_casting_show_person_path(@production, @show, 0) %>"
          data-casting-board-assign-url-value="<%= manage_casting_show_assign_person_path(@production, @show) %>"
