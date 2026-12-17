@@ -31,6 +31,8 @@ RSpec.describe "Sales emails" do
     text = mail.text_part.decoded
     expect(mail.to).to eq([ "hello@lanternroom.example" ])
     expect(mail.from).to eq([ "andie@sales.example" ])
+    expect(mail[:from].display_names).to eq([ "Andie at CocoScout" ])
+    expect(program_emails.first.from_name).to eq("Andie at CocoScout")
     expect(mail.subject).to eq("Ticketing and comic pay at The Lantern Room")
     expect(text).to include(sentence, "first three months of CocoScout Pro are free", "April 30", "Andie Wonnacott", "1 Example Street")
     expect(text).not_to match(/\{\{|\[|Mailgun|Stripe/)

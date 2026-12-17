@@ -8,7 +8,7 @@ module Sales
     def self.raw(email, rep, footer: nil, unsubscribe: nil, after: nil)
       words = [ email.body, footer ].compact.join("\n\n")
       mail = Mail.new(charset: "UTF-8")
-      mail.from = Mail::Address.new.tap { |address| address.address = rep.inbox_email; address.display_name = rep.name }.format
+      mail.from = Mail::Address.new.tap { |address| address.address = rep.inbox_email; address.display_name = rep.sender_name }.format
       mail.to = email.to_email
       mail.subject = email.subject
       mail.date = Time.current
