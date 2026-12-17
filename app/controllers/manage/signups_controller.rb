@@ -18,7 +18,10 @@ module Manage
       # ?production=<id>, ?closed=1.
       @to_review = AuditionsToReview.for(user: Current.user, productions: @productions)
       overview = SignupsOverview.new(productions: @productions, to_review: @to_review, path_for: lambda { |kind, production, record|
-        kind == :form ? manage_signups_form_path(production, record) : manage_signups_auditions_cycle_path(production, record)
+        next manage_signups_form_path(production, record) if kind == :form
+
+        # A cycle that's running opens on the production's Auditions; its own address is the archived summary.
+        record.active ? manage_signups_auditions_path(production) : manage_signups_auditions_cycle_path(production, record)
       })
 
       @show = %w[forms auditions].include?(params[:show]) ? params[:show] : "all"

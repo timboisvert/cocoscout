@@ -70,4 +70,18 @@ RSpec.describe "Manage sign-ups, organization level", type: :request do
       expect(page_doc.at_css("#to-review")).to be_nil
     end
   end
+
+  it "opens a cycle that's running on the production's Auditions, never as an archived one" do
+    cycle = create(:audition_cycle, production: circus, active: true)
+    get manage_signups_path
+    expect(response.body).to include(%(href="#{manage_signups_auditions_path(circus)}"))
+    expect(response.body).not_to include(%(href="#{manage_signups_auditions_cycle_path(circus, cycle)}"))
+
+    get manage_signups_auditions_cycle_path(circus, cycle)
+    expect(response).to redirect_to(manage_signups_auditions_path(circus))
+
+    cycle.update!(active: false)
+    get manage_signups_auditions_cycle_path(circus, cycle)
+    expect(response.body).to include("Archived Audition Cycle")
+  end
 end
