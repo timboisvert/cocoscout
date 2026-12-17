@@ -34,7 +34,17 @@ module TalentPoolsHelper
     safe_join(parts, " and ")
   end
 
-  def last_on_words(time) = time ? time.strftime("%b %-d, %Y") : "Never"
+  # What deleting a pool does, and that it never deletes a person.
+  def pool_delete_words(pool, count, productions)
+    words = []
+    if count.positive?
+      words << "This deletes the pool, not the #{count == 1 ? 'person' : "#{count} people"} in it."
+      words << "They stay in Contacts, in any other pool they are in, and in the dates they are cast in."
+    end
+    words << "#{names_in_short(productions.map(&:name))} will no longer cast from this pool." if productions.any?
+    words << "Nobody is in it." if words.empty?
+    words.join(" ")
+  end
 
   # { production_id => its next date } for the production selector.
   def next_dates_for(productions)

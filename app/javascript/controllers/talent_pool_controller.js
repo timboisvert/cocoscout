@@ -1,34 +1,25 @@
 import { Controller } from "@hotwired/stimulus"
 
-// A talent pool's page: search and the three filters, choosing people, and
+// A talent pool's page: search, choosing people, and
 // opening the windows that act on them (a row's own dot menu acts on that one
 // person). Adding people goes through the shared People Picker; the page
 // reloads when the picker closes, so several can be added in one go.
 export default class extends Controller {
-  static targets = ["row", "box", "all", "bar", "count", "phoneBar", "phoneCount", "search", "chip", "nobody", "ids", "names"]
-  static values = { addUrl: String, labelsUrl: String, listsUrl: String }
+  static targets = ["row", "box", "all", "bar", "count", "phoneBar", "phoneCount", "search", "nobody", "ids", "names"]
+  static values = { addUrl: String, labelsUrl: String }
 
   connect() {
-    this.show = "all"
     this.refresh()
   }
 
   disconnect() { this.watcher?.disconnect() }
 
   // --- finding people
-  choose(event) {
-    this.show = event.currentTarget.dataset.filter
-    this.chipTargets.forEach(chip => chip.setAttribute("aria-pressed", chip.dataset.filter === this.show))
-    this.filter()
-  }
-
   filter() {
     const query = this.hasSearchTarget ? this.searchTarget.value.trim().toLowerCase() : ""
     let shown = 0
     this.rowTargets.forEach(row => {
-      const { name, lately, never } = row.dataset
-      const fits = this.show === "all" || (this.show === "never" ? never === "true" : lately !== "true")
-      const match = fits && name.toLowerCase().includes(query)
+      const match = row.dataset.name.toLowerCase().includes(query)
       row.classList.toggle("hidden", !match)
       row.classList.toggle("sm:!hidden", !match)
       // Nobody stays chosen out of sight.
@@ -103,10 +94,6 @@ export default class extends Controller {
     } else {
       this.openFor("labels-for-several", people, "Set what they do")
     }
-  }
-
-  openLists() {
-    window.dispatchEvent(new CustomEvent("labels-sheet:open", { detail: { url: this.listsUrlValue, title: "The lists of what people do" } }))
   }
 
   openFor(id, people, title) {

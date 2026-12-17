@@ -91,6 +91,22 @@ RSpec.describe "Talent pools", type: :request do
       expect(page.css("nav[aria-label='Talent pools']").text).not_to include("Company")
     end
 
+    it "deletes a production's own pool the same way, says the people stay, and lets it start again" do
+      [ ana, ben ].each { |person| circus.talent_pool.add!(person) }
+      get manage_casting_pool_path(circus.talent_pool)
+      expect(page.at_css("#delete-pool").text.squish).to include("This deletes the pool, not the 2 people in it.", "They stay in Contacts")
+
+      delete manage_casting_pool_path(circus.talent_pool)
+
+      expect(circus.reload.cast_from_people).to be_empty
+      expect(org.people).to include(ana, ben)
+      get manage_casting_talent_pools_path
+      expect(page.css("nav[aria-label='Talent pools']").text).not_to include("Bright Star Circus")
+
+      post manage_casting_pool_people_path(circus.talent_pool), params: { person_id: ana.id }
+      expect(circus.reload.cast_from_people).to contain_exactly(ana)
+    end
+
     it "starts and stops a production casting from a pool, and sets what they have to be good for" do
       pool = create(:talent_pool, :for_any, organization: org, name: "Comedians")
       [ ana, ben ].each { |person| pool.add!(person) }

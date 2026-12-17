@@ -84,14 +84,15 @@ class TalentPool < ApplicationRecord
     talent_pool_left_outs.create_or_find_by!(person: person) if fills_itself?
   end
 
-  # Gone for everyone. The row stays, out of sight, for the auditions that
-  # were decided into it.
+  # Deleted, and never the people in it. The row stays: for the auditions
+  # decided into it, and because a production always has a pool of its own,
+  # which is then empty and off the list until someone is added to it again.
   def retire!
     transaction do
       [ talent_pool_memberships, talent_pool_shares, talent_pool_productions, talent_pool_labels, talent_pool_left_outs ].each(&:destroy_all)
       DocumentShare.where(audience_type: "talent_pool", audience_id: id).destroy_all
       person_invitations.update_all(talent_pool_id: nil)
-      update!(set_aside_at: Time.current, starts_new_productions: false)
+      update!(set_aside_at: Time.current, starts_new_productions: false) unless own?
     end
   end
 

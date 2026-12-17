@@ -70,11 +70,10 @@ module Manage
     end
 
     def destroy
-      return redirect_to(manage_casting_pool_path(@pool)) if @pool.own?
-
-      name = @pool.name
+      name = @pool.display_name
+      anyone = @pool.talent_pool_memberships.exists?
       @pool.retire!
-      redirect_to manage_casting_talent_pools_path, notice: "#{name} was deleted. The people in it are still in Contacts."
+      redirect_to manage_casting_talent_pools_path, notice: "The #{name} talent pool was deleted.#{" The people who were in it are still in Contacts." if anyone}"
     end
 
     # How many people a new pool would hold, as its form is filled in.
