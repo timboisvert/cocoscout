@@ -50,21 +50,4 @@ RSpec.describe TalentPool, type: :model do
       expect(talent_pool.members).to include(person, other)
     end
   end
-
-  describe '#cached_member_counts' do
-    it 'counts the people in the pool' do
-      production = create(:production)
-      talent_pool = create(:talent_pool, production: production)
-      person1 = create(:person)
-      person2 = create(:person)
-
-      create(:talent_pool_membership, talent_pool: talent_pool, member: person1)
-      create(:talent_pool_membership, talent_pool: talent_pool, member: person2)
-
-      counts = talent_pool.cached_member_counts
-
-      expect(counts[:people]).to eq(2)
-      expect(counts[:total]).to eq(2)
-    end
-  end
 end

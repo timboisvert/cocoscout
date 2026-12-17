@@ -7,8 +7,8 @@ FactoryBot.define do
 
     # Ensure same organization by default
     after(:build) do |share|
-      if share.production && share.talent_pool&.production
-        share.production.organization = share.talent_pool.production.organization
+      if share.production && share.talent_pool&.organization
+        share.production.organization = share.talent_pool.organization
       end
     end
   end

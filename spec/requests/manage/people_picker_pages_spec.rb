@@ -39,13 +39,12 @@ RSpec.describe "Pages on the shared People Picker", type: :request do
     expect(Nokogiri::HTML(response.body).at_css("[data-people-picker='sign-up-picker']")).to be_present
   end
 
-  it "the talent pool adds people, groups, outsiders and invitations through it" do
-    get manage_casting_settings_section_path(production_id: production, section: "talent_pool")
+  it "the talent pool adds people, outsiders, and invitations through it" do
+    get manage_casting_pool_path(production.talent_pool)
     doc = Nokogiri::HTML(response.body)
-    wrapper, params = picker(doc, "talent-pool-picker")
+    wrapper, params = picker(doc, "pool-picker")
     expect(params).to include("scope" => "members", "talent_pool_id" => production.talent_pool.id, "outside" => "1", "invite" => "1", "invite_name" => "1")
-    expect(wrapper["data-action"]).to include("talent-pool-inline#picked")
-    expect(doc.at_css("[data-talent-pool-inline-target='addModal']")).to be_nil
+    expect(wrapper["data-action"]).to include("talent-pool#picked")
   end
 
   it "the production team adds people with accounts, outsiders and invitations through it" do

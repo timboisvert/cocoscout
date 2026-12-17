@@ -1496,11 +1496,24 @@ Rails.application.routes.draw do
     # Casting - org-level (aggregates all productions)
     get  "/casting",            to: "casting#org_index", as: "casting"
     get  "/casting/roles",      to: "roles#org_index", as: "casting_roles"
-    get  "/casting/talent-pools", to: "talent_pools#org_index", as: "casting_talent_pools"
-    get  "/casting/talent-pools/switch-to-single", to: "talent_pools#org_switch_to_single_confirm", as: "casting_talent_pools_switch_to_single_confirm"
-    post "/casting/talent-pools/switch-to-single", to: "talent_pools#org_switch_to_single", as: "casting_talent_pools_switch_to_single"
-    get  "/casting/talent-pools/switch-to-per-production", to: "talent_pools#org_switch_to_per_production_confirm", as: "casting_talent_pools_switch_to_per_production_confirm"
-    post "/casting/talent-pools/switch-to-per-production", to: "talent_pools#org_switch_to_per_production", as: "casting_talent_pools_switch_to_per_production"
+    # Talent pools, every one in one list; "match" counts who a new pool would hold.
+    get    "/casting/talent-pools",                  to: "talent_pools#index",         as: "casting_talent_pools"
+    post   "/casting/talent-pools",                  to: "talent_pools#create"
+    get    "/casting/talent-pools/match",            to: "talent_pools#match",         as: "casting_pool_match"
+    get    "/casting/talent-pools/:id",              to: "talent_pools#show",          as: "casting_pool"
+    patch  "/casting/talent-pools/:id",              to: "talent_pools#update"
+    delete "/casting/talent-pools/:id",              to: "talent_pools#destroy"
+    post   "/casting/talent-pools/:id/people",       to: "talent_pools#add_people",    as: "casting_pool_people"
+    post   "/casting/talent-pools/:id/remove",       to: "talent_pools#remove_people", as: "casting_pool_remove"
+    post   "/casting/talent-pools/:id/copy",         to: "talent_pools#copy_people",   as: "casting_pool_copy"
+    post   "/casting/talent-pools/:id/put-back",     to: "talent_pools#put_back",      as: "casting_pool_put_back"
+    delete "/casting/talent-pools/:id/invitations/:invitation_id", to: "talent_pools#take_back_invitation", as: "casting_pool_invitation"
+    # What they do, and Good for
+    get    "/casting/lists",                         to: "casting_labels#edit",          as: "casting_labels"
+    patch  "/casting/lists",                         to: "casting_labels#update"
+    post   "/casting/lists/people",                  to: "casting_labels#add_to_people", as: "casting_labels_people"
+    get    "/casting/lists/people/:person_id",       to: "casting_labels#person",        as: "casting_labels_person"
+    patch  "/casting/lists/people/:person_id",       to: "casting_labels#update_person"
 
     # Casting Tables (org-level)
     get  "/casting/tables",              to: "casting_tables#index", as: "casting_tables"
@@ -1603,18 +1616,11 @@ Rails.application.routes.draw do
     post "/casting/:production_id/roles/reorder", to: "roles#reorder", as: "reorder_casting_roles"
 
     # Casting > Talent Pools
-    get  "/casting/:production_id/talent-pools", to: "talent_pools#show", as: "casting_talent_pool"
-    get  "/casting/:production_id/talent-pools/search_people", to: "talent_pools#search_people", as: "casting_talent_pool_search_people"
-    post "/casting/:production_id/talent-pools/add_person", to: "talent_pools#add_person", as: "casting_talent_pool_add_person"
-    post "/casting/:production_id/talent-pools/add_global_person", to: "talent_pools#add_global_person", as: "casting_talent_pool_add_global_person"
-    post "/casting/:production_id/talent-pools/invite_to_pool", to: "talent_pools#invite_to_pool", as: "casting_talent_pool_invite_to_pool"
-    post "/casting/:production_id/talent-pools/revoke_invitation", to: "talent_pools#revoke_invitation", as: "casting_talent_pool_revoke_invitation"
-    post "/casting/:production_id/talent-pools/remove_person", to: "talent_pools#remove_person", as: "casting_talent_pool_remove_person"
-    get  "/casting/:production_id/talent-pools/upcoming_assignments/:id", to: "talent_pools#upcoming_assignments", as: "casting_talent_pool_upcoming_assignments"
-    patch "/casting/:production_id/talent-pools/update_shares", to: "talent_pools#update_shares", as: "casting_talent_pool_update_shares"
-    get  "/casting/:production_id/talent-pools/leave_shared_pool_confirm", to: "talent_pools#leave_shared_pool_confirm", as: "casting_talent_pool_leave_shared_pool_confirm"
-    post "/casting/:production_id/talent-pools/leave_shared_pool", to: "talent_pools#leave_shared_pool", as: "casting_talent_pool_leave_shared_pool"
-    post "/casting/:production_id/talent-pools/join_shared_pool", to: "talent_pools#join_shared_pool", as: "casting_talent_pool_join_shared_pool"
+    # Who a production casts from (the address is in emails sent before 1.5.2)
+    get    "/casting/:production_id/talent-pools",          to: "cast_from#show",            as: "casting_talent_pool"
+    patch  "/casting/:production_id/talent-pools/use",      to: "cast_from#use_pool",        as: "casting_talent_pool_use"
+    patch  "/casting/:production_id/talent-pools/good-for", to: "cast_from#update_good_for", as: "casting_talent_pool_good_for"
+    post   "/casting/:production_id/talent-pools/put-back", to: "cast_from#put_back",        as: "casting_talent_pool_put_back"
 
     # Casting > Shows (new URL pattern: /manage/casting/:production_id/:show_id)
     get  "/casting/:production_id/:show_id/cast", to: "casting#show_cast", as: "casting_show_cast"
@@ -1781,8 +1787,6 @@ Rails.application.routes.draw do
       end
       member do
         # Used when adding a person to a cast from a person (or person-like) page
-        post :add_to_cast
-        post :remove_from_cast
         post :remove_from_organization
         patch :update_availability
         get :availability_modal

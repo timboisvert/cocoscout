@@ -32,7 +32,7 @@ class AuditionRequestDecision
     cycle = @request.audition_cycle
     production = cycle.production
     assignable = @request.requestable
-    talent_pool = production.effective_talent_pool
+    talent_pool = production.joining_pool
 
     ActiveRecord::Base.transaction do
       if @decision == "cast"

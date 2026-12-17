@@ -19,26 +19,17 @@ module Manage
       @filter = "talent_pools" unless %w[talent_pools everyone].include?(@filter)
       @sort = "name_asc" unless %w[name_asc name_desc date_asc date_desc].include?(@sort)
 
-      # Load talent pools for the filter dropdown, scoped to user's accessible productions
-      # A production that has received a share from another pool doesn't use its own pool
-      # So exclude pools belonging to productions that have received a share
-      productions_receiving_shares = TalentPoolShare.pluck(:production_id)
+      # The pools to choose from: the organization's that a production they can
+      # open casts from or could, and those productions' own with people in them.
       accessible_production_ids = Current.user.accessible_productions.pluck(:id)
-
-      # Only include pools for productions that have shows, or pools shared across productions
-      productions_with_shows_ids = Show.where(production_id: accessible_production_ids).distinct.pluck(:production_id)
-      shared_pool_ids = TalentPoolShare.pluck(:talent_pool_id).presence || [ -1 ]
-
-      @talent_pools = TalentPool.joins(:production)
-                                .includes(:production, :shared_productions)
-                                .where(productions: { organization_id: Current.organization.id, id: accessible_production_ids })
-                                .where.not(production_id: productions_receiving_shares)
-                                .where("talent_pools.production_id IN (?) OR talent_pools.id IN (?)", productions_with_shows_ids.presence || [ -1 ], shared_pool_ids)
-                                .distinct
-                                .order("productions.name ASC")
+      pools = Current.organization.talent_pools.in_use
+      reachable = pools.where(production_id: nil, any_production: true)
+                       .or(pools.where(production_id: nil, id: TalentPoolProduction.where(production_id: accessible_production_ids).select(:talent_pool_id)))
+                       .or(pools.where(production_id: accessible_production_ids, id: TalentPoolMembership.select(:talent_pool_id)))
+      @talent_pools = reachable.includes(:production).sort_by { |pool| [ pool.own? ? 1 : 0, pool.display_name.downcase ] }
 
       # Validate talent_pool_id if provided
-      @talent_pool_id = nil unless @talent_pool_id.blank? || @talent_pools.exists?(id: @talent_pool_id)
+      @talent_pool_id = nil unless @talent_pool_id.blank? || @talent_pools.any? { |pool| pool.id == @talent_pool_id.to_i }
 
       # Save to session (except search - that's transient)
       session[:directory_sort] = @sort

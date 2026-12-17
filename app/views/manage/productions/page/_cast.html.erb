@@ -33,7 +33,7 @@
     <% elsif status.state == :not_set_up && page.manager? %>
       <%= link_to "Set up casting", manage_casting_setup_path(production), class: ProductionPageHelper::ROW_LINK %>
     <% else %>
-      <%= link_to "Talent pool", manage_casting_talent_pool_path(production), class: ProductionPageHelper::ROW_LINK %>
+      <%= link_to "Who you cast from", manage_casting_talent_pool_path(production), class: ProductionPageHelper::ROW_LINK %>
     <% end %>
   </div>
   <% if availability %>

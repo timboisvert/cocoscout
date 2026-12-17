@@ -22,7 +22,7 @@ class TalentPoolMembership < ApplicationRecord
   private
 
   def ensure_member_in_organization
-    org = talent_pool&.production&.organization
+    org = talent_pool&.organization
     return unless org
 
     case member

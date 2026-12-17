@@ -58,7 +58,7 @@ class TaskListService
     return @any_productions if defined?(@any_productions)
 
     @any_productions = @people.any? &&
-      Production.joins(talent_pools: :people).where(people: { id: @people_by_id.keys }).exists?
+      CastFrom.production_ids(@people_by_id.keys).any?
   end
 
   # Builds a single sign-up item hash, computing the declined state with
@@ -203,26 +203,18 @@ class TaskListService
     all_shows_with_source = []
 
     if @selected_person_ids.any?
-      upcoming_pool_shows(production: { talent_pools: :people }, ids: @selected_person_ids).each do |s|
-        add_show_source(all_shows_with_source, s)
-      end
-      upcoming_pool_shows(production: { talent_pool_shares: { talent_pool: :people } }, ids: @selected_person_ids).each do |s|
-        add_show_source(all_shows_with_source, s, dedupe: true)
-      end
+      upcoming_pool_shows(@selected_person_ids).each { |show| add_show_source(all_shows_with_source, show) }
     end
 
     all_shows_with_source
   end
 
-  def upcoming_pool_shows(production:, ids:)
-    scope = Show.joins(production: production)
-                .select("shows.*, people.id as source_person_id")
-                .where(people: { id: ids })
+  def upcoming_pool_shows(ids)
+    scope = CastFrom.shows(ids, each: true)
                 .where.not(canceled: true)
                 .where("date_and_time > ?", Time.current)
                 .where("date_and_time <= ?", UPCOMING_WINDOW.from_now)
                 .where.not(productions: { production_type: "course" })
-                .distinct
 
     scope = if @include_details
               scope.includes(:production, :location, :event_linkage, sign_up_form_instances: :sign_up_form)
@@ -233,14 +225,12 @@ class TaskListService
     scope.to_a
   end
 
-  def add_show_source(list, show, dedupe: false)
+  def add_show_source(list, show)
     entity_id = show.read_attribute(:source_person_id)
     entity = @people_by_id[entity_id]
     return unless entity
 
     entity_key = "person_#{entity_id}"
-    return if dedupe && list.any? { |item| item[:show].id == show.id && item[:entity_key] == entity_key }
-
     list << { show: show, entity_key: entity_key, entity: entity, entity_type: "Person" }
   end
 

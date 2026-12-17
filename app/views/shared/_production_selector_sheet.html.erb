@@ -1,0 +1,10 @@
+<%# The production selector as a second window, over the one that's adding
+    productions: press one, it's handed back (production-selector:pick on
+    window) and this closes. Open it with data-modal-id (this id) and
+    data-modal-close-id (the window underneath, which comes back).
+    Locals: id, productions, title (default "Add a production") %>
+<%= render layout: "shared/sheet", locals: { id: id, title: local_assigns[:title] || "Add a production",
+      footer: render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }) } do %>
+  <%= render "shared/production_selector", productions: productions, pick: true %>
+  <% if productions.any? %><p class="mt-4 text-sm text-gray-600">Press one to add it. This window closes, and you can add another.</p><% end %>
+<% end %>

@@ -310,8 +310,7 @@ class ProductionPage
 
   def pool_ids
     @pool_ids ||= if cast?
-      Person.joins(:talent_pool_memberships).where(talent_pool_memberships: { talent_pool_id: production.effective_talent_pool_ids })
-            .distinct.order(:name, :id).pluck(:name, :id).map(&:last)
+      production.cast_from_people.order(:name, :id).pluck(:id)
     else
       []
     end

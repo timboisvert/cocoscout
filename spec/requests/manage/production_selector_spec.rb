@@ -29,7 +29,7 @@ RSpec.describe "Production selector", type: :request do
     recents_at = response.body.index("Recently used")
     expect(response.body.index("All productions", recents_at)).to be > recents_at
     # The full list starts hidden — the whole point is not facing the wall.
-    expect(response.body).to match(/style="display: none" data-production-selector-target="allList"/)
+    expect(Nokogiri::HTML(response.body).at_css("[data-production-selector-target='allList']")["style"]).to include("display: none")
   end
 
   it "hides the recents section when there's nothing recent, but still collapses the list" do

@@ -85,7 +85,7 @@ RSpec.describe "A production's page", type: :request do
     end
 
     it "shows the talent pool, the roles and the money, and every way in under Go to" do
-      pool = production.effective_talent_pool || create(:talent_pool, production: production)
+      pool = production.talent_pool || create(:talent_pool, production: production)
       2.times { |i| TalentPoolMembership.create!(talent_pool: pool, member: create(:person, name: "Performer #{i}")) }
 
       # No money yet: no box of zeros, only the way in under Go to.

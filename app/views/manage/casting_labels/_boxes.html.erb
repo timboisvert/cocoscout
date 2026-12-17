@@ -1,0 +1,20 @@
+<%# The two lists to tick. Locals: prefix (for ids), does, good_for (the names
+    ticked), first_name (or nil for several people) %>
+<% {
+  "does" => [ "What they do", nil, does ],
+  "good_for" => [ "Good for", "Your own judgment about which shows they suit.", good_for ]
+}.each do |kind, (title, hint, ticked)| %>
+  <fieldset class="<%= 'mt-5' if kind == 'good_for' %>">
+    <legend class="text-base font-semibold text-gray-900"><%= title %></legend>
+    <% if hint %><p class="text-sm text-gray-600"><%= hint %></p><% end %>
+    <div class="mt-2.5 flex flex-wrap gap-x-5 gap-y-3.5">
+      <% CastingLabel.choices(Current.organization, kind).each_with_index do |name, i| %>
+        <label class="inline-flex items-center gap-2 text-[15px] text-gray-900 cursor-pointer">
+          <%= check_box_tag "#{kind}[]", name, ticked.include?(name), id: "#{prefix}_#{kind}_#{i}",
+                class: "h-4.5 w-4.5 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %>
+          <%= name %>
+        </label>
+      <% end %>
+    </div>
+  </fieldset>
+<% end %>

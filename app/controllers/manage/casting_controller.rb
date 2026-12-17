@@ -269,9 +269,7 @@ module Manage
                       .index_by(&:id)
 
       # For cast_members_list: preload talent pool members with headshots
-      @talent_pool = @production.effective_talent_pool
-
-      @pool_people = @talent_pool.people
+      @pool_people = @production.cast_from_people
                      .includes(profile_headshots: { image_attachment: :blob })
                      .to_a
 
@@ -330,8 +328,7 @@ module Manage
 
       # Determine talent pool membership for sorting
       production = @production
-      talent_pool = production&.effective_talent_pool
-      pool_member_ids = talent_pool ? talent_pool.talent_pool_memberships.where(member_type: "Person").pluck(:member_id).to_set : Set.new
+      pool_member_ids = production ? production.cast_from_ids.to_set : Set.new
 
       # Load availability if show_id provided
       availability_by_person = {}
@@ -1481,8 +1478,7 @@ module Manage
       end
 
       # Get pool members with headshots
-      talent_pool = show.production.effective_talent_pool
-      pool_members = talent_pool.people
+      pool_members = show.production.cast_from_people
                                 .includes(profile_headshots: { image_attachment: :blob })
                                 .to_a
 

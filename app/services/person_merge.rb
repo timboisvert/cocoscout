@@ -40,6 +40,9 @@ class PersonMerge
     [ "shift_vacancy_invitations", "person_id", nil ],
     [ "shift_vacancies", "vacated_by_id", nil ],
     [ "shift_vacancies", "filled_by_id", nil ],
+    [ "person_casting_labels", "person_id", nil ],
+    [ "talent_pool_left_outs", "person_id", nil ],
+    [ "production_left_outs", "person_id", nil ],
     [ "show_change_notices", "person_id", nil ],
     [ "people", "signed_up_from_person_id", nil ],
     [ "profile_inquiries", "person_id", nil ],
@@ -80,6 +83,8 @@ class PersonMerge
       refuse_if_anything_is_left
       @source.reload.destroy!
     end
+    # Both sets of "what they do" are one person's now.
+    @target.organizations.each { |organization| TalentPoolFill.refill_for(organization) }
     @target
   end
 

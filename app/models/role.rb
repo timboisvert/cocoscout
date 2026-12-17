@@ -97,26 +97,6 @@ class Role < ApplicationRecord
     role_eligibilities.exists?(member: member)
   end
 
-  # Returns members who can be assigned to this role for a given set of talent pools.
-  # If the role is unrestricted, returns all members from the talent pools.
-  # If the role is restricted, returns only the eligible members who are also in the talent pools.
-  def eligible_assignees(talent_pool_ids)
-    # Get all people from talent pools
-    people = Person.joins(:talent_pool_memberships)
-                   .where(talent_pool_memberships: { talent_pool_id: talent_pool_ids })
-                   .distinct
-
-    if restricted?
-      eligible_person_ids = role_eligibilities.where(member_type: "Person").pluck(:member_id)
-
-      filtered_people = people.where(id: eligible_person_ids)
-
-      filtered_people.to_a.sort_by(&:name)
-    else
-      people.to_a.sort_by(&:name)
-    end
-  end
-
   # ---- Act-based lineup support -------------------------------------------
   #
   # In an act-based production a Role is an act in the running order unless

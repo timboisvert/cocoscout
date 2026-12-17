@@ -175,9 +175,7 @@ class SuperadminPersonProfile
     end
 
     safely(:talent_pools) do
-      Production.joins(talent_pools: :talent_pool_memberships)
-                .where(talent_pool_memberships: { member_type: "Person", member_id: person.id })
-                .pluck(:organization_id)
+      person.talent_pools.in_use.distinct.pluck(:organization_id)
                 .each { |org_id| tie(ties, org_id, "Talent pool", :team, 8) }
     end
 
@@ -351,12 +349,10 @@ class SuperadminPersonProfile
   end
 
   def talent_pool_events
-    person.talent_pool_memberships.includes(talent_pool: { production: :organization })
+    person.talent_pool_memberships.joins(:talent_pool).merge(TalentPool.in_use).includes(talent_pool: %i[organization production])
           .order(created_at: :desc).limit(PER_SOURCE).map do |membership|
-      production = membership.talent_pool&.production
-      org = production&.organization
-      pool = org && org.organization_talent_pool_id == membership.talent_pool_id ? "its talent pool" : "the talent pool for #{production&.name || 'a production'}"
-      Event.new(at: membership.created_at, text: "#{org_name(org)} added this person to #{pool}.")
+      pool = membership.talent_pool
+      Event.new(at: membership.created_at, text: "#{org_name(pool.organization)} added this person to #{pool.in_a_sentence}.")
     end
   end
 

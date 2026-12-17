@@ -33,12 +33,10 @@ class PersonalCalendarFanOutJob < ApplicationJob
   def production_people(production_id)
     return [] if profiles.empty?
 
-    production = Production.where(id: production_id)
     shows = Show.where(production_id: production_id)
     cast = ShowPersonRoleAssignment.where(show_id: shows.select(:id))
 
-    production.joins(talent_pools: :people).where(people: { id: profiles }).pluck("people.id") +
-      production.joins(talent_pool_shares: { talent_pool: :people }).where(people: { id: profiles }).pluck("people.id") +
+    CastFrom.pairs(production_ids: [ production_id ], person_ids: profiles).map(&:last) +
       cast.where(assignable_type: "Person", assignable_id: profiles).distinct.pluck(:assignable_id) +
       shows.joins(sign_up_form_instances: { sign_up_slots: :sign_up_registrations })
            .where(sign_up_registrations: { person_id: profiles }).distinct.pluck("sign_up_registrations.person_id") +

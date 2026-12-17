@@ -43,12 +43,12 @@ class MessageService
     # Send to talent pool members
     # visibility: :production (all team) or :personal (private)
     def send_to_talent_pool(production:, sender:, subject:, body:, person_ids: nil, visibility: :production)
-      pool = production.effective_talent_pool
-      people = person_ids ? pool.people.where(id: person_ids).to_a : pool.people.to_a
+      people = production.cast_from_people
+      people = people.where(id: person_ids) if person_ids
 
       create_message(
         sender: sender,
-        recipients: people,
+        recipients: people.to_a,
         subject: subject,
         body: body,
         organization: production.organization,

@@ -1,0 +1,13 @@
+<%# A person in a short list, with a dot menu. Locals: person, items, words (optional) %>
+<div class="flex items-center gap-3 border-b border-gray-200 last:border-b-0 px-4.5 py-3">
+  <% if (headshot = person.safe_headshot_variant(:thumb)) %>
+    <%= image_tag headshot, alt: "", loading: "lazy", class: "h-9 w-9 flex-none rounded-lg object-cover" %>
+  <% else %>
+    <span class="flex h-9 w-9 flex-none items-center justify-center rounded-lg bg-gray-200 text-xs font-bold text-gray-600" aria-hidden="true"><%= person.initials %></span>
+  <% end %>
+  <span class="min-w-0 flex-1">
+    <%= link_to person.name, manage_person_path(person), class: "block truncate text-[15px] font-medium text-gray-900 hover:text-pink-600" %>
+    <% if local_assigns[:words].present? %><span class="block truncate text-sm text-gray-600"><%= words %></span><% end %>
+  </span>
+  <%= render "shared/action_menu", id: "person-row-#{person.id}", title: person.name, label: "Actions for #{person.name}", items: items, fixed: true if items.any? %>
+</div>

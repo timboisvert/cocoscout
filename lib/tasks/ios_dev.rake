@@ -27,7 +27,7 @@ namespace :ios do
     end
 
     in_pool = lambda do |person|
-      pool = production.effective_talent_pool
+      pool = production.talent_pool
       pool.talent_pool_memberships.find_or_create_by!(member: person)
     end
 

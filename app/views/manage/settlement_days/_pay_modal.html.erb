@@ -209,5 +209,5 @@
   </div>
 </div>
 <%= render "shared/people_picker", id: picker_id, title: "Add to #{show.display_name}'s payout", scope: "people",
-      production_id: production.id, list: (production.effective_talent_pool ? "pool" : "org"),
+      production_id: production.id, list: (production.cast_from_ids.any? ? "pool" : "org"),
       exclude: on_payout_ids, exclude_label: "On the payout" %>

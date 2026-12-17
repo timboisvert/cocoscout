@@ -23,7 +23,7 @@ class SegmentTeam
 
   def cast
     productions = @organization.productions.select(:id)
-    pools = TalentPoolMembership.where(member_type: "Person", talent_pool_id: TalentPool.where(production_id: productions).select(:id))
+    pools = TalentPoolMembership.where(member_type: "Person", talent_pool_id: @organization.talent_pools.in_use.select(:id))
     assigned = ShowPersonRoleAssignment.where(assignable_type: "Person", show_id: Show.where(production_id: productions).select(:id))
     Person.where(id: pools.select(:member_id)).or(Person.where(id: assigned.select(:assignable_id)))
   end

@@ -52,9 +52,7 @@ class CastingStatus
   end
 
   def pool_count
-    @pool_count ||= Person.joins(:talent_pool_memberships)
-                          .where(talent_pool_memberships: { talent_pool_id: production.effective_talent_pool_ids })
-                          .distinct.count
+    @pool_count ||= production.cast_from_ids.size
   end
 
   def pool_words

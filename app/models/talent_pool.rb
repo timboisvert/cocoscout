@@ -1,48 +1,107 @@
 # frozen_string_literal: true
 
+# A list of people to cast from. Two questions make every kind (1.5.2, Tim,
+# 2026-12-16): who is in it, the people you choose or everyone who matches;
+# and which productions can use it, any or only the ones you choose.
+#
+# A production also has a pool of its own (production_id), for the people who
+# only do that one. Who a production casts from, all of it together, is
+# CastFrom; never work it out from here.
 class TalentPool < ApplicationRecord
-  belongs_to :production
+  belongs_to :organization
+  belongs_to :production, optional: true
   has_many :talent_pool_memberships, dependent: :destroy
+  # The productions that cast from it, its own production aside.
   has_many :talent_pool_shares, dependent: :destroy
   has_many :shared_productions, through: :talent_pool_shares, source: :production
+  # The productions that may, for a pool kept for chosen ones.
+  has_many :talent_pool_productions, dependent: :destroy
+  has_many :chosen_productions, through: :talent_pool_productions, source: :production
   has_many :people, through: :talent_pool_memberships, source: :member, source_type: "Person"
+  has_many :talent_pool_labels, dependent: :destroy
+  has_many :casting_labels, through: :talent_pool_labels
+  has_many :talent_pool_left_outs, dependent: :destroy
+  has_many :left_out_people, through: :talent_pool_left_outs, source: :person
   has_many :person_invitations, dependent: :nullify
   # NOTE: cast_assignment_stages are deleted via Production's before_destroy callback
   # to avoid foreign key constraint issues
   has_many :cast_assignment_stages
 
-  validates :name, presence: true
+  before_validation { self.organization ||= production&.organization }
+  # The column from before 1.5.2 still names a single pool until it goes.
+  before_destroy { self.class.connection.execute("UPDATE organizations SET organization_talent_pool_id = NULL WHERE organization_talent_pool_id = #{id.to_i}") }
+  normalizes :name, with: ->(name) { name.to_s.squish }
 
-  # All productions that use this pool (owner + shared)
+  validates :name, presence: true, length: { maximum: 80 }
+
+  scope :in_use, -> { where(set_aside_at: nil) }
+  # The organization's, in place of one production's own.
+  scope :across_productions, -> { in_use.where(production_id: nil) }
+  # What a production may choose to cast from, its own pool aside.
+  scope :open_to, lambda { |production|
+    across_productions.where(organization_id: production.organization_id)
+                      .merge(where(any_production: true).or(where(id: TalentPoolProduction.where(production_id: production.id).select(:talent_pool_id))))
+  }
+
+  def own? = production_id.present?
+
+  # Every production that casts from it.
   def all_productions
-    Production.where(id: [ production_id ] + shared_productions.pluck(:id))
+    Production.where(id: [ production_id, *talent_pool_shares.pluck(:production_id) ].compact)
   end
 
-  # Display name showing all production names (for dropdowns)
-  def production_names
-    names = [ production.name ]
-    names += shared_productions.pluck(:name)
-    names.join(", ")
+  # What it's called wherever it's named: a production's own pool goes by the
+  # production.
+  def display_name = own? ? production.name : name
+
+  # "the Burlesque performers talent pool", "Burly-Oke's talent pool"
+  def in_a_sentence = own? ? "#{production.name}’s talent pool" : "the #{name} talent pool"
+
+  # Kept for these productions and no others; all of them cast from it.
+  def keep_for!(productions)
+    ids = productions.map(&:id)
+    [ talent_pool_productions, talent_pool_shares ].each do |rows|
+      rows.where.not(production_id: ids).destroy_all
+      productions.each { |production| rows.create_or_find_by!(production: production) }
+    end
+  end
+
+  # Adds someone by hand. In a pool that fills itself that's putting back
+  # someone who was taken out, so it's for people who match.
+  def add!(person)
+    if fills_itself?
+      talent_pool_left_outs.where(person: person).destroy_all
+      TalentPoolFill.new(self).call
+    else
+      talent_pool_memberships.create_or_find_by!(member: person)
+    end
+    # Someone put in a production's own pool is wanted there.
+    ProductionLeftOut.where(production_id: production_id, person: person).destroy_all if own?
+  end
+
+  def remove!(person)
+    talent_pool_memberships.where(member: person).destroy_all
+    talent_pool_left_outs.create_or_find_by!(person: person) if fills_itself?
+  end
+
+  # Gone for everyone. The row stays, out of sight, for the auditions that
+  # were decided into it.
+  def retire!
+    transaction do
+      [ talent_pool_memberships, talent_pool_shares, talent_pool_productions, talent_pool_labels, talent_pool_left_outs ].each(&:destroy_all)
+      DocumentShare.where(audience_type: "talent_pool", audience_id: id).destroy_all
+      person_invitations.update_all(talent_pool_id: nil)
+      update!(set_aside_at: Time.current, starts_new_productions: false)
+    end
   end
 
   # Helper method to get all members
   def members
-    talent_pool_memberships.includes(:member).map(&:member)
+    talent_pool_memberships.includes(:member).filter_map(&:member)
   end
 
   # Pending invitations that haven't been accepted yet
   def pending_invitations
     person_invitations.pending
-  end
-
-  # Cached member counts for display in lists
-  def cached_member_counts
-    Rails.cache.fetch([ "talent_pool_counts_v1", id, talent_pool_memberships.maximum(:updated_at) ],
-                      expires_in: 10.minutes) do
-      {
-        people: talent_pool_memberships.where(member_type: "Person").count,
-        total: talent_pool_memberships.count
-      }
-    end
   end
 end

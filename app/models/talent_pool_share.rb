@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+# A production casts from this pool, besides its own.
 class TalentPoolShare < ApplicationRecord
   belongs_to :talent_pool
   belongs_to :production
@@ -11,12 +12,8 @@ class TalentPoolShare < ApplicationRecord
 
   def same_organization
     return unless talent_pool && production
+    return if talent_pool.organization_id == production.organization_id
 
-    pool_org = talent_pool.production&.organization_id
-    prod_org = production.organization_id
-
-    if pool_org != prod_org
-      errors.add(:production, "must belong to the same organization as the talent pool's owner")
-    end
+    errors.add(:production, "must belong to the same organization as the talent pool")
   end
 end

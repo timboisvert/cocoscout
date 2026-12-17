@@ -80,18 +80,7 @@ module Manage
     end
 
     def load_talent_pool_members
-      talent_pool = @production.effective_talent_pool
-
-      if talent_pool
-        people = Person.joins(:talent_pool_memberships)
-                       .where(talent_pool_memberships: { talent_pool_id: talent_pool.id })
-                       .includes(profile_headshots: { image_attachment: :blob })
-                       .distinct
-
-        @talent_pool_members = people.to_a.sort_by(&:name)
-      else
-        @talent_pool_members = []
-      end
+      @talent_pool_members = @production.cast_from_people.includes(profile_headshots: { image_attachment: :blob }).sort_by(&:name)
     end
 
     def update_eligible_members(role)

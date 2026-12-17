@@ -26,6 +26,15 @@ class Production < ApplicationRecord
   has_many :audition_requests, through: :audition_cycles
   has_many :talent_pools, dependent: :destroy
   has_many :talent_pool_shares, dependent: :destroy
+  # The organization's pools it casts from, besides its own.
+  has_many :used_pools, through: :talent_pool_shares, source: :talent_pool
+  # The pools kept for chosen productions that it's one of.
+  has_many :talent_pool_productions, dependent: :destroy
+  has_many :production_left_outs, dependent: :destroy
+  has_many :left_out_people, through: :production_left_outs, source: :person
+  # "Only people who are good for ...", of the people in the pools it uses.
+  has_many :production_good_fors, dependent: :destroy
+  has_many :good_for_labels, through: :production_good_fors, source: :casting_label
   has_many :roles, -> { where(show_id: nil) }, dependent: :delete_all  # Production-level roles only
   has_many :all_roles, class_name: "Role", dependent: false  # All roles including show-specific
   has_many :show_person_role_assignments, through: :shows
@@ -289,43 +298,33 @@ class Production < ApplicationRecord
   before_validation { self.tagline = tagline.to_s.squish.presence }
   before_save :track_public_key_change
   before_save :note_description_change
-  after_create :create_default_talent_pool
+  after_create :start_talent_pools
 
   # Cache invalidation
   after_commit :invalidate_caches
   after_commit :resync_auto_named_shows, on: :update, if: :saved_change_to_name?
   after_commit :publish_details_change, on: :update
 
-  # Each production has exactly one talent pool
-  # This is the canonical way to access it
+  # This production's own pool: the people who only do this one. It can also
+  # cast from pools of the organization's (used_pools).
   def talent_pool
-    talent_pools.first || create_default_talent_pool
+    talent_pools.first || create_own_talent_pool
   end
 
-  # Returns the shared talent pool if this production is linked to one,
-  # otherwise returns its own talent pool
-  # If organization is in single talent pool mode, returns the org pool
-  def effective_talent_pool
-    # Check organization-level setting first
-    if organization.talent_pool_single?
-      return organization.talent_pool
-    end
+  # Who it casts from, all of it together (CastFrom).
+  def cast_from_people = Person.where(id: cast_from_ids)
+  def cast_from_ids = CastFrom.person_ids([ id ])
+  def casts_from?(person_ids) = CastFrom.casts?(self, person_ids)
+  def casts_from_profiles(user) = cast_from_people.where(user_id: user.id, archived_at: nil).to_a
 
-    # Per-production mode: check for shared pool, then own pool.
-    # Goes through the association so preloaded callers skip the query.
-    shared_pool = talent_pool_shares.first&.talent_pool
-    shared_pool || talent_pool
-  end
+  # Where someone who joins through this production goes: an accepted
+  # audition, an invitation. Its own pool, unless it has nobody of its own
+  # and casts from exactly one pool chosen by hand.
+  def joining_pool
+    used = used_pools.to_a
+    return talent_pool unless used.one? && !used.first.fills_itself?
 
-  # Returns true if this production uses a shared talent pool from another production
-  def uses_shared_pool?
-    talent_pool_shares.any?
-  end
-
-  # Returns IDs for the effective talent pool (shared or own)
-  # Useful for queries that need talent_pool_id IN (...)
-  def effective_talent_pool_ids
-    [ effective_talent_pool.id ]
+    talent_pool.talent_pool_memberships.exists? ? talent_pool : used.first
   end
 
   # Returns all unique people assigned to any show in this production
@@ -337,35 +336,6 @@ class Production < ApplicationRecord
       .uniq
 
     Person.where(id: person_ids)
-  end
-
-  # Returns true if this production's talent pool is shared with other productions
-  def shares_talent_pool?
-    talent_pool.talent_pool_shares.exists?
-  end
-
-  # Returns all productions that share the same effective talent pool
-  def shared_pool_productions
-    effective_talent_pool.all_productions.where.not(id: id)
-  end
-
-  # The pools other productions here already share, which this production
-  # could use in place of its own. None while it is in a shared pool itself:
-  # only one share per production is ever read, so a second would be state
-  # nobody can see.
-  def joinable_shared_pools
-    return TalentPool.none if organization.talent_pool_single? || production_type != "in_house"
-    return TalentPool.none if uses_shared_pool? || shares_talent_pool?
-
-    TalentPool.joins(:production)
-              .where(productions: { organization_id: organization_id, production_type: "in_house" })
-              .where(id: TalentPoolShare.select(:talent_pool_id))
-              .where.not(production_id: id)
-  end
-
-  # Sibling productions in the same organization (for sharing UI)
-  def sibling_productions
-    organization.productions.where.not(id: id).order(:name)
   end
 
   # Archive methods
@@ -508,9 +478,7 @@ class Production < ApplicationRecord
     end
 
     # Include talent pool updates (affects cast members)
-    if talent_pool
-      timestamps << talent_pool.updated_at
-    end
+    timestamps << TalentPool.where(id: [ *talent_pools.ids, *used_pools.ids ]).maximum(:updated_at)
 
     timestamps.compact.max || updated_at
   end
@@ -570,20 +538,6 @@ class Production < ApplicationRecord
     publicly_visible_shows.select { |show| show.date_and_time > Time.current }
   end
 
-  # Get parsed cast talent pool IDs array
-  def parsed_cast_talent_pool_ids
-    return [] if cast_talent_pool_ids.blank?
-
-    JSON.parse(cast_talent_pool_ids)
-  rescue JSON::ParserError
-    []
-  end
-
-  # Check if the talent pool should be shown (for backwards compatibility)
-  def show_all_talent_pools?
-    true
-  end
-
   # Get unique cast members (people) from the talent pool
   # Returns an array of Person objects
   #
@@ -594,20 +548,12 @@ class Production < ApplicationRecord
   def public_cast_members
     return [] unless show_cast_members?
     return [] if type_course?
-    return [] unless talent_pool
 
-    memberships = talent_pool.talent_pool_memberships
-
-    # Get unique member_type/member_id pairs
-    member_refs = memberships.pluck(:member_type, :member_id).uniq
-
-    # Fetch the people
-    person_ids = member_refs.select { |type, _| type == "Person" }.map(&:last)
-
-    people = Person.where(id: person_ids)
-
-    # Sort by name
-    people.to_a.sort_by(&:name)
+    # Its own pool and the ones kept for chosen productions. A pool for any
+    # production is the organization's whole list, and never goes public.
+    pools = talent_pools.ids + used_pools.where(any_production: false).ids
+    in_pools = TalentPoolMembership.where(talent_pool_id: pools, member_type: "Person").select(:member_id)
+    cast_from_people.where(id: in_pools).sort_by(&:name)
   end
 
   # Get parsed upcoming event types array
@@ -631,19 +577,19 @@ class Production < ApplicationRecord
     parsed_show_upcoming_event_types.include?(event_type.to_s)
   end
 
-  def create_default_talent_pool
-    pool = talent_pools.create!(name: "Talent Pool")
+  def create_own_talent_pool
+    talent_pools.create!(name: "Talent Pool", organization_id: organization_id)
+  end
 
-    # In single talent pool mode, also link this production to the org pool
-    # so existing queries find members through talent_pool_shares
-    if organization&.talent_pool_single?
-      org_pool = organization.talent_pool
-      if org_pool && org_pool.id != pool.id
-        TalentPoolShare.find_or_create_by!(production: self, talent_pool: org_pool)
-      end
+  # Its own pool, and the ones every new production starts with. A course
+  # casts nobody, so it starts with its own only.
+  def start_talent_pools
+    create_own_talent_pool
+    return if type_course?
+
+    organization.talent_pools.across_productions.where(starts_new_productions: true, any_production: true).find_each do |pool|
+      talent_pool_shares.create!(talent_pool: pool)
     end
-
-    pool
   end
 
   # Contract-related helpers
@@ -697,15 +643,14 @@ class Production < ApplicationRecord
     return Person.none unless agreement_required?
 
     signed_person_ids = agreement_signatures.pluck(:person_id)
-    member_ids = effective_talent_pool.members.select { |m| m.is_a?(Person) }.map(&:id)
-    Person.where(id: member_ids).where.not(id: signed_person_ids)
+    cast_from_people.where.not(id: signed_person_ids)
   end
 
   # Count of signed vs total in talent pool
   def agreement_signature_stats
     return { signed: 0, total: 0, percent: 100 } unless agreement_required?
 
-    total = effective_talent_pool.members.select { |m| m.is_a?(Person) }.count
+    total = cast_from_ids.size
     signed = agreement_signatures.count
     percent = total > 0 ? (signed * 100.0 / total).round : 100
 
@@ -719,7 +664,7 @@ class Production < ApplicationRecord
   def agreement_roster
     return [] unless agreement_template.present?
 
-    people = effective_talent_pool.members.select { |m| m.is_a?(Person) }
+    people = cast_from_people.to_a
     signatures = agreement_signatures.index_by(&:person_id)
     requests = agreement_requests.index_by(&:person_id)
 

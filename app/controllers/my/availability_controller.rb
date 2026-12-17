@@ -26,16 +26,13 @@ module My
 
       # Add person shows if selected
       if selected_person_ids.any?
-        # Person shows from direct talent pools
-        person_shows = Show.joins(production: { talent_pools: :people })
-                           .select("shows.*, people.id as source_person_id")
-                           .where(people: { id: selected_person_ids })
+        # The shows of every production that casts from them
+        person_shows = CastFrom.shows(selected_person_ids, each: true)
                            .where.not(canceled: true)
                            .where("date_and_time >= ? AND date_and_time <= ?", start_date, end_date)
                            .where.not(productions: { production_type: "course" })
                            .includes(:production, :location)
                            .order(:date_and_time)
-                           .distinct
                            .to_a
 
         person_shows.each do |show|
@@ -50,32 +47,6 @@ module My
           } if person
         end
 
-        # Person shows from shared talent pools
-        shared_person_shows = Show.joins(production: { talent_pool_shares: { talent_pool: :people } })
-                                  .select("shows.*, people.id as source_person_id")
-                                  .where(people: { id: selected_person_ids })
-                                  .where.not(canceled: true)
-                                  .where("date_and_time >= ? AND date_and_time <= ?", start_date, end_date)
-                                  .where.not(productions: { production_type: "course" })
-                                  .includes(:production, :location)
-                                  .order(:date_and_time)
-                                  .distinct
-                                  .to_a
-
-        shared_person_shows.each do |show|
-          next unless @event_type_filter.include?(show.event_type)
-
-          person_id = show.read_attribute(:source_person_id)
-          person = people_by_id[person_id]
-          # Only add if not already present
-          unless @show_entity_pairs.any? { |item| item[:show].id == show.id && item[:entity_key] == "person_#{person_id}" }
-            @show_entity_pairs << {
-              show: show,
-              entity_key: "person_#{person_id}",
-              entity: person
-            } if person
-          end
-        end
       end
 
       # Filter out shows that have active sign-up forms (those go to Sign-Ups section, not availability)

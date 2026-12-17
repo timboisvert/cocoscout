@@ -24,12 +24,11 @@
         <h2 class="text-lg font-bold text-gray-900 leading-snug break-words"><%= @production.name %></h2>
         <p class="text-sm text-gray-500"><%= @production.organization.name %></p>
 
-        <% if @person_memberships.any? %>
+        <% if @cast_from_people.any? %>
           <div class="mt-3">
             <div class="text-xs font-medium text-gray-500">In the talent pool as</div>
             <div class="mt-1 flex flex-wrap gap-1.5">
-              <% @person_memberships.each do |membership| %>
-                <% person = membership.member %>
+              <% @cast_from_people.each do |person| %>
                 <span class="inline-flex items-center gap-1.5 max-w-full pl-1 pr-2 py-1 bg-gray-50 border border-gray-200 rounded-lg">
                   <% headshot = person.safe_headshot_variant(:thumb) %>
                   <% if headshot %>

@@ -16,7 +16,7 @@ RSpec.describe "Deciding an audition request on its own page", type: :request do
   let(:cycle) { create(:audition_cycle, production: production, active: true) } # in person, no sessions
   let(:person) { create(:person, name: "Wren Ward", user: create(:user)).tap { |p| org.people << p } }
   let!(:audition_request) { create(:audition_request, audition_cycle: cycle, requestable: person) }
-  let(:pool) { production.effective_talent_pool }
+  let(:pool) { production.talent_pool }
 
   before { post handle_signin_path, params: { email_address: owner.email_address, password: password } }
 

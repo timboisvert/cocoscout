@@ -16,21 +16,8 @@ module ContactableProductions
 
     production_ids = Set.new
 
-    # Productions via person's direct talent pool memberships
-    person_production_ids = TalentPoolMembership
-      .where(member_type: "Person", member_id: people_ids)
-      .joins(:talent_pool)
-      .pluck("talent_pools.production_id")
-    production_ids.merge(person_production_ids)
-
-    # Productions via shared talent pools
-    if people_ids.any?
-      shared_person_production_ids = Production
-        .joins(talent_pool_shares: { talent_pool: :talent_pool_memberships })
-        .where(talent_pool_memberships: { member_type: "Person", member_id: people_ids })
-        .pluck(:id)
-      production_ids.merge(shared_person_production_ids)
-    end
+    # Productions that cast from them
+    production_ids.merge(CastFrom.production_ids(people_ids))
 
     # Productions where user is cast in shows
     if people_ids.any?

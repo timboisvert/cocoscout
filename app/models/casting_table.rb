@@ -117,22 +117,6 @@ class CastingTable < ApplicationRecord
     end
   end
 
-  # Get people from talent pools of included productions
-  def talent_pool_members
-    person_ids = Set.new
-
-    productions.each do |production|
-      production.talent_pool_members.each do |member|
-        case member.memberable_type
-        when "Person"
-          person_ids << member.memberable_id
-        end
-      end
-    end
-
-    { person_ids: person_ids.to_a }
-  end
-
   # Check if any shows are already used in a finalized casting table
   def self.shows_already_finalized(show_ids)
     CastingTableEvent.joins(:casting_table)

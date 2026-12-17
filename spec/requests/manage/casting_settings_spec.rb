@@ -15,9 +15,9 @@ RSpec.describe "Manage::CastingSettings", type: :request do
     get manage_casting_settings_path(production)
 
     expect(response).to have_http_status(:ok)
-    expect(response.body).to include("Casting in this production", "Who you cast", "Where the people you assign to a date come from.")
+    expect(response.body).to include("Casting in this production", "Who you cast from")
     expect(response.body).to include(manage_casting_settings_section_path(production_id: production, section: "roles"))
-    expect(response.body).to include(manage_casting_settings_section_path(production_id: production, section: "talent_pool"))
+    expect(response.body).to include(manage_casting_talent_pool_path(production))
   end
 
   it "renders the roles section" do
@@ -29,19 +29,10 @@ RSpec.describe "Manage::CastingSettings", type: :request do
     expect(response.body).to include("Host")
   end
 
-  it "renders the talent pool section, which had no reachable home before" do
+  it "sends the old talent pool section to Who you cast from" do
     get manage_casting_settings_section_path(production_id: production, section: "talent_pool")
 
-    expect(response).to have_http_status(:ok)
-    expect(response.body).to include("available for casting in this production")
-  end
-
-  it "sends the standalone talent pool URL to its section" do
-    get manage_casting_talent_pool_path(production)
-
-    expect(response).to redirect_to(
-      manage_casting_settings_section_path(production_id: production, section: "talent_pool")
-    )
+    expect(response).to redirect_to(manage_casting_talent_pool_path(production))
   end
 
   it "sends an unknown section back to the default" do

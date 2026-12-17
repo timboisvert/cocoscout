@@ -37,7 +37,7 @@ RSpec.describe "My show page: Tickets for the cast", type: :request do
   end
 
   it "shows everyone in the talent pool the count and this date's link, with no names, money, comps or QR" do
-    TalentPoolMembership.create!(talent_pool: production.effective_talent_pool, member: person)
+    TalentPoolMembership.create!(talent_pool: production.talent_pool, member: person)
     sign_in(performer)
     get my_show_path(show)
     expect(response).to have_http_status(:ok)
@@ -46,7 +46,7 @@ RSpec.describe "My show page: Tickets for the cast", type: :request do
   end
 
   it "reaches only the people cast in the date when the setting says so, and nobody at Nothing" do
-    TalentPoolMembership.create!(talent_pool: production.effective_talent_pool, member: person)
+    TalentPoolMembership.create!(talent_pool: production.talent_pool, member: person)
     profile.update!(cast_sales: "show_cast")
     sign_in(performer)
     get my_show_path(show)
@@ -63,7 +63,7 @@ RSpec.describe "My show page: Tickets for the cast", type: :request do
   end
 
   it "shows nothing without Pro or with the box office closed" do
-    TalentPoolMembership.create!(talent_pool: production.effective_talent_pool, member: person)
+    TalentPoolMembership.create!(talent_pool: production.talent_pool, member: person)
     sign_in(performer)
     profile.update!(enabled: false)
     get my_show_path(show)

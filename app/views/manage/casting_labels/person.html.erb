@@ -1,0 +1,11 @@
+<%# One person's two lists, inside the labels sheet. %>
+<%= form_with url: manage_casting_labels_person_path(@person), method: :patch, id: "labels-form", data: { turbo: false } do %>
+  <%= render "manage/casting_labels/boxes", prefix: "person", does: @does, good_for: @good_for, first_name: @person.first_name %>
+  <% if @suggested.any? %>
+    <p class="mt-4 text-sm text-gray-600" data-suggested>Their profile and the parts you have cast them in also mention <span class="font-medium text-gray-900"><%= @suggested.to_sentence %></span>.</p>
+  <% end %>
+  <% if can_change_shared_pools? %>
+    <div class="mt-5"><%= render "shared/button", text: "Change these lists", variant: "secondary", size: "small", type: :button, data: { action: "click->labels-sheet#lists" } %></div>
+  <% end %>
+  <p class="mt-5 text-[15px] text-gray-600">Only your team sees this. <%= @person.first_name %> does not.</p>
+<% end %>

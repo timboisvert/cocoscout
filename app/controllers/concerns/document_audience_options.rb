@@ -25,30 +25,19 @@ module DocumentAudienceOptions
     [ talent_pool_options, candidate_people ]
   end
 
-  # The single talent pool worth offering for a given production, named for its
-  # kind. Returns [] when there's nothing meaningful to share with:
-  #   - org-wide pool  → only when the org runs a single shared pool
-  #   - shared pool    → when this production borrows another's pool
-  #   - own pool       → otherwise, but hidden when it has no members yet
+  # The pools worth offering for a production: the organization's that it
+  # casts from, and its own once it has people.
   def talent_pool_options_for(production)
-    org = production.organization
-
-    if org.talent_pool_single? && org.organization_talent_pool.present?
-      pool = org.organization_talent_pool
-      return [ { id: pool.id, pool: pool, name: "#{org.name} Talent Pool",
-                 subtitle: "Organization talent pool" } ]
+    pools = production.used_pools.in_use.order(:name).to_a
+    pools << production.talent_pool if production.talent_pool.talent_pool_memberships.exists?
+    pools.map do |pool|
+      { id: pool.id, pool: pool, name: pool.own? ? "#{production.name} Talent Pool" : pool.name,
+        subtitle: pool.own? ? "Talent pool" : "Talent pool, used by #{pluralize_productions(pool)}" }
     end
+  end
 
-    if production.uses_shared_pool?
-      pool = production.effective_talent_pool
-      names = pool.all_productions.order(:name).pluck(:name)
-      return [ { id: pool.id, pool: pool, name: "Shared Talent Pool",
-                 subtitle: names.join(" · ") } ]
-    end
-
-    pool = production.talent_pool
-    return [] unless pool && pool.talent_pool_memberships.exists?
-
-    [ { id: pool.id, pool: pool, name: "#{production.name} Talent Pool", subtitle: "Talent pool" } ]
+  def pluralize_productions(pool)
+    count = pool.talent_pool_shares.size
+    "#{count} #{'production'.pluralize(count)}"
   end
 end

@@ -22,7 +22,7 @@ RSpec.describe "Discount codes shared with the team and the cast", type: :reques
     create(:organization_role, :manager, user: owner, organization: org)
     create(:organization_role, user: manager, organization: org, company_role: "member")
     ProductionPermission.create!(user: manager, production: production, role: "manager")
-    TalentPoolMembership.create!(talent_pool: production.effective_talent_pool, member: person)
+    TalentPoolMembership.create!(talent_pool: production.talent_pool, member: person)
   end
 
   def sign_in(user, org_too: true)

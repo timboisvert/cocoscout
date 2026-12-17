@@ -198,6 +198,7 @@ class OrganizationAccess
     # A location's and a room's accessibility (1.5): with the locations they describe.
     "manage/access_profiles" => "shows",
     "manage/casting" => "casting", "manage/casting_availability" => "casting", "manage/roles" => "casting", "manage/talent_pools" => "casting",
+    "manage/cast_from" => "casting", "manage/casting_labels" => "casting",
     "manage/casting_tables" => "casting", "manage/casting_settings" => "casting", "manage/casting_table_wizard" => "casting",
     "manage/casting_setup" => "casting", "manage/show_roles" => "casting",
     "manage/signups" => "signups", "manage/sign_up_forms" => "signups", "manage/auditions" => "signups",

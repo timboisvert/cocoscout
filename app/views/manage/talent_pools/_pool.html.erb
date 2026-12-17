@@ -1,0 +1,181 @@
+<%# One pool: its people, and everything done to them. Locals: change %>
+<%
+  rows = @roster.rows
+  by_hand = !@pool.fills_itself?
+  pickable = change && by_hand
+  labels = can_set_labels?
+  menu = []
+  if change
+    menu << { text: "Pool settings", data: { controller: "modal", action: "click->modal#open", modal_id: "pool-settings" } } unless @pool.own?
+    menu << { text: "Change the lists of what people do", data: { action: "click->talent-pool#openLists" } } if can_change_shared_pools?
+    menu << { text: "Delete this pool", data: { controller: "modal", action: "click->modal#open", modal_id: "delete-pool" } } unless @pool.own?
+  end
+  menu << { text: "Who #{@pool.production.name} casts from", path: manage_casting_talent_pool_path(@pool.production) } if @pool.own?
+%>
+<div data-controller="talent-pool" data-talent-pool-add-url-value="<%= manage_casting_pool_people_path(@pool) %>"
+     data-talent-pool-labels-url-value="<%= manage_casting_labels_person_path("PERSON") %>" data-talent-pool-lists-url-value="<%= manage_casting_labels_path %>">
+  <section class="overflow-hidden rounded-xl border border-gray-200 bg-white max-sm:border-0 max-sm:bg-transparent max-sm:rounded-none max-sm:overflow-visible">
+    <div class="flex flex-col gap-4 sm:px-4.5 sm:pt-4 sm:pb-3.5">
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <h2 class="hidden lg:block text-lg font-semibold text-gray-900"><%= @pool.display_name %></h2>
+          <p class="text-[15px] text-gray-600"><%= pool_used_words(@pool, @used_by) %></p>
+        </div>
+        <div class="flex flex-none items-center gap-2">
+          <% if pickable %>
+            <%= render "shared/button", text: "Add people", variant: "primary", size: "small", icon: "plus", type: :button, data: { action: "click->talent-pool#openPicker" } %>
+          <% end %>
+          <%= render "shared/action_menu", id: "pool-menu", title: @pool.display_name, label: "Actions for #{@pool.display_name}", items: menu, fixed: true if menu.any? %>
+        </div>
+      </div>
+
+      <% if @pool.fills_itself? %>
+        <div class="flex items-center justify-between gap-3 rounded-lg bg-gray-50 max-sm:bg-white max-sm:border max-sm:border-gray-200 px-3.5 py-3">
+          <p class="text-[15px] leading-7 text-gray-900"><%= pool_rule(@pool) %></p>
+          <%= render "shared/button", text: "Change", variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "pool-settings" } if change %>
+        </div>
+      <% end %>
+
+      <% if rows.any? %>
+        <div class="flex flex-col xl:flex-row xl:items-center gap-2.5">
+          <div class="relative flex-1 min-w-0">
+            <input type="search" placeholder="Search this pool" aria-label="Search this pool" autocomplete="off" data-talent-pool-target="search" data-action="input->talent-pool#filter"
+                   class="block w-full min-h-[40px] pl-10 pr-3 py-2 bg-white border border-gray-300 rounded-lg text-base sm:text-sm text-gray-900 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500">
+            <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z"/></svg>
+          </div>
+          <div class="flex flex-none items-center gap-2" role="group" aria-label="Show">
+            <% [ [ "Everyone", "all" ], [ "Not on in 6 months", "lapsed" ], [ "Never on", "never" ] ].each do |words, value| %>
+              <button type="button" data-talent-pool-target="chip" data-filter="<%= value %>" data-action="click->talent-pool#choose" aria-pressed="<%= value == 'all' %>"
+                      class="inline-flex min-h-[28px] items-center rounded-full px-2.5 py-0.5 text-[13px] font-medium cursor-pointer bg-gray-100 text-gray-700 aria-pressed:bg-pink-100 aria-pressed:text-pink-700"><%= words %></button>
+            <% end %>
+          </div>
+        </div>
+      <% end %>
+
+      <% if pickable && rows.any? %>
+        <div data-talent-pool-target="bar" class="hidden max-sm:!hidden items-center justify-between gap-3 rounded-lg bg-gray-800 px-4 py-2">
+          <span class="text-[15px] font-medium text-white" data-talent-pool-target="count" aria-live="polite"></span>
+          <span class="flex items-center gap-2">
+            <%= render "shared/button", text: "Remove", variant: "primary", size: "small", type: :button, data: { action: "click->talent-pool#remove" } %>
+            <%= render "shared/button", text: "Add to another pool", variant: "secondary", size: "small", type: :button, data: { action: "click->talent-pool#copy" } if @copy_to.any? %>
+            <%= render "shared/button", text: "Set what they do", variant: "secondary", size: "small", type: :button, data: { action: "click->talent-pool#labels" } if labels %>
+          </span>
+        </div>
+      <% end %>
+    </div>
+
+    <% if rows.empty? %>
+      <div class="px-4.5 pb-6 max-sm:pt-4">
+        <% if by_hand %>
+          <%= render "shared/empty_state", icon: "people", title: "Nobody in this pool yet", body: "Add people from Contacts, or invite someone by email.",
+                actions: (change ? [ { text: "Add people", type: :button, data: { action: "click->talent-pool#openPicker" } } ] : []) %>
+        <% else %>
+          <%= render "shared/empty_state", icon: "people", title: "Nobody matches yet", body: "Set what people do and what they are good for, and everyone who matches is here." %>
+        <% end %>
+      </div>
+    <% else %>
+      <% columns = by_hand ? "sm:grid-cols-[28px_minmax(0,2.2fr)_minmax(0,1.5fr)_108px_72px_44px]" : "sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1.5fr)_44px]" %>
+      <div class="max-sm:mt-3 max-sm:rounded-xl max-sm:border max-sm:border-gray-200 max-sm:bg-white max-sm:overflow-hidden" data-pool-people>
+        <div class="hidden sm:grid <%= columns %> items-center gap-x-3 border-b border-gray-200 bg-gray-50 px-4.5 py-2.5 text-sm font-medium text-gray-600">
+          <% if by_hand %>
+            <span><% if pickable %><input type="checkbox" aria-label="Choose everyone shown" data-talent-pool-target="all" data-action="change->talent-pool#toggleAll" class="h-4.5 w-4.5 rounded border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500 cursor-pointer"><% end %></span>
+            <span>Name</span><span>What they do</span><span>Last on</span><span>This year</span><span></span>
+          <% else %>
+            <span>Name</span><span>What they do</span><span>Good for</span><span></span>
+          <% end %>
+        </div>
+        <% rows.each do |row| %>
+          <%
+            person = row.person
+            items = [ { text: "Profile", path: manage_person_path(person) } ]
+            items << { text: "Set what they do", data: { action: "click->talent-pool#labels", person_id: person.id } } if labels
+            items << { text: "Add to another pool", data: { action: "click->talent-pool#copy", person_id: person.id } } if pickable && @copy_to.any?
+            items << { text: by_hand ? "Remove" : "Take out of this pool", data: { action: "click->talent-pool#remove", person_id: person.id } } if change
+          %>
+          <div data-talent-pool-target="row" data-person-id="<%= person.id %>" data-name="<%= person.name %>" data-lately="<%= row.lately? %>" data-never="<%= row.never_on? %>"
+               class="flex sm:grid <%= columns %> items-center gap-x-3 border-b border-gray-200 last:border-b-0 px-4 sm:px-4.5 py-2.5 sm:py-2 has-[input:checked]:bg-pink-50">
+            <% if by_hand %>
+              <span class="flex-none flex items-center"><% if pickable %><input type="checkbox" value="<%= person.id %>" aria-label="Choose <%= person.name %>" data-talent-pool-target="box" data-action="change->talent-pool#selected" class="h-5 w-5 sm:h-4.5 sm:w-4.5 rounded border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500 cursor-pointer"><% end %></span>
+            <% end %>
+            <%= link_to manage_person_path(person), class: "flex min-w-0 flex-1 items-center gap-3 sm:gap-2.5 group" do %>
+              <% if (headshot = person.safe_headshot_variant(:thumb)) %>
+                <%= image_tag headshot, alt: "", loading: "lazy", class: "h-9 w-9 flex-none rounded-lg object-cover" %>
+              <% else %>
+                <span class="flex h-9 w-9 flex-none items-center justify-center rounded-lg bg-gray-200 text-xs font-bold text-gray-600" aria-hidden="true"><%= person.initials %></span>
+              <% end %>
+              <span class="min-w-0">
+                <span class="block truncate text-[15px] font-medium text-gray-900 group-hover:text-pink-600"><%= person.name %></span>
+                <span class="sm:hidden block truncate text-sm text-gray-600"><%= by_hand ? (row.never_on? ? "Never on" : "Last on #{last_on_words(row.last_on)}") : (row.does + row.good_for).join(", ") %></span>
+              </span>
+            <% end %>
+            <span class="hidden sm:block text-sm text-gray-600"><%= row.does.join(", ") %></span>
+            <% if by_hand %>
+              <span class="hidden sm:block text-sm text-gray-600"><%= last_on_words(row.last_on) %></span>
+              <span class="hidden sm:block text-sm text-gray-600"><%= row.this_year %></span>
+            <% else %>
+              <span class="hidden sm:block text-sm text-gray-600"><%= row.good_for.join(", ") %></span>
+            <% end %>
+            <div class="<%= 'max-sm:hidden' if pickable %> flex justify-end"><%= render "shared/action_menu", id: "pool-person-#{person.id}", title: person.name, label: "Actions for #{person.name}", items: items, fixed: true %></div>
+          </div>
+        <% end %>
+        <p data-talent-pool-target="nobody" class="hidden px-4.5 py-8 text-center text-sm text-gray-500">Nobody in this pool matches that.</p>
+      </div>
+    <% end %>
+  </section>
+
+  <% if @invitations.any? %>
+    <section class="mt-5 overflow-hidden rounded-xl border border-gray-200 bg-white">
+      <div class="border-b border-gray-200 px-4.5 py-3.5">
+        <h2 class="text-lg font-semibold text-gray-900">Invited</h2>
+        <p class="text-[15px] text-gray-600">They join this pool when they accept.</p>
+      </div>
+      <% @invitations.each do |invitation| %>
+        <div class="flex items-center justify-between gap-3 border-b border-gray-200 last:border-b-0 px-4.5 py-2.5">
+          <span class="min-w-0"><span class="block truncate text-[15px] font-medium text-gray-900"><%= invitation.email %></span>
+          <span class="block text-sm text-gray-600">Invited <%= invitation.created_at.strftime("%B %-d") %></span></span>
+          <%= render "shared/action_menu", id: "invitation-#{invitation.id}", title: invitation.email, label: "Actions for #{invitation.email}", fixed: true,
+                items: [ { text: "Take back the invitation", path: manage_casting_pool_invitation_path(@pool, invitation), method: :delete } ] if change %>
+        </div>
+      <% end %>
+    </section>
+  <% end %>
+
+  <% if @pool.fills_itself? && @roster.left_out.any? %>
+    <section class="mt-5 overflow-hidden rounded-xl border border-gray-200 bg-white">
+      <div class="border-b border-gray-200 px-4.5 py-3.5">
+        <h2 class="text-lg font-semibold text-gray-900">Matches, and left out</h2>
+        <p class="text-[15px] text-gray-600">You took them out of this pool. They stay out even though they match.</p>
+      </div>
+      <% @roster.left_out.each do |row| %>
+        <%= render "manage/talent_pools/person_row", person: row.person, words: row.does.join(", "),
+              items: (change ? [ { text: "Put back in this pool", path: manage_casting_pool_put_back_path(@pool, person_id: row.person.id), method: :post } ] : []) %>
+      <% end %>
+    </section>
+  <% end %>
+
+  <% if pickable %>
+    <div data-talent-pool-target="phoneBar" class="hidden sm:!hidden fixed inset-x-0 bottom-0 z-40 items-center justify-between gap-3 border-t border-gray-200 bg-white px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+12px)]">
+      <span class="text-[15px] font-semibold text-gray-900" data-talent-pool-target="phoneCount"></span>
+      <span class="flex items-center gap-2.5">
+        <%= render "shared/button", text: "More", variant: "secondary", size: "large", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "pool-more" } if labels || @copy_to.any? %>
+        <%= render "shared/button", text: "Remove", variant: "primary", size: "large", type: :button, data: { action: "click->talent-pool#remove" } %>
+      </span>
+    </div>
+    <%= render layout: "shared/sheet", locals: { id: "pool-more", title: "People selected" } do %>
+      <div class="-mx-4 -my-5"><%= render "shared/action_menu_items", size: :sheet, items: [
+        ({ text: "Add to another pool", data: { action: "click->talent-pool#copy" } } if @copy_to.any?),
+        ({ text: "Set what they do", data: { action: "click->talent-pool#labels" } } if labels) ].compact %></div>
+    <% end %>
+    <%= render "shared/people_picker", id: "pool-picker", title: "Add people to #{@pool.display_name}", scope: "members", talent_pool_id: @pool.id,
+          outside: true, invite: true, invite_name: true, multi: true, hint: "Someone in Contacts, anyone on CocoScout by name or exact email, or an email address to invite",
+          pick_action: "people-picker:pick->talent-pool#picked" %>
+  <% end %>
+
+  <%= render "manage/talent_pools/people_sheets", change: change, labels: labels %>
+</div>
+
+<% if change && !@pool.own? %>
+  <%= render "manage/talent_pools/form_sheet", id: "pool-settings", pool: @pool, production: nil %>
+  <%= render "shared/confirm_modal", id: "delete-pool", title: "Delete #{@pool.name}?", confirm_text: "Delete", url: manage_casting_pool_path(@pool), method: :delete,
+        message: "#{@used_by.any? ? "#{h(names_in_short(@used_by.map(&:name)))} will stop casting from it. " : ""}Dates people are already cast in do not change, and everyone stays in Contacts." %>
+<% end %>

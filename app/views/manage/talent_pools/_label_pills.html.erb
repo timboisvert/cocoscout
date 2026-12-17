@@ -1,0 +1,15 @@
+<%# Pills to choose from: the chosen ones show, and Add brings out the rest
+    (label_pills_controller). Locals: kind, title, chosen (names), prefix %>
+<div data-controller="label-pills" class="mt-3">
+  <div class="text-sm font-medium text-gray-700"><%= title %></div>
+  <div class="mt-1.5 flex flex-wrap items-center gap-2">
+    <% CastingLabel.choices(Current.organization, kind).each_with_index do |name, i| %>
+      <% on = chosen.include?(name) %>
+      <label data-label-pills-target="pill" <%= 'style="display: none"'.html_safe unless on %> class="inline-flex min-h-[28px] items-center rounded-full border border-gray-300 bg-white px-2.5 py-0.5 text-[13px] font-medium text-gray-700 cursor-pointer has-[:checked]:border-pink-100 has-[:checked]:bg-pink-100 has-[:checked]:text-pink-700 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-pink-500">
+        <%= check_box_tag "#{kind}[]", name, on, id: "#{prefix}_#{kind}_#{i}", class: "sr-only accent-pink-500", data: { action: "change->pool-form#count" } %><%= name %>
+      </label>
+    <% end %>
+    <span data-label-pills-target="add"><%= render "shared/button", text: "Add", variant: "secondary", size: "small", icon: "plus", type: :button, data: { action: "click->label-pills#open" } %></span>
+    <span data-label-pills-target="done" class="hidden"><%= render "shared/button", text: "Done", variant: "secondary", size: "small", type: :button, data: { action: "click->label-pills#close" } %></span>
+  </div>
+</div>

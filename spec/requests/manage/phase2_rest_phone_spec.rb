@@ -77,21 +77,15 @@ RSpec.describe "Phase 2 pages on a phone", type: :request do
       create(:talent_pool_membership, talent_pool: production.talent_pool, member: person)
     end
 
-    it "opens a tile's actions in a sheet on a phone, with Remove kept to hover on desktop" do
-      get manage_casting_settings_section_path(production_id: production, section: "talent_pool")
+    it "is a page of its own on a phone, each person ending in one dot menu" do
+      get manage_casting_pool_path(production.talent_pool)
       expect(response).to have_http_status(:ok)
       doc = Nokogiri::HTML(response.body)
-      grid = doc.at_css("[data-controller='tile-sheet']")
-      tile = grid.at_css("a[data-action='click->tile-sheet#open']")
-      expect(tile["data-tile-name"]).to eq("Pool Pia")
-      expect(tile["data-tile-remove"]).to eq("true")
-      expect(tile["href"]).to eq(manage_person_path(person))
-      expect(grid.at_css("button[data-action='talent-pool-inline#openRemoveModal']")["class"]).to include("max-sm:hidden")
-      sheet = doc.at_css("#talent-pool-tile-sheet")
-      expect(sheet.at_css("[data-tile-sheet-target='profileLink']")).to be_present
-      expect(sheet.at_css("[data-tile-sheet-target='removeButton']")["data-action"]).to eq("click->modal#close talent-pool-inline#openRemoveModal")
-      expect(doc.at_css("[data-people-picker='talent-pool-picker']")).to be_present # Add is the shared People Picker
-      expect(doc.at_css("[data-talent-pool-remove-sheet]")["class"]).to include("max-sm:rounded-t-2xl")
+      expect(doc.at_css("nav[aria-label='Talent pools']")["class"]).to include("hidden lg:block")
+      row = doc.css("[data-controller='talent-pool'] [data-talent-pool-target='row']").first
+      expect(row.text).to include("Pool Pia")
+      expect(row.css("[aria-label='Actions for Pool Pia']").size).to eq(1)
+      expect(doc.at_css("[data-people-picker='pool-picker']")).to be_present # Add is the shared People Picker
     end
   end
 end

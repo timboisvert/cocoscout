@@ -105,9 +105,7 @@ module Manage
     end
 
     def talent_pool_members
-      talent_pool = @production.effective_talent_pool
-
-      people = talent_pool.people.includes(profile_headshots: { image_attachment: :blob })
+      people = @production.cast_from_people.includes(profile_headshots: { image_attachment: :blob })
 
       members = people.to_a.sort_by(&:name)
 

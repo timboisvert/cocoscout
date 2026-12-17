@@ -314,9 +314,7 @@ class TicketSalesAccess
     return nil if listing.organization.ticketing_profile.cast_sales == "show_cast"
 
     on_production = cache[[ :production, listing.production_id ]] ||= begin
-      pool = listing.production.effective_talent_pool
-      in_pool = pool.present? && TalentPoolMembership.where(talent_pool_id: pool.id, member_type: "Person", member_id: people_ids).exists?
-      in_pool || ShowPersonRoleAssignment.visible_to_performers.where(shows: { production_id: listing.production_id })
+      listing.production.casts_from?(people_ids) || ShowPersonRoleAssignment.visible_to_performers.where(shows: { production_id: listing.production_id })
                                          .where(assignable_type: "Person", assignable_id: people_ids).exists?
     end
     level if on_production

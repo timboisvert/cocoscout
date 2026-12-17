@@ -64,8 +64,6 @@ module Manage
       # page of productions doesn't query each one individually.
       @productions = Current.user.accessible_productions.order(:name).includes(
         { audition_cycles: :audition_requests },
-        :talent_pools,
-        { talent_pool_shares: :talent_pool },
         { posters: { image_attachment: :blob } }
       )
       @production_dashboards = DashboardService.generate_all(@productions)

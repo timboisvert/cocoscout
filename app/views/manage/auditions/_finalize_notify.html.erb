@@ -39,7 +39,7 @@
             </div>
           </div>
         <% end %>
-        <% staged_casts = cast_pending_stages.any? ? [@production.effective_talent_pool] : [] %>
+        <% staged_casts = cast_pending_stages.any? ? cast_pending_stages.map(&:talent_pool).uniq : [] %>
         <%= render "finalize_notify_form", audition_cycle: audition_cycle, pending_stages: cast_pending_stages, staged_casts: staged_casts, rejected_people: rejected_people %>
       <% elsif has_sent_notifications %>
         <%# After notifications sent and no new changes - show finalized message with toggle %>
@@ -69,7 +69,7 @@
           </div>
 
           <div data-show-toggle-target="content" class="hidden">
-            <% staged_casts = cast_pending_stages.any? ? [@production.effective_talent_pool] : [] %>
+            <% staged_casts = cast_pending_stages.any? ? cast_pending_stages.map(&:talent_pool).uniq : [] %>
             <%= render "finalize_notify_form", audition_cycle: audition_cycle, pending_stages: cast_pending_stages, staged_casts: staged_casts, rejected_people: rejected_people %>
           </div>
         </div>

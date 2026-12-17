@@ -47,7 +47,7 @@ RSpec.describe "The review card and the vote bar", type: :request do
   end
 
   it "shows the decision on casting select's cards" do
-    pool = production.effective_talent_pool || create(:talent_pool, production: production)
+    pool = production.talent_pool || create(:talent_pool, production: production)
     CastAssignmentStage.create!(talent_pool: pool, assignable: ava, decision_type: :cast, audition_cycle: cycle)
     get manage_casting_select_signups_auditions_cycle_path(production, cycle)
     expect(response).to have_http_status(:ok)

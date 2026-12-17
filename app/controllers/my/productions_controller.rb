@@ -8,43 +8,16 @@ module My
       people_ids = @people.map(&:id)
 
       # Get all productions where user (via any profile) is in the talent pool
-      # This includes both direct talent pools AND shared talent pools
-      production_ids = Set.new
+      pairs = CastFrom.pairs(person_ids: people_ids)
 
-      # Productions via person's direct talent pool memberships
-      person_production_ids = TalentPoolMembership
-        .where(member_type: "Person", member_id: people_ids)
-        .joins(:talent_pool)
-        .pluck("talent_pools.production_id")
-      production_ids.merge(person_production_ids)
-
-      # Productions via shared talent pools (person is in a talent pool that's shared with other productions)
-      if people_ids.any?
-        shared_person_production_ids = Production
-          .joins(talent_pool_shares: { talent_pool: :talent_pool_memberships })
-          .where(talent_pool_memberships: { member_type: "Person", member_id: people_ids })
-          .pluck(:id)
-        production_ids.merge(shared_person_production_ids)
-      end
-
-      @productions = Production.where(id: production_ids)
+      @productions = Production.where(id: pairs.map(&:first).uniq)
                                .includes(:organization)
                                .order(:name)
                                .to_a
 
-      # Build lookup of which entities are in each production's effective talent pool
-      @production_entities = {}
-      @productions.each do |production|
-        entities = []
-        talent_pool = production.effective_talent_pool
-
-        @people.each do |person|
-          if TalentPoolMembership.exists?(talent_pool: talent_pool, member: person)
-            entities << { type: "person", entity: person }
-          end
-        end
-
-        @production_entities[production.id] = entities
+      # Which of their profiles each production casts from
+      @production_entities = @productions.to_h do |production|
+        [ production.id, @people.select { |person| pairs.include?([ production.id, person.id ]) }.map { |person| { type: "person", entity: person } } ]
       end
     end
 
@@ -54,12 +27,12 @@ module My
       people_ids = @people.map(&:id)
 
       @production = Production.find(params[:id])
-      @talent_pool = @production.effective_talent_pool
 
-      # Check if user is in this production's effective talent pool
-      @person_memberships = TalentPoolMembership.where(talent_pool: @talent_pool, member_type: "Person", member_id: people_ids).includes(:member)
+      # Which of their profiles the production casts from
+      cast_from = CastFrom.pairs(production_ids: [ @production.id ], person_ids: people_ids).map(&:last)
+      @cast_from_people = @people.select { |person| cast_from.include?(person.id) }
 
-      unless @person_memberships.any?
+      unless @cast_from_people.any?
         redirect_to my_productions_path, alert: "You're not in the talent pool for this production."
         return
       end
@@ -120,13 +93,17 @@ module My
 
     def leave
       @production = Production.find(params[:id])
-      @talent_pool = @production.effective_talent_pool
 
-      @people = Current.user.people.active.to_a
-      people_ids = @people.map(&:id)
+      # Out of its own pool, and left out of it in any pool it uses: the other
+      # productions that use those pools can still cast them.
+      ProductionLeftOut.transaction do
+        @production.casts_from_profiles(Current.user).each do |person|
+          @production.talent_pool.talent_pool_memberships.where(member: person).destroy_all
+          next unless @production.casts_from?([ person.id ])
 
-      # Remove all memberships for this user's profiles
-      TalentPoolMembership.where(talent_pool: @talent_pool, member_type: "Person", member_id: people_ids).destroy_all
+          @production.production_left_outs.create_or_find_by!(person: person).update!(left_themselves: true)
+        end
+      end
 
       # Notify producers with notifications enabled
       notify_producers_of_departure

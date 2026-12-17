@@ -50,7 +50,7 @@ RSpec.describe PersonalCalendarSync do
     it "is the dates they're in, and not the rest of the production's until they switch those on" do
       mine = show_at.tap { |show| cast_in(show) }
       other = show_at(showtime + 1.day)
-      TalentPoolMembership.create!(talent_pool: production.effective_talent_pool, member: person)
+      TalentPoolMembership.create!(talent_pool: production.talent_pool, member: person)
 
       expect(entries.map(&:key)).to eq([ "show-#{mine.id}" ])
 

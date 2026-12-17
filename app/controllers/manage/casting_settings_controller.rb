@@ -6,18 +6,17 @@ module Manage
   class CastingSettingsController < ManageController
     include CastingHelper
 
-    # Three tabs, in the order the questions come (Tim, 2026-11-18, after the
-    # first four read as a mess):
+    # Two sections, in the order the questions come (Tim, 2026-11-18, after the
+    # first four read as a mess), and the way to a page of its own:
     #
     #   general      "Casting": are people cast in it, where they come from,
     #                which dates are cast, attendance
     #   roles        roles or acts, then the roles (the lineup, for acts)
-    #   talent_pool  the people it casts from
-    SECTIONS = %w[general roles talent_pool].freeze
+    #   Who you cast from  (CastFromController)
+    SECTIONS = %w[general roles].freeze
     SECTION_LABELS = {
       "general" => "Casting",
-      "roles" => "Roles",
-      "talent_pool" => "Talent Pool"
+      "roles" => "Roles"
     }.freeze
     DEFAULT_SECTION = "general"
     # Addresses the older tabs had: each lands on the tab that holds it now
@@ -97,7 +96,7 @@ module Manage
       SECTIONS.map do |key|
         { key: key, label: section_label(key),
           path: manage_casting_settings_section_path(production_id: @production, section: key) }
-      end
+      end + [ { key: "cast_from", label: "Who you cast from", path: manage_casting_talent_pool_path(@production) } ]
     end
     helper_method :sections
 
@@ -112,6 +111,7 @@ module Manage
     def set_section
       @section = params[:section].presence || DEFAULT_SECTION
       return if @section.in?(SECTIONS)
+      return redirect_to(manage_casting_talent_pool_path(@production)) if @section == "talent_pool"
 
       redirect_to manage_casting_settings_path(@production, MOVED_SECTIONS.fetch(@section, {}))
     end
@@ -124,9 +124,6 @@ module Manage
         @cast_ids = CastingAnswer.cast_show_ids(@production).to_set
       when "roles"
         load_roles_data
-        load_talent_pool_data
-      when "talent_pool"
-        load_talent_pool_data
       end
     end
 
@@ -145,23 +142,8 @@ module Manage
       load_talent_pool_members_for_roles
     end
 
-    def load_talent_pool_data
-      @talent_pool = @production.effective_talent_pool
-    end
-
     def load_talent_pool_members_for_roles
-      talent_pool = @production.effective_talent_pool
-
-      if talent_pool
-        people = Person.joins(:talent_pool_memberships)
-                       .where(talent_pool_memberships: { talent_pool_id: talent_pool.id })
-                       .includes(profile_headshots: { image_attachment: :blob })
-                       .distinct
-
-        @talent_pool_members = people.to_a.sort_by(&:name)
-      else
-        @talent_pool_members = []
-      end
+      @talent_pool_members = @production.cast_from_people.includes(profile_headshots: { image_attachment: :blob }).sort_by(&:name)
     end
 
     def casting_settings_params

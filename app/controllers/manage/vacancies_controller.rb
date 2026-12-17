@@ -30,12 +30,9 @@ module Manage
         []
       end
 
-      # Get eligible members to invite from effective talent pool
-      @talent_pool = @production.effective_talent_pool
-
-      # Always get all talent pool members - even for restricted roles,
+      # Always get everyone the production casts from - even for restricted roles,
       # users should be able to choose anyone (restrictions are advisory)
-      people = @talent_pool.people.includes(profile_headshots: { image_attachment: :blob })
+      people = @production.cast_from_people.includes(profile_headshots: { image_attachment: :blob })
       all_members = people.to_a
 
       # Track which members are "role-eligible" for restricted roles (for UI indication)
@@ -158,7 +155,7 @@ module Manage
       person_ids = case invite_mode
       when "all"
         # All talent pool members (not restricted role)
-        @production.effective_talent_pool.people
+        @production.cast_from_people
               .where.not(id: (not_invitable + already_cast_ids).uniq)
               .pluck(:id)
       else

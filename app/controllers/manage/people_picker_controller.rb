@@ -124,9 +124,8 @@ module Manage
           if scope == "users"
             team_user_ids = @production.production_permissions.pluck(:user_id).to_set
             people.each { |p| already["Person_#{p.id}"] = "On the team" if team_user_ids.include?(p.user_id) }
-          elsif !listing && (effective = @production.effective_talent_pool)
-            effective.talent_pool_memberships.where(member_type: "Person").pluck(:member_id).to_set
-                     .each { |id| badges["Person_#{id}"] << "In the talent pool" }
+          elsif !listing
+            @production.cast_from_ids.each { |id| badges["Person_#{id}"] << "In the talent pool" }
           end
         end
 
@@ -283,7 +282,7 @@ end
     def talent_pool
       return nil if params[:talent_pool_id].blank?
 
-      TalentPool.joins(:production).where(productions: { organization_id: Current.organization.id }).find_by(id: params[:talent_pool_id])
+      Current.organization.talent_pools.in_use.find_by(id: params[:talent_pool_id])
     end
 
     def search_members(org, q, scope)
@@ -302,10 +301,7 @@ end
 
     # The production's talent pool, for a casting page's list before a search.
     def pool_members
-      pool = @production.effective_talent_pool
-      return [] unless pool
-
-      pool.people.includes(HEADSHOTS).order(:name).limit(60).to_a
+      @production.cast_from_people.includes(HEADSHOTS).order(:name).limit(60).to_a
     end
 
     # "Available" or "Unavailable" for the show; on a linked event, how many
@@ -340,8 +336,7 @@ end
       case source
       when "staff" then Person.where(id: org.organization_staff_members.active.select(:person_id))
       when "pool"
-        pool = @production ? @production.effective_talent_pool : org.talent_pool
-        pool ? Person.where(id: pool.people.select(:id)) : Person.none
+        @production ? @production.cast_from_people : Person.where(id: TalentPoolMembership.where(member_type: "Person", talent_pool_id: org.talent_pools.in_use.select(:id)).select(:member_id))
       when "team" then Person.where(id: contacts).where.not(user_id: nil)
       else Person.where(id: contacts)
       end

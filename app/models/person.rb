@@ -19,6 +19,11 @@ class Person < ApplicationRecord
 
   has_many :talent_pool_memberships, as: :member, dependent: :destroy
   has_many :talent_pools, through: :talent_pool_memberships
+  # What each organization's team says they do and are good for. Never shown
+  # to them.
+  has_many :person_casting_labels, dependent: :destroy
+  has_many :talent_pool_left_outs, dependent: :destroy
+  has_many :production_left_outs, dependent: :destroy
   has_and_belongs_to_many :organizations
 
   has_many :cast_assignment_stages, as: :assignable, dependent: :destroy
@@ -338,34 +343,17 @@ class Person < ApplicationRecord
     read_attribute(:bio_visible)
   end
 
-  # Check if person is in the effective talent pool for a specific production
-  # This checks both own talent pools and shared pools
+  # Whether this production casts from them (CastFrom).
   def in_talent_pool_for?(production)
-    return false unless production
-
-    effective_pool = production.effective_talent_pool
-    return false unless effective_pool
-
-    talent_pools.where(id: effective_pool.id).exists?
+    production.present? && production.casts_from?([ id ])
   end
 
-  # Returns all productions where this person is in the effective talent pool
-  # This includes productions that share another production's talent pool
-  def talent_pool_productions
-    # Get productions via own talent pools
-    own_pool_ids = Production.joins(:talent_pools).where(talent_pools: { id: talent_pools.select(:id) }).pluck(:id)
-
-    # Get productions that use shared pools where this person is a member
-    shared_pool_ids = Production.joins(talent_pool_shares: :talent_pool)
-                                .where(talent_pools: { id: talent_pools.select(:id) })
-                                .pluck(:id)
-
-    Production.where(id: (own_pool_ids + shared_pool_ids).uniq)
-  end
+  # Every production that casts from them.
+  def talent_pool_productions = Production.where(id: CastFrom.production_ids([ id ]))
 
   # True when this person belongs to at least one talent pool (direct membership).
   def in_any_talent_pool?
-    talent_pools.exists?
+    talent_pools.in_use.exists?
   end
 
   # Which of the team-facing essentials this person is still missing. Drives the
@@ -463,13 +451,10 @@ class Person < ApplicationRecord
   def pending_agreements
     signed_production_ids = agreement_signatures.pluck(:production_id)
 
-    Production.joins(:talent_pools)
-              .joins("INNER JOIN talent_pool_memberships ON talent_pool_memberships.talent_pool_id = talent_pools.id")
-              .where(talent_pool_memberships: { member_type: "Person", member_id: id })
+    talent_pool_productions
               .where(agreement_required: true)
               .where.not(agreement_template_id: nil)
               .where.not(id: signed_production_ids)
-              .distinct
   end
 
   public

@@ -258,7 +258,7 @@ RSpec.describe "Casting set-up", type: :request do
       get manage_casting_settings_path(production)
 
       tabs = doc.css("nav[aria-label='Settings sections'] a").map { |a| text_of(a) }
-      expect(tabs).to eq([ "Casting", "Roles", "Talent Pool" ])
+      expect(tabs).to eq([ "Casting", "Roles", "Who you cast from" ])
       expect(response.body).not_to include("casts by roles", "casts by acts")
       expect(doc.css("[data-settings-card]").map { |card| card["data-settings-card"] }).to eq(%w[answer source dates attendance])
     end

@@ -342,9 +342,6 @@ class SuperadminController < ApplicationController
       end
       Message.where(organization_id: org_id).destroy_all
 
-      # --- Talent pool self-reference ---
-      Organization.where(id: org_id).update_all(organization_talent_pool_id: nil)
-
       # --- HABTM join tables ---
       organization.reload
       organization.people.clear

@@ -252,17 +252,9 @@ class AccountController < ApplicationController
     people_ids = @people.map(&:id)
 
     # Find all organizations the user is connected to via talent pools
-    production_ids = Set.new
-
-    # Productions via person memberships
-    person_production_ids = TalentPoolMembership
-      .where(member_type: "Person", member_id: people_ids)
-      .joins(:talent_pool)
-      .pluck("talent_pools.production_id")
-    production_ids.merge(person_production_ids)
-
-    # Get all organizations from these productions
-    org_ids = Production.where(id: production_ids).pluck(:organization_id).uniq
+    org_ids = TalentPool.in_use.joins(:talent_pool_memberships)
+                        .where(talent_pool_memberships: { member_type: "Person", member_id: people_ids })
+                        .distinct.pluck(:organization_id)
 
     # Also include organizations from organization_roles (team memberships)
     team_org_ids = Current.user.organization_roles.pluck(:organization_id)
@@ -293,7 +285,7 @@ class AccountController < ApplicationController
 
       # Check talent pool memberships
       org_production_ids = org.productions.pluck(:id)
-      talent_pools = TalentPool.where(production_id: org_production_ids)
+      talent_pools = org.talent_pools.in_use
 
       @people.each do |person|
         if TalentPoolMembership.exists?(talent_pool: talent_pools, member: person)
@@ -354,11 +346,12 @@ class AccountController < ApplicationController
 
     # Get all production IDs for this organization
     production_ids = organization.productions.pluck(:id)
-    talent_pool_ids = TalentPool.where(production_id: production_ids).pluck(:id)
+    talent_pool_ids = organization.talent_pools.ids
 
     ActiveRecord::Base.transaction do
       # Remove talent pool memberships for all profiles
       TalentPoolMembership.where(talent_pool_id: talent_pool_ids, member_type: "Person", member_id: people_ids).destroy_all
+      @people.each { |person| CastingLabels.new(organization).forget!(person) }
 
       # Remove show assignments for this org's productions, for shows that
       # haven't happened yet. A show that has happened keeps who was in it,

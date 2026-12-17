@@ -299,9 +299,9 @@ RSpec.describe "Ticket group sales", type: :request do
 
       get manage_ticket_group_sales_choose_date_path, headers: in_window
       step = Nokogiri::HTML(response.body).at_css("turbo-frame#group-new-date [data-group-new-step='production']")
-      expect(step.css("a").map { |a| a.css("span span").map { |span| span.text.squish } }).to eq([
-        [ "Our Town", "Next on #{other_listing.show.date_and_time.strftime('%A, %B %-d')} at 8:00 PM" ],
-        [ "Boylesque", "Next on #{listing.show.date_and_time.strftime('%A, %B %-d')} at 7:00 PM" ]
+      expect(step.css("a").map { |a| a.css("span span.block").map { |span| span.text.squish } }).to eq([
+        [ "Our Town", "Next on #{other_listing.show.date_and_time.strftime('%A, %B %-d')}" ],
+        [ "Boylesque", "Next on #{listing.show.date_and_time.strftime('%A, %B %-d')}" ]
       ])
       expect(step.at_css("a")["href"]).to eq(manage_ticket_group_sales_choose_date_path(production_id: other.id))
 

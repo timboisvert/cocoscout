@@ -242,22 +242,9 @@ module Manage
                                        .order(:name).to_a
     end
 
-    # Everyone in the EFFECTIVE talent pool of every selected production.
-    #
-    # Resolved through Production#effective_talent_pool rather than by querying
-    # talent_pools.production_id: a production may be using another production's
-    # shared pool, and on an org in single-pool mode the one pool belongs to
-    # whichever production owns it. Neither case has a talent_pool whose
-    # production_id is the selected production, so the raw query found nobody and
-    # the wizard dead-ended.
+    # Everyone any of the selected productions casts from.
     def talent_pool_member_ids
-      pool_ids = selected_productions.filter_map { |p| p.effective_talent_pool&.id }.uniq
-      return { person_ids: [] } if pool_ids.empty?
-
-      memberships = TalentPoolMembership.where(talent_pool_id: pool_ids)
-      {
-        person_ids: memberships.where(member_type: "Person").distinct.pluck(:member_id)
-      }
+      { person_ids: CastFrom.person_ids(selected_productions.map(&:id)) }
     end
 
     # Step bar for every wizard view. With one castable production the picker

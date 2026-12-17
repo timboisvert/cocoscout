@@ -3,8 +3,8 @@
 require "rails_helper"
 
 # The Members step resolved talent pools by querying talent_pools.production_id,
-# which only ever finds a production's OWN pool. A production borrowing another's
-# shared pool, or an org in single-pool mode, therefore came up empty — and the
+# which only ever finds a production's OWN pool. A production using a pool of
+# the organization's therefore came up empty — and the
 # talent-pool branch then stored nobody and sent you to Review, which bounced
 # straight back to Members. Next looked like it did nothing.
 RSpec.describe "Manage::CastingTableWizard members step", type: :request do
@@ -52,18 +52,17 @@ RSpec.describe "Manage::CastingTableWizard members step", type: :request do
     end
   end
 
-  context "when the production borrows another production's pool" do
+  context "when the production uses a pool kept for several productions" do
     let!(:other) { create(:production, organization: org, name: "Lender") }
+    let(:company) { create(:talent_pool, production: nil, organization: org, name: "Saturday company") }
 
     before do
-      create(:talent_pool_share, talent_pool: other.talent_pool, production: production)
-      other.talent_pool.talent_pool_memberships.create!(member: performer)
+      company.keep_for!([ production, other ])
+      company.add!(performer)
       walk_to_members!
     end
 
-    it "finds the shared pool's members instead of dead-ending" do
-      expect(production.effective_talent_pool).to eq(other.talent_pool)
-
+    it "finds that pool's people instead of dead-ending" do
       use_talent_pool!
 
       expect(response).to redirect_to(manage_casting_tables_review_path)
@@ -72,18 +71,15 @@ RSpec.describe "Manage::CastingTableWizard members step", type: :request do
     end
   end
 
-  context "when the org runs a single pool for everything" do
-    let!(:hub) { create(:production, organization: org, name: "Hub") }
-
+  context "when the production uses a pool any production can" do
     before do
-      org.update!(talent_pool_mode: :single, organization_talent_pool: hub.talent_pool)
-      hub.talent_pool.talent_pool_memberships.create!(member: performer)
+      pool = create(:talent_pool, :for_any, organization: org)
+      create(:talent_pool_share, talent_pool: pool, production: production)
+      pool.add!(performer)
       walk_to_members!
     end
 
-    it "finds the org pool's members" do
-      expect(production.effective_talent_pool).to eq(hub.talent_pool)
-
+    it "finds that pool's people" do
       use_talent_pool!
 
       expect(response).to redirect_to(manage_casting_tables_review_path)

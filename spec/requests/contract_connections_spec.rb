@@ -700,7 +700,7 @@ RSpec.describe "Contract connections", type: :request, landing: false do
       performer = create(:user, password: password)
       performer_person = create(:person, user: performer)
       theirs.people << performer_person unless theirs.people.include?(performer_person)
-      their_production.effective_talent_pool.talent_pool_memberships.create!(member: performer_person)
+      their_production.talent_pool.talent_pool_memberships.create!(member: performer_person)
       role = create(:role, production: their_production)
       followed.show_person_role_assignments.create!(role: role, assignable: performer_person)
       followed.update_columns(casting_finalized_at: Time.current)

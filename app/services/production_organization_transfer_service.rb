@@ -177,11 +177,8 @@ class ProductionOrganizationTransferService
   end
 
   def analyze_talent_pool_and_people
-    talent_pool = production.talent_pool
-    return unless talent_pool
-
     # People not in target org
-    people_in_pool = talent_pool.people.to_a
+    people_in_pool = production.cast_from_people.to_a
 
     people_not_in_target = people_in_pool.reject { |p| target_org.people.include?(p) }
 
@@ -193,19 +190,14 @@ class ProductionOrganizationTransferService
       }
     end
 
-    # Talent pool shares
-    outgoing_shares = production.talent_pool_shares
-    incoming_shares = talent_pool.talent_pool_shares
+    used = production.used_pools.order(:name).pluck(:name)
+    return if used.empty?
 
-    if outgoing_shares.any? || incoming_shares.any?
-      total_shares = outgoing_shares.count + incoming_shares.count
-      @analysis[:warnings] << {
-        category: "Talent Pool Shares",
-        message: "#{total_shares} talent pool shares will be broken",
-        details: []
-      }
-      @analysis[:data_loss] << "Talent pool sharing arrangements (#{total_shares} shares)"
-    end
+    @analysis[:warnings] << {
+      category: "Talent Pools",
+      message: "It stops casting from #{used.to_sentence}. Those pools stay with #{source_org.name}, and everyone it cast from them comes along in its own pool.",
+      details: []
+    }
   end
 
   def analyze_permissions_and_team
@@ -307,11 +299,10 @@ class ProductionOrganizationTransferService
 
   def migrate_talent_pool_members_to_target_org
     talent_pool = production.talent_pool
-    return unless talent_pool
-
     people_added = 0
 
-    talent_pool.people.find_each do |person|
+    production.cast_from_people.find_each do |person|
+      TalentPoolMembership.insert_all([ { talent_pool_id: talent_pool.id, member_type: "Person", member_id: person.id, created_at: Time.current, updated_at: Time.current } ])
       unless target_org.people.include?(person)
         target_org.people << person
         people_added += 1
@@ -321,17 +312,15 @@ class ProductionOrganizationTransferService
     @changes_made << "Added #{people_added} people to target org directory" if people_added > 0
   end
 
+  # The organization's pools and its words for who's good for what stay
+  # with it; the production's own pool goes along.
   def break_talent_pool_shares
-    # Outgoing shares (production using another pool)
-    outgoing = production.talent_pool_shares.count
+    left = production.talent_pool_shares.count
     production.talent_pool_shares.destroy_all
-
-    # Incoming shares (others using this production's pool)
-    incoming = production.talent_pool&.talent_pool_shares&.count || 0
-    production.talent_pool&.talent_pool_shares&.destroy_all
-
-    total = outgoing + incoming
-    @changes_made << "Broke #{total} talent pool shares" if total > 0
+    production.talent_pool_productions.destroy_all
+    production.production_good_fors.destroy_all
+    production.talent_pools.update_all(organization_id: target_org.id)
+    @changes_made << "Left #{left} #{'talent pool'.pluralize(left)} behind" if left > 0
   end
 
   def apply_location_mappings

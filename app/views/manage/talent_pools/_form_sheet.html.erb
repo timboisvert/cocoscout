@@ -1,0 +1,89 @@
+<%#
+  New talent pool, or a pool's settings. Two questions make every pool: who
+  is in it, and which productions can use it. How someone gets into a pool is
+  settled when it's made; everything else can be changed.
+  Locals: id, pool (nil for a new one), production (the production whose page
+  this is on, or nil)
+%>
+<%
+  editing = pool.present?
+  labels = editing ? pool.casting_labels.to_a.group_by(&:kind).transform_values { |list| list.map(&:name) } : {}
+  who = editing && pool.fills_itself? ? "match" : "chosen"
+  any = editing ? pool.any_production? : can_change_shared_pools?
+  productions = Current.user.accessible_productions.castable.order(:name).to_a
+  productions.select! { |candidate| managed_production_ids.include?(candidate.id) } unless can_change_shared_pools?
+  chosen = if editing then pool.any_production? ? pool.shared_productions.order(:name).to_a : pool.chosen_productions.order(:name).to_a
+           else [ production || (productions.first if productions.one?) ].compact end
+  card = "rounded-xl border border-gray-200 bg-white p-4 has-[>label>input:checked]:border-pink-500 has-[>label>input:checked]:bg-pink-50"
+  radio = ->(name, value, on, title, hint) {
+    tag.label(class: "flex items-start gap-3 cursor-pointer") do
+      radio_button_tag(name, value, on, id: "#{id}_#{name}_#{value}", class: "mt-1 h-4.5 w-4.5 accent-pink-500", data: { action: "change->pool-form#changed" }) +
+        tag.span { tag.span(title, class: "block text-[15px] font-semibold text-gray-900") + tag.span(hint, class: "block text-[15px] text-gray-600") }
+    end
+  }
+  production_row = ->(production_id, name) {
+    tag.div(class: "flex items-center justify-between gap-3 px-3.5 py-1.5", data: { pool_form_target: "production", production_id: production_id }) do
+      hidden_field_tag("production_ids[]", production_id, id: nil) + tag.span(name, class: "min-w-0 truncate text-[15px] text-gray-900", data: { production_name: true }) +
+        render("shared/row_actions", id: "#{id}-production-#{production_id}", title: name, remove: { text: "Remove", data: { action: "click->pool-form#removeProduction", production_id: production_id } })
+    end
+  }
+  footer = safe_join([
+    render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }),
+    render("shared/button", text: editing ? "Save" : "Create pool", variant: "primary", size: "medium", type: :submit, form_id: "#{id}-form") ])
+%>
+<div data-controller="pool-form" data-pool-form-match-url-value="<%= manage_casting_pool_match_path %>" data-action="production-selector:pick@window->pool-form#addProduction" data-pool-form-sheet-value="<%= id %>">
+  <%= render layout: "shared/sheet", locals: { id: id, title: editing ? "Pool settings" : "New talent pool", footer: footer } do %>
+    <%= form_with url: (editing ? manage_casting_pool_path(pool) : manage_casting_talent_pools_path), method: (editing ? :patch : :post), id: "#{id}-form", data: { turbo: false, pool_form_target: "form" } do %>
+      <%= hidden_field_tag :use_in, production.id, id: nil if production && !editing %>
+      <label for="<%= id %>_name" class="block text-sm font-medium text-gray-700 mb-1.5">Name</label>
+      <%= text_field_tag :name, pool&.name, id: "#{id}_name", required: true, maxlength: 80, placeholder: "Saturday 2 PM company",
+            class: "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" %>
+
+      <% if !editing || pool.fills_itself? %>
+        <h4 class="mt-5 mb-2.5 text-base font-semibold text-gray-900">Who is in it?</h4>
+        <div class="space-y-2.5">
+          <% unless editing %>
+            <div class="<%= card %>"><%= radio.call(:who, "chosen", who == "chosen", "People you choose", "A company, your regulars, or anyone you put together by hand.") %></div>
+          <% end %>
+          <div class="<%= card %>">
+            <%= radio.call(:who, "match", who == "match", "Everyone who matches", "It fills itself, and you can still leave someone out.") %>
+            <div class="pl-7.5 <%= 'hidden' unless who == 'match' %>" data-pool-form-target="extras" data-for="who:match">
+              <%= render "manage/talent_pools/label_pills", kind: "does", title: "Does any of these", chosen: labels["does"] || [], prefix: id %>
+              <%= render "manage/talent_pools/label_pills", kind: "good_for", title: "And is good for all of these", chosen: labels["good_for"] || [], prefix: id %>
+              <p class="mt-3 text-[15px] font-semibold text-gray-900" data-pool-form-target="matches" aria-live="polite"></p>
+            </div>
+          </div>
+        </div>
+      <% end %>
+
+      <h4 class="mt-5 mb-2.5 text-base font-semibold text-gray-900">Which productions can use it?</h4>
+      <div class="space-y-2.5">
+        <% if can_change_shared_pools? %>
+          <div class="<%= card %>">
+            <%= radio.call(:productions, "any", any, "Any production", "Carry it from one production to the next.") %>
+            <% if editing %>
+              <label class="mt-3 ml-7.5 flex items-start gap-2.5 text-[15px] text-gray-900 cursor-pointer <%= 'hidden' unless any %>" data-pool-form-target="extras" data-for="productions:any">
+                <%= check_box_tag :starts_new_productions, "1", pool.starts_new_productions?, id: "#{id}_starts", class: "mt-1 h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %>
+                New productions cast from it from the start
+              </label>
+            <% end %>
+          </div>
+        <% end %>
+        <div class="<%= card %>">
+          <%= radio.call(:productions, "chosen", !any, "Only the productions you choose", "Choose one or several. The others never see it.") %>
+          <div class="pl-7.5 mt-3 <%= 'hidden' if any %>" data-pool-form-target="extras" data-for="productions:chosen">
+            <div class="rounded-lg border border-gray-200 bg-white divide-y divide-gray-200 <%= 'hidden' if chosen.empty? %>" data-pool-form-target="productions">
+              <% chosen.each do |one| %><%= production_row.call(one.id, one.name) %><% end %>
+            </div>
+            <% if can_change_shared_pools? || productions.many? %>
+              <div class="mt-2.5"><%= render "shared/button", text: "Add a production", variant: "secondary", size: "small", icon: "plus", type: :button,
+                    data: { controller: "modal", action: "click->pool-form#choosing click->modal#open", modal_id: "#{id}-productions", modal_close_id: id } %></div>
+            <% end %>
+          </div>
+        </div>
+      </div>
+      <template data-pool-form-target="blank"><%= production_row.call("PRODUCTION_ID", "PRODUCTION_NAME") %></template>
+    <% end %>
+  <% end %>
+  <%= render "shared/production_selector_sheet", id: "#{id}-productions", productions: productions %>
+</div>

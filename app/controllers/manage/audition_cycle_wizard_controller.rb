@@ -275,7 +275,7 @@ module Manage
     def reviewers
       redirect_to(manage_signups_auditions_wizard_review_path(@production)) and return if open_signup_wizard?
 
-      @people = @production.effective_talent_pool&.people&.order(:name) || []
+      @people = @production.cast_from_people.order(:name)
       @selected_reviewer_ids = @wizard_state[:reviewer_person_ids] || []
 
       # Get managers (global + production team)
@@ -284,7 +284,7 @@ module Manage
       @managers = (global_managers + production_team).uniq { |t| t[:user].id }
 
       # Get talent pool people
-      @talent_pool_people = @production.effective_talent_pool&.people&.order(:name) || []
+      @talent_pool_people = @production.cast_from_people.order(:name)
     end
 
     def save_reviewers

@@ -1,0 +1,26 @@
+<%# The organization's two lists, inside the labels sheet. %>
+<%= form_with url: manage_casting_labels_path, method: :patch, id: "labels-form", data: { turbo: false } do %>
+  <p class="text-[15px] text-gray-700">Every production shares these lists. Change a name and it changes for everyone who has it.</p>
+  <% { "does" => "What they do", "good_for" => "Good for" }.each do |kind, title| %>
+    <div class="mt-5" data-controller="list-editor">
+      <h4 class="text-base font-semibold text-gray-900"><%= title %></h4>
+      <div class="mt-2 space-y-2" data-list-editor-target="rows">
+        <% @lists[kind].each do |label| %>
+          <% count = @counts[label.id].to_i %>
+          <div class="flex items-center gap-3" data-list-editor-target="row">
+            <%= text_field_tag "names[#{label.id}]", label.name, id: "label_#{label.id}", maxlength: 60, required: true, aria: { label: "#{title}: #{label.name}" },
+                  class: "block w-full flex-1 px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" %>
+            <span class="w-20 flex-none text-right text-sm text-gray-600"><%= pluralize(count, "person") %></span>
+            <%= render "shared/action_menu", id: "label-menu-#{label.id}", title: label.name, label: "Actions for #{label.name}", fixed: true,
+                  items: [ { text: "Remove from the list", data: { action: "click->list-editor#remove", label_id: label.id } } ] %>
+          </div>
+        <% end %>
+      </div>
+      <template data-list-editor-target="blank">
+        <input type="text" name="new_names[<%= kind %>][]" maxlength="60" aria-label="New entry" class="block w-full px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500">
+      </template>
+      <div class="mt-2"><%= render "shared/button", text: "Add", variant: "secondary", size: "small", icon: "plus", type: :button, data: { action: "click->list-editor#add" } %></div>
+    </div>
+  <% end %>
+  <p class="mt-5 text-sm text-gray-600">Removing an entry takes it off everyone who has it, when you save.</p>
+<% end %>

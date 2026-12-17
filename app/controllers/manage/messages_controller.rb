@@ -45,8 +45,8 @@ module Manage
         .limit(50)
         .includes(show_person_role_assignments: { assignable: { profile_headshots: { image_attachment: :blob } } })
 
-      @talent_pool = @production.effective_talent_pool
-      @talent_pool_members = @talent_pool&.people&.distinct&.includes(profile_headshots: { image_attachment: :blob }) || []
+      @talent_pool = @production.talent_pool
+      @talent_pool_members = @production.cast_from_people.includes(profile_headshots: { image_attachment: :blob })
 
       render :production
     end
@@ -88,23 +88,13 @@ module Manage
         }
       end
 
-      talent_pool = production.effective_talent_pool
+      # Everyone the production casts from, whichever pools they're in.
+      members = production.cast_from_people.order(:name).includes(profile_headshots: { image_attachment: :blob })
       talent_pool_data = nil
-      if talent_pool
-        members = talent_pool.people.distinct.includes(profile_headshots: { image_attachment: :blob })
-        single_pool_mode = Current.organization.talent_pool_single?
-        pool_productions = [ talent_pool.production ] + talent_pool.shared_productions.to_a
-        display_name = if single_pool_mode
-          "#{Current.organization.name} Talent Pool"
-        elsif pool_productions.size > 1
-          "Shared Talent Pool"
-        else
-          "#{talent_pool.production.name} Talent Pool"
-        end
-
+      if members.any?
         talent_pool_data = {
-          id: talent_pool.id,
-          name: display_name,
+          id: production.talent_pool.id,
+          name: "#{production.name} Talent Pool",
           count: members.size,
           members: members.first(20).map { |p|
             {
@@ -120,7 +110,7 @@ module Manage
       render json: {
         shows: shows_data,
         talent_pool: talent_pool_data,
-        audience: production_audience(production, talent_pool)
+        audience: production_audience(production)
       }
     end
     # One inbox, one count: everything unread is read now.
@@ -289,16 +279,13 @@ module Manage
         production_id = params[:production_id]
         production = production_id.present? ? Current.organization.productions.find(production_id) : nil
         # Org-scoped: a bare find let a manager message every member of any org's pool.
-        talent_pool = production&.effective_talent_pool ||
-                      TalentPool.joins(:production).where(productions: { organization_id: Current.organization.id }).find(recipient_id)
-
-        # Get all people in the talent pool
-        people = Person.joins(:talent_pool_memberships)
-                       .where(talent_pool_memberships: { talent_pool_id: talent_pool.id })
-                       .distinct
+        # A production's is everyone it casts from; else the one pool named.
+        talent_pool = Current.organization.talent_pools.in_use.find(recipient_id) unless production
+        people = production ? production.cast_from_people : talent_pool.people
+        pool_name = talent_pool ? talent_pool.in_a_sentence : "#{production.name}’s talent pool"
 
         if people.empty?
-          redirect_back fallback_location: manage_messages_path, alert: "No members found in #{talent_pool.name}"
+          redirect_back fallback_location: manage_messages_path, alert: "There’s nobody in #{pool_name}."
           return
         end
 
@@ -317,7 +304,7 @@ module Manage
         )
         message&.images&.attach(images) if images.present?
         attach_poll!(message) if poll_params_present?
-        redirect_to manage_messages_path, notice: "Message sent to #{people.count} #{'member'.pluralize(people.count)} in #{talent_pool.name}"
+        redirect_to manage_messages_path, notice: "Message sent to #{people.count} #{'person'.pluralize(people.count)} in #{pool_name}"
 
       when "batch"
         # Handle batch messaging from directory selection or agreement reminders
@@ -581,11 +568,11 @@ module Manage
     # 2026-10-29): who's cast in its upcoming shows, its talent pool,
     # and the crew on its upcoming shows, as id
     # lists the window combines, plus a few faces for the preview.
-    def production_audience(production, talent_pool)
+    def production_audience(production)
       upcoming = production.shows.where(canceled: false).where(date_and_time: Time.current..).to_a
       assignments = ShowPersonRoleAssignment.where(show_id: upcoming.map(&:id))
       cast_ids = assignments.where(assignable_type: "Person").distinct.pluck(:assignable_id)
-      pool_ids = talent_pool ? talent_pool.people.distinct.pluck(:id) : []
+      pool_ids = production.cast_from_ids
       crew_ids = crew_for_shows(upcoming).values.flatten.flat_map { |entry| entry[:people].map { |p| p[:id] } }.uniq
 
       face_ids = (cast_ids.first(12) + pool_ids.first(12) + crew_ids.first(6)).uniq

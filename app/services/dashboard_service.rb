@@ -78,8 +78,7 @@ class DashboardService
 
       ActiveRecord::Associations::Preloader.new(
         records: productions,
-        associations: [ :organization, { audition_cycles: :audition_requests },
-                        :talent_pools, { talent_pool_shares: :talent_pool } ]
+        associations: [ :organization, { audition_cycles: :audition_requests } ]
       ).call
 
       window_shows = Show.where(production_id: ids)
@@ -91,12 +90,7 @@ class DashboardService
 
       @roles_by_production = Role.production_roles.where(production_id: ids).group_by(&:production_id)
 
-      pool_ids = productions.flat_map(&:effective_talent_pool_ids).uniq
-      @person_ids_by_pool = TalentPoolMembership
-                            .where(talent_pool_id: pool_ids, member_type: "Person")
-                            .pluck(:talent_pool_id, :member_id)
-                            .group_by(&:first)
-                            .transform_values { |rows| rows.map(&:last) }
+      @person_ids_by_production = CastFrom.pairs(production_ids: ids).group_by(&:first).transform_values { |rows| rows.map(&:last) }
 
       @vacancies_by_production = RoleVacancy.open
                                             .joins(:show)
@@ -128,11 +122,7 @@ class DashboardService
       @roles_by_production[production_id] || []
     end
 
-    def pool_person_ids(production)
-      production.effective_talent_pool_ids
-                .flat_map { |pool_id| @person_ids_by_pool[pool_id] || [] }
-                .uniq
-    end
+    def pool_person_ids(production) = @person_ids_by_production[production.id] || []
 
     def vacancies(production_id)
       (@vacancies_by_production[production_id] || []).sort_by { |v| v.show.date_and_time }
@@ -198,17 +188,14 @@ class DashboardService
     ]
   end
 
-  # People in the production's effective talent pool — from the batch when
+  # Everyone the production casts from — from the batch when
   # generate_all is driving, one query otherwise. Memoized because both
   # upcoming_shows and availability_summary need it.
   def cast_person_ids
     @cast_person_ids ||= if @batch
       @batch.pool_person_ids(@production)
     else
-      Person.joins(:talent_pool_memberships)
-            .where(talent_pool_memberships: { talent_pool_id: @production.effective_talent_pool_ids })
-            .distinct
-            .pluck(:id)
+      @production.cast_from_ids
     end
   end
 
