@@ -26,21 +26,7 @@ RSpec.describe "V1.1 decisions", type: :request do
     expect(safari["patterns"]).not_to include("^/superadmin")
   end
 
-  it "reorders roles by touch from the grip only, so the page still scrolls over the cards" do
-    owner = create(:user, password: password)
-    org = create(:organization, :pro, owner: owner)
-    create(:organization_role, :manager, user: owner, organization: org)
-    production = create(:production, organization: org)
-    create(:role, production: production, name: "Lead")
-    post handle_signin_path, params: { email_address: owner.email_address, password: password }
-    get manage_casting_settings_section_path(production, section: "roles")
-    expect(response).to have_http_status(:ok)
-    doc = Nokogiri::HTML(response.body)
-    card = doc.at_css("[data-role-order-target='item']")
-    expect(card["data-action"]).not_to include("touchstart")
-    grip = card.at_css("[data-role-order-grip]")
-    expect(grip["data-action"]).to include("touchstart->role-order#touchStart", "touchmove->role-order#touchMove")
-    expect(grip["class"]).to include("touch-none")
+  it "drags a picture's card by touch from the grip only" do
     js = Rails.root.join("app/javascript/controllers/role_order_controller.js").read
     expect(js).to include("if (this.touchMoved) this.saveOrder()")
   end

@@ -104,11 +104,11 @@
       <% else %>
         <% if act_mode %>
           This show has no running order yet. Add the first act below, or
-          <%= link_to "build the default lineup", manage_casting_settings_section_path(production_id: production, section: "roles"), class: "text-pink-500 underline" %>
+          <%= link_to "build the default lineup", manage_casting_order_path(production), class: "text-pink-500 underline" %>
           for future shows.
         <% else %>
           You haven't added any roles to this production yet.
-          <%= link_to "Add Roles", manage_casting_settings_section_path(production_id: production, section: "roles"), class: "text-pink-500 underline" %>
+          <%= link_to "Add Roles", manage_casting_order_path(production), class: "text-pink-500 underline" %>
         <% end %>
       <% end %>
     </div>
@@ -182,7 +182,7 @@
         has_assignment = assignments.any?
         is_fully_filled = filled_slots >= total_slots
 
-        is_restricted = role.restricted?
+        is_restricted = role.narrowed?
         eligible_members = is_restricted ? role.eligible_members : []
         eligible_member_keys = eligible_members.map { |m| "#{m.class.name}_#{m.id}" }
         open_vacancies = vacancies_by_role_id[role.id] || []
@@ -218,7 +218,7 @@
           <div class="flex-1 min-w-0">
       <% end %>
       <% if is_restricted %>
-        <%# Restricted role - use drag-drop but track eligible members for warning modal %>
+        <%# A list of who can fill it - use drag-drop but track eligible members for warning modal %>
         <div class="bg-white border <%= has_open_vacancy ? 'border-amber-300 bg-amber-50' : 'border-gray-200' %> rounded-lg overflow-hidden hover:border-gray-300 transition-all"
             data-drop-role-target="role"
             <%= role_data_attrs.map { |k, v| "data-#{k}=\"#{v}\"" }.join(" ").html_safe %>
@@ -227,7 +227,7 @@
             data-role-quantity="<%= total_slots %>"
             data-role-filled="<%= filled_slots %>"
             data-current-assignments="<%= current_assignments_data.to_json %>"
-            data-eligible-person-ids="<%= eligible_members.map(&:id).to_json %>"
+            data-eligible-person-ids="<%= role.fitting_person_ids.to_json %>"
             data-eligible-member-names="<%= eligible_members.map(&:name).to_json %>"
             data-action="drop->drop-role#assign dragover->drop-role#allowDrop dragleave->drop-role#dragLeave">
 
@@ -401,7 +401,7 @@
                         data-role-id="<%= role.id %>"
                         data-role-restricted="true"
                         data-role-name="<%= role_label %>"
-                        data-eligible-person-ids="<%= eligible_members.map(&:id).to_json %>"
+                        data-eligible-person-ids="<%= role.fitting_person_ids.to_json %>"
                         data-eligible-member-names="<%= eligible_members.map(&:name).to_json %>"
                         data-slot-position="<%= slot_position %>">
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4">
@@ -416,7 +416,7 @@
                            data-role-id="<%= role.id %>"
                            data-role-restricted="true"
                            data-role-name="<%= role_label %>"
-                           data-eligible-person-ids="<%= eligible_members.map(&:id).to_json %>"
+                           data-eligible-person-ids="<%= role.fitting_person_ids.to_json %>"
                            data-eligible-member-names="<%= eligible_members.map(&:name).to_json %>"
                            data-slot-position="<%= slot_position %>"
                            data-action="drop->drop-role#assign dragover->drop-role#allowDrop dragleave->drop-role#dragLeave">
@@ -449,7 +449,7 @@
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-3.5 h-3.5 text-pink-500 transition-transform details-open:rotate-90">
                   <path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
                 </svg>
-                <span class="font-medium"><%= eligible_members.count %> eligible <%= "member".pluralize(eligible_members.count) %></span>
+                <span class="font-medium"><%= role_fill_words(role, eligible_members.map(&:name)) %></span>
               </summary>
               <div class="px-3 pb-2 text-xs text-gray-600">
                 <%= eligible_members.map(&:name).to_sentence %>
@@ -457,13 +457,13 @@
             </details>
           <% else %>
             <div class="border-t border-gray-100 px-3 py-2 text-xs text-gray-400 italic">
-              No eligible members
+              <%= role_fill_words(role, []) %>
             </div>
           <% end %>
 
         </div>
       <% else %>
-        <%# Non-restricted role - use drag-drop as before %>
+        <%# Anyone can fill it - use drag-drop as before %>
         <div class="bg-white border <%= has_open_vacancy ? 'border-amber-300 bg-amber-50' : 'border-gray-200' %> rounded-lg overflow-hidden hover:border-gray-300 transition-all"
             data-drop-role-target="role"
             <%= role_data_attrs.map { |k, v| "data-#{k}=\"#{v}\"" }.join(" ").html_safe %>

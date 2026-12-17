@@ -52,8 +52,8 @@
           concat tag.span(class: "flex-1 min-w-0") {
             concat tag.span(class: "flex items-center gap-1.5") {
               concat tag.span(slot.role.name, class: "text-sm font-medium text-gray-900 truncate")
-              if slot.role.restricted? && !eligible
-                concat tag.span("not eligible", class: "text-[10px] uppercase tracking-wide text-amber-600 flex-shrink-0")
+              if !eligible
+                concat tag.span("not on its list", class: "text-xs text-amber-700 flex-shrink-0")
               end
             }
             # Who's in this slot already — the comparison the old popup never showed.

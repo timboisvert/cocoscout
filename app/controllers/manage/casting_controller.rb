@@ -243,15 +243,10 @@ module Manage
       @roles.each { |r| r.association(:production).target = @production }
       @roles_count = @roles.sum(&:total_slots)  # Total castable slots (breaks count 0), not role count
 
-      # Get restricted roles for the filter dropdown
-      @restricted_roles = @roles.select(&:restricted?)
-
-      # Build eligible member data for restricted role filtering
-      @eligible_by_role_id = {}
-      @restricted_roles.each do |role|
-        eligible_members = role.eligible_members.to_a
-        @eligible_by_role_id[role.id] = eligible_members.map { |m| "#{m.class.name}_#{m.id}" }
-      end
+      # The roles with a list of who can fill them, for the filter dropdown
+      ActiveRecord::Associations::Preloader.new(records: @roles, associations: %i[role_eligibilities role_casting_labels]).call
+      @narrowed_roles = @roles.select(&:narrowed?)
+      @eligible_by_role_id = @narrowed_roles.to_h { |role| [ role.id, role.eligible_members.map { |m| "Person_#{m.id}" } ] }
 
       # Preload all assignments for this show with their roles
       @assignments = @show.show_person_role_assignments.includes(:role).to_a
@@ -368,9 +363,9 @@ module Manage
       role = resolve_show_role(params[:role_id])
       return if role.nil?
 
-      # Validate eligibility for restricted roles (unless force is true - user confirmed in modal)
-      if role.restricted? && !role.eligible?(assignable) && !params[:force]
-        render json: { error: "This cast member is not eligible for this restricted role" }, status: :unprocessable_content
+      # Not on the list of who can fill it: pointed out once (force is the yes)
+      if !params[:force] && !role.eligible?(assignable)
+        render json: { error: "#{assignable.name} is not on the list of who can fill #{role.name}.", not_on_list: true }, status: :unprocessable_content
         return
       end
 
@@ -472,9 +467,9 @@ module Manage
       role = resolve_show_role(params[:role_id])
       return if role.nil?
 
-      # Check if role is restricted - guests cannot be assigned unless force is true
-      if role.restricted? && !params[:force]
-        render json: { error: "Guests cannot be assigned to restricted roles" }, status: :unprocessable_content
+      # A guest is never on the list of who can fill it
+      if role.narrowed? && !params[:force]
+        render json: { error: "#{guest_name} is not on the list of who can fill #{role.name}.", not_on_list: true }, status: :unprocessable_content
         return
       end
 
@@ -1016,23 +1011,11 @@ module Manage
           category: kind == "break" ? "break" : (source&.category.presence || "performing"),
           quantity: kind == "show_role" ? params[:quantity].to_i.clamp(1, 20) : (source&.quantity || 1),
           position: position,
-          restricted: false,
           standing: kind == "show_role"
         )
 
-        # Copy restriction + eligibilities from an in-show or default-lineup source
-        if source&.restricted? && source.role_eligibilities.any?
-          role.restricted = true
-          role.pending_eligible_member_ids = source.role_eligibilities.map { |e| "#{e.member_type}_#{e.member_id}" }
-        end
-
+        role.fill_like(source) if source
         role.save!
-
-        if role.restricted?
-          source.role_eligibilities.each do |eligibility|
-            role.role_eligibilities.create!(member_type: eligibility.member_type, member_id: eligibility.member_id)
-          end
-        end
 
         # Duplicating an act already in this show carries its performer(s).
         if source && source.show_id == @show.id && params[:carry_cast] != "0"
@@ -1375,57 +1358,25 @@ module Manage
         target_role = existing_roles[key]
         if target_role
           # Update existing role to match source (including quantity and category)
+          target_role.fill_like(source_role)
           target_role.update!(
             position: source_role.position,
             quantity: source_role.quantity,
             category: source_role.category,
-            standing: source_role.standing,
-            restricted: source_role.restricted
+            standing: source_role.standing
           )
-
-          # Sync eligibilities if restricted
-          if source_role.restricted?
-            target_role.role_eligibilities.destroy_all
-            source_role.role_eligibilities.each do |eligibility|
-              target_role.role_eligibilities.create!(
-                member_type: eligibility.member_type,
-                member_id: eligibility.member_id
-              )
-            end
-          else
-            target_role.role_eligibilities.destroy_all
-          end
         else
           # Create new role with all attributes from source
-          eligibilities_to_copy = source_role.restricted? ? source_role.role_eligibilities.to_a : []
-          should_be_restricted = source_role.restricted? && eligibilities_to_copy.any?
-
           new_role = target_show.custom_roles.new(
             name: source_role.name,
             position: source_role.position,
             quantity: source_role.quantity,
             category: source_role.category,
             standing: source_role.standing,
-            restricted: should_be_restricted,
             production: target_show.production
           )
-
-          # Set pending eligible member IDs to pass validation for restricted roles
-          if should_be_restricted
-            new_role.pending_eligible_member_ids = eligibilities_to_copy.map { |e| "#{e.member_type}_#{e.member_id}" }
-          end
-
+          new_role.fill_like(source_role)
           new_role.save!
-
-          # Copy eligibilities after save
-          if should_be_restricted
-            eligibilities_to_copy.each do |eligibility|
-              new_role.role_eligibilities.create!(
-                member_type: eligibility.member_type,
-                member_id: eligibility.member_id
-              )
-            end
-          end
         end
       end
     end
@@ -1858,8 +1809,9 @@ module Manage
     # Build sync info comparing this show's cast with linked shows
     def build_linkage_sync_info(show, linked_shows)
       current_roles = show.available_roles.pluck(:id, :name).to_h
-      # Build role signature including name, quantity, category, standing (show role) and restricted status for comparison
-      current_role_signatures = show.available_roles.pluck(:name, :quantity, :category, :standing, :restricted).map { |r| r.join("|") }.sort
+      # What a role is, for comparing two lineups: its name, how many, its kind, and who can fill it
+      signatures = ->(event) { event.available_roles.includes(:role_eligibilities, :role_casting_labels).map { |r| [ r.name, r.quantity, r.category, r.standing, r.fill_key ].join("|") }.sort }
+      current_role_signatures = signatures.call(show)
 
       sync_info = {
         all_in_sync: true,
@@ -1871,9 +1823,9 @@ module Manage
 
       linked_shows.each do |linked_show|
         linked_roles = linked_show.available_roles.pluck(:id, :name).to_h
-        linked_role_signatures = linked_show.available_roles.pluck(:name, :quantity, :category, :standing, :restricted).map { |r| r.join("|") }.sort
+        linked_role_signatures = signatures.call(linked_show)
 
-        # Check if roles match (by name, quantity, category, and restricted status)
+        # Check if roles match (by name, quantity, kind, and who can fill them)
         roles_match = current_role_signatures == linked_role_signatures
 
         # Check if casts match (comparing assignable keys, normalized by role name)

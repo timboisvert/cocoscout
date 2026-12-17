@@ -30,8 +30,8 @@ module Manage
   #                  "Already in this show" and not pickable, or a badge when
   #                  in_show=badge (an act-based night casts one person twice),
   #                  which names their acts there: "Already doing Act 4"
-  #   role_id        a restricted role: those not approved for it wear
-  #                  "Not approved for this role" (the page asks before
+  #   role_id        a role with a list of who can fill it: those not on it wear
+  #                  "Not on the list for this #{show.act_based? ? 'act' : 'role'}" (the page asks before
   #                  assigning anyway)
   #   exclude        ids (or Type_id keys) already picked or added: "Already
   #                  added" (or exclude_label), not pickable
@@ -142,12 +142,12 @@ module Manage
             else already[key] ||= "Already in this show"
             end
           end
-          if params[:role_id].present? && (role = show.available_roles.find_by(id: params[:role_id])) && role.restricted?
+          if params[:role_id].present? && (role = show.available_roles.find_by(id: params[:role_id])) && role.narrowed?
             members.each do |m|
               next if role.eligible?(m)
 
               locals[:ineligible] << "#{m.class.name}_#{m.id}"
-              badges["#{m.class.name}_#{m.id}"] << "Not approved for this role"
+              badges["#{m.class.name}_#{m.id}"] << "Not on the list for this #{show.act_based? ? 'act' : 'role'}"
             end
           end
           if listing

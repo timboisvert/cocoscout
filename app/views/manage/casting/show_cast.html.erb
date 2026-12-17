@@ -261,7 +261,7 @@
             is_linked = @show.linked?
             linked_count = is_linked ? @linked_shows.count : 0
           %>
-          <div class="px-4 pt-4 <%= @restricted_roles.any? ? 'pb-4 border-b border-gray-200' : 'pb-0' %>" data-controller="cast-filter" data-cast-filter-is-linked-value="<%= is_linked %>" data-cast-filter-linked-count-value="<%= linked_count %>">
+          <div class="px-4 pt-4 <%= @narrowed_roles.any? ? 'pb-4 border-b border-gray-200' : 'pb-0' %>" data-controller="cast-filter" data-cast-filter-is-linked-value="<%= is_linked %>" data-cast-filter-linked-count-value="<%= linked_count %>">
             <!-- Availability Filter -->
             <% if is_linked && linked_count > 0 %>
               <%# Linked shows: Show Fully Available / Unavailable / All filters %>
@@ -335,16 +335,16 @@
               ] %>
             <% end %>
 
-            <% if @restricted_roles.any? %>
+            <% if @narrowed_roles.any? %>
               <!-- Restricted Role Filter -->
               <div class="mt-2 flex items-center gap-2">
-                <label class="text-xs text-gray-500 whitespace-nowrap">Eligible for:</label>
+                <label class="text-xs text-gray-500 whitespace-nowrap">Who can fill:</label>
                 <select data-action="change->cast-filter#filterByRole"
                         data-cast-filter-target="roleFilter"
                         data-eligible-by-role='<%= @eligible_by_role_id.to_json %>'
                         class="flex-1 rounded-md border border-gray-300 px-2 py-1 text-sm focus:border-pink-500 focus:ring-pink-500">
                   <option value="">All <%= unit_plural.capitalize %></option>
-                  <% @restricted_roles.each do |role| %>
+                  <% @narrowed_roles.each do |role| %>
                     <option value="<%= role.id %>"><%= role_display_name(role, lineup_nums, show: @show) %></option>
                   <% end %>
                 </select>
@@ -484,7 +484,7 @@
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-5 h-5 text-amber-500">
               <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
             </svg>
-            Not Approved for This <%= unit_title %>
+            Not on the list for this <%= unit %>
           </h2>
           <button type="button" data-action="click->drop-role#closeRestrictedWarningModal" class="text-gray-400 hover:text-gray-600 p-1 cursor-pointer">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-6 h-6">
@@ -496,12 +496,12 @@
         <div class="p-6">
           <p class="text-sm text-gray-600 mb-4">
             <span data-drop-role-target="restrictedWarningPersonName" class="font-medium text-gray-900"></span>
-            is not approved for <%= "the role" unless @show.act_based? %>
+            is not on the list of who can fill
             <span data-drop-role-target="restrictedWarningRoleName" class="font-medium text-gray-900"></span>.
           </p>
 
           <div class="bg-gray-50 rounded-lg p-3 mb-4">
-            <p class="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2">Approved for this <%= unit %>:</p>
+            <p class="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2">Who can fill it:</p>
             <div data-drop-role-target="restrictedWarningEligibleList" class="text-sm text-gray-700">
               <!-- Filled by JS -->
             </div>
@@ -574,15 +574,15 @@
             </div>
           </div>
 
-          <%# Eligibility warning - shown when person isn't eligible for restricted role %>
+          <%# Eligibility warning - shown when they aren't on the list of who can fill it %>
           <div data-drop-role-target="replaceEligibilityWarning" class="hidden mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg">
             <div class="flex items-start gap-2">
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-5 h-5 text-amber-500 flex-shrink-0 mt-0.5">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
               </svg>
               <div>
-                <p class="text-sm font-medium text-amber-800">Not eligible for this restricted <%= unit %></p>
-                <p class="text-xs text-amber-600 mt-0.5"><span data-drop-role-target="replaceNewPersonNameWarning">This person</span> isn't on the approved list.</p>
+                <p class="text-sm font-medium text-amber-800">Not on the list for this <%= unit %></p>
+                <p class="text-xs text-amber-600 mt-0.5"><span data-drop-role-target="replaceNewPersonNameWarning">This person</span> is not on the list of who can fill it.</p>
               </div>
             </div>
           </div>

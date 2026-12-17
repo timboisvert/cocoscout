@@ -6,18 +6,14 @@ module Manage
   class CastingSettingsController < ManageController
     include CastingHelper
 
-    # Two sections, in the order the questions come (Tim, 2026-11-18, after the
-    # first four read as a mess), and the way to a page of its own:
+    # One section, and the way to two pages of their own:
     #
-    #   general      "Casting": are people cast in it, where they come from,
-    #                which dates are cast, attendance
-    #   roles        roles or acts, then the roles (the lineup, for acts)
-    #   Who you cast from  (CastFromController)
-    SECTIONS = %w[general roles].freeze
-    SECTION_LABELS = {
-      "general" => "Casting",
-      "roles" => "Roles"
-    }.freeze
+    #   general            "Casting": are people cast in it, where they come
+    #                      from, roles or acts, which dates are cast, attendance
+    #   Roles, or Running order  (RolesController)
+    #   Who you cast from        (CastFromController)
+    SECTIONS = %w[general].freeze
+    SECTION_LABELS = { "general" => "Casting" }.freeze
     DEFAULT_SECTION = "general"
     # Addresses the older tabs had: each lands on the tab that holds it now
     # ("dates" at its card).
@@ -42,9 +38,7 @@ module Manage
           CastingModeConverter.to_roles!(@production)
         end
 
-        # Back to the tab the card is on.
-        back = params[:section].to_s.in?(SECTIONS - [ DEFAULT_SECTION ]) ? manage_casting_settings_section_path(production_id: @production, section: params[:section]) : manage_casting_settings_path(@production)
-        redirect_to back, notice: "Casting settings updated."
+        redirect_to manage_casting_settings_path(@production), notice: "Casting settings updated."
       else
         @section = DEFAULT_SECTION
         load_section_data
@@ -96,35 +90,27 @@ module Manage
       SECTIONS.map do |key|
         { key: key, label: section_label(key),
           path: manage_casting_settings_section_path(production_id: @production, section: key) }
-      end + [ { key: "cast_from", label: "Who you cast from", path: manage_casting_talent_pool_path(@production) } ]
+      end + [ { key: "roles", label: helpers.casting_structure_label(@production), path: manage_casting_order_path(@production) },
+              { key: "cast_from", label: "Who you cast from", path: manage_casting_talent_pool_path(@production) } ]
     end
     helper_method :sections
 
-    # The roles section is the "Lineup" in an act-based production.
-    def section_label(key)
-      return casting_structure_label(@production) if key == "roles"
-
-      SECTION_LABELS[key]
-    end
+    def section_label(key) = SECTION_LABELS[key]
     helper_method :section_label
 
     def set_section
       @section = params[:section].presence || DEFAULT_SECTION
       return if @section.in?(SECTIONS)
       return redirect_to(manage_casting_talent_pool_path(@production)) if @section == "talent_pool"
+      return redirect_to(manage_casting_order_path(@production)) if @section == "roles"
 
       redirect_to manage_casting_settings_path(@production, MOVED_SECTIONS.fetch(@section, {}))
     end
 
     # Each tab loads only what it draws.
     def load_section_data
-      case @section
-      when "general"
-        @dates = CastingAnswer.upcoming(@production).includes(:location, :location_space, linked_show: { production: :organization }).to_a
-        @cast_ids = CastingAnswer.cast_show_ids(@production).to_set
-      when "roles"
-        load_roles_data
-      end
+      @dates = CastingAnswer.upcoming(@production).includes(:location, :location_space, linked_show: { production: :organization }).to_a
+      @cast_ids = CastingAnswer.cast_show_ids(@production).to_set
     end
 
     def set_production
@@ -134,16 +120,6 @@ module Manage
       end
       @production = Current.organization.productions.find(params[:production_id])
       sync_current_production(@production)
-    end
-
-    def load_roles_data
-      @roles = @production.roles.order(:position, :created_at)
-      @role = @production.roles.new
-      load_talent_pool_members_for_roles
-    end
-
-    def load_talent_pool_members_for_roles
-      @talent_pool_members = @production.cast_from_people.includes(profile_headshots: { image_attachment: :blob }).sort_by(&:name)
     end
 
     def casting_settings_params

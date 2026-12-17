@@ -16,14 +16,16 @@ RSpec.describe "Manage::CastingSettings", type: :request do
 
     expect(response).to have_http_status(:ok)
     expect(response.body).to include("Casting in this production", "Who you cast from")
-    expect(response.body).to include(manage_casting_settings_section_path(production_id: production, section: "roles"))
+    expect(response.body).to include(manage_casting_order_path(production))
     expect(response.body).to include(manage_casting_talent_pool_path(production))
   end
 
-  it "renders the roles section" do
+  it "sends the old roles section to the page the roles are on now" do
     production.roles.create!(name: "Host")
-
     get manage_casting_settings_section_path(production_id: production, section: "roles")
+    expect(response).to redirect_to(manage_casting_order_path(production))
+
+    get manage_casting_order_path(production)
 
     expect(response).to have_http_status(:ok)
     expect(response.body).to include("Host")
@@ -42,8 +44,8 @@ RSpec.describe "Manage::CastingSettings", type: :request do
   end
 
   describe "casting style" do
-    it "offers the roles / acts choice at the top of the Roles tab" do
-      get manage_casting_settings_section_path(production_id: production, section: "roles")
+    it "offers the roles / acts choice in Casting Settings" do
+      get manage_casting_settings_path(production)
 
       expect(response.body).to include("Roles or acts")
       expect(response.body).to include('name="production[casting_mode]"')
@@ -86,12 +88,11 @@ RSpec.describe "Manage::CastingSettings", type: :request do
 
       it "then lists the numbered acts, by name, on the Lineup tab" do
         patch manage_casting_settings_path(production), params: { production: { casting_mode: "act_based" } }
-        get manage_casting_settings_section_path(production_id: production, section: "roles")
+        get manage_casting_order_path(production)
 
         expect(response).to have_http_status(:ok)
-        expect(response.body.scan(/tabular-nums">\s*(\d+)\s*</).flatten).to eq(%w[1 2 3 4])
+        expect(response.body.scan(/tabular-nums">(\d+)</).flatten).to eq(%w[1 2 3 4])
         expect(response.body.scan(/data-role-name="([^"]+)"/).flatten).to eq(%w[Dancer Dancer Dancer Host])
-        expect(response.body).not_to include("slots</span>")
       end
 
       it "switching back to roles folds the Dancer acts into Dancer ×3 again, everyone in a slot, and role edits work" do
@@ -110,9 +111,8 @@ RSpec.describe "Manage::CastingSettings", type: :request do
 
         # a role-based lineup holds one role per name, so renaming and reordering validate again
         patch manage_update_casting_role_path(production, dancer), params: { role: { name: "Dancer", quantity: 3, category: "performing" } }
-        expect(response).to redirect_to(manage_casting_settings_section_path(production_id: production, section: "roles"))
+        expect(response).to redirect_to(manage_casting_order_path(production))
         expect(flash[:alert]).to be_nil
-        expect(flash[:notice]).to eq("Role was successfully updated")
       end
 
       it "an act lineup whose repeated names aren't in a row gets suffixed names back in role mode" do
@@ -141,16 +141,17 @@ RSpec.describe "Manage::CastingSettings", type: :request do
       expect(production.reload).to be_role_based
     end
 
-    it "labels the roles section Default Lineup for an act-based production" do
+    it "calls the roles page Running order for an act-based production" do
       production.update!(casting_mode: "act_based")
 
-      get manage_casting_settings_section_path(production_id: production, section: "roles")
+      get manage_casting_order_path(production)
 
       expect(response).to have_http_status(:ok)
-      expect(response.body).to match(%r{>\s*Default Lineup\s*</span>\s*</a>})
-      expect(response.body).to include("Add intermission")
-      expect(response.body).to include("Add Act")
-      expect(response.body).not_to include("Add Role")
+      expect(response.body).to include("Running order", "Intermission", "Show role", "Add an act")
+      expect(response.body).not_to include("Add a role")
+
+      get manage_casting_settings_path(production)
+      expect(response.body).to match(%r{>\s*Running order\s*</span>\s*</a>})
     end
 
     it "numbers acts and shows intermissions as dividers" do
@@ -159,23 +160,23 @@ RSpec.describe "Manage::CastingSettings", type: :request do
       production.roles.create!(name: "Intermission", category: "break", position: 1)
       production.roles.create!(name: "Magic", position: 2)
 
-      get manage_casting_settings_section_path(production_id: production, section: "roles")
+      get manage_casting_order_path(production)
 
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("Remove intermission?")
-      expect(response.body.scan(/tabular-nums">\s*(\d+)\s*</).flatten).to eq(%w[1 2])
+      expect(response.body).to include("Delete Intermission?")
+      expect(response.body.scan(/tabular-nums">(\d+)</).flatten).to eq(%w[1 2])
     end
 
     it "creates an intermission as a break in an act-based production" do
       production.update!(casting_mode: "act_based")
 
       post manage_create_casting_role_path(production),
-           params: { role: { name: "Intermission", category: "break", quantity: "3", restricted: "1" } }
+           params: { role: { name: "Intermission", category: "break", quantity: "3" }, fill: "does", does: [ "Magic" ] }
 
       role = production.roles.find_by(name: "Intermission")
       expect(role.category).to eq("break")
       expect(role.quantity).to eq(1)
-      expect(role).not_to be_restricted
+      expect(role).not_to be_narrowed
     end
 
     it "turns a break into a performing role in a role-based production" do
@@ -187,12 +188,14 @@ RSpec.describe "Manage::CastingSettings", type: :request do
       expect(role.quantity).to eq(2)
     end
 
-    it "keeps the roles section labelled Roles for a role-based production" do
-      get manage_casting_settings_section_path(production_id: production, section: "roles")
+    it "calls the roles page Roles for a role-based production" do
+      get manage_casting_order_path(production)
 
+      expect(response.body).to include("Add a role")
+      expect(response.body).not_to include("Intermission", "Show role")
+
+      get manage_casting_settings_path(production)
       expect(response.body).to match(%r{>\s*Roles\s*</span>\s*</a>})
-      expect(response.body).to include("Add Role")
-      expect(response.body).not_to include("Add intermission")
     end
 
     # The line of prose above the tabs is gone (Tim, 2026-11-18: "Why is
@@ -238,8 +241,8 @@ RSpec.describe "Manage::CastingSettings", type: :request do
       expect(response).to have_http_status(:ok)
       expect(response.body).to include("Roles &amp; Acts")
       expect(response.body).to include("Choose a production to manage its roles or lineup and casting settings")
-      expect(response.body).to include(manage_casting_settings_section_path(production_id: production, section: "roles"))
-      expect(response.body).to include(manage_casting_settings_section_path(production_id: act_production, section: "roles"))
+      expect(response.body).to include(manage_casting_order_path(production))
+      expect(response.body).to include(manage_casting_order_path(act_production))
       expect(response.body).to match(%r{>\s*Acts\s*</span>})
       expect(response.body).to match(%r{>\s*Roles\s*</span>})
       # The lineup keeps its running order, the intermission as a divider

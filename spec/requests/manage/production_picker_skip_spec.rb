@@ -45,7 +45,7 @@ RSpec.describe "Production picker skip", type: :request do
 
     it "skips the roles production list" do
       get manage_casting_roles_path
-      expect(response).to redirect_to(manage_casting_settings_section_path(production_id: production, section: "roles"))
+      expect(response).to redirect_to(manage_casting_order_path(production))
     end
   end
 

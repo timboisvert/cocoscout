@@ -81,11 +81,9 @@ class CastingTableCell
     @conflicts ||= CastingConflicts.for_member(show: show, assignable: member)
   end
 
-  # Whether a restricted role will take this member. Advisory: the board warns
+  # Whether this member is on the list of who can fill the role. Advisory: the board warns
   # and lets you through, and so does this.
   def eligible_for?(role)
-    return true unless role.restricted?
-
     role.eligible?(member)
   end
 

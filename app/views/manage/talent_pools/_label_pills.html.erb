@@ -1,7 +1,7 @@
 <%# One of the two lists as pills: the chosen ones show, Add brings out the
     rest, and Done puts away the ones that weren't chosen (Tim, 2026-12-17:
     "Done's good"). They follow the lists when those are changed from the form
-    (label_pills_controller). Locals: kind, title, chosen (names), prefix %>
+    (label_pills_controller). Locals: kind, title (or nil), chosen (names), prefix %>
 <%
   pill = ->(name, on, id) {
     tag.label(style: ("display: none" unless on), data: { label_pills_target: "pill" },
@@ -11,7 +11,7 @@
   }
 %>
 <div data-controller="label-pills" data-label-pills-kind-value="<%= kind %>" data-label-pills-prefix-value="<%= prefix %>" data-action="labels-sheet:changed@window->label-pills#changed" class="mt-3">
-  <div class="text-sm font-medium text-gray-700"><%= title %></div>
+  <% if title %><div class="text-sm font-medium text-gray-700"><%= title %></div><% end %>
   <div class="mt-1.5 flex flex-wrap items-center gap-2">
     <% CastingLabel.choices(Current.organization, kind).each_with_index do |name, i| %><%= pill.call(name, chosen.include?(name), "#{prefix}_#{kind}_#{i}") %><% end %>
     <span data-label-pills-target="add"><%= render "shared/button", text: "Add", variant: "secondary", size: "small", icon: "plus", type: :button, data: { action: "click->label-pills#open" } %></span>

@@ -175,7 +175,7 @@
            data-show-roles-modal-roles-url-value="<%= manage_show_roles_path(production, show) %>"
            data-show-roles-modal-copy-url-value="<%= manage_copy_from_production_show_roles_path(production, show) %>"
            data-show-roles-modal-reorder-url-value="<%= manage_reorder_show_roles_path(production, show) %>"
-           data-show-roles-modal-talent-pool-url-value="<%= manage_talent_pool_members_show_roles_path(production, show) %>"
+           data-show-roles-modal-fill-url-value="<%= manage_fill_show_roles_path(production, show) %>"
            data-show-roles-modal-check-assignments-url-value="<%= manage_check_assignments_show_roles_path(production, show) %>"
            data-show-roles-modal-clear-assignments-url-value="<%= manage_clear_assignments_show_roles_path(production, show) %>"
            data-show-roles-modal-toggle-url-value="<%= manage_toggle_custom_roles_show_roles_path(production, show) %>"
@@ -225,11 +225,6 @@
                   <% end %>
                   <span class="inline-flex items-center px-3 py-1 rounded text-sm font-medium bg-gray-100 text-gray-800">
                     <% if act_mode && custom_numbers[role.id] %><span class="mr-1.5 text-pink-600 font-bold"><%= custom_numbers[role.id] %>.</span><% end %><%= role.name %><% if role.quantity > 1 %><span class="ml-1.5 text-gray-400">x <%= role.quantity %></span><% end %>
-                    <% if role.restricted? %>
-                      <svg class="ml-1 w-3.5 h-3.5 text-pink-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" />
-                      </svg>
-                    <% end %>
                   </span>
                 <% end %>
               </div>

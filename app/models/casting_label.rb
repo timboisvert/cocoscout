@@ -20,6 +20,7 @@ class CastingLabel < ApplicationRecord
   has_many :talent_pool_labels, dependent: :destroy
   has_many :talent_pools, through: :talent_pool_labels
   has_many :production_good_fors, dependent: :destroy
+  has_many :role_casting_labels, dependent: :destroy
 
   normalizes :name, with: ->(name) { name.to_s.squish }
 

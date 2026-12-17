@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_17_190100) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_17_210000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -3864,6 +3864,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_190100) do
     t.index ["integration_id"], name: "index_register_pulls_on_integration_id"
   end
 
+  create_table "role_casting_labels", force: :cascade do |t|
+    t.bigint "role_id", null: false
+    t.bigint "casting_label_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["casting_label_id"], name: "index_role_casting_labels_on_casting_label_id"
+    t.index ["role_id", "casting_label_id"], name: "index_role_casting_labels_on_role_id_and_casting_label_id", unique: true
+  end
+
   create_table "role_eligibilities", force: :cascade do |t|
     t.bigint "role_id", null: false
     t.bigint "member_id", null: false
@@ -4154,6 +4163,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_190100) do
     t.datetime "updated_at", null: false
     t.index ["content_template_id"], name: "index_sales_text_versions_on_content_template_id"
     t.index ["user_id"], name: "index_sales_text_versions_on_user_id"
+  end
+
+  create_table "saved_lineups", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.string "name", null: false
+    t.boolean "act_based", default: false, null: false
+    t.jsonb "items", default: [], null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index "organization_id, act_based, lower((name)::text)", name: "index_saved_lineups_on_organization_and_name", unique: true
   end
 
   create_table "seat_chart_labels", force: :cascade do |t|
@@ -7349,6 +7368,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_190100) do
   add_foreign_key "register_days", "locations"
   add_foreign_key "register_days", "organizations"
   add_foreign_key "register_pulls", "integrations"
+  add_foreign_key "role_casting_labels", "casting_labels", on_delete: :cascade
+  add_foreign_key "role_casting_labels", "roles", on_delete: :cascade
   add_foreign_key "role_eligibilities", "roles"
   add_foreign_key "role_vacancies", "roles"
   add_foreign_key "role_vacancies", "shows"
@@ -7374,6 +7395,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_190100) do
   add_foreign_key "sales_tax_schedules", "organizations"
   add_foreign_key "sales_text_versions", "content_templates", on_delete: :cascade
   add_foreign_key "sales_text_versions", "users", on_delete: :nullify
+  add_foreign_key "saved_lineups", "organizations"
   add_foreign_key "seat_chart_labels", "seat_charts"
   add_foreign_key "seat_charts", "location_spaces"
   add_foreign_key "seat_charts", "organizations"

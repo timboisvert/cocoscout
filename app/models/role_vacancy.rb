@@ -35,7 +35,7 @@ class RoleVacancy < ApplicationRecord
 
   # Delegate to role for convenience
   delegate :name, to: :role, prefix: true
-  delegate :restricted?, :eligible_members, :eligible?, to: :role
+  delegate :narrowed?, :eligible_members, :eligible?, to: :role
 
   # Invalidate production dashboard cache when vacancy changes
 

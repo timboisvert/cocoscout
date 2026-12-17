@@ -422,7 +422,7 @@
         <% if @eligible_people.any? || @all_potential_people.any? %>
             <%
               quick_members = @eligible_members.select { |m| @availability_by_key["#{m.class.name}_#{m.id}"] == "available" }
-              quick_members = quick_members.select { |m| @role_eligible_member_keys.include?("#{m.class.name}_#{m.id}") } if @vacancy.restricted?
+              quick_members = quick_members.select { |m| @role_eligible_member_keys.include?("#{m.class.name}_#{m.id}") } if @vacancy.narrowed?
               quick = quick_members.map { |m| v = m.safe_headshot_variant(:thumb); { key: "#{m.class.name}_#{m.id}", name: m.name, initials: m.initials, headshotUrl: (v ? url_for(v) : nil) } }
             %>
           <%= form_with url: manage_send_invitations_casting_vacancy_path(@production, @vacancy), method: :post, class: "space-y-6",
@@ -455,8 +455,8 @@
               </div>
             <% end %>
 
-            <% unless @vacancy.restricted? %>
-              <!-- Selection Mode (unrestricted roles only) -->
+            <% unless @vacancy.narrowed? %>
+              <!-- Selection Mode (only when anyone can fill it) -->
               <div class="mb-4">
                 <label class="block font-semibold mb-2 text-sm">
                   <%= @invitations.any? ? "Select More Recipients:" : "Select Recipients:" %>
@@ -510,12 +510,12 @@
                 </div>
               </div>
             <% else %>
-              <%# A restricted role: the picker marks who isn't approved for it;
-                  "Add all" takes the approved people who are available. %>
+              <%# A list of who can fill it: the picker marks who isn't on it;
+                  "Add all" takes the people on it who are available. %>
               <div class="mb-4">
                 <label class="block font-semibold mb-1 text-sm">Select Recipients:</label>
-                <p class="text-xs text-gray-500 mb-3">People approved for "<%= @vacancy.role.name %>" are listed as such; anyone else in the talent pool can still be invited.</p>
-                <%= render "manage/vacancies/invitee_picks", quick: quick, quick_label: "Add everyone approved and available" %>
+                <p class="text-xs text-gray-500 mb-3">Who can fill <%= @vacancy.role.name %>: <%= role_fill_words(@vacancy.role).then { |words| words[0].downcase + words[1..] } %>. You can still invite anyone else.</p>
+                <%= render "manage/vacancies/invitee_picks", quick: quick, quick_label: "Add everyone who can fill it and is available" %>
               </div>
             <% end %>
 

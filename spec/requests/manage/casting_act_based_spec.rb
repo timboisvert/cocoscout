@@ -336,8 +336,8 @@ RSpec.describe "Manage::Casting act-based board", type: :request do
 
     describe "the production role editor" do
       it "creates a show role from the Type select, keeping its slots" do
-        post manage_create_casting_role_path(production), params: { role: { name: "Usher", category: "show_role", quantity: "3", restricted: "0" } }
-        expect(response).to redirect_to(manage_casting_settings_section_path(production_id: production, section: "roles"))
+        post manage_create_casting_role_path(production), params: { role: { name: "Usher", category: "show_role", quantity: "3" } }
+        expect(response).to redirect_to(manage_casting_order_path(production))
         usher = production.roles.find_by(name: "Usher")
         expect(usher).to be_standing
         expect(usher.category).to eq("performing")
@@ -346,21 +346,20 @@ RSpec.describe "Manage::Casting act-based board", type: :request do
       end
 
       it "turns an act into a show role and back" do
-        patch manage_update_casting_role_path(production, variety), params: { role: { name: "Variety", category: "show_role", quantity: "2", restricted: "0" } }
+        patch manage_update_casting_role_path(production, variety), params: { role: { name: "Variety", category: "show_role", quantity: "2" } }
         expect(variety.reload).to be_standing
         expect(variety.quantity).to eq(2)
 
-        patch manage_update_casting_role_path(production, variety), params: { role: { name: "Variety", category: "performing", quantity: "2", restricted: "0" } }
+        patch manage_update_casting_role_path(production, variety), params: { role: { name: "Variety", category: "performing", quantity: "2" } }
         expect(variety.reload).not_to be_standing
         expect(variety.quantity).to eq(1)
       end
 
-      it "lists show roles after the lineup on the roles tab, with an Add show role button" do
-        get manage_casting_settings_section_path(production_id: production, section: "roles")
+      it "lists show roles ahead of the acts, with no number" do
+        get manage_casting_order_path(production)
         expect(response).to have_http_status(:ok)
-        expect(response.body).to include("Add show role")
-        expect(response.body).to include('data-role-standing="true"')
-        expect(response.body.index("Stage Kitten")).to be > response.body.index('data-role-name="Act 3 · Magic"').to_i
+        names = Nokogiri::HTML(response.body).css("[data-role-id]").map { |row| row["data-role-name"] }
+        expect(names.index("Stage Kitten")).to be < names.index("Magic")
       end
     end
 

@@ -187,8 +187,8 @@
       name: r.name,
       quantity: r.quantity || 1,
       current_count: @role_counts[r.id] || 0,
-      restricted: r.restricted?,
-      eligible_members: r.restricted? ? r.eligible_members.map { |m| { type: m.class.name, id: m.id } } : nil
+      restricted: r.narrowed?,
+      eligible_members: r.narrowed? ? r.eligible_members.map { |m| { type: m.class.name, id: m.id } } : nil
     }},
     sign_up_form: sign_up_form_data
   }.to_json) %>

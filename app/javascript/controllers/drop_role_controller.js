@@ -78,7 +78,7 @@ export default class extends Controller {
         const suppressedErrors = [
             'already fully cast',
             'already assigned to this role',
-            'not eligible for this restricted role'
+            'is not on the list of who can fill'
         ];
         const shouldSuppress = suppressedErrors.some(msg => error.includes(msg));
         if (shouldSuppress) {
@@ -332,7 +332,7 @@ export default class extends Controller {
         if (eligibleNames.length > 0) {
             this.restrictedWarningEligibleListTarget.textContent = eligibleNames.join(", ");
         } else {
-            this.restrictedWarningEligibleListTarget.textContent = "No one is currently approved";
+            this.restrictedWarningEligibleListTarget.textContent = "Nobody this production casts from yet";
         }
 
         // Store assignment data for confirmation
@@ -378,7 +378,7 @@ export default class extends Controller {
         if (sourceRoleId && sourceRoleId !== roleId) {
             this.moveAssignment(productionId, showId, assignableId, sourceRoleId, roleId, assignableType);
         } else if (assignableType === "Guest") {
-            // Handle guest assignment to restricted role
+            // A guest, after the warning
             const guestUrl = `/manage/casting/${productionId}/${showId}/assign_guest_to_role`;
             const guestBody = {
                 role_id: roleId,
@@ -653,7 +653,7 @@ export default class extends Controller {
         const isRestricted = roleElement?.dataset.roleRestricted === "true";
         const assignableId = personId;
 
-        // Check eligibility for restricted roles
+        // Is this person on the list of who can fill it?
         if (isRestricted && roleElement) {
             const isEligible = this.isEligibleForRole(roleElement, personType, assignableId);
             if (!isEligible) {
@@ -955,7 +955,7 @@ export default class extends Controller {
         if (!roleId) return;
         const replaceAssignmentId = this.currentReplaceAssignmentId;
 
-        // A restricted role: the same warning the desktop shows, instead of a
+        // Someone not on its list: the same warning the desktop shows, instead of a
         // refusal the sheet used to swallow (V1.1 plan §6).
         const roleElement = document.querySelector(`[data-role-id="${roleId}"][data-role-restricted="true"]`);
         if (roleElement && !this.isEligibleForRole(roleElement, assignableType, assignableId)) {
@@ -1034,12 +1034,12 @@ export default class extends Controller {
         if (this.isActDrag(event)) return;
         event.preventDefault();
 
-        // Check if this is a restricted role
+        // Does this role have a list of who can fill it?
         const roleElement = event.currentTarget;
         const isRestricted = roleElement.dataset.roleRestricted === "true";
 
         if (isRestricted) {
-            // For restricted roles, show a different visual indicator
+            // It does: show a different visual indicator
             // We can't check eligibility here because dataTransfer data isn't available in dragover
             // The actual validation happens in assign()
             roleElement.classList.add('ring-2', 'ring-amber-400', 'bg-amber-50');
@@ -1147,7 +1147,7 @@ export default class extends Controller {
                 // Single-person role: Auto-replace
                 const existingAssignment = currentAssignments[0];
                 if (existingAssignment) {
-                    // If restricted and not eligible, show warning first
+                    // Not on the list: show the warning first
                     if (isRestricted && !isEligible) {
                         this.showReplaceModal(roleElement, assignableType, assignableId, sourceRoleId, personName, personInitials, personHeadshotUrl, isEligible, currentAssignments);
                         return;
@@ -1162,7 +1162,7 @@ export default class extends Controller {
             return;
         }
 
-        // Role has space - check eligibility for restricted roles
+        // Role has space - check the list of who can fill it
         if (isRestricted && !isEligible) {
             // Show warning modal instead of rejecting
             this.showRestrictedWarningModal(roleElement, assignableType, assignableId, sourceRoleId);
@@ -1361,7 +1361,7 @@ export default class extends Controller {
         const requestBody = {
             assignment_id: existingAssignmentId,
             role_id: roleId,
-            force: true // Allow non-eligible for restricted roles (user confirmed)
+            force: true // they were told, and said yes
         };
         if (newAssignableType === "Person") {
             requestBody.new_person_id = newAssignableId;
@@ -1400,7 +1400,7 @@ export default class extends Controller {
         return name.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2);
     }
 
-    // Handle click-to-assign for restricted roles
+    // Handle click-to-assign for roles with a list of who can fill them
     assignFromClick(event) {
         event.preventDefault();
         const button = event.currentTarget;

@@ -260,7 +260,7 @@ RSpec.describe "Casting set-up", type: :request do
       tabs = doc.css("nav[aria-label='Settings sections'] a").map { |a| text_of(a) }
       expect(tabs).to eq([ "Casting", "Roles", "Who you cast from" ])
       expect(response.body).not_to include("casts by roles", "casts by acts")
-      expect(doc.css("[data-settings-card]").map { |card| card["data-settings-card"] }).to eq(%w[answer source dates attendance])
+      expect(doc.css("[data-settings-card]").map { |card| card["data-settings-card"] }).to eq(%w[answer source style dates attendance])
     end
 
     # The sections are a list down the side (Tim, 2026-11-20), so there is
@@ -341,13 +341,12 @@ RSpec.describe "Casting set-up", type: :request do
       patch manage_update_casting_settings_path(production), params: { production: { default_attendance_enabled: "0" } }
       expect(production.reload.default_attendance_enabled).to be(false)
 
-      get manage_casting_settings_section_path(production_id: production, section: "roles")
-      expect(doc.css("[data-settings-card]").map { |card| card["data-settings-card"] }).to eq(%w[style roles])
-      expect(text_of(doc.at_css("[data-roles-empty]"))).to include("No roles yet.")
+      get manage_casting_order_path(production)
+      expect(doc.at_css("#role-add")["placeholder"]).to eq("Add a role")
       expect(response.body).not_to include("Next step")
 
-      patch manage_update_casting_settings_path(production), params: { section: "roles", production: { casting_mode: "act_based" } }
-      expect(response).to redirect_to(manage_casting_settings_section_path(production_id: production, section: "roles"))
+      patch manage_update_casting_settings_path(production), params: { production: { casting_mode: "act_based" } }
+      expect(response).to redirect_to(manage_casting_settings_path(production))
       expect(production.reload).to be_act_based
     end
   end
@@ -478,7 +477,7 @@ RSpec.describe "Casting set-up", type: :request do
       production.update!(casting_setup_completed: true)
       note = date_page(show).at_css("[data-show-casting-note='no_roles']")
       expect(text_of(note)).to include("The Holly Problem has no roles yet, so there is nothing to cast on this date.")
-      add = note.at_css("a[href='#{manage_casting_settings_section_path(production_id: production, section: 'roles')}']")
+      add = note.at_css("a[href='#{manage_casting_order_path(production)}']")
       expect(add.text.squish).to eq("Add roles")
       # The date's own casting page is still a press away.
       expect(note.at_css("a[href='#{manage_casting_show_cast_path(production, show)}']").text.squish).to eq("Manage Cast")
@@ -535,11 +534,10 @@ RSpec.describe "Casting set-up", type: :request do
     let!(:show) { create(:show, production: production, date_and_time: 1.week.from_now) }
 
     it "offers no Performing / Technical choice in Casting Settings and labels no role with one" do
-      get manage_casting_settings_section_path(production_id: production, section: "roles")
+      get manage_casting_order_path(production)
       expect(response).to have_http_status(:ok)
 
       expect(doc.at_css("select[name='role[category]']")).to be_nil
-      expect(doc.at_css("[data-role-modal-target='categorySelect']")).to be_nil
       expect(doc.css("label").map { |label| text_of(label) }).not_to include("Category")
       visible = doc.css("span, h3, option").map { |node| text_of(node).downcase }
       expect(visible).not_to include("performing", "technical")
@@ -557,10 +555,10 @@ RSpec.describe "Casting set-up", type: :request do
     end
 
     it "makes every role a plain role, whatever a stale page posts" do
-      post manage_create_casting_role_path(production), params: { role: { name: "Usher", quantity: "2", category: "technical", restricted: "0" } }
+      post manage_create_casting_role_path(production), params: { role: { name: "Usher", quantity: "2", category: "technical" } }
       expect(production.roles.find_by!(name: "Usher")).to have_attributes(quantity: 2, category: "performing")
 
-      patch manage_update_casting_role_path(production, crew), params: { role: { name: "Board Operator", quantity: "1", category: "technical", restricted: "0" } }
+      patch manage_update_casting_role_path(production, crew), params: { role: { name: "Board Operator", quantity: "1", category: "technical" } }
       expect(crew.reload).to have_attributes(name: "Board Operator", category: "performing")
     end
   end

@@ -14,9 +14,9 @@ module CastingHelper
     capitalize ? word.capitalize : word
   end
 
-  # The name of the structure being edited: "Roles" or "Lineup".
+  # The name of the structure being edited: "Roles" or "Running order".
   def casting_structure_label(context)
-    context&.act_based? ? "Default Lineup" : "Roles"
+    context&.act_based? ? "Running order" : "Roles"
   end
 
   # Running-order numbers for a lineup, { role_id => n }, breaks omitted.

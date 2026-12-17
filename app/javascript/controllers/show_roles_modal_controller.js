@@ -4,14 +4,14 @@ export default class extends Controller {
     static targets = [
         "modal", "loading", "emptyState", "rolesListSection", "rolesList",
         "roleForm", "formTitle", "roleNameInput", "roleNameError",
-        "restrictedCheckbox", "eligibleMembersSection", "memberSearchInput", "membersList",
+        "fillSection",
         "saveButtonText", "modalFooter", "customRolesCheckbox", "customRolesContent",
         "deleteConfirmModal", "deleteConfirmMessage", "inlineRolesList", "manageButton",
         "migrationModal", "migrationSubtitle", "migrationLoading", "migrationContent",
         "migrationSummary", "migrationSummaryText", "linkedShowsWarning", "linkedShowsText",
         "autoMappableSection", "autoMappableList", "needsDecisionSection", "needsDecisionList",
         "noAssignmentsMessage", "migrationStats", "migrationExecuteButton", "migrationHint",
-        "quantityInput", "quantitySection", "categorySelect", "typeSection", "fieldsRow", "roleNameLabel", "restrictedSection",
+        "quantityInput", "quantitySection", "categorySelect", "typeSection", "fieldsRow", "roleNameLabel",
         "slotChangeModal", "slotChangeTitle", "slotChangeMessage", "slotChangeList",
         "slotChangeStats", "slotChangeExecuteButton"
     ]
@@ -22,7 +22,7 @@ export default class extends Controller {
         rolesUrl: String,
         copyUrl: String,
         reorderUrl: String,
-        talentPoolUrl: String,
+        fillUrl: String,
         checkAssignmentsUrl: String,
         clearAssignmentsUrl: String,
         toggleUrl: String,
@@ -96,11 +96,7 @@ export default class extends Controller {
         const kind = this.categorySelectTarget.value
         const isBreak = kind === "break"
         const isShowRole = kind === "show_role"
-        if (this.hasRestrictedSectionTarget) this.restrictedSectionTarget.classList.toggle("hidden", isBreak)
-        if (isBreak) {
-            this.restrictedCheckboxTarget.checked = false
-            this.updateEligibleMembersVisibility()
-        }
+        this.fillSectionTarget.classList.toggle("hidden", isBreak)
         if (this.hasQuantitySectionTarget) {
             this.quantitySectionTarget.classList.toggle("hidden", !isShowRole)
             if (!isShowRole && this.hasQuantityInputTarget) this.quantityInputTarget.value = "1"
@@ -131,8 +127,6 @@ export default class extends Controller {
     connect() {
         this.editingRoleId = null
         this.roles = []
-        this.talentPoolMembers = []
-        this.selectedMemberKeys = []
         this.pendingDeleteRoleId = null
         this.pendingToggleTo = null
         this.migrationData = null
@@ -569,12 +563,7 @@ export default class extends Controller {
                 const showRoleText = this.actBased && role.standing ? `<span class="mr-1.5 text-xs text-pink-600 font-medium uppercase tracking-wide">Show role</span>` : ""
                 const quantity = role.quantity || 1
                 const quantityText = quantity > 1 ? `<span class="ml-1.5 text-gray-400">x ${quantity}</span>` : ""
-                const restrictedIcon = role.restricted
-                    ? `<svg class="ml-1 w-3.5 h-3.5 text-pink-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
-                         <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" />
-                       </svg>`
-                    : ""
-                return `<span class="inline-flex items-center px-3 py-1 rounded text-sm font-medium bg-gray-100 text-gray-800">${numberText}${showRoleText}${role.name}${quantityText}${restrictedIcon}</span>`
+                return `<span class="inline-flex items-center px-3 py-1 rounded text-sm font-medium bg-gray-100 text-gray-800">${numberText}${showRoleText}${role.name}${quantityText}</span>`
             }).join("")
 
             this.inlineRolesListTarget.innerHTML = `<div class="flex flex-wrap gap-2">${rolesHtml}</div>`
@@ -590,25 +579,14 @@ export default class extends Controller {
             ? `<span class="flex-shrink-0 w-7 h-7 rounded-md bg-pink-100 text-pink-700 text-sm font-bold flex items-center justify-center" title="Act ${lineupNumber}">${lineupNumber}</span>`
             : ""
 
-        const restrictedBadge = role.restricted
-            ? `<span class="ml-2 inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-yellow-100 text-yellow-800">Restricted</span>`
-            : ""
         const showRoleBadge = this.actBased && role.standing
             ? `<span class="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-pink-50 text-pink-700 border border-pink-200">Show role</span>`
             : ""
         const kindTitle = this.kindLabel(this.kindOf(role))
 
-        const eligibleMembers = role.restricted && role.eligible_members.length > 0
-            ? `<div class="flex items-center gap-1 mt-2">
-                <span class="text-gray-400 mr-1" title="Restricted role">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" />
-                    </svg>
-                </span>
-                ${role.eligible_members.slice(0, 5).map(m => this.memberAvatarTemplate(m)).join("")}
-                ${role.eligible_members.length > 5 ? `<span class="text-xs text-gray-500">+${role.eligible_members.length - 5} more</span>` : ""}
-               </div>`
-            : ""
+        const fillWords = document.createElement("p")
+        fillWords.className = "mt-1 text-sm text-gray-600"
+        fillWords.textContent = role.fill_words || ""
 
         return `
             <div class="p-4 bg-white border border-gray-200 rounded-lg hover:border-gray-400 transition-all flex cursor-move group relative"
@@ -626,9 +604,8 @@ export default class extends Controller {
                         <div class="font-bold text-md flex items-center">
                             ${role.name}${quantity > 1 ? ` <span class="ml-1 text-sm font-normal text-gray-500">(${quantity} slots)</span>` : ''}
                             ${showRoleBadge}
-                            ${restrictedBadge}
                         </div>
-                        ${eligibleMembers}
+                        ${role.fill_words ? fillWords.outerHTML : ""}
                     </div>
                     ${assignmentsText}
                     <div class="flex gap-2 items-center opacity-0 group-hover:opacity-100 transition-opacity">
@@ -670,14 +647,6 @@ export default class extends Controller {
         `
     }
 
-    memberAvatarTemplate(member) {
-        if (member.headshot_url) {
-            return `<img src="${member.headshot_url}" alt="${member.name}" class="w-8 h-8 rounded-lg object-cover" title="${member.name}">`
-        } else {
-            return `<div class="w-8 h-8 rounded-lg bg-gray-200 flex items-center justify-center text-gray-700 font-bold text-xs" title="${member.name}">${member.initials}</div>`
-        }
-    }
-
     // Copy roles from production
     async copyFromProduction() {
         this.showLoading()
@@ -711,13 +680,11 @@ export default class extends Controller {
     showAddForm(event, { category = "performing", defaultName = "" } = {}) {
         this.editingRoleId = null
         this.roleNameInputTarget.value = defaultName
-        this.restrictedCheckboxTarget.checked = false
-        this.selectedMemberKeys = []
         const label = this.kindLabel(category)
         this.formTitleTarget.textContent = `Add ${label}`
         this.saveButtonTextTarget.textContent = `Add ${label}`
         this.hideRoleNameError()
-        this.updateEligibleMembersVisibility()
+        this.loadFill()
 
         // Reset quantity and category fields
         if (this.hasQuantityInputTarget) this.quantityInputTarget.value = "1"
@@ -747,13 +714,11 @@ export default class extends Controller {
 
         this.editingRoleId = roleId
         this.roleNameInputTarget.value = role.name
-        this.restrictedCheckboxTarget.checked = role.restricted
-        this.selectedMemberKeys = role.eligible_member_keys || []
         const label = this.kindLabel(this.kindOf(role))
         this.formTitleTarget.textContent = `Edit ${label}`
         this.saveButtonTextTarget.textContent = `Update ${label}`
         this.hideRoleNameError()
-        this.updateEligibleMembersVisibility()
+        this.loadFill()
 
         // Populate quantity and category fields
         if (this.hasQuantityInputTarget) this.quantityInputTarget.value = role.quantity || 1
@@ -782,88 +747,22 @@ export default class extends Controller {
         this.hideForm()
     }
 
-    // Toggle restricted checkbox
-    toggleRestricted() {
-        this.updateEligibleMembersVisibility()
+    // "Who can fill it?" for the role being changed, or a new one.
+    async loadFill() {
+        const roleId = this.editingRoleId
+        this.fillSectionTarget.innerHTML = ""
+        const response = await fetch(roleId ? `${this.fillUrlValue}?role_id=${roleId}` : this.fillUrlValue, { headers: { "Accept": "text/html" } }).catch(() => null)
+        if (response?.ok && this.editingRoleId === roleId) this.fillSectionTarget.innerHTML = await response.text()
     }
 
-    updateEligibleMembersVisibility() {
-        if (this.restrictedCheckboxTarget.checked) {
-            this.eligibleMembersSectionTarget.classList.remove("hidden")
-            this.loadTalentPoolMembers()
-        } else {
-            this.eligibleMembersSectionTarget.classList.add("hidden")
-        }
-    }
-
-    // Load talent pool members
-    async loadTalentPoolMembers() {
-        if (this.talentPoolMembers.length > 0) {
-            this.renderMembers()
-            return
-        }
-
-        try {
-            const response = await fetch(this.talentPoolUrlValue, {
-                headers: {
-                    "Accept": "application/json",
-                    "X-CSRF-Token": this.csrfToken
-                }
-            })
-            this.talentPoolMembers = await response.json()
-            this.renderMembers()
-        } catch (error) {
-            console.error("Failed to load talent pool members:", error)
-        }
-    }
-
-    renderMembers() {
-        if (this.talentPoolMembers.length === 0) {
-            this.membersListTarget.innerHTML = `<p class="px-3 py-4 text-center text-gray-500 text-sm italic">No cast members in talent pools yet.</p>`
-            return
-        }
-
-        this.membersListTarget.innerHTML = this.talentPoolMembers.map(member => {
-            const checked = this.selectedMemberKeys.includes(member.key) ? "checked" : ""
-            const avatar = member.headshot_url
-                ? `<img src="${member.headshot_url}" alt="${member.name}" class="w-6 h-6 rounded-full object-cover flex-shrink-0">`
-                : `<div class="w-6 h-6 rounded-full bg-gray-200 flex items-center justify-center text-gray-700 font-bold text-[10px] flex-shrink-0">${member.initials}</div>`
-
-            return `
-                <label class="flex items-center gap-2 px-3 py-2 hover:bg-gray-50 cursor-pointer" data-member-name="${member.name.toLowerCase()}">
-                    <input type="checkbox" value="${member.key}" ${checked}
-                           data-action="change->show-roles-modal#memberCheckboxChanged"
-                           class="accent-pink-500 cursor-pointer">
-                    ${avatar}
-                    <span class="text-sm text-gray-700">${member.name}</span>
-                </label>
-            `
-        }).join("")
-    }
-
-    memberCheckboxChanged(event) {
-        const key = event.target.value
-        if (event.target.checked) {
-            if (!this.selectedMemberKeys.includes(key)) {
-                this.selectedMemberKeys.push(key)
-            }
-        } else {
-            this.selectedMemberKeys = this.selectedMemberKeys.filter(k => k !== key)
-        }
-    }
-
-    filterMembers() {
-        const query = this.memberSearchInputTarget.value.toLowerCase()
-        const items = this.membersListTarget.querySelectorAll("[data-member-name]")
-
-        items.forEach(item => {
-            const name = item.dataset.memberName
-            if (name.includes(query)) {
-                item.classList.remove("hidden")
-            } else {
-                item.classList.add("hidden")
-            }
-        })
+    // What was answered. Nothing is sent when it never loaded, and the role
+    // keeps the answer it has.
+    fillAnswer() {
+        const section = this.fillSectionTarget
+        const fill = section.querySelector("input[name='fill']:checked")?.value
+        if (!fill) return {}
+        const values = selector => [...section.querySelectorAll(selector)].map(input => input.value).filter(Boolean)
+        return { fill, does: values("input[name='does[]']:checked"), person_ids: values("input[name='person_ids[]']") }
     }
 
     // Save role
@@ -920,9 +819,7 @@ export default class extends Controller {
 
         // Build the role data
         const roleData = {
-            name: name,
-            restricted: this.restrictedCheckboxTarget.checked,
-            eligible_member_ids: this.restrictedCheckboxTarget.checked ? this.selectedMemberKeys : []
+            name: name
         }
 
         // Add quantity and category
@@ -931,7 +828,7 @@ export default class extends Controller {
             roleData.category = this.categorySelectTarget.value
         }
 
-        const body = { show_role: roleData }
+        const body = { show_role: roleData, ...this.fillAnswer() }
 
         // If we have slot changes with assignments to keep, use the slot_change endpoint instead
         if (keepAssignmentIds !== null && this.editingRoleId) {
@@ -1012,9 +909,7 @@ export default class extends Controller {
     // Update just the name/category fields after a slot change
     async updateRoleFields(name) {
         const roleData = {
-            name: name,
-            restricted: this.restrictedCheckboxTarget.checked,
-            eligible_member_ids: this.restrictedCheckboxTarget.checked ? this.selectedMemberKeys : []
+            name: name
         }
         if (this.hasCategorySelectTarget) {
             roleData.category = this.categorySelectTarget.value
@@ -1028,7 +923,7 @@ export default class extends Controller {
                     "Content-Type": "application/json",
                     "X-CSRF-Token": this.csrfToken
                 },
-                body: JSON.stringify({ show_role: roleData })
+                body: JSON.stringify({ show_role: roleData, ...this.fillAnswer() })
             })
 
             const data = await response.json()

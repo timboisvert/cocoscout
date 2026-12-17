@@ -1015,17 +1015,9 @@ class Show < ApplicationRecord
     copied_from = {}
     runs.each_with_index do |run, index|
       role = run.first
-      # For restricted roles, get the eligibilities to copy
-      eligibilities_to_copy = role.restricted? ? role.role_eligibilities.to_a : []
-
-      # Only mark as restricted if there are actual eligibilities
-      # (a restricted role without eligibilities is invalid)
-      should_be_restricted = role.restricted? && eligibilities_to_copy.any?
-
       new_role = custom_roles.new(
         name: act_based? ? role.name : CastingModeConverter.unique_name(role.name, taken_names),
         position: act_based? ? role.position : index,
-        restricted: should_be_restricted,
         production: production,
         # Multi-person and category fields
         quantity: run.sum(&:quantity),
@@ -1035,22 +1027,8 @@ class Show < ApplicationRecord
         standing: act_based? && role.standing?
       )
 
-      # Set pending eligible member IDs to pass validation for restricted roles
-      if should_be_restricted
-        new_role.pending_eligible_member_ids = eligibilities_to_copy.map { |e| "#{e.member_type}_#{e.member_id}" }
-      end
-
+      new_role.fill_like(role)
       new_role.save!
-
-      # Copy role eligibilities after save
-      if should_be_restricted
-        eligibilities_to_copy.each do |eligibility|
-          new_role.role_eligibilities.create!(
-            member_type: eligibility.member_type,
-            member_id: eligibility.member_id
-          )
-        end
-      end
 
       run.each { |source| copied_from[source.id] = new_role }
     end

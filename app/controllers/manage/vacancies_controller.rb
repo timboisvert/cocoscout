@@ -30,14 +30,14 @@ module Manage
         []
       end
 
-      # Always get everyone the production casts from - even for restricted roles,
-      # users should be able to choose anyone (restrictions are advisory)
+      # Always get everyone the production casts from - even for a role with a list of who can fill it,
+      # users should be able to choose anyone (the list is advice)
       people = @production.cast_from_people.includes(profile_headshots: { image_attachment: :blob })
       all_members = people.to_a
 
-      # Track which members are "role-eligible" for restricted roles (for UI indication)
+      # Track which members are "role-eligible" for a role with a list (for UI indication)
       @role_eligible_member_keys = Set.new
-      if @vacancy.restricted?
+      if @vacancy.narrowed?
         @vacancy.eligible_members.each do |member|
           @role_eligible_member_keys << "#{member.class.name}_#{member.id}"
         end
@@ -60,7 +60,7 @@ module Manage
       @availability_by_key = ShowAvailability.where(show_id: @vacancy.show_id)
                                              .to_h { |a| [ "#{a.available_entity_type}_#{a.available_entity_id}", a.status.to_s ] }
 
-      # Sort: role-eligible first (for restricted roles), then who said they're
+      # Sort: role-eligible first (for a role with a list), then who said they're
       # available for the date (V1.1 plan §4), unavailable at bottom, then by name
       availability_rank = { "available" => 0, "unavailable" => 2 }
       @all_potential_members = all_members.sort_by do |member|
@@ -84,7 +84,7 @@ module Manage
         is_vacated || is_already_cast || is_already_invited
       end
 
-      # For backward compatibility (used in unrestricted roles radio option count)
+      # For backward compatibility (the radio's count when anyone can fill it)
       @eligible_people = @eligible_members
 
       # Get other cast members for display (excluding the person who vacated)
@@ -154,12 +154,12 @@ module Manage
       # Determine which people to invite based on mode
       person_ids = case invite_mode
       when "all"
-        # All talent pool members (not restricted role)
+        # All talent pool members (anyone can fill it)
         @production.cast_from_people
               .where.not(id: (not_invitable + already_cast_ids).uniq)
               .pluck(:id)
       else
-        # "specific" mode or restricted role - use member_ids from form
+        # "specific" mode or a role with a list - use member_ids from form
         # Parse member_ids which are in format "Person_123"
         member_ids = params[:member_ids] || []
         person_ids_from_form = []

@@ -64,11 +64,6 @@ RSpec.describe Role, type: :model do
       expect(role).to respond_to(:eligible_members)
     end
 
-    it 'responds to eligible_people' do
-      role = create(:role)
-      expect(role).to respond_to(:eligible_people)
-    end
-
     it 'defaults restricted to false' do
       role = create(:role)
       expect(role.restricted?).to be false
@@ -176,17 +171,16 @@ RSpec.describe Role, type: :model do
 
       describe '.editor_params' do
         it 'turns a posted show_role category into a standing role with its slots, in act mode' do
-          params = Role.editor_params({ 'name' => 'Stage Kitten', 'quantity' => '2', 'category' => 'show_role', 'restricted' => '0' }, act_based: true)
+          params = Role.editor_params({ 'name' => 'Stage Kitten', 'quantity' => '2', 'category' => 'show_role' }, act_based: true)
           expect(params[:lineup_kind]).to eq('show_role')
           expect(params[:quantity]).to eq('2')
           expect(params).not_to have_key(:category)
         end
 
-        it 'keeps an act to one slot and a break unrestricted' do
+        it 'keeps an act to one slot and a break to one' do
           expect(Role.editor_params({ 'category' => 'performing', 'quantity' => '3' }, act_based: true)[:quantity]).to eq(1)
-          brk = Role.editor_params({ 'category' => 'break', 'quantity' => '3', 'restricted' => '1' }, act_based: true)
+          brk = Role.editor_params({ 'category' => 'break', 'quantity' => '3' }, act_based: true)
           expect(brk[:lineup_kind]).to eq('break')
-          expect(brk[:restricted]).to be(false)
         end
 
         # A role is its name and how many (Tim, 2026-11-18): the Performing /

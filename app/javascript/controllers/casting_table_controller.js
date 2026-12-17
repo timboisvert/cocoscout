@@ -92,13 +92,13 @@ export default class extends Controller {
             return
         }
 
-        // A restricted role the member isn't eligible for still goes through —
+        // A role whose list they aren't on still goes through —
         // the producer's call — but it asks first, in the app's own dialog rather
         // than a browser confirm.
         if (row.dataset.eligible === "false") {
             const ok = await confirmDialog({
-                title: "Not on the eligible list",
-                message: `${row.dataset.roleName} is restricted, and this member isn't on its list. Cast them anyway?`,
+                title: "Not on the list",
+                message: `${row.dataset.roleName} has a list of who can fill it, and this person is not on it. Cast them anyway?`,
                 confirmText: "Cast anyway"
             })
             if (!ok) return

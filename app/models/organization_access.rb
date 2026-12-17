@@ -200,7 +200,7 @@ class OrganizationAccess
     "manage/casting" => "casting", "manage/casting_availability" => "casting", "manage/roles" => "casting", "manage/talent_pools" => "casting",
     "manage/cast_from" => "casting", "manage/casting_labels" => "casting",
     "manage/casting_tables" => "casting", "manage/casting_settings" => "casting", "manage/casting_table_wizard" => "casting",
-    "manage/casting_setup" => "casting", "manage/show_roles" => "casting",
+    "manage/casting_setup" => "casting", "manage/show_roles" => "casting", "manage/saved_lineups" => "casting",
     "manage/signups" => "signups", "manage/sign_up_forms" => "signups", "manage/auditions" => "signups",
     "manage/audition_cycles" => "signups", "manage/audition_requests" => "signups", "manage/audition_sessions" => "signups",
     "manage/sign_up_form_wizard" => "signups", "manage/audition_cycle_wizard" => "signups",

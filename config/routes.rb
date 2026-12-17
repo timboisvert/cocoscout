@@ -1314,7 +1314,7 @@ Rails.application.routes.draw do
     delete "/shows/:production_id/:show_id/roles/:id", to: "show_roles#destroy", as: "destroy_show_role"
     post "/shows/:production_id/:show_id/roles/reorder", to: "show_roles#reorder", as: "reorder_show_roles"
     post "/shows/:production_id/:show_id/roles/copy_from_production", to: "show_roles#copy_from_production", as: "copy_from_production_show_roles"
-    get  "/shows/:production_id/:show_id/roles/talent_pool_members", to: "show_roles#talent_pool_members", as: "talent_pool_members_show_roles"
+    get  "/shows/:production_id/:show_id/roles/fill", to: "show_roles#fill", as: "fill_show_roles"
     get  "/shows/:production_id/:show_id/roles/check_assignments", to: "show_roles#check_assignments", as: "check_assignments_show_roles"
     post "/shows/:production_id/:show_id/roles/clear_assignments", to: "show_roles#clear_assignments", as: "clear_assignments_show_roles"
     post "/shows/:production_id/:show_id/roles/toggle_custom_roles", to: "show_roles#toggle_custom_roles", as: "toggle_custom_roles_show_roles"
@@ -1613,10 +1613,15 @@ Rails.application.routes.draw do
     get  "/casting/:production_id/availability/:id/show_modal", to: "casting_availability#show_modal", as: "show_modal_casting_availability"
 
     # Casting > Roles
+    get "/casting/:production_id/roles", to: "roles#index", as: "casting_order"
+    get "/casting/:production_id/roles/:id/edit", to: "roles#edit", as: "edit_casting_role"
     post "/casting/:production_id/roles", to: "roles#create", as: "create_casting_role"
     patch "/casting/:production_id/roles/:id", to: "roles#update", as: "update_casting_role"
     delete "/casting/:production_id/roles/:id", to: "roles#destroy", as: "destroy_casting_role"
     post "/casting/:production_id/roles/reorder", to: "roles#reorder", as: "reorder_casting_roles"
+    post "/casting/:production_id/saved_lineups", to: "saved_lineups#create", as: "casting_saved_lineups"
+    post "/casting/:production_id/saved_lineups/:id/use", to: "saved_lineups#use", as: "use_casting_saved_lineup"
+    delete "/casting/:production_id/saved_lineups/:id", to: "saved_lineups#destroy", as: "casting_saved_lineup"
 
     # Casting > Talent Pools
     # Who a production casts from (the address is in emails sent before 1.5.2)

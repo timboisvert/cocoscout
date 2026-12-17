@@ -22,6 +22,7 @@ class Organization < ApplicationRecord
   has_many :stripe_balance_transactions, dependent: :nullify
   # "What they do" and "Good for", as this organization's team words them.
   has_many :casting_labels, dependent: :destroy
+  has_many :saved_lineups, dependent: :destroy
   # One pool for every production, or one each, until 1.5.2 gave every pool
   # both questions (TalentPool). The columns go in a later release.
   self.ignored_columns += %w[talent_pool_mode organization_talent_pool_id]

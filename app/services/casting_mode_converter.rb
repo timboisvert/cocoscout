@@ -96,17 +96,14 @@ class CastingModeConverter
   end
 
   # Group a lineup (breaks excluded, in running order) into runs of adjacent
-  # castable roles that read as one role: same name, category, restriction and
-  # eligible members — and the same standing, so a show role never folds into
+  # castable roles that read as one role: same name, category, and who can
+  # fill it — and the same standing, so a show role never folds into
   # a same-named act. Every role of a role-based lineup is its own run.
   # Returns an array of arrays of roles.
   def self.mergeable_runs(roles)
     list = roles.to_a.reject(&:break?)
-    eligibilities = RoleEligibility.where(role_id: list.map(&:id)).group_by(&:role_id)
-    key = lambda do |role|
-      members = role.restricted? ? (eligibilities[role.id] || []).map { |e| [ e.member_type, e.member_id ] }.sort : []
-      [ role.name.to_s.strip, role.category, role.standing?, role.restricted? && members.any?, members ]
-    end
+    ActiveRecord::Associations::Preloader.new(records: list, associations: %i[role_eligibilities role_casting_labels]).call
+    key = ->(role) { [ role.name.to_s.strip, role.category, role.standing?, role.fill_key.last.any? ? role.fill_key : nil ] }
     list.slice_when { |a, b| key.call(a) != key.call(b) }.to_a
   end
 
@@ -258,28 +255,20 @@ class CastingModeConverter
     role.castable? && !role.standing? && role.quantity > 1
   end
 
-  # A new act right after `role`: same name, category, restriction, and
-  # eligible members. Position is settled when the whole order is renumbered.
+  # A new act right after `role`: same name, category, and who can
+  # fill it. Position is settled when the whole order is renumbered.
   def copy_role_as_act(role, show:)
-    eligibilities = role.restricted? ? role.role_eligibilities.to_a : []
-    restricted = role.restricted? && eligibilities.any?
-
     act = Role.new(
       production: @production,
       show: show,
       name: role.name,
       category: role.category,
       quantity: 1,
-      restricted: restricted,
       standing: false,
       position: role.position
     )
-    act.pending_eligible_member_ids = eligibilities.map { |e| "#{e.member_type}_#{e.member_id}" } if restricted
+    act.fill_like(role)
     act.save!
-
-    eligibilities.each do |e|
-      act.role_eligibilities.create!(member_type: e.member_type, member_id: e.member_id)
-    end
     act
   end
 

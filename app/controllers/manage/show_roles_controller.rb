@@ -2,6 +2,9 @@
 
 module Manage
   class ShowRolesController < Manage::ManageController
+    include TalentPoolAccess
+    include RoleFillAnswer
+
     before_action :set_production
     before_action :set_show
     before_action :check_production_access
@@ -25,12 +28,10 @@ module Manage
       max_position = @show.custom_roles.maximum(:position) || -1
       @role.position = max_position + 1
 
-      # Set pending eligible members for validation
-      @role.pending_eligible_member_ids = params.dig(:show_role, :eligible_member_ids)
+      answer_fill(@role)
 
       ActiveRecord::Base.transaction do
         if @role.save
-          update_eligible_members(@role)
           render json: { success: true, role: role_json(@role) }
         else
           render json: { success: false, errors: @role.errors.full_messages }, status: :unprocessable_content
@@ -44,12 +45,11 @@ module Manage
     end
 
     def update
-      # Set pending eligible members for validation
-      @role.pending_eligible_member_ids = params.dig(:show_role, :eligible_member_ids)
+      @role.assign_attributes(role_params)
+      answer_fill(@role)
 
       ActiveRecord::Base.transaction do
-        if @role.update(role_params)
-          update_eligible_members(@role)
+        if @role.save
           render json: { success: true, role: role_json(@role) }
         else
           render json: { success: false, errors: @role.errors.full_messages }, status: :unprocessable_content
@@ -104,21 +104,11 @@ module Manage
       }
     end
 
-    def talent_pool_members
-      people = @production.cast_from_people.includes(profile_headshots: { image_attachment: :blob })
-
-      members = people.to_a.sort_by(&:name)
-
-      render json: members.map { |m|
-        {
-          id: m.id,
-          type: m.class.name,
-          key: "#{m.class.name}_#{m.id}",
-          name: m.name,
-          initials: m.initials,
-          headshot_url: m.safe_headshot_variant(:thumb) ? url_for(m.safe_headshot_variant(:thumb)) : nil
-        }
-      }
+    # "Who can fill it?" for the date's role form, loaded into it: for the
+    # role being changed, or a new one.
+    def fill
+      @role = params[:role_id].present? ? @show.custom_roles.find(params[:role_id]) : @show.custom_roles.new(production: @production)
+      render partial: "manage/roles/fill", locals: { role: @role, sheet: nil }
     end
 
     # Returns current assignments that would be deleted when toggling custom roles
@@ -556,35 +546,8 @@ module Manage
     # right shape for this show's lineup. The show's effective mode decides
     # (it may override the production's).
     def role_params
-      Role.editor_params(params.expect(show_role: [ :name, :restricted, :quantity, :category ]),
+      Role.editor_params(params.expect(show_role: [ :name, :quantity, :category ]),
                          act_based: @show.act_based?)
-    end
-
-    def update_eligible_members(role)
-      eligible_member_ids = params.dig(:show_role, :eligible_member_ids)&.reject(&:blank?) || []
-
-      if role.restricted? && eligible_member_ids.any?
-        new_members = eligible_member_ids.map do |member_key|
-          type, id = member_key.split("_", 2)
-          { member_type: type, member_id: id.to_i }
-        end
-
-        # Remove eligibilities that are no longer selected
-        role.role_eligibilities.each do |eligibility|
-          member_key = { member_type: eligibility.member_type, member_id: eligibility.member_id }
-          eligibility.destroy unless new_members.include?(member_key)
-        end
-
-        # Add new eligibilities
-        existing_keys = role.role_eligibilities.reload.map { |e| { member_type: e.member_type, member_id: e.member_id } }
-        new_members.each do |member|
-          unless existing_keys.include?(member)
-            role.role_eligibilities.create!(member_type: member[:member_type], member_id: member[:member_id])
-          end
-        end
-      else
-        role.role_eligibilities.destroy_all
-      end
     end
 
     def role_json(role)
@@ -592,20 +555,10 @@ module Manage
         id: role.id,
         name: role.name,
         position: role.position,
-        restricted: role.restricted?,
         quantity: role.quantity,
         category: role.category,
         standing: role.standing?,
-        eligible_member_keys: role.role_eligibilities.map { |e| "#{e.member_type}_#{e.member_id}" },
-        eligible_members: role.eligible_members.map { |m|
-          {
-            id: m.id,
-            type: m.class.name,
-            name: m.name,
-            initials: m.initials,
-            headshot_url: m.safe_headshot_variant(:thumb) ? url_for(m.safe_headshot_variant(:thumb)) : nil
-          }
-        },
+        fill_words: (helpers.role_fill_words(role) if role.narrowed?),
         assignments_count: role.show_person_role_assignments.count
       }
     end

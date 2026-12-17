@@ -1,6 +1,9 @@
 # frozen_string_literal: true
 
 class Role < ApplicationRecord
+  # Who can fill it: anyone, people who do one of these, or only people chosen.
+  include RoleFill
+
   # Role categories. performing is every ordinary role. break is a
   # running-order marker such as an intermission in an act-based lineup:
   # never cast, never counted. There used to be a third, technical
@@ -19,7 +22,6 @@ class Role < ApplicationRecord
   has_many :show_person_role_assignments, dependent: :destroy
   has_many :shows, through: :show_person_role_assignments
 
-  has_many :role_eligibilities, dependent: :destroy
   has_many :vacancies, class_name: "RoleVacancy", dependent: :destroy
   # Nullify, never destroy: a cast notification is the evidence someone was
   # told about their spot — it must survive the act being cut so the removal
@@ -68,34 +70,8 @@ class Role < ApplicationRecord
   validates :quantity, presence: true, numericality: { greater_than: 0, less_than_or_equal_to: 100 }
   validates :category, presence: true, inclusion: { in: CATEGORIES }
   validates :system_role_type, inclusion: { in: SYSTEM_ROLE_TYPES, allow_nil: true }
-  validate :restricted_role_has_eligible_members
 
   default_scope { order(position: :asc, created_at: :asc) }
-
-  # Attribute to temporarily store eligible member IDs for validation
-  attr_accessor :pending_eligible_member_ids
-
-  # Returns all eligible members (people) for this role
-  def eligible_members
-    return [] unless restricted?
-
-    person_ids = role_eligibilities.where(member_type: "Person").pluck(:member_id)
-
-    people = Person.where(id: person_ids).includes(profile_headshots: { image_attachment: :blob })
-
-    people.to_a.sort_by(&:name)
-  end
-
-  # Returns just the eligible people (for backward compatibility)
-  def eligible_people
-    Person.where(id: role_eligibilities.where(member_type: "Person").select(:member_id))
-  end
-
-  # Check if a specific member (a person) is eligible
-  def eligible?(member)
-    return true unless restricted?
-    role_eligibilities.exists?(member: member)
-  end
 
   # ---- Act-based lineup support -------------------------------------------
   #
@@ -141,7 +117,7 @@ class Role < ApplicationRecord
   # What a role editor posted, made safe for the lineup it's editing. In an
   # act-based lineup the Type select posts `category` as performing (an act),
   # break (an intermission) or show_role — that becomes lineup_kind, acts and
-  # breaks are one slot, and breaks aren't restricted. A role-based lineup
+  # breaks are one slot. A role-based lineup
   # has no kinds at all: a role is its name and how many (Tim, 2026-11-18;
   # the Performing / Technical choice is gone, crew being Staffing's now).
   # Whatever is posted there is dropped: every role is a plain one.
@@ -156,7 +132,6 @@ class Role < ApplicationRecord
       end
       permitted[:lineup_kind] = kind
       permitted[:quantity] = 1 unless kind == "show_role"
-      permitted[:restricted] = false if kind == "break"
     else
       # An intermission left in a lineup that's now cast by roles becomes a
       # plain role when it's edited, as it always has.
@@ -271,25 +246,5 @@ class Role < ApplicationRecord
     return unless standing? && break?
 
     errors.add(:standing, "an intermission can't be a show role")
-  end
-
-  def restricted_role_has_eligible_members
-    return unless restricted?
-
-    # Check if pending_eligible_member_ids was explicitly set (even to nil or empty array)
-    if instance_variable_defined?(:@pending_eligible_member_ids)
-      non_blank_ids = Array(pending_eligible_member_ids).reject(&:blank?)
-      if non_blank_ids.empty?
-        errors.add(:base, "Restricted roles must have at least one eligible person")
-      end
-    elsif persisted?
-      # For existing roles without pending updates, check existing eligibilities
-      if role_eligibilities.empty?
-        errors.add(:base, "Restricted roles must have at least one eligible person")
-      end
-    else
-      # New restricted role without pending members
-      errors.add(:base, "Restricted roles must have at least one eligible person")
-    end
   end
 end

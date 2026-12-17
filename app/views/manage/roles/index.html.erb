@@ -1,0 +1,67 @@
+<% acts = @production.act_based? %>
+<% content_for :title, casting_structure_label(@production) %>
+<%
+  links = []
+  if @change
+    opens = ->(id) { { controller: "modal", action: "click->modal#open", modal_id: id } }
+    links << { text: acts ? "Use a saved lineup" : "Use saved roles", variant: "secondary", type: :button, data: opens.call("use-lineup") } if @saved_lineups.any?
+    links << { text: acts ? "Save as a lineup to reuse" : "Save these roles to reuse", variant: "secondary", type: :button, data: opens.call("save-lineup") } if @roles.any?
+  end
+%>
+<div class="w-full" data-controller="role-editor" data-role-editor-order-url-value="<%= manage_reorder_casting_roles_path(@production) %>"
+     data-role-editor-create-url-value="<%= manage_create_casting_role_path(@production) %>">
+  <%= render partial: "shared/notice", locals: { notice: notice } %>
+  <%= render partial: "shared/top_menu", locals: {
+    breadcrumbs: [ [ "Casting", manage_casting_path ], [ @production.name, manage_casting_production_path(@production) ] ],
+    text: casting_structure_label(@production), links: links
+  } %>
+
+  <div data-role-editor-target="order"><%= render "manage/roles/order", production: @production %></div>
+
+  <% if @change %>
+    <%= render layout: "shared/sheet", locals: { id: "role-sheet", title: "", footer: safe_join([
+          render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }),
+          render("shared/button", text: "Save", variant: "primary", size: "medium", type: :submit, form_id: "role-form") ]), size: "lg" } do %>
+      <div data-role-editor-target="window" class="min-h-[12rem]"></div>
+    <% end %>
+    <%= render "manage/casting_labels/sheets" if can_change_shared_pools? %>
+
+    <%= render layout: "shared/sheet", locals: { id: "save-lineup", title: acts ? "Save as a lineup to reuse" : "Save these roles to reuse", footer: safe_join([
+          render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }),
+          render("shared/button", text: "Save", variant: "primary", size: "medium", type: :submit, form_id: "save-lineup-form") ]) } do %>
+      <%= form_with url: manage_casting_saved_lineups_path(@production), method: :post, id: "save-lineup-form" do %>
+        <p class="mb-4 text-[15px] text-gray-700">You can use it on any production cast by <%= acts ? "acts" : "roles" %>. It keeps every name, the order, and who can fill each one. It does not keep who is cast.</p>
+        <label for="lineup_name" class="block text-sm font-medium text-gray-700 mb-1.5">Name</label>
+        <%= text_field_tag :name, @production.name.truncate(80), id: "lineup_name", required: true, maxlength: 80,
+              class: "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" %>
+        <% if @saved_lineups.any? %><p class="mt-2 text-sm text-gray-600">A name you have used before replaces the one saved under it.</p><% end %>
+      <% end %>
+    <% end %>
+
+    <% if @saved_lineups.any? %>
+      <%= render layout: "shared/sheet", locals: { id: "use-lineup", title: acts ? "Use a saved lineup" : "Use saved roles" } do %>
+        <% if @roles.any? %><p class="mb-4 text-[15px] text-gray-700">It is added after what is here now. Nothing here changes.</p><% end %>
+        <div class="rounded-xl border border-gray-200 divide-y divide-gray-200">
+          <% @saved_lineups.each do |lineup| %>
+            <div class="flex items-center gap-2 pr-3">
+              <%= button_to manage_use_casting_saved_lineup_path(@production, lineup), form_class: "min-w-0 flex-1",
+                    class: "flex w-full items-center gap-3 px-4 py-3 text-left cursor-pointer hover:bg-gray-50 rounded-xl" do %>
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate text-[15px] font-medium text-gray-900"><%= lineup.name %></span>
+                  <span class="block text-sm text-gray-600"><%= names_in_short(lineup.acts.map { |item| item["name"] }) %></span>
+                </span>
+                <svg class="h-5 w-5 flex-none text-gray-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m7-7H5"/></svg>
+              <% end %>
+              <%= render "shared/row_actions", id: "lineup-#{lineup.id}", title: lineup.name,
+                    remove: { text: "Delete", data: { controller: "modal", action: "click->modal#open", modal_id: "delete-lineup-#{lineup.id}", modal_close_id: "use-lineup" } } %>
+            </div>
+          <% end %>
+        </div>
+      <% end %>
+      <% @saved_lineups.each do |lineup| %>
+        <%= render "shared/confirm_modal", id: "delete-lineup-#{lineup.id}", title: "Delete #{lineup.name}?", message: "The productions that used it do not change.",
+              confirm_text: "Delete", url: manage_casting_saved_lineup_path(@production, lineup), method: :delete %>
+      <% end %>
+    <% end %>
+  <% end %>
+</div>
