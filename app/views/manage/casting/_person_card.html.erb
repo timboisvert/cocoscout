@@ -4,21 +4,19 @@
   label = role_display_name(@role, lineup_numbers(@show.available_roles.to_a, show: @show), show: @show)
   about = @person.city.presence.to_s
   section = "border-t border-gray-200 px-4.5 py-3.5"
-  items = [ { text: "Open in Contacts", path: manage_person_path(@person) } ]
 %>
 <section class="flex w-full flex-col border border-gray-200 bg-white shadow-xl max-lg:max-h-[88dvh] max-lg:overflow-hidden max-lg:rounded-t-2xl lg:rounded-xl" data-person-card data-person-id="<%= @person.id %>">
   <div class="min-h-0 flex-1 max-lg:overflow-y-auto max-lg:overscroll-contain">
     <div class="flex items-start gap-3.5 px-4.5 py-4">
       <%= face_for(@person, size: 14) %>
       <div class="min-w-0 flex-1">
-        <h2 class="text-lg font-semibold text-gray-900" tabindex="-1"><%= @person.name %></h2>
+        <h2 class="text-lg font-semibold text-gray-900 outline-none" tabindex="-1"><%= link_to @person.name, manage_person_path(@person), target: "_blank", rel: "noopener", title: "Open #{@person.name} in Contacts, in a new tab", class: "hover:text-pink-600 hover:underline focus:outline-none focus-visible:underline" %></h2>
         <% if about.present? %><p class="text-[15px] text-gray-600"><%= about %></p><% end %>
         <div class="mt-1.5 flex flex-wrap gap-1.5"><%= board_pill(@choice.available? ? "Available" : (@choice.unavailable? ? "Unavailable" : "No answer"), good: @choice.available?) %></div>
         <% if @choice.note %><p class="mt-1 text-sm text-gray-600">Says about this date: “<%= @choice.note %>”</p><% end %>
         <% if @choice.busy %><p class="mt-1 text-sm text-amber-800"><%= @choice.busy.sub("They're already cast", "Already cast") %></p><% end %>
       </div>
       <div class="flex flex-none items-center gap-1">
-        <%= render "shared/action_menu", id: "person-card", title: @person.name, label: "Actions for #{@person.name}", items: items, fixed: true %>
         <button type="button" data-action="click->casting-board#closeCard" aria-label="Close" class="flex h-11 w-11 lg:h-9 lg:w-9 cursor-pointer items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100 hover:text-gray-900"><svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg></button>
       </div>
     </div>

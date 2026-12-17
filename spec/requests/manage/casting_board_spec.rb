@@ -77,6 +77,8 @@ RSpec.describe "The casting board", type: :request do
       expect(words).not_to include("Needed a replacement 1 time")
       tips = page.css("svg circle[data-tip]").map { |dot| dot["data-tip"] }
       expect(tips).to eq([ "#{past.date_and_time.strftime('%A, %B %-d, %Y')} · #{production.name} · Magic. Needed a replacement. Bo Finch replaced them." ])
+      expect(page.at_css("h2 a")["href"]).to eq(manage_person_path(ada))
+      expect(page.text).not_to include("Open in Contacts")
       expect(page.css("button").map { |button| button.text.squish }).to include("Not this person", "Cast as Act 1 · Magic")
     end
 
