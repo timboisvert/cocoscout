@@ -342,7 +342,7 @@ RSpec.describe "Casting set-up", type: :request do
       expect(production.reload.default_attendance_enabled).to be(false)
 
       get manage_casting_order_path(production)
-      expect(doc.at_css("#role-add")["placeholder"]).to eq("Add a role")
+      expect(doc.at_css("[data-action='click->role-editor#openAdd']").text.squish).to eq("Add a role")
       expect(response.body).not_to include("Next step")
 
       patch manage_update_casting_settings_path(production), params: { production: { casting_mode: "act_based" } }

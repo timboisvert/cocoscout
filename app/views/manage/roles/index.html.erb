@@ -9,7 +9,7 @@
   end
 %>
 <div class="w-full" data-controller="role-editor" data-role-editor-order-url-value="<%= manage_reorder_casting_roles_path(@production) %>"
-     data-role-editor-create-url-value="<%= manage_create_casting_role_path(@production) %>">
+     data-role-editor-new-url-value="<%= manage_new_casting_role_path(@production) %>" data-role-editor-create-url-value="<%= manage_create_casting_role_path(@production) %>">
   <%= render partial: "shared/notice", locals: { notice: notice } %>
   <%= render partial: "shared/top_menu", locals: {
     breadcrumbs: [ [ "Casting", manage_casting_path ], [ @production.name, manage_casting_production_path(@production) ] ],
@@ -23,6 +23,14 @@
           render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }),
           render("shared/button", text: "Save", variant: "primary", size: "medium", type: :submit, form_id: "role-form") ]), size: "lg" } do %>
       <div data-role-editor-target="window" class="min-h-[12rem]"></div>
+    <% end %>
+    <%# Which buttons show follows the screen the window is on. %>
+    <%= render layout: "shared/sheet", locals: { id: "add-role-sheet", title: "", footer: safe_join([
+          tag.div(render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, classes: "w-full", data: { action: "click->modal#close" }), data: { add_for: "kind" }),
+          (tag.div(render("shared/button", text: "Back", variant: "secondary", size: "medium", type: :button, classes: "w-full", data: { action: "click->role-editor#backToKind" }), data: { add_for: "details" }, class: "sm:mr-auto", hidden: true) if acts),
+          tag.div(render("shared/button", text: "Save and add another", variant: "secondary", size: "medium", type: :button, classes: "w-full", data: { action: "click->role-editor#addAnother" }), data: { add_for: "details" }, hidden: true),
+          tag.div(render("shared/button", text: "Save", variant: "primary", size: "medium", type: :submit, form_id: "add-role-form", classes: "w-full"), data: { add_for: "details" }, hidden: true) ].compact), size: "lg" } do %>
+      <div data-role-editor-target="addWindow" class="min-h-[12rem]"></div>
     <% end %>
     <%= render "manage/casting_labels/sheets" if can_change_shared_pools? %>
 

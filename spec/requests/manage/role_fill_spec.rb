@@ -58,6 +58,26 @@ RSpec.describe "Who can fill it", type: :request do
     expect(order).to eq(%w[Ringleader Intermission Clown Juggler])
   end
 
+  it "adds an act or a show role from one window, with everything about it at once" do
+    get manage_new_casting_role_path(production), headers: xhr
+    expect(page.css("[data-add-step]").map { |step| step["data-add-step"] }).to eq(%w[kind details])
+    expect(page.at_css("[data-add-step=kind]").text.squish).to include("An act", "A show role")
+    expect(page.at_css("#add-role-form")["hidden"]).to be_present
+
+    post manage_create_casting_role_path(production), params: { role: { name: "Ringleader", category: "show_role", quantity: 2 }, fill: "chosen", person_ids: [ june.id ] }, headers: xhr
+    post manage_create_casting_role_path(production), params: { role: { name: "Clown", category: "performing", quantity: 1 }, fill: "does", does: %w[Clown] }, headers: xhr
+    expect(production.roles.find_by!(name: "Ringleader")).to have_attributes(lineup_kind: "show_role", quantity: 2, fill_rule: "chosen")
+    expect(production.roles.find_by!(name: "Clown")).to have_attributes(lineup_kind: "act", quantity: 1, fill_rule: "does")
+
+    expect { post manage_create_casting_role_path(production), params: { role: { name: "Magic", category: "performing" }, fill: "chosen" }, headers: xhr }.not_to change(Role, :count)
+    expect(response.parsed_body["error"]).to eq("Choose at least one person.")
+
+    production.update!(casting_mode: "role_based")
+    get manage_new_casting_role_path(production), headers: xhr
+    expect(page.css("[data-add-step]").map { |step| step["data-add-step"] }).to eq(%w[details])
+    expect(page.at_css("#add-role-form")["hidden"]).to be_nil
+  end
+
   it "needs an answer to go with the choice, and says which" do
     add("Clown")
     clown = production.roles.first

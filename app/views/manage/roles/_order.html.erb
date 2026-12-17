@@ -13,7 +13,6 @@
     <h2 class="text-lg font-semibold text-gray-900">Every date starts from this</h2>
     <p class="text-[15px] text-gray-600">
       <% if acts %>A date copies it when the date is made, and can then change its own order without changing this one.<% else %>A date can have its own roles without changing these.<% end %>
-      <% if @change %>Enter a name and press Return to add the next <%= acts ? "act" : "role" %>.<% end %>
     </p>
     <p class="mt-2 text-[15px] text-red-700 empty:hidden" data-role-editor-target="failed" role="alert"></p>
   </div>
@@ -89,15 +88,10 @@
 
   <% if @change %>
     <div class="border-t border-gray-200 px-3 py-3">
-      <form data-action="submit->role-editor#add" class="flex flex-wrap items-center gap-2.5 <%= acts ? 'sm:pl-19' : 'sm:pl-10.5' %>">
-        <input type="text" id="role-add" name="role[name]" placeholder="<%= acts ? "Add an act" : "Add a role" %>" aria-label="<%= acts ? "Add an act" : "Add a role" %>" maxlength="120" autocomplete="off" enterkeyhint="done"
-               data-role-editor-target="add" class="w-full sm:w-56 rounded-lg border border-dashed border-pink-600 bg-white px-3 py-2 text-[15px] text-gray-900 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-pink-500">
-        <% if acts %>
-          <%= render "shared/button", text: "Intermission", icon: "plus", variant: "secondary", size: "small", type: :button, data: { action: "click->role-editor#addIntermission" } %>
-          <%= render "shared/button", text: "Show role", icon: "plus", variant: "secondary", size: "small", type: :button, data: { action: "click->role-editor#nameShowRole" } %>
-          <p class="hidden w-full text-sm text-gray-600" data-role-editor-target="showRoleHint">A show role, such as an MC, is cast with the acts and has no place in the order. Enter its name and press Return.</p>
-        <% end %>
-      </form>
+      <div class="flex flex-wrap items-center gap-2.5 <%= acts ? 'sm:pl-19' : 'sm:pl-10.5' %>">
+        <%= render "shared/button", text: acts ? "Add an act or show role" : "Add a role", icon: "plus", variant: "primary", size: "medium", type: :button, data: { action: "click->role-editor#openAdd" } %>
+        <%= render "shared/button", text: "Add an intermission", variant: "secondary", size: "medium", type: :button, data: { action: "click->role-editor#addIntermission" } if acts %>
+      </div>
     </div>
   <% elsif @roles.empty? %>
     <p class="border-t border-gray-200 px-4.5 py-4 text-[15px] text-gray-600">Nothing here yet.</p>

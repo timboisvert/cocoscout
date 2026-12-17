@@ -24,9 +24,15 @@ module Manage
     end
 
     # The production's running order, or its roles: every name edited where
-    # it stands (role_order_editor_controller).
+    # it stands (role_editor_controller).
     def index
       load_order
+    end
+
+    # The window that adds one: an act or a show role, then everything about it.
+    def new
+      @role = @production.roles.new
+      render layout: false
     end
 
     # The window for one role or act: its name, and who can fill it.

@@ -147,7 +147,7 @@ RSpec.describe "Manage::CastingSettings", type: :request do
       get manage_casting_order_path(production)
 
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("Running order", "Intermission", "Show role", "Add an act")
+      expect(response.body).to include("Running order", "Add an act or show role", "Add an intermission")
       expect(response.body).not_to include("Add a role")
 
       get manage_casting_settings_path(production)

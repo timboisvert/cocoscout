@@ -1614,6 +1614,7 @@ Rails.application.routes.draw do
 
     # Casting > Roles
     get "/casting/:production_id/roles", to: "roles#index", as: "casting_order"
+    get "/casting/:production_id/roles/new", to: "roles#new", as: "new_casting_role"
     get "/casting/:production_id/roles/:id/edit", to: "roles#edit", as: "edit_casting_role"
     post "/casting/:production_id/roles", to: "roles#create", as: "create_casting_role"
     patch "/casting/:production_id/roles/:id", to: "roles#update", as: "update_casting_role"
