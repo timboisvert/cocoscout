@@ -1504,20 +1504,13 @@ Rails.application.routes.draw do
 
     # Casting Tables (org-level)
     get  "/casting/tables",              to: "casting_tables#index", as: "casting_tables"
-    get  "/casting/tables/new",          to: "casting_table_wizard#productions", as: "casting_tables_new"
-    post "/casting/tables/new",          to: "casting_table_wizard#save_productions", as: "casting_tables_save_productions"
-    get  "/casting/tables/new/events",   to: "casting_table_wizard#events", as: "casting_tables_events"
-    post "/casting/tables/new/events",   to: "casting_table_wizard#save_events", as: "casting_tables_save_events"
-    get  "/casting/tables/new/members",  to: "casting_table_wizard#members", as: "casting_tables_members"
-    post "/casting/tables/new/members",  to: "casting_table_wizard#save_members", as: "casting_tables_save_members"
-    get  "/casting/tables/new/review",   to: "casting_table_wizard#review", as: "casting_tables_review"
-    post "/casting/tables/new/create",   to: "casting_table_wizard#create_table", as: "casting_tables_create"
-
-    # Casting Table (individual)
+    post "/casting/tables",              to: "casting_tables#create", as: "create_casting_table"
+    get  "/casting/tables/options",      to: "casting_tables#options", as: "casting_table_options"
     get "/casting/tables/:id",           to: "casting_tables#show", as: "casting_table"
     delete "/casting/tables/:id",          to: "casting_tables#destroy"
-    get   "/casting/tables/:id/edit",      to: "casting_tables#edit_events", as: "edit_casting_table"
     patch "/casting/tables/:id",           to: "casting_tables#update", as: "update_casting_table"
+    patch "/casting/tables/:id/contents",  to: "casting_tables#contents", as: "casting_table_contents"
+    get   "/casting/tables/:id/spot",      to: "casting_tables#spot", as: "casting_table_spot"
     get   "/casting/tables/:id/cell",      to: "casting_tables#cell", as: "casting_table_cell"
     post  "/casting/tables/:id/assign",    to: "casting_tables#assign", as: "casting_table_assign"
     delete "/casting/tables/:id/unassign", to: "casting_tables#unassign", as: "casting_table_unassign"
@@ -1526,11 +1519,7 @@ Rails.application.routes.draw do
     post  "/casting/tables/:id/resend_notifications", to: "casting_tables#resend_notifications", as: "casting_table_resend_notifications"
 
     # Casting Table - Edit Members (separate tab)
-    get   "/casting/tables/:id/edit/members", to: "casting_tables#edit_members", as: "casting_table_edit_members"
-    post  "/casting/tables/:id/add_event",    to: "casting_tables#add_event", as: "casting_table_add_event"
-    delete "/casting/tables/:id/remove_event/:show_id", to: "casting_tables#remove_event", as: "casting_table_remove_event"
     post "/casting/tables/:id/add_member",   to: "casting_tables#add_member", as: "casting_table_add_member"
-    delete "/casting/tables/:id/remove_member/:memberable_type/:memberable_id", to: "casting_tables#remove_member", as: "casting_table_remove_member"
 
     # Organization-wide Availability (must be before :production_id routes)
     get  "/casting/availability", to: "casting_availability#org_index", as: "org_availability"

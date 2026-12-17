@@ -73,10 +73,8 @@ RSpec.describe "Manage::CastingTables on act-based shows", type: :request do
     it "names the acts in running order, numbered" do
       html = open_cell
 
-      expect(html).to include("Running order")
-      expect(html).to include("Magic").and include("Variety")
-      # The numbers are what the flat list never had.
-      expect(html).to match(/>\s*1\s*</).and match(/>\s*2\s*</)
+      expect(html).to include("Act 1 · Magic", "Act 2 · Variety", "Act 3 · Magic", "Nobody yet")
+      expect(html.index("Act 1 · Magic")).to be < html.index("Act 2 · Variety")
     end
 
     it "shows intermissions as dividers, not something to cast" do
@@ -88,7 +86,11 @@ RSpec.describe "Manage::CastingTables on act-based shows", type: :request do
     end
 
     it "keeps show roles in their own section" do
-      expect(open_cell).to include("Show roles").and include("MC")
+      # A show role sits first, with no act number
+      html = open_cell
+      expect(html).to include("MC")
+      expect(html).not_to match(/Act \d · MC/)
+      expect(html.index(">MC<")).to be < html.index("Act 1 · Magic")
     end
 
     it "says who else is already in each slot" do
@@ -97,7 +99,6 @@ RSpec.describe "Manage::CastingTables on act-based shows", type: :request do
       html = open_cell(ada)
 
       expect(html).to include("Bo Player")
-      expect(html).to include("Also in this show")
     end
 
     it "says what this member already holds" do
@@ -105,8 +106,7 @@ RSpec.describe "Manage::CastingTables on act-based shows", type: :request do
 
       html = open_cell(ada)
 
-      expect(html).to include("Has")
-      expect(html).to include("Act 2 · Variety")
+      expect(html).to include("Act 2 · Variety", 'aria-checked="true"')
     end
   end
 
@@ -128,7 +128,8 @@ RSpec.describe "Manage::CastingTables on act-based shows", type: :request do
       assign!(role_named("Magic", ordinal: 2))
 
       body = JSON.parse(response.body)
-      expect(body["cell_html"]).to include("Acts 1, 3")
+      expect(body["square_html"]).to include("Acts 1, 3", "bg-pink-600")
+      expect(body).to include("head" => "2 of 4", "full" => false, "times" => 2, "tally" => "2 of 4 spots cast, 2 of them here")
     end
 
     it "refuses to cast an intermission" do
@@ -172,7 +173,7 @@ RSpec.describe "Manage::CastingTables on act-based shows", type: :request do
       expect(response).to have_http_status(:ok)
       # An unquoted data-action containing ">" ended the tag early and printed
       # "casting-table#openRoleSelector>" into every cell.
-      expect(response.body).to include('data-action="click-&gt;casting-table#openRoleSelector"')
+      expect(response.body).to include('data-action="click->casting-table#open"')
       expect(response.body).not_to match(/data-action=click-/)
     end
 
@@ -181,7 +182,8 @@ RSpec.describe "Manage::CastingTables on act-based shows", type: :request do
 
       expect(response).to have_http_status(:ok)
       # Magic, Variety, Magic, MC — four castable slots, not five.
-      expect(response.body).to include("0/4")
+      expect(Nokogiri::HTML(response.body).at_css("[data-head='#{show.id}']").text).to eq("0 of 4")
+      expect(response.body).to include("0 of 4 spots cast")
     end
 
     it "agrees with Show#fully_cast? once every castable slot is taken" do
@@ -191,9 +193,7 @@ RSpec.describe "Manage::CastingTables on act-based shows", type: :request do
       end
 
       body = JSON.parse(response.body)
-      expect(body["show_fully_cast"]).to be(true)
-      expect(body["show_count"]).to eq(4)
-      expect(body["show_total_slots"]).to eq(4)
+      expect(body).to include("full" => true, "head" => "4 of 4")
     end
   end
 

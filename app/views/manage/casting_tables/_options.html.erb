@@ -1,0 +1,31 @@
+<%# The dates and pools of one production, in the new table window %>
+<div class="grid gap-x-6 gap-y-5 sm:grid-cols-2">
+  <fieldset>
+    <legend class="mb-1.5 text-sm font-medium text-gray-700">Dates</legend>
+    <% if @shows.empty? %><p class="text-[15px] text-gray-600">This production has no upcoming dates to cast.</p><% end %>
+    <div class="max-h-64 space-y-0.5 overflow-y-auto">
+      <% @shows.each do |show| %>
+        <% progress = show.casting_progress %>
+        <label class="flex cursor-pointer items-center gap-3 rounded-lg px-1 py-1.5 hover:bg-gray-50">
+          <%= check_box_tag "show_ids[]", show.id, true, id: "new-table-show-#{show.id}", class: "h-4 w-4 flex-none rounded border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500" %>
+          <span class="min-w-0 flex-1 truncate text-[15px] text-gray-900"><%= show.date_and_time.strftime("%A, %B %-d") %></span>
+          <span class="flex-none text-sm text-gray-600"><%= progress[:filled].zero? ? "Not cast" : "#{progress[:filled]} of #{progress[:total]} cast" %></span>
+        </label>
+      <% end %>
+    </div>
+  </fieldset>
+  <fieldset>
+    <legend class="mb-1.5 text-sm font-medium text-gray-700">People, from this production’s pools</legend>
+    <div class="space-y-0.5">
+      <% @pools.each_with_index do |pool, index| %>
+        <% count = pool.talent_pool_memberships.where(member_type: "Person").count %>
+        <label class="flex cursor-pointer items-center gap-3 rounded-lg px-1 py-1.5 hover:bg-gray-50">
+          <%= check_box_tag "pool_ids[]", pool.id, index.zero? || pool.production_id == @production.id, id: "new-table-pool-#{pool.id}", class: "h-4 w-4 flex-none rounded border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500" %>
+          <span class="min-w-0 flex-1 truncate text-[15px] text-gray-900"><%= pool.name.presence || @production.name %></span>
+          <span class="flex-none text-sm text-gray-600"><%= pluralize(count, "person") %></span>
+        </label>
+      <% end %>
+    </div>
+    <p class="mt-3 text-sm text-gray-600">You can add a date or a person on the table at any time.</p>
+  </fieldset>
+</div>

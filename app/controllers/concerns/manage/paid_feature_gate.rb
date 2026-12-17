@@ -39,7 +39,6 @@ module Manage
       "manage/reports" => :reports,
       # Casting Table
       "manage/casting_tables" => :casting_table,
-      "manage/casting_table_wizard" => :casting_table,
       # Performer agreements
       "manage/agreement_templates" => :agreements,
       # Ticketing

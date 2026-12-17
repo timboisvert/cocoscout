@@ -1,0 +1,18 @@
+<%# One square: what this person is doing on this date. Chosen here, already
+    cast, or what they answered. Small squares (zoomed out) show the act's
+    number or the role's first letter. %>
+<%
+  square = board.square(show, person)
+  look = { chosen: "bg-pink-600 text-white hover:bg-pink-700", cast: "bg-slate-700 text-white hover:bg-slate-800",
+           available: "border border-green-200 bg-green-50 text-green-700 hover:border-green-400",
+           unavailable: "bg-[repeating-linear-gradient(135deg,#f3f4f6_0_6px,#e5e7eb_6px_8px)] text-gray-600 hover:text-gray-900",
+           none: "border border-gray-200 bg-white text-gray-700 hover:border-gray-400" }.fetch(square.state)
+  words = "#{person.name}, #{show.date_and_time.strftime('%A, %B %-d')}: #{square.detail}#{'. Also cast somewhere else at this time' if square.busy}"
+%>
+<button type="button" data-square="<%= show.id %>-<%= person.id %>" data-show-id="<%= show.id %>" data-person-id="<%= person.id %>" data-action="click->casting-table#open"
+        title="<%= words %>" aria-label="<%= words %>"
+        class="relative block h-11 w-full cursor-pointer truncate rounded-md px-2 text-sm font-semibold group-data-[compact]/table:h-6 group-data-[compact]/table:rounded group-data-[compact]/table:px-0.5 group-data-[compact]/table:text-xs <%= look %>">
+  <span class="group-data-[compact]/table:hidden <%= 'font-medium' unless square.taken? %>"><%= square.label %></span>
+  <span class="hidden group-data-[compact]/table:inline"><%= square.short %></span>
+  <% if square.busy %><span class="absolute right-0 top-0 h-0 w-0 border-l-[9px] border-t-[9px] border-l-transparent border-t-amber-400 rounded-tr-md" aria-hidden="true"></span><% end %>
+</button>

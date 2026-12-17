@@ -167,4 +167,11 @@ module CastingHelper
     initials = who.is_a?(String) ? who.split.values_at(0, -1).uniq.map { |word| word.to_s[0] }.join.upcase : who.initials
     tag.span(initials, class: "#{classes} flex items-center justify-center bg-gray-200 font-bold text-gray-600", "aria-hidden": true)
   end
+
+  # The table's running total: every spot on its dates, and how many of the
+  # filled ones were chosen on this table.
+  def casting_table_tally(board)
+    here = board.here
+    "#{board.total_filled} of #{board.total_spots} spots cast#{", #{here} of them here" if here.positive?}"
+  end
 end

@@ -606,7 +606,7 @@ module Manage
       @assignments_by_role_id = @assignments.group_by(&:role_id)
       @availability = ShowAvailability.where(show_id: @show.id, available_entity_type: "Person", available_entity_id: people.map(&:id)).index_by(&:available_entity_id)
       @conflicts_by_member = CastingConflicts.busy_map(show: @show, members: people)
-      @open_vacancies = @show.linked? ? {} : @show.role_vacancies.open.includes(:vacated_by).group_by(&:role_id)
+      @open_vacancies = @show.linked? ? {} : @show.role_vacancies.active.includes(:vacated_by).group_by(&:role_id)
       @cant_make_it = @show.cant_make_it_vacancies_by_assignment
       @notified_keys = @show.notified_assignable_keys
       @progress = @show.casting_progress

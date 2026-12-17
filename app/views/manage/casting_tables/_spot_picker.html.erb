@@ -1,0 +1,29 @@
+<%# On a phone: one spot on one date, and the table's people to choose from,
+    available first. %>
+<%
+  rank = { available: 0, none: 1, unavailable: 2 }
+  listed = board.people.map { |person| [ person, board.square(show, person) ] }.sort_by { |person, square| [ rank.fetch(square.state, 1), person.name.downcase ] }
+%>
+<div>
+  <div class="flex items-start gap-3 px-4 pb-3 pt-4">
+    <div class="min-w-0 flex-1">
+      <p class="text-[15px] font-semibold text-gray-900"><%= role.display_name(number: board.numbers(show)[role.id], show: show) %></p>
+      <p class="text-sm text-gray-600"><%= show.date_and_time.strftime("%A, %B %-d") %></p>
+    </div>
+    <%= render "shared/button", text: "Close", icon: "x-mark", icon_only: true, variant: "ghost", size: "small", type: :button, data: { action: "click->casting-table#close" } %>
+  </div>
+  <div class="divide-y divide-gray-200 border-t border-gray-200">
+    <% listed.each do |person, square| %>
+      <button type="button" data-action="click->casting-table#choose" data-show-id="<%= show.id %>" data-person-id="<%= person.id %>" data-role-id="<%= role.id %>"
+              data-eligible="<%= !(role.narrowed? && !role.eligible?(person)) %>" data-role-name="<%= role.name %>"
+              class="flex w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left hover:bg-gray-50">
+        <%= face_for(person) %>
+        <span class="min-w-0 flex-1">
+          <span class="block truncate text-[15px] font-medium text-gray-900"><%= person.name %></span>
+          <span class="block truncate text-sm text-gray-600"><%= square.taken? ? square.detail : (board.does(person).first(3).join(", ").presence || "On this table") %></span>
+        </span>
+        <%= board_pill(square.taken? ? "In this cast" : CastingTableBoard::WORDS[square.state], good: square.state == :available) %>
+      </button>
+    <% end %>
+  </div>
+</div>

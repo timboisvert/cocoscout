@@ -94,20 +94,21 @@ RSpec.describe "Phase 3 pages on a phone", type: :request do
       table.casting_table_members.create!(memberable: ada)
     end
 
-    it "pages one show at a time on a phone, each person a row that opens the picker" do
+    it "shows one date at a time on a phone, as its list of spots" do
       get manage_casting_table_path(table)
-      pager = doc.at_css("[data-controller='show-pager']")
-      expect(pager["class"]).to include("md:hidden")
-      pages = pager.css("[data-show-pager-target='page']")
-      expect(pages.map { |p| p["data-show-page"] }).to eq([ show.id.to_s, later.id.to_s ])
-      expect(pages.last["class"]).to include("hidden")
-      expect(pager.at_css("[data-show-pager-target='label']").text).to eq("Show 1 of 2")
-      row = pages.first.at_css("[data-member-row]")
-      expect(row["data-action"]).to eq("click->casting-table#openRoleSelector")
-      expect(row["data-member-key"]).to eq("Person_#{ada.id}")
-      expect(row.text).to include("Ada Actor", "0 assignments on this table")
-      expect(doc.at_css("[data-casting-table-grid]")["class"]).to include("max-md:hidden")
-      expect(doc.at_css("#role-selector")["class"]).to include("max-sm:rounded-t-2xl")
+      chips = doc.css("[data-casting-table-target='chip']")
+      expect(chips.map { |chip| chip["data-show-id"] }).to eq([ show.id.to_s, later.id.to_s ])
+      expect(chips.map { |chip| chip["aria-pressed"] }).to eq(%w[true false])
+      dates = doc.css("[data-casting-table-target='date']")
+      expect(dates.first["hidden"]).to be_nil
+      expect(dates.last["hidden"]).not_to be_nil
+      spot = dates.first.at_css("[data-action='click->casting-table#openSpot']")
+      expect(spot.text).to include("Magic", "Choose someone")
+      expect(doc.at_css("[data-casting-table-grid]").ancestors("main").first["class"]).to include("max-md:hidden")
+      expect(doc.at_css("[data-casting-table-target='picker']")["class"]).to include("max-md:rounded-t-2xl")
+
+      get manage_casting_table_spot_path(table), params: { show_id: show.id, role_id: show.available_roles.find_by!(name: "Magic").id }
+      expect(JSON.parse(response.body)["picker_html"]).to include("Ada Actor", "casting-table#choose")
     end
   end
 

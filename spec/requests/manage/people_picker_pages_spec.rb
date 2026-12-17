@@ -94,24 +94,23 @@ RSpec.describe "Pages on the shared People Picker", type: :request do
     expect(doc.at_css("[data-door-access-search-picker-value='viewer-picker']")["data-door-access-search-invite-url-value"]).to eq(manage_ticket_listing_visibility_invite_path(listing))
   end
 
-  it "a casting table's talent pool adds people and groups through it, listing the organization first" do
+  it "a casting table adds someone else through it, listing the organization first" do
     table = CastingTable.create!(organization: org, name: "Spring Cast", status: "draft", created_by: owner)
     member = create(:person, name: "Already Al").tap { |p| org.people << p }
     create(:person, name: "New Nia").tap { |p| org.people << p }
     table.casting_table_members.create!(memberable: member)
 
-    get manage_casting_table_edit_members_path(table)
+    get manage_casting_table_path(table)
     expect(response).to have_http_status(:ok)
     doc = Nokogiri::HTML(response.body)
     wrapper, params = picker(doc, "table-picker")
-    expect(params).to include("scope" => "members", "list" => "org", "exclude" => [ "Person_#{member.id}" ], "exclude_label" => "In this table")
-    expect(doc.at_css("[data-casting-table-members-target='form']")["action"]).to eq(manage_casting_table_add_member_path(table))
-    expect(doc.text).not_to include("New Nia")
+    expect(params).to include("scope" => "members", "list" => "org", "exclude" => [ "Person_#{member.id}" ], "exclude_label" => "On this table")
+    expect(doc.at_css("[data-casting-table-target='addForm']")["action"]).to eq(manage_casting_table_add_member_path(table))
 
     get manage_people_picker_search_path, params: params.merge(q: "")
     body = Nokogiri::HTML(response.body)
     expect(body.text).to include("In your organization", "New Nia")
-    expect(body.at_css("[data-people-picker-row='Person_#{member.id}'] [data-people-picker-taken]").text).to eq("In this table")
+    expect(body.at_css("[data-people-picker-row='Person_#{member.id}'] [data-people-picker-taken]").text).to eq("On this table")
   end
 
   it "compose's Individuals step adds people through it on every page that composes" do

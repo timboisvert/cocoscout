@@ -1,0 +1,20 @@
+<%# One date as a list of its spots, for a phone %>
+<div class="overflow-hidden rounded-xl border border-gray-200 bg-white">
+  <% board.spots_of(show).each do |spot| %>
+    <% if spot.role.break? %>
+      <p class="border-b border-gray-200 bg-gray-50 px-4 py-2 text-sm font-medium text-gray-600 last:border-b-0"><%= spot.role.name %></p>
+    <% else %>
+      <% taker = spot.person %>
+      <% action = if !can_change then nil elsif taker then "click->casting-table#open" elsif spot.name.nil? then "click->casting-table#openSpot" end %>
+      <<%= action ? "button type=button" : "div" %> <%= tag.attributes(data: { action: action, show_id: show.id, person_id: taker&.id, role_id: spot.role.id }) %>
+          class="flex w-full items-center gap-3 border-b border-gray-200 px-4 py-2.5 text-left last:border-b-0 <%= 'cursor-pointer' if action %>">
+        <span class="w-5 flex-none text-[15px] font-bold text-pink-600"><%= spot.number %></span>
+        <span class="min-w-0 flex-1">
+          <span class="block truncate text-sm text-gray-600"><%= spot.role.name %></span>
+          <span class="block truncate text-[15px] font-semibold <%= spot.name ? 'text-gray-900' : (can_change ? 'text-pink-600' : 'text-gray-600') %>"><%= spot.name || (can_change ? "Choose someone" : "Nobody yet") %></span>
+        </span>
+        <% if taker %><%= face_for(taker) %><% elsif spot.name.nil? && can_change %><span class="flex h-9 w-9 flex-none items-center justify-center text-2xl font-light text-pink-600" aria-hidden="true">+</span><% end %>
+      </<%= action ? "button" : "div" %>>
+    <% end %>
+  <% end %>
+</div>

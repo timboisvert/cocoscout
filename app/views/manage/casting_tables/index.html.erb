@@ -1,80 +1,57 @@
-<% content_for :title, "Casting Tables" %>
-
-<div class="w-full mb-10">
+<%# Casting tables: cast many dates at once, people against dates. A new one
+    starts in a window: a name, a production's dates, and its pools. %>
+<% can = current_user_can_manage? %>
+<% content_for :title, "Casting tables" %>
+<div class="w-full pb-10">
   <%= render partial: "shared/notice", locals: { notice: notice } %>
-
   <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: [
-      ["Casting", manage_casting_path]
-    ],
-    text: "Casting Tables",
-    links: [
-      { text: "Create Casting Table", path: manage_casting_tables_new_path }
-    ]
+    breadcrumbs: [ [ "Casting", manage_casting_path ] ], text: "Casting tables",
+    links: (can && @productions.any? ? [ { text: "New casting table", data: { controller: "modal", action: "click->modal#open", modal_id: "new-casting-table" } } ] : [])
   } %>
 
-  <div class="pt-4">
-    <% if @draft_tables.any? %>
-      <div class="mb-8">
-        <h3 class="text-sm font-semibold text-gray-700 mb-3">Draft Tables</h3>
-        <div class="space-y-1">
-          <% @draft_tables.each do |table| %>
-            <%= link_to manage_casting_table_path(table), class: "flex items-stretch px-3 py-2 border rounded-lg hover:border-gray-400 transition-all group bg-white border-gray-200" do %>
-              <div class="flex items-center gap-4 flex-1">
-                <div class="flex-shrink-0 w-10 h-10 rounded-lg bg-yellow-100 flex items-center justify-center">
-                  <svg class="w-5 h-5 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
-                  </svg>
-                </div>
-                <div class="flex-1 min-w-0">
-                  <div class="flex items-center gap-2 flex-wrap">
-                    <span class="font-medium text-gray-900"><%= table.name %></span>
-                    <span class="inline-flex items-center rounded-md bg-yellow-50 px-2 py-1 text-xs font-medium text-yellow-700 ring-1 ring-inset ring-yellow-600/10">Draft</span>
-                  </div>
-                  <div class="text-sm text-gray-600">
-                    <%= pluralize(table.shows.count, "event") %> · <%= pluralize(table.casting_table_members.count, "member") %>
-                    · Created <%= time_ago_in_words(table.created_at) %> ago
-                  </div>
-                </div>
-              </div>
+  <% if @casting_tables.empty? %>
+    <%= render "shared/empty_state", title: "No casting tables yet", message: "A casting table casts several dates at once: the people down the side, the dates across the top.",
+          actions: (can && @productions.any? ? [ { text: "New casting table", data: { controller: "modal", action: "click->modal#open", modal_id: "new-casting-table" } } ] : []) %>
+  <% else %>
+    <ul class="divide-y divide-gray-200 overflow-hidden rounded-xl border border-gray-200 bg-white">
+      <% @casting_tables.each do |table| %>
+        <li class="relative flex items-center gap-3 px-4 py-3 hover:bg-gray-50">
+          <div class="min-w-0 flex-1">
+            <%= link_to table.name, manage_casting_table_path(table), data: { turbo: false }, class: "block truncate text-[15px] font-semibold text-gray-900 after:absolute after:inset-0" %>
+            <p class="truncate text-sm text-gray-600"><%= [ table.productions.map(&:name).to_sentence.presence, pluralize(table.shows.size, "date"), pluralize(table.casting_table_members.size, "person"),
+                  (table.finalized? && table.finalized_at ? "Finalized #{table.finalized_at.strftime('%B %-d')}" : "Started #{table.created_at.strftime('%B %-d')}") ].compact.join(" · ") %></p>
+          </div>
+          <%= board_pill(table.draft? ? "Draft" : "Finalized", good: table.finalized?) %>
+          <div class="relative z-10 flex-none <%= 'w-11 lg:w-9' unless can && table.draft? %>">
+            <% if can && table.draft? %>
+              <%= render "shared/action_menu", id: "table-#{table.id}", title: table.name, label: "Actions for #{table.name}", fixed: true,
+                    items: [ { text: "Delete", data: { controller: "modal", action: "click->modal#open", modal_id: "delete-table-#{table.id}" } } ] %>
             <% end %>
-          <% end %>
-        </div>
-      </div>
+          </div>
+        </li>
+      <% end %>
+    </ul>
+    <% @casting_tables.select(&:draft?).each do |table| %>
+      <%= render "shared/confirm_modal", id: "delete-table-#{table.id}", title: "Delete this casting table?",
+            message: "#{table.name} and what was chosen on it are deleted. Anyone already cast on its dates stays cast.",
+            confirm_text: "Delete", url: manage_casting_table_path(table), method: :delete if can %>
     <% end %>
+  <% end %>
 
-    <% if @finalized_tables.any? %>
-      <div>
-        <h3 class="text-sm font-semibold text-gray-700 mb-3">Finalized Tables</h3>
-        <div class="space-y-1">
-          <% @finalized_tables.each do |table| %>
-            <%= link_to manage_casting_table_path(table), class: "flex items-stretch px-3 py-2 border rounded-lg hover:border-gray-400 transition-all group bg-white border-gray-200" do %>
-              <div class="flex items-center gap-4 flex-1">
-                <div class="flex-shrink-0 w-10 h-10 rounded-lg bg-green-100 flex items-center justify-center">
-                  <svg class="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                  </svg>
-                </div>
-                <div class="flex-1 min-w-0">
-                  <div class="flex items-center gap-2 flex-wrap">
-                    <span class="font-medium text-gray-900"><%= table.name %></span>
-                    <span class="inline-flex items-center rounded-md bg-green-50 px-2 py-1 text-xs font-medium text-green-700 ring-1 ring-inset ring-green-600/10">Finalized</span>
-                  </div>
-                  <div class="text-sm text-gray-600">
-                    <%= pluralize(table.shows.count, "event") %>
-                    · Finalized <%= time_ago_in_words(table.finalized_at) %> ago
-                  </div>
-                </div>
-              </div>
-            <% end %>
-          <% end %>
-        </div>
-      </div>
+  <% if can && @productions.any? %>
+    <%= render layout: "shared/sheet", locals: { id: "new-casting-table", title: "New casting table", size: "lg", footer: safe_join([
+          render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }),
+          render("shared/button", text: "Open the table", variant: "primary", size: "medium", type: :submit, form_id: "new-casting-table-form") ]) } do %>
+      <%= form_with url: manage_create_casting_table_path, method: :post, id: "new-casting-table-form",
+            data: { turbo: false, controller: "new-casting-table", new_casting_table_url_value: manage_casting_table_options_path } do %>
+        <label for="new-table-name" class="mb-1 block text-sm font-medium text-gray-700">Name</label>
+        <%= text_field_tag :name, nil, id: "new-table-name", maxlength: 80, placeholder: "January circus", class: "block w-full rounded-lg border border-gray-300 px-3 py-2 text-[15px] text-gray-900 focus:border-pink-500 focus:ring-pink-500" %>
+        <label for="new-table-production" class="mb-1 mt-4 block text-sm font-medium text-gray-700">Production</label>
+        <%= select_tag :production_id, options_from_collection_for_select(@productions, :id, :name), id: "new-table-production",
+              data: { action: "change->new-casting-table#load", new_casting_table_target: "production" },
+              class: "block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-[15px] text-gray-900 focus:border-pink-500 focus:ring-pink-500" %>
+        <div class="mt-4 min-h-24" data-new-casting-table-target="options"><p class="text-[15px] text-gray-600">Loading…</p></div>
+      <% end %>
     <% end %>
-
-    <% if @casting_tables.empty? %>
-      <%= render "shared/empty_state", icon: "clipboard", title: "No casting tables yet", body: "Create one to cast several shows at once.",
-            actions: [ { text: "Create a casting table", path: manage_casting_tables_new_path } ] %>
-    <% end %>
-  </div>
+  <% end %>
 </div>

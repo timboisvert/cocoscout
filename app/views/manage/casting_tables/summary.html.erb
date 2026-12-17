@@ -1,7 +1,7 @@
 <% if @casting_table.finalized? %>
   <% content_for :title, "Notifications - #{@casting_table.name}" %>
 <% else %>
-  <% content_for :title, "Review & Finalize - #{@casting_table.name}" %>
+  <% content_for :title, "Review and finalize · #{@casting_table.name}" %>
 <% end %>
 
 <div class="w-full mb-10">
@@ -10,10 +10,10 @@
   <%= render partial: "shared/top_menu", locals: {
     breadcrumbs: [
       ["Casting", manage_casting_path],
-      ["Casting Tables", manage_casting_tables_path],
+      ["Casting tables", manage_casting_tables_path],
       [@casting_table.name, manage_casting_table_path(@casting_table)]
     ],
-    text: @casting_table.finalized? ? "Notifications" : "Review & Finalize",
+    text: @casting_table.finalized? ? "Who was notified" : "Review and finalize",
     links: []
   } %>
 
@@ -24,13 +24,13 @@
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
         </svg>
         <h3 class="text-lg font-semibold text-yellow-800 mb-2">No Assignments Yet</h3>
-        <p class="text-yellow-700 mb-4">You haven't made any draft assignments. Go back to the casting table to assign roles.</p>
-        <%= link_to "← Back to Casting Table", manage_casting_table_path(@casting_table), class: "text-pink-600 hover:text-pink-700 font-medium" %>
+        <p class="text-yellow-700 mb-4">Nobody is chosen on this table yet. Go back to the table and choose people for its dates.</p>
+        <%= link_to "Back to the table", manage_casting_table_path(@casting_table), data: { turbo: false }, class: "text-pink-600 hover:text-pink-700 font-medium" %>
       </div>
     <% else %>
       <!-- Summary by Show -->
       <div class="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden mb-6">
-        <%= render "shared/section_heading", title: "Casting Summary", intro: "Review all assignments before finalizing." %>
+        <%= render "shared/section_heading", title: "The cast you chose", intro: "Check each date before you finalize." %>
 
         <div class="space-y-2 px-4 py-3">
           <% @assignments_by_show.each do |show, assignments| %>
@@ -57,7 +57,7 @@
       <!-- People to Notify -->
       <div class="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden mb-6">
         <%= render "shared/section_heading", title: "Notifications",
-              intro: @casting_table.finalized? ? safe_join([tag.strong(@notified_people&.count || 0), " people were notified of their casting."]) : safe_join([tag.strong(@people_to_notify.count), " people will be notified of their casting."]) %>
+              intro: @casting_table.finalized? ? safe_join([tag.strong(@notified_people&.count || 0), " #{(@notified_people&.count || 0) == 1 ? 'person was' : 'people were'} notified of their casting."]) : safe_join([tag.strong(@people_to_notify.count), " #{@people_to_notify.count == 1 ? 'person' : 'people'} will be notified of their casting."]) %>
 
         <div class="p-6">
           <% if @casting_table.finalized? && @notified_people.present? %>
@@ -114,7 +114,7 @@
           <div class="p-6">
             <%= form_with url: manage_casting_table_resend_notifications_path(@casting_table), method: :post, local: true do |form| %>
               <div class="flex items-center justify-between">
-                <%= render "shared/button", text: "← Back to Casting Table", variant: "ghost", size: "medium", path: manage_casting_table_path(@casting_table) %>
+                <%= render "shared/button", text: "Back to the table", variant: "ghost", size: "medium", path: manage_casting_table_path(@casting_table), data: { turbo: false } %>
                 <%= render "shared/button", text: "Resend Notifications", variant: "primary", size: "medium", type: :submit %>
               </div>
             <% end %>
@@ -123,10 +123,9 @@
       <% else %>
         <div class="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden">
           <div class="bg-pink-50 px-6 py-4 border-b border-pink-100">
-            <h3 class="text-lg font-semibold text-pink-900 coustard-regular">Ready to Finalize?</h3>
+            <h3 class="text-lg font-semibold text-pink-900 coustard-regular">Ready to finalize?</h3>
             <p class="text-sm text-pink-700 mt-1">
-              Once finalized, these assignments will be saved and cast members will be notified.
-              This action cannot be undone.
+              Finalizing casts everyone chosen here on their dates. After that, a change to the cast is made on each date.
             </p>
           </div>
 
@@ -137,15 +136,15 @@
                   <input type="checkbox" name="notify" value="1" checked
                          class="h-5 w-5 rounded border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500">
                   <div>
-                    <span class="font-medium text-gray-900">Send notifications</span>
-                    <p class="text-sm text-gray-500">Each person will receive a notification listing their assignments</p>
+                    <span class="font-medium text-gray-900">Notify the cast</span>
+                    <p class="text-sm text-gray-500">Each person is notified of the dates and roles they are cast in.</p>
                   </div>
                 </label>
               </div>
 
               <div class="flex items-center justify-between">
-                <%= render "shared/button", text: "← Back to Casting Table", variant: "ghost", size: "medium", path: manage_casting_table_path(@casting_table) %>
-                <%= render "shared/button", text: "Finalize Casting (#{@draft_assignments.count} assignments)", variant: "primary", size: "medium", type: :submit %>
+                <%= render "shared/button", text: "Back to the table", variant: "ghost", size: "medium", path: manage_casting_table_path(@casting_table), data: { turbo: false } %>
+                <%= render "shared/button", text: "Finalize the cast", variant: "primary", size: "medium", type: :submit %>
               </div>
             <% end %>
           </div>

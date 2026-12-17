@@ -1,300 +1,249 @@
-<% content_for :title, @casting_table.name %>
+<%# The casting table, full screen (the seat chart designer's frame): people
+    down the side and dates across the top, or the other way round. A square
+    opens what that person can be given on that date. %>
+<%
+  board = @board
+  table = @casting_table
+  shows = board.shows
+  people = board.people
+  can = @can_change
+  tool = ->(text, icon, action, **more) { render("shared/button", text: text, icon: icon, icon_only: true, variant: "ghost", size: "small", type: :button, data: { action: "click->casting-table##{action}" }.merge(more.delete(:data) || {}), **more) }
+  divider = tag.span("", class: "mx-1 h-6 w-px flex-none bg-gray-200")
+  checks = board.checks
+  side = "sticky left-0 z-10 bg-white border-r border-gray-200"
+  head = "sticky top-0 z-20 bg-gray-50 border-b border-gray-200"
+  date_head = ->(show) do
+    safe_join([ tag.span(show.date_and_time.strftime("%a, %b %-d"), class: "block truncate text-sm font-semibold text-gray-900 group-data-[compact]/table:hidden"),
+                tag.span(show.date_and_time.strftime("%b %-d"), class: "hidden truncate text-xs font-semibold text-gray-900 group-data-[compact]/table:block"),
+                tag.span("#{board.filled(show)} of #{board.spots(show)}", data: { head: show.id }, class: "text-xs #{board.full?(show) ? 'font-semibold text-green-700' : 'text-gray-600'}"),
+                tag.span(" cast", class: "text-xs text-gray-600 group-data-[compact]/table:hidden") ])
+  end
+  firsts = people.map { |person| person.name.split.first }.tally
+  short_names = people.to_h { |person| parts = person.name.split; [ person.id, firsts[parts.first] > 1 && parts.size > 1 ? "#{parts.first} #{parts.last[0]}." : parts.first ] }
+  person_head = ->(person) do
+    safe_join([ tag.span(face_for(person), class: "flex-none group-data-[compact]/table:hidden"),
+                tag.span(safe_join([ tag.span(person.name, class: "block truncate text-[15px] font-medium text-gray-900 group-data-[compact]/table:hidden"),
+                                     tag.span(short_names[person.id], class: "hidden truncate text-xs font-medium text-gray-900 group-data-[compact]/table:block"),
+                                     tag.span(board.does(person).first(2).join(", "), class: "block truncate text-sm text-gray-600 group-data-[compact]/table:hidden") ]), class: "min-w-0 flex-1 text-left"),
+                tag.span(board.times(person), data: { times: person.id }, title: "Times on these dates", class: "flex-none text-sm font-bold tabular-nums #{board.times(person).positive? ? 'text-pink-600' : 'text-gray-600'}") ])
+  end
+  wide = "w-[204px] min-w-[204px] group-data-[compact]/table:w-[68px] group-data-[compact]/table:min-w-[68px]"
+  first = "w-[262px] min-w-[262px] group-data-[compact]/table:w-[132px] group-data-[compact]/table:min-w-[132px]"
+  pad = "p-1 group-data-[compact]/table:p-0.5"
+  subtitle = [ board.productions.map(&:name).to_sentence.presence, table.draft? ? "Draft" : "Finalized" ].compact.join(" · ")
+%>
+<% content_for :title, "#{table.name} · Casting table" %>
 
-<div class="w-full mb-10" data-controller="casting-table modal" data-casting-table-table-id-value="<%= @casting_table.id %>">
-  <%= render partial: "shared/notice", locals: { notice: notice } %>
+<div class="group/table flex h-dvh flex-col bg-gray-50" data-controller="casting-table modal"
+     data-action="keydown@window->casting-table#key people-picker:pick@window->casting-table#picked"
+     data-casting-table-id-value="<%= table.id %>"
+     data-casting-table-cell-url-value="<%= manage_casting_table_cell_path(table) %>"
+     data-casting-table-spot-url-value="<%= manage_casting_table_spot_path(table) %>"
+     data-casting-table-assign-url-value="<%= manage_casting_table_assign_path(table) %>"
+     data-casting-table-unassign-url-value="<%= manage_casting_table_unassign_path(table) %>"
+     data-casting-table-columns-value="<%= @by_dates ? people.size : shows.size %>">
 
-  <% top_menu_links = [{ text: "Edit", path: manage_edit_casting_table_path(@casting_table) }] %>
-  <% if @casting_table.finalized? %>
-    <% top_menu_links << { text: "Notifications", path: manage_casting_table_summary_path(@casting_table) } %>
-  <% end %>
-
-  <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: [
-      ["Casting", manage_casting_path],
-      ["Casting Tables", manage_casting_tables_path]
-    ],
-    text: @casting_table.name,
-    links: top_menu_links
-  } %>
-
-  <% unless @casting_table.draft? %>
-    <div class="mb-4 p-3 bg-green-50 border border-green-200 rounded-lg">
-      <div class="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
-        <div class="flex items-center gap-2">
-          <svg class="w-5 h-5 text-green-500 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
-            <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/>
-          </svg>
-          <span class="text-sm font-medium text-green-800">Finalized</span>
-        </div>
-        <span class="text-xs sm:text-sm text-green-700 ml-7 sm:ml-0">Finalized <%= time_ago_in_words(@casting_table.finalized_at) %> ago</span>
-      </div>
+  <%# Computer: the bar %>
+  <header class="relative z-30 flex h-14 flex-none items-center gap-1 border-b border-gray-200 bg-white px-3 max-md:hidden">
+    <%= render "shared/button", text: "Casting tables", icon: "chevron-left", variant: "ghost", size: "small", path: manage_casting_tables_path %>
+    <%= divider %>
+    <div class="min-w-0 leading-tight">
+      <p class="truncate text-sm font-semibold text-gray-900"><%= table.name %></p>
+      <p class="truncate text-xs text-gray-600"><%= subtitle %></p>
     </div>
-  <% end %>
-
-  <%# Phone (V1.1 plan §4, show pager): one show at a time, its people as
-      rows with what they hold and their running count; a row opens the same
-      picker, as a sheet. The grid is for md up. %>
-  <div class="md:hidden" data-controller="show-pager">
-    <div class="flex items-center justify-between gap-2 mb-3">
-      <button type="button" data-action="show-pager#prev" data-show-pager-target="prev" aria-label="Previous show"
-              class="w-11 h-11 inline-flex items-center justify-center rounded-lg border border-gray-300 bg-white text-gray-700 cursor-pointer disabled:opacity-40">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5"/></svg>
-      </button>
-      <div class="text-sm font-medium text-gray-700 text-center" data-show-pager-target="label">Show 1 of <%= @shows.size %></div>
-      <button type="button" data-action="show-pager#next" data-show-pager-target="next" aria-label="Next show"
-              class="w-11 h-11 inline-flex items-center justify-center rounded-lg border border-gray-300 bg-white text-gray-700 cursor-pointer disabled:opacity-40">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5"/></svg>
-      </button>
-    </div>
-    <% @shows.each_with_index do |show, i| %>
-      <% show_count = @show_assignment_counts[show.id] || 0 %>
-      <% total_slots = @show_total_slots[show.id] || 0 %>
-      <div class="<%= 'hidden' unless i.zero? %> bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden" data-show-pager-target="page" data-show-page="<%= show.id %>">
-        <div class="px-4 py-3 border-b border-gray-200 bg-gray-50 flex items-center justify-between gap-3">
-          <div class="min-w-0">
-            <div class="text-[11px] font-semibold text-pink-600 uppercase tracking-wide"><%= show.date_and_time.strftime("%a, %b %-d") %> · <%= show.time_range_display %></div>
-            <div class="text-sm font-semibold text-gray-900 truncate"><%= show.display_name %></div>
-          </div>
-          <span class="text-xs font-medium text-gray-500 tabular-nums flex-shrink-0"><%= show_count %>/<%= total_slots %> cast</span>
-        </div>
-        <div class="divide-y divide-gray-100">
-          <% @members.each do |member| %>
-            <%
-              member_type = member.class.name
-              key = [ show.id, member_type, member.id ]
-              member_key = "#{member_type}_#{member.id}"
-              running = @assignment_counts[[ member_type, member.id ]] || 0
-            %>
-            <div class="flex items-center gap-3 px-4 min-h-[56px] py-2 <%= 'cursor-pointer' if @casting_table.draft? %>"
-                 data-casting-table-target="cell"
-                 data-show-id="<%= show.id %>" data-member-type="<%= member_type %>" data-member-id="<%= member.id %>" data-member-key="<%= member_key %>"
-                 data-member-row
-                 <%= tag.attributes(data: { action: "click->casting-table#openRoleSelector" }) if @casting_table.draft? %>>
-              <% headshot = member.respond_to?(:safe_headshot_variant) ? member.safe_headshot_variant(:thumb) : nil %>
-              <% if headshot %>
-                <%= image_tag headshot, alt: member.name, class: "w-9 h-9 rounded-lg object-cover flex-shrink-0" %>
-              <% else %>
-                <div class="w-9 h-9 rounded-lg bg-gray-200 flex items-center justify-center text-gray-600 font-bold text-xs flex-shrink-0"><%= member.initials[0..1] %></div>
-              <% end %>
-              <div class="flex-1 min-w-0">
-                <div class="text-sm font-medium text-gray-900 truncate"><%= member.name %></div>
-                <div class="text-[11px] text-gray-500"><%= pluralize(running, "assignment") %> on this table</div>
-              </div>
-              <div class="w-24 flex-shrink-0" data-cell-slot>
-                <%= render "manage/casting_tables/cell_content",
-                      drafts: (@draft_assignments[key] || []),
-                      existing: (@existing_assignments[key] || []),
-                      show: show,
-                      numbers: (@lineup_numbers[show.id] || {}),
-                      availability: @availability[key],
-                      conflicted: (@conflicts_by_show[show.id] || {})[member_key].present?,
-                      clickable: @casting_table.draft? %>
-              </div>
-            </div>
-          <% end %>
-        </div>
-      </div>
+    <% if can %>
+      <%= render "shared/button", text: "Rename this table", icon: "pencil", icon_only: true, variant: "ghost", size: "small", type: :button, data: { action: "click->modal#open", modal_id: "rename-table" } %>
     <% end %>
-  </div>
+    <span class="ml-2 text-xs text-gray-600" data-casting-table-target="saved" aria-live="polite"><%= can ? "Saved" : "" %></span>
+    <div class="ml-auto flex items-center gap-1">
+      <% if can %>
+        <span data-casting-table-target="undo"><%= tool.call("Undo", "undo", "undo", disabled: true) %></span>
+        <span data-casting-table-target="redo"><%= tool.call("Redo", "redo", "redo", disabled: true) %></span>
+        <%= divider %>
+      <% end %>
+      <%= tool.call("Zoom out", "minus", "zoomOut") %>
+      <span class="w-11 text-center text-xs tabular-nums text-gray-600" data-casting-table-target="zoom">100%</span>
+      <%= tool.call("Zoom in", "plus", "zoomIn") %>
+      <%= tool.call("Fit the whole table", "fit", "fit") %>
+      <%= render "shared/button", text: @by_dates ? "Put the people down the side" : "Put the dates down the side", icon: "turn", icon_only: true, variant: "ghost", size: "small",
+            path: manage_casting_table_path(table, by: @by_dates ? "people" : "dates"), data: { turbo: false } %>
+      <%= divider %>
+      <% if can %>
+        <%= render "shared/button", text: "Dates and people", variant: "secondary", size: "small", type: :button, data: { action: "click->modal#open", modal_id: "table-contents" } %>
+        <%= render "shared/button", text: "Review and finalize", variant: "primary", size: "small", path: manage_casting_table_summary_path(table), data: { turbo: false } %>
+      <% elsif table.finalized? %>
+        <%= render "shared/button", text: "Who was notified", variant: "secondary", size: "small", path: manage_casting_table_summary_path(table), data: { turbo: false } %>
+      <% end %>
+    </div>
+  </header>
 
-  <!-- Casting Grid -->
-  <div class="max-md:hidden bg-white border border-gray-200 rounded-lg shadow-sm" data-casting-table-grid>
-    <div class="overflow-auto <%= @casting_table.draft? ? 'max-h-[calc(100vh-280px)]' : 'max-h-[calc(100vh-200px)]' %> rounded-lg">
-      <table class="min-w-full divide-y divide-gray-200">
-        <thead class="bg-gray-50 sticky top-0 z-20">
-          <tr>
-            <th class="sticky left-0 z-30 bg-gray-50 px-2 md:px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-[120px] min-w-[120px] max-w-[120px] md:w-[280px] md:min-w-[280px] md:max-w-[280px] after:absolute after:right-0 after:top-0 after:bottom-0 after:w-px after:bg-gray-300 relative">
-              Event
-            </th>
-            <% @members.each do |member| %>
-              <th class="px-1 py-2 text-center min-w-[50px] max-w-[50px]">
-                <div class="flex flex-col items-center gap-1">
-                  <div class="h-20 flex items-end justify-center pb-1">
-                    <span class="text-xs text-gray-600 whitespace-nowrap [writing-mode:vertical-rl] rotate-180" title="<%= member.name %>"><%= member.first_name %></span>
-                  </div>
-                  <% if member.respond_to?(:safe_headshot_variant) %>
-                    <% headshot = member.safe_headshot_variant(:thumb) %>
-                    <% if headshot %>
-                      <%= image_tag headshot, alt: member.name, class: "w-8 h-8 rounded-lg object-cover" %>
-                    <% else %>
-                      <div class="w-8 h-8 rounded-lg bg-gray-200 flex items-center justify-center">
-                        <span class="text-xs font-medium text-gray-500"><%= member.initials[0..1] %></span>
-                      </div>
-                    <% end %>
-                  <% end %>
-                </div>
-              </th>
-            <% end %>
-            <th class="sticky right-0 z-30 bg-gray-50 px-2 py-2 text-center text-xs font-medium text-gray-500 uppercase tracking-wider min-w-[45px] before:absolute before:left-0 before:top-0 before:bottom-0 before:w-px before:bg-gray-300 relative">
-              Cast
-            </th>
-          </tr>
-        </thead>
-        <tbody class="bg-white divide-y divide-gray-200">
-          <% @shows.each do |show| %>
-            <%
-              show_count = @show_assignment_counts[show.id] || 0
-              total_slots = @show_total_slots[show.id] || 0
-              is_fully_cast = total_slots > 0 && show_count >= total_slots
-            %>
-            <tr class="hover:bg-gray-50 group">
-              <td class="sticky left-0 z-10 bg-white group-hover:bg-gray-50 px-2 md:px-3 py-2 after:absolute after:right-0 after:top-0 after:bottom-0 after:w-px after:bg-gray-300 relative">
-                <%# Mobile: Condensed view %>
-                <div class="md:hidden">
-                  <div class="text-xs font-semibold text-pink-600"><%= show.date_and_time.strftime("%b %-d") %></div>
-                  <div class="text-sm font-bold text-gray-900"><%= show.time_range_display %></div>
-                  <div class="text-xs text-gray-500 truncate max-w-[100px]" title="<%= show.display_name %>"><%= show.display_name %></div>
-                </div>
-                <%# Desktop: Full view %>
-                <div class="hidden md:flex items-center gap-3">
-                  <%# Date Box - show_row style %>
-                  <div class="flex-shrink-0 w-12 flex items-center gap-1">
-                    <span class="text-lg leading-none font-bold text-gray-900"><%= show.date_and_time.strftime("%-d") %></span>
-                    <span class="text-[9px] leading-tight uppercase">
-                      <span class="block font-semibold text-pink-600"><%= show.date_and_time.strftime("%b") %></span>
-                      <span class="block text-gray-500"><%= show.date_and_time.strftime("%a") %></span>
-                    </span>
-                  </div>
-                  <%# Show Details %>
-                  <div class="flex-1 min-w-0">
-                    <div class="font-medium text-gray-900 text-sm">
-                      <%= show.display_name %>
-                    </div>
-                    <div class="text-xs text-gray-600">
-                      <%= show.time_range_display %> · <%= show.production.name %>
-                    </div>
-                  </div>
-                </div>
-              </td>
-              <% @members.each do |member| %>
-                <%
-                  member_type = member.class.name
-                  member_id = member.id
-                  key = [show.id, member_type, member_id]
-                  availability = @availability[key]
-                  member_key = "#{member_type}_#{member_id}"
-                  conflicted = (@conflicts_by_show[show.id] || {})[member_key].present?
-                %>
-                <td class="px-1 py-2 text-center relative"
-                    data-casting-table-target="cell"
-                    data-show-id="<%= show.id %>"
-                    data-member-type="<%= member_type %>"
-                    data-member-id="<%= member_id %>"
-                    data-member-key="<%= member_key %>"
-                    <%# Quoted through tag.attributes: the action contains ">", which ends an
-                        unquoted attribute and spills the rest of it onto the page. %>
-                    <%= tag.attributes(data: { action: "click->casting-table#openRoleSelector" }) if @casting_table.draft? %>>
-                  <%= render "manage/casting_tables/cell_content",
-                        drafts: (@draft_assignments[key] || []),
-                        existing: (@existing_assignments[key] || []),
-                        show: show,
-                        numbers: (@lineup_numbers[show.id] || {}),
-                        availability: availability,
-                        conflicted: conflicted,
-                        clickable: @casting_table.draft? %>
-                </td>
+  <%# Computer: the table %>
+  <main class="relative min-h-0 flex-1 max-md:hidden">
+    <div class="absolute inset-0 overflow-auto pb-16" data-casting-table-target="scroll">
+      <% if shows.empty? || people.empty? %>
+        <div class="mx-auto mt-24 max-w-md rounded-xl border border-gray-200 bg-white px-6 py-8 text-center">
+          <h2 class="text-lg font-semibold text-gray-900">This table has no <%= shows.empty? ? "dates" : "people" %> yet</h2>
+          <p class="mt-1 text-[15px] text-gray-600"><%= can ? "Choose Dates and people to add them." : "Nothing is on it to show." %></p>
+        </div>
+      <% else %>
+        <table class="border-separate border-spacing-0 bg-white" data-casting-table-target="grid" data-casting-table-grid>
+          <% if @by_dates %>
+            <thead><tr>
+              <th class="<%= head %> <%= side %> !z-30 !bg-gray-50 <%= first %> px-3.5 py-2 text-left text-sm font-medium text-gray-600"><%= pluralize(shows.size, "date") %></th>
+              <% people.each do |person| %>
+                <th class="<%= head %> <%= wide %> px-2 py-2 font-normal"><span class="flex items-center gap-2"><%= person_head.call(person) %></span></th>
               <% end %>
-              <td class="sticky right-0 z-10 bg-white group-hover:bg-gray-50 px-2 py-2 text-center before:absolute before:left-0 before:top-0 before:bottom-0 before:w-px before:bg-gray-300 relative"
-                  data-casting-table-target="showCount"
-                  data-show-id="<%= show.id %>"
-                  data-current-count="<%= show_count %>"
-                  data-total-slots="<%= total_slots %>">
-                <div class="flex items-center justify-center gap-1">
-                  <%# Always rendered so a change can show or hide it without a reload. %>
-                  <svg class="w-3.5 h-3.5 text-pink-500 fully-cast-icon<%= " hidden" unless is_fully_cast %>" fill="currentColor" viewBox="0 0 20 20">
-                    <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/>
-                  </svg>
-                  <span class="text-xs font-medium text-gray-500 show-count-text"><%= show_count %>/<%= total_slots %></span>
-                </div>
-              </td>
-            </tr>
+            </tr></thead>
+            <tbody>
+              <% shows.each do |show| %>
+                <tr>
+                  <th class="<%= side %> <%= first %> border-b px-3.5 py-1.5 text-left font-normal"><%= date_head.call(show) %></th>
+                  <% people.each do |person| %>
+                    <td class="border-b border-r border-gray-100 <%= pad %>"><%= render "manage/casting_tables/square", board: board, show: show, person: person, can_change: can %></td>
+                  <% end %>
+                </tr>
+              <% end %>
+            </tbody>
+          <% else %>
+            <thead><tr>
+              <th class="<%= head %> <%= side %> !z-30 !bg-gray-50 <%= first %> px-3.5 py-2 text-left text-sm font-medium text-gray-600"><%= pluralize(people.size, "person") %></th>
+              <% shows.each do |show| %>
+                <th class="<%= head %> <%= wide %> border-r border-gray-200 px-2 py-2 text-center font-normal"><%= date_head.call(show) %></th>
+              <% end %>
+            </tr></thead>
+            <tbody>
+              <% people.each do |person| %>
+                <tr>
+                  <th class="<%= side %> <%= first %> border-b px-3 py-1 font-normal group-data-[compact]/table:py-0.5"><span class="flex items-center gap-2.5"><%= person_head.call(person) %></span></th>
+                  <% shows.each do |show| %>
+                    <td class="border-b border-r border-gray-100 <%= pad %>"><%= render "manage/casting_tables/square", board: board, show: show, person: person, can_change: can %></td>
+                  <% end %>
+                </tr>
+              <% end %>
+            </tbody>
           <% end %>
-        </tbody>
-        <tfoot class="sticky bottom-0 z-20 bg-gray-50 border-t-2 border-gray-300 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)]">
-          <tr>
-            <td class="sticky left-0 z-30 bg-gray-50 px-2 md:px-4 py-3 text-xs md:text-sm font-medium text-gray-700 after:absolute after:right-0 after:top-0 after:bottom-0 after:w-px after:bg-gray-300 relative">
-              <span class="md:hidden">Total</span>
-              <span class="hidden md:inline">Total Assignments</span>
-            </td>
-            <% @members.each do |member| %>
-              <%
-                key = [member.class.name, member.id]
-                count = @assignment_counts[key] || 0
-              %>
-              <td class="px-1 py-2 text-center"
-                  data-casting-table-target="memberCount"
-                  data-member-key="<%= member.class.name %>_<%= member.id %>"
-                  data-current-count="<%= count %>">
-                <span class="inline-flex items-center justify-center w-6 h-6 rounded-full <%= count > 0 ? 'bg-pink-100 text-pink-700' : 'bg-gray-100 text-gray-500' %> text-xs font-medium member-count-text">
-                  <%= count %>
-                </span>
-              </td>
-            <% end %>
-            <td class="sticky right-0 z-30 bg-gray-50 px-2 py-2 text-center before:absolute before:left-0 before:top-0 before:bottom-0 before:w-px before:bg-gray-300 relative"
-                data-casting-table-target="totalCount"
-                data-current-count="<%= @assignment_counts.values.sum %>"
-                data-total-slots="<%= @show_total_slots.values.sum %>">
-              <% total_count = @assignment_counts.values.sum %>
-              <% total_slots = @show_total_slots.values.sum %>
-              <span class="text-xs font-semibold <%= total_count >= total_slots ? 'text-pink-600' : 'text-gray-700' %> total-count-text">
-                <%= total_count %>/<%= total_slots %>
-              </span>
-            </td>
-          </tr>
-        </tfoot>
-      </table>
+        </table>
+      <% end %>
     </div>
+
+    <div class="absolute bottom-3 left-3 z-20 flex items-center gap-2">
+      <span data-casting-table-target="checks" class="[&[hidden]]:hidden" <%= "hidden" if checks.empty? %>>
+        <button type="button" data-action="click->modal#open" data-modal-id="table-checks" class="cursor-pointer rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-900 shadow-sm hover:bg-gray-50"><span data-casting-table-target="checksCount"><%= checks.size %></span> <span data-casting-table-target="checksWord"><%= checks.one? ? "thing" : "things" %></span> to check</button>
+      </span>
+      <p class="rounded-lg border border-gray-200 bg-white/90 px-3 py-1.5 text-sm text-gray-700 shadow-sm" data-casting-table-target="tally"><%= casting_table_tally(board) %></p>
+    </div>
+    <ul class="absolute bottom-3 right-3 z-20 flex items-center gap-4 rounded-lg border border-gray-200 bg-white/90 px-3 py-1.5 text-sm text-gray-700 shadow-sm max-lg:hidden">
+      <% [ [ "bg-pink-600", "Chosen here" ], [ "bg-slate-700", "Already cast" ], [ "border border-green-300 bg-green-50", "Available" ],
+           [ "bg-[repeating-linear-gradient(135deg,#f3f4f6_0_3px,#d1d5db_3px_4px)]", "Unavailable" ], [ "bg-amber-400", "Busy elsewhere" ] ].each do |look, words| %>
+        <li class="flex items-center gap-1.5"><span class="h-3.5 w-3.5 rounded-sm <%= look %>" aria-hidden="true"></span><%= words %></li>
+      <% end %>
+    </ul>
+  </main>
+
+  <%# Phone: one date at a time, as its list of spots %>
+  <div class="flex min-h-0 flex-1 flex-col md:hidden">
+    <header class="flex h-14 flex-none items-center gap-2 border-b border-gray-200 bg-white px-2">
+      <%= render "shared/button", text: "Back to Casting tables", icon: "chevron-left", icon_only: true, variant: "ghost", size: "small", path: manage_casting_tables_path %>
+      <h1 class="min-w-0 flex-1 truncate coustard-regular text-lg text-gray-900"><%= table.name %></h1>
+      <% if can %>
+        <%= render "shared/action_menu", id: "table-#{table.id}", title: table.name, label: "More", items: [
+              { text: "Rename this table", data: { action: "click->modal#open", modal_id: "rename-table" } },
+              { text: "Dates and people", data: { action: "click->modal#open", modal_id: "table-contents" } },
+              ({ text: "#{checks.size} #{checks.one? ? 'thing' : 'things'} to check", data: { action: "click->modal#open", modal_id: "table-checks" } } if checks.any?) ].compact %>
+      <% end %>
+    </header>
+    <div class="flex flex-none gap-2 overflow-x-auto px-4 py-3">
+      <% shows.each_with_index do |show, index| %>
+        <button type="button" data-action="click->casting-table#pickDate" data-casting-table-target="chip" data-show-id="<%= show.id %>" aria-pressed="<%= index.zero? %>"
+                class="flex-none cursor-pointer rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-center aria-pressed:border-pink-500 aria-pressed:bg-pink-50">
+          <span class="block text-[15px] font-semibold text-gray-900"><%= show.date_and_time.strftime("%b %-d") %></span>
+          <span class="block text-sm <%= board.full?(show) ? 'text-green-700' : 'text-gray-600' %>" data-head="<%= show.id %>"><%= board.filled(show) %> of <%= board.spots(show) %></span>
+        </button>
+      <% end %>
+    </div>
+    <div class="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+      <% shows.each_with_index do |show, index| %>
+        <div data-casting-table-target="date" data-show-id="<%= show.id %>" class="[&[hidden]]:hidden" <%= "hidden" unless index.zero? %>>
+          <%= render "manage/casting_tables/date", board: board, show: show, can_change: can %>
+        </div>
+      <% end %>
+      <% if shows.empty? %><p class="mt-8 text-center text-[15px] text-gray-600">This table has no dates yet.</p><% end %>
+    </div>
+    <footer class="flex flex-none items-center justify-between gap-3 border-t border-gray-200 bg-white px-4 py-3">
+      <p class="min-w-0 text-sm text-gray-700" data-casting-table-target="tally"><%= casting_table_tally(board) %></p>
+      <% if can %>
+        <%= render "shared/button", text: "Review and finalize", variant: "primary", size: "medium", path: manage_casting_table_summary_path(table), data: { turbo: false } %>
+      <% elsif table.finalized? %>
+        <%= render "shared/button", text: "Who was notified", variant: "secondary", size: "medium", path: manage_casting_table_summary_path(table), data: { turbo: false } %>
+      <% end %>
+    </footer>
   </div>
 
-  <%# The cell panel. Its contents come from the server (casting_tables#cell), so
-      it can show the running order, who's in each slot and what this member
-      already holds without shipping the whole board to the browser. %>
-  <div id="role-selector" class="hidden fixed z-50 bg-white rounded-xl shadow-2xl border border-gray-200 overflow-hidden max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:pb-[env(safe-area-inset-bottom)]"
-       data-casting-table-target="roleSelector">
-    <div data-casting-table-target="roleOptions">
-      <div class="px-6 py-10 text-center text-sm text-gray-400">Loading…</div>
-    </div>
-  </div>
+  <%# What one square offers: beside the square on a computer, a sheet on a phone %>
+  <div data-casting-table-target="picker" hidden
+       class="fixed z-40 max-h-[80dvh] w-[320px] overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-[0_16px_40px_rgba(17,24,39,0.18)] max-md:inset-x-0 max-md:bottom-0 max-md:w-auto max-md:rounded-b-none max-md:rounded-t-2xl [&[hidden]]:hidden"></div>
+  <div data-casting-table-target="shade" data-action="click->casting-table#close" hidden class="fixed inset-0 z-30 bg-black/40 md:hidden [&[hidden]]:hidden"></div>
 
-  <% if @casting_table.draft? %>
-    <!-- Floating Action Bar - styled like auditions voting bar -->
-    <%# lg:left-[17rem] = the w-64 nav plus the same 16px inset the other edges
-        use. This was lg:left-60 (240px), which tucked the bar under the nav. %>
-    <div class="fixed bottom-4 left-4 right-4 lg:left-[17rem] lg:right-4 bg-white rounded-lg shadow-lg border border-gray-200 z-40 overflow-hidden">
-      <%= render "shared/section_heading", padding: "px-3 py-2", title: "Draft Mode" %>
-      <div class="p-3 flex flex-col sm:flex-row sm:items-center gap-3">
-        <div class="flex-1 text-sm text-gray-600">
-          <span class="font-medium" data-casting-table-target="draftAssignmentCount"><%= @casting_table.casting_table_draft_assignments.count %></span> draft assignments
-        </div>
-        <div class="flex items-center gap-3">
-          <%= render "shared/button", text: "Delete", variant: "secondary", size: "medium", type: :button,
-                data: { action: "click->modal#open", "modal-id": "delete-casting-table-modal" } %>
-          <%= render "shared/button", text: "Review & Finalize", variant: "primary", size: "medium", path: manage_casting_table_summary_path(@casting_table) %>
-        </div>
-      </div>
-    </div>
+  <div data-casting-table-target="toast" role="status" hidden class="fixed bottom-16 left-1/2 z-50 max-w-lg -translate-x-1/2 rounded-lg bg-gray-900 px-4 py-2.5 text-sm text-white shadow-lg [&[hidden]]:hidden"><%= alert.presence || notice %></div>
 
-    <%# Delete confirmation modal %>
-    <div id="delete-casting-table-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div class="fixed inset-0 bg-black/40" data-action="click->modal#close"></div>
-      <div class="relative bg-white rounded-xl shadow-xl w-full max-w-md overflow-hidden">
-        <div class="px-6 py-4 bg-gradient-to-r from-pink-500 to-pink-600 flex items-center justify-between">
-          <h3 class="text-lg font-semibold text-white">Delete this casting table?</h3>
-          <button type="button" data-action="click->modal#close" class="rounded-full p-1 text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-          </button>
+  <%= render layout: "shared/sheet", locals: { id: "table-checks", title: "To check before you finalize" } do %>
+    <div data-casting-table-target="checksList"><%= render "manage/casting_tables/checks", checks: checks %></div>
+  <% end %>
+
+  <% if can %>
+    <%= render layout: "shared/sheet", locals: { id: "rename-table", title: "Rename this table", footer: safe_join([
+          render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }),
+          render("shared/button", text: "Save", variant: "primary", size: "medium", type: :submit, form_id: "rename-table-form") ]) } do %>
+      <%= form_with url: manage_update_casting_table_path(table), method: :patch, id: "rename-table-form", data: { turbo: false } do %>
+        <label for="casting_table_name" class="mb-1 block text-sm font-medium text-gray-700">Name</label>
+        <%= text_field_tag "casting_table[name]", table.name, maxlength: 80, required: true, class: "block w-full rounded-lg border border-gray-300 px-3 py-2 text-[15px] text-gray-900 focus:border-pink-500 focus:ring-pink-500" %>
+      <% end %>
+    <% end %>
+
+    <%= render layout: "shared/sheet", locals: { id: "table-contents", title: "Dates and people", size: "xl", footer: safe_join([
+          render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }),
+          render("shared/button", text: "Save", variant: "primary", size: "medium", type: :submit, form_id: "table-contents-form") ]) } do %>
+      <%= form_with url: manage_casting_table_contents_path(table), method: :patch, id: "table-contents-form", data: { turbo: false } do %>
+        <p class="mb-4 text-[15px] text-gray-600">What is checked is on the table. Taking a date or a person off discards what you chose for them here. Anyone already cast stays cast.</p>
+        <div class="grid gap-x-8 gap-y-6 sm:grid-cols-2">
+          <fieldset>
+            <legend class="mb-1.5 text-base font-semibold text-gray-900">Dates</legend>
+            <div class="max-h-[46dvh] overflow-y-auto">
+              <% on = shows.map(&:id).to_set %>
+              <% @candidate_shows.group_by(&:production).each do |production, dates| %>
+                <p class="mt-2 text-sm font-medium text-gray-600 first:mt-0"><%= production.name %></p>
+                <% dates.each do |show| %>
+                  <label class="flex cursor-pointer items-center gap-3 rounded-lg px-1 py-1.5 hover:bg-gray-50">
+                    <%= check_box_tag "show_ids[]", show.id, on.include?(show.id), id: "table-show-#{show.id}", class: "h-4 w-4 flex-none rounded border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500" %>
+                    <span class="min-w-0 flex-1 truncate text-[15px] text-gray-900"><%= show.date_and_time.strftime("%A, %B %-d") %></span>
+                    <span class="flex-none text-sm text-gray-600"><%= show.date_and_time.strftime("%-l:%M %p") %></span>
+                  </label>
+                <% end %>
+              <% end %>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend class="mb-1.5 text-base font-semibold text-gray-900">People</legend>
+            <div class="max-h-[40dvh] overflow-y-auto">
+              <% @candidate_people.each do |person| %>
+                <label class="flex cursor-pointer items-center gap-3 rounded-lg px-1 py-1.5 hover:bg-gray-50">
+                  <%= check_box_tag "person_ids[]", person.id, @member_ids.include?(person.id), id: "table-person-#{person.id}", class: "h-4 w-4 flex-none rounded border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500" %>
+                  <span class="min-w-0 flex-1 truncate text-[15px] text-gray-900"><%= person.name %></span>
+                </label>
+              <% end %>
+            </div>
+            <div class="mt-3">
+              <%= render "shared/button", text: "Add someone else", variant: "secondary", size: "small", icon: "plus", type: :button,
+                    data: { controller: "people-picker-trigger", action: "click->people-picker-trigger#open", people_picker_trigger_id_value: "table-picker", people_picker_trigger_title_value: "Add to #{table.name}" } %>
+            </div>
+          </fieldset>
         </div>
-        <div class="px-6 py-5 text-sm text-gray-600 space-y-3">
-          <p>This deletes <strong><%= @casting_table.name %></strong> and discards its
-            <strong><%= pluralize(@casting_table.casting_table_draft_assignments.count, "suggested assignment") %></strong>.</p>
-          <p>Everything goes back to how it was before this table. Any casting you've <strong>finalized elsewhere is unaffected</strong> — nothing on the real casting board is removed.</p>
-        </div>
-        <div class="px-6 py-4 border-t border-gray-200 bg-gray-50 flex items-center justify-end gap-2">
-          <button type="button" data-action="click->modal#close" class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">Cancel</button>
-          <%= render "shared/button", text: "Delete casting table", variant: "primary", size: "medium",
-                path: manage_casting_table_path(@casting_table), method: :delete %>
-        </div>
-      </div>
-    </div>
+      <% end %>
+    <% end %>
+    <%= form_with url: manage_casting_table_add_member_path(table), method: :post, class: "hidden", data: { casting_table_target: "addForm", turbo: false } do %>
+      <%= hidden_field_tag :memberable_type, "Person", id: nil %><%= hidden_field_tag :memberable_id, nil, id: nil %>
+    <% end %>
+    <div class="relative z-[70]"><%= render "shared/people_picker", id: "table-picker", title: "Add to #{table.name}", scope: "members", list: "org",
+          exclude: people.map { |person| "Person_#{person.id}" }, exclude_label: "On this table", hint: "People from your organization" %></div>
   <% end %>
 </div>

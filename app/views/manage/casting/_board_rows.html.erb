@@ -89,13 +89,13 @@
           <% elsif !casting %>
             <span class="min-w-0 flex-1 max-lg:col-start-1">
               <span class="block text-[15px] text-gray-600">Nobody is cast</span>
-              <% if vacancy %><span class="<%= amber %>"><%= vacancy.vacated_by&.name || "Someone" %> can’t make it. This spot needs a replacement.</span><% end %>
+              <% if vacancy %><span class="<%= amber %>"><%= vacancy.vacated_by&.name || "Someone" %> can’t make it. <%= vacancy.finding_replacement? ? "The people invited have not accepted yet." : "This spot needs a replacement." %></span><% end %>
             </span>
           <% else %>
             <span class="min-w-0 flex-1 max-lg:col-start-1">
               <button type="button" data-action="click->casting-board#choose" aria-label="Choose someone for <%= spot_label %>"
                       class="block w-full cursor-pointer text-left text-[15px] font-semibold lg:font-medium text-pink-600 after:absolute after:inset-0 lg:rounded-lg lg:border lg:border-dashed lg:border-gray-400 lg:px-3.5 lg:py-2 lg:hover:border-pink-500 lg:hover:bg-pink-50 group-data-[chosen]/spot:border-pink-500 focus:outline-none focus-visible:after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-pink-500"><span class="group-data-[chosen]/spot:hidden">Choose someone</span><span class="hidden group-data-[chosen]/spot:inline">Choosing now</span></button>
-              <% if vacancy %><span class="<%= amber %> lg:mt-1"><%= vacancy.vacated_by&.name || "Someone" %> can’t make it. This spot needs a replacement.</span><% end %>
+              <% if vacancy %><span class="<%= amber %> lg:mt-1"><%= vacancy.vacated_by&.name || "Someone" %> can’t make it. <%= vacancy.finding_replacement? ? "The people invited have not accepted yet." : "This spot needs a replacement." %></span><% end %>
             </span>
           <% end %>
         </div>
