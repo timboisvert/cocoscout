@@ -1,19 +1,22 @@
-<% acts = @production.act_based? %>
-<% content_for :title, casting_structure_label(@production) %>
+<%# @show: one date's own order (Manage::DateOrdersController); otherwise the production's %>
+<% acts = order_acts? %>
+<% content_for :title, casting_structure_label(@show || @production) %>
 <%
   links = []
   if @change
     opens = ->(id) { { controller: "modal", action: "click->modal#open", modal_id: id } }
     links << { text: acts ? "Use a saved lineup" : "Use saved roles", variant: "secondary", type: :button, data: opens.call("use-lineup") } if @saved_lineups.any?
-    links << { text: acts ? "Save as a lineup to reuse" : "Save these roles to reuse", variant: "secondary", type: :button, data: opens.call("save-lineup") } if @roles.any?
+    links << { text: acts ? "Save as a lineup to reuse" : "Save these roles to reuse", variant: "secondary", type: :button, data: opens.call("save-lineup") } if @roles.any? && !@show
+    links << { text: "Use the production’s #{acts ? 'running order' : 'roles'} again", variant: "secondary", type: :button, data: opens.call("reset-order") } if @show && !@show.running_order_matches_default?
   end
+  crumbs = [ [ "Casting", manage_casting_path ], [ @production.name, manage_casting_production_path(@production) ] ]
+  crumbs << [ @show.date_and_time.strftime("%A, %b %-d"), manage_casting_show_cast_path(@production, @show) ] if @show
 %>
-<div class="w-full" data-controller="role-editor" data-role-editor-order-url-value="<%= manage_reorder_casting_roles_path(@production) %>"
-     data-role-editor-new-url-value="<%= manage_new_casting_role_path(@production) %>" data-role-editor-create-url-value="<%= manage_create_casting_role_path(@production) %>">
+<div class="w-full" data-controller="role-editor" data-role-editor-order-url-value="<%= order_url_for(:reorder) %>"
+     data-role-editor-new-url-value="<%= order_url_for(:new) %>" data-role-editor-create-url-value="<%= order_url_for(:create) %>">
   <%= render partial: "shared/notice", locals: { notice: notice } %>
   <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: [ [ "Casting", manage_casting_path ], [ @production.name, manage_casting_production_path(@production) ] ],
-    text: casting_structure_label(@production), links: links
+    breadcrumbs: crumbs, text: casting_structure_label(@show || @production), links: links
   } %>
 
   <div data-role-editor-target="order"><%= render "manage/roles/order", production: @production %></div>
@@ -34,6 +37,14 @@
     <% end %>
     <%= render "manage/casting_labels/sheets" if can_change_shared_pools? %>
 
+    <% if @show && !@show.running_order_matches_default? %>
+      <% out = RunningOrderReset.new(@show).preview[:wiped].map { |one| "#{one[:name]} (#{one[:from]})" } %>
+      <%= render "shared/confirm_modal", id: "reset-order", title: "Use the production’s #{acts ? 'running order' : 'roles'} again?",
+            message: [ "What was changed for this date goes away.", (out.any? ? "#{out.to_sentence} #{out.one? ? 'comes' : 'come'} out of the cast, because the production has no match for #{out.one? ? 'it' : 'them'}. Everyone else keeps their spot." : "Everyone who is cast keeps their spot.") ].join(" "),
+            confirm_text: "Use it again", url: manage_reset_casting_show_order_path(@production, @show), method: :post %>
+    <% end %>
+
+    <% unless @show %>
     <%= render layout: "shared/sheet", locals: { id: "save-lineup", title: acts ? "Save as a lineup to reuse" : "Save these roles to reuse", footer: safe_join([
           render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }),
           render("shared/button", text: "Save", variant: "primary", size: "medium", type: :submit, form_id: "save-lineup-form") ]) } do %>
@@ -70,6 +81,7 @@
         <%= render "shared/confirm_modal", id: "delete-lineup-#{lineup.id}", title: "Delete #{lineup.name}?", message: "The productions that used it do not change.",
               confirm_text: "Delete", url: manage_casting_saved_lineup_path(@production, lineup), method: :delete %>
       <% end %>
+    <% end %>
     <% end %>
   <% end %>
 </div>

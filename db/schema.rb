@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_17_210000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_17_230000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -705,6 +705,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_210000) do
     t.datetime "updated_at", null: false
     t.index "organization_id, kind, lower((name)::text)", name: "index_casting_labels_on_organization_kind_and_name", unique: true
     t.index ["organization_id"], name: "index_casting_labels_on_organization_id"
+  end
+
+  create_table "casting_notes", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "person_id", null: false
+    t.bigint "updated_by_id"
+    t.text "body", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_id", "person_id"], name: "index_casting_notes_on_organization_id_and_person_id", unique: true
+    t.index ["person_id"], name: "index_casting_notes_on_person_id"
+    t.index ["updated_by_id"], name: "index_casting_notes_on_updated_by_id"
   end
 
   create_table "casting_table_draft_assignments", force: :cascade do |t|
@@ -3820,6 +3832,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_210000) do
     t.datetime "updated_at", null: false
     t.integer "position"
     t.boolean "required", default: false, null: false
+    t.boolean "show_when_casting", default: false, null: false
     t.index ["questionable_type", "questionable_id", "position"], name: "idx_qstnbl_type_id_pos"
     t.index ["questionable_type", "questionable_id"], name: "index_questions_on_questionable"
   end
@@ -7035,6 +7048,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_210000) do
   add_foreign_key "calendar_sync_events", "integrations"
   add_foreign_key "cast_assignment_stages", "talent_pools"
   add_foreign_key "casting_labels", "organizations"
+  add_foreign_key "casting_notes", "organizations"
+  add_foreign_key "casting_notes", "people"
+  add_foreign_key "casting_notes", "users", column: "updated_by_id", on_delete: :nullify
   add_foreign_key "casting_table_draft_assignments", "casting_tables"
   add_foreign_key "casting_table_draft_assignments", "roles"
   add_foreign_key "casting_table_draft_assignments", "shows"

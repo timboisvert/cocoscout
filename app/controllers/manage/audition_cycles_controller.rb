@@ -305,7 +305,7 @@ module Manage
     def question_params
       # No questionable_id/type: the question's form is set from the URL, and
       # taking it from params let an update move a question onto any org's form.
-      params.require(:question).permit(:key, :text, :question_type, :required,
+      params.require(:question).permit(:key, :text, :question_type, :required, :show_when_casting,
                                        question_options_attributes: %i[id text _destroy])
     end
   end

@@ -31,25 +31,21 @@ RSpec.describe "Manage::Casting per-show casting-mode override", type: :request 
       get manage_casting_show_cast_path(production, variety_night)
       expect(response).to have_http_status(:ok)
 
-      expect(response.body).to include('data-role-name="Act 1 · Magic"')
-      expect(response.body).to include('data-role-name="Act 2 · Variety"')
-      expect(response.body).to include('data-role-name="Act 3 · Aerial"')
-      expect(response.body).to include("Cast this act")
+      expect(response.body).to include('data-label="Act 1 · Magic"')
+      expect(response.body).to include('data-label="Act 2 · Variety"')
+      expect(response.body).to include('data-label="Act 3 · Aerial"')
       expect(response.body).to include("Casting settings")
-      expect(response.body).to include("0 of 3 acts have been cast")
-      expect(response.body).to include('data-drop-role-unit-value="act"')
+      expect(response.body).to include("0 of 3 cast")
     end
 
     it "leaves the production's other show on the role UI" do
       get manage_casting_show_cast_path(production, plain_night)
       expect(response).to have_http_status(:ok)
 
-      expect(response.body).to include('data-role-name="Magic"')
+      expect(response.body).to include('data-label="Magic"')
       expect(response.body).not_to include("Act 1 · Magic")
-      expect(response.body).to include("0 of 3 roles have been cast")
+      expect(response.body).to include("0 of 3 cast")
       expect(response.body).to include("Casting settings")
-      expect(response.body).not_to include("Cast this act")
-      expect(response.body).to include('data-drop-role-unit-value="role"')
     end
 
     it "offers the casting-style override in the casting settings modal" do
@@ -127,17 +123,13 @@ RSpec.describe "Manage::Casting per-show casting-mode override", type: :request 
   describe "per-show lineup tweaks on the overridden show" do
     it "accepts an intermission row (breaks belong to act-based lineups)" do
       variety_night.update!(use_custom_roles: true)
-      post manage_show_roles_path(production, variety_night),
-           params: { show_role: { name: "Intermission", category: "break", quantity: 1 } }, as: :json
-      expect(response).to have_http_status(:ok)
+      post manage_create_casting_show_role_path(production, variety_night), params: { role: { name: "Intermission", category: "break", quantity: 1 } }
       expect(variety_night.custom_roles.reload.map(&:category)).to eq([ "break" ])
     end
 
     it "still turns a break into a performing role on the role-based sibling" do
       plain_night.update!(use_custom_roles: true)
-      post manage_show_roles_path(production, plain_night),
-           params: { show_role: { name: "Intermission", category: "break", quantity: 1 } }, as: :json
-      expect(response).to have_http_status(:ok)
+      post manage_create_casting_show_role_path(production, plain_night), params: { role: { name: "Intermission", category: "break", quantity: 1 } }
       expect(plain_night.custom_roles.reload.map(&:category)).to eq([ "performing" ])
     end
 
@@ -247,8 +239,8 @@ RSpec.describe "Manage::Casting per-show casting-mode override", type: :request 
         # and the board reads as a numbered lineup
         get manage_casting_show_cast_path(production, plain_night)
         expect(response).to have_http_status(:ok)
-        expect(response.body).to include('data-role-name="Act 4 · Dancer"')
-        expect(response.body).to include('data-role-name="Act 6 · Dancer"')
+        expect(response.body).to include('data-label="Act 4 · Dancer"')
+        expect(response.body).to include('data-label="Act 6 · Dancer"')
       end
     end
 
@@ -292,14 +284,11 @@ RSpec.describe "Manage::Casting per-show casting-mode override", type: :request 
         expect(cast.map(&:position)).to contain_exactly(1, 2, 3)
 
         # a slot change on the merged role saves (one role per name again)
-        patch manage_update_show_role_path(production, variety_night, magic),
-              params: { show_role: { name: "Magic", quantity: 4, category: "performing" } }, as: :json
-        expect(response).to have_http_status(:ok)
+        patch manage_update_casting_show_role_path(production, variety_night, magic), params: { role: { quantity: 4 } }
         expect(magic.reload.quantity).to eq(4)
 
         # and a reorder sticks (no leftover break to trip validation)
-        post manage_reorder_show_roles_path(production, variety_night), params: { role_ids: [ aerial.id, magic.id ] }, as: :json
-        expect(response).to have_http_status(:ok)
+        post manage_reorder_casting_show_roles_path(production, variety_night), params: { role_ids: [ aerial.id, magic.id ] }
         expect(variety_night.custom_roles.reload.map(&:name)).to eq(%w[Aerial Magic])
       end
 
@@ -325,27 +314,12 @@ RSpec.describe "Manage::Casting per-show casting-mode override", type: :request 
     end
     let!(:people) { (1..3).map { |i| create(:person, name: "Dancer #{i}").tap { |p| org.people << p } } }
 
-    it "copies the production's lineup as roles without raising: the Dancer acts become Dancer ×3, no intermission" do
-      post manage_copy_from_production_show_roles_path(act_production, role_night), as: :json
-
-      expect(response).to have_http_status(:ok)
-      body = JSON.parse(response.body)
-      expect(body["success"]).to be(true)
-      expect(body["roles"].map { |r| [ r["name"], r["quantity"] ] }).to eq([ [ "Dancer", 3 ], [ "Host", 1 ] ])
-      expect(role_night.reload).to be_use_custom_roles
-    end
-
-    it "keeps everyone cast when it moves to its own lineup: each Dancer act's person takes a slot of Dancer ×3" do
+    it "keeps everyone cast when it takes its own roles: each Dancer act's person takes a spot of Dancer, which has 3" do
       people.each_with_index { |p, i| create(:show_person_role_assignment, show: role_night, role: acts[i], assignable: p) }
       create(:show_person_role_assignment, show: role_night, role: acts[4], assignable: performer)
 
-      get manage_migration_preview_show_roles_path(act_production, role_night, switching_to: "custom")
-      expect(response).to have_http_status(:ok)
-      expect(JSON.parse(response.body)["needs_decision_count"]).to eq(0)
-
-      post manage_execute_migration_show_roles_path(act_production, role_night),
-           params: { switching_to: "custom", role_mappings: [] }, as: :json
-      expect(response).to have_http_status(:ok)
+      # The first change on the date's own page gives it its own roles
+      patch manage_update_casting_show_role_path(act_production, role_night, acts[4]), params: { role: { name: "Host" } }
 
       role_night.reload
       expect(role_night).to be_use_custom_roles

@@ -1,7 +1,7 @@
 <%# The window that adds to the order, loaded into it (role_editor_controller).
     Cast by acts, it asks first whether this is an act or a show role, then
     for everything that one needs; cast by roles, it starts at the second. %>
-<% acts = @production.act_based? %>
+<% acts = order_acts? %>
 <% input = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" %>
 <% if acts %>
   <div data-add-step="kind">
@@ -21,7 +21,7 @@
     </div>
   </div>
 <% end %>
-<%= form_with url: manage_create_casting_role_path(@production), method: :post, id: "add-role-form", html: { hidden: acts },
+<%= form_with url: order_url_for(:create), method: :post, id: "add-role-form", html: { hidden: acts },
       data: { turbo: false, add_step: "details", action: "submit->role-editor#add click->role-editor#clearFailed" } do %>
   <p class="mb-4 rounded-lg border border-green-200 bg-green-50 px-3.5 py-2.5 text-[15px] text-green-800 empty:hidden" data-added role="status"></p>
   <p class="mb-4 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-[15px] text-red-800 empty:hidden" data-failed role="alert"></p>

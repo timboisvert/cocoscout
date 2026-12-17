@@ -1088,6 +1088,14 @@ class Show < ApplicationRecord
           assignment.destroy!
         end
       end
+      # Several acts of one name fold into one role with that many spots
+      # (a date cast by roles in a production cast by acts): each person
+      # takes a spot of their own.
+      show_person_role_assignments.reload.group_by(&:role_id).each_value do |together|
+        next if together.size < 2 || together.map(&:position).uniq.size == together.size
+
+        together.sort_by { |one| [ one.position.to_i, one.id ] }.each_with_index { |one, i| one.update_columns(position: i + 1) }
+      end
       # Notification records ride along — they're matched per (person, role),
       # so they must point at the copies too.
       copied_from.each do |source_id, copy|

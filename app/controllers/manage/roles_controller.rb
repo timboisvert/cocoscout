@@ -9,6 +9,7 @@ module Manage
     before_action :check_production_access, except: [ :org_index ]
     before_action :set_role, only: %i[edit update destroy]
     before_action :ensure_user_is_manager, except: [ :org_index ]
+    helper_method :order_acts?, :order_path, :order_url_for
 
     # Org-level roles index (moved from org_roles_controller)
     def org_index
@@ -31,7 +32,7 @@ module Manage
 
     # The window that adds one: an act or a show role, then everything about it.
     def new
-      @role = @production.roles.new
+      @role = new_role
       render layout: false
     end
 
@@ -42,12 +43,13 @@ module Manage
 
     # like: the role to add another of, right after it.
     def create
-      source = @production.roles.find(params[:like]) if params[:like].present?
-      @role = source ? @production.roles.new(name: source.name, quantity: source.quantity, category: source.category, standing: source.standing) : @production.roles.new(role_params)
+      source = find_role(params[:like]) if params[:like].present?
+      @role = source ? new_role(name: source.name, quantity: source.quantity, category: source.category, standing: source.standing) : new_role(role_params)
       source ? @role.fill_like(source) : answer_fill(@role)
       return refuse unless @role.save
 
       put_in_order(after: source)
+      added_like(source) if source
       show_order
     end
 
@@ -62,22 +64,42 @@ module Manage
     def destroy
       name = @role.break? ? "The #{@role.name.downcase}" : @role.name
       @role.destroy!
-      redirect_to manage_casting_order_path(@production), notice: "#{name} was deleted.", status: :see_other
+      redirect_to order_path, notice: "#{name} was deleted.", status: :see_other
     end
 
     def reorder
       ids = Array(params[:role_ids]).map(&:to_i)
-      roles = @production.roles.where(id: ids).index_by(&:id)
-      ids.filter_map { |id| roles[id] }.each_with_index { |role, index| role.update_columns(position: index) unless role.position == index }
+      ids.filter_map { |id| find_role(id) }.each_with_index { |role, index| role.update_columns(position: index) unless role.position == index }
       show_order
     end
 
     private
 
+    # What this edits: the production's own order, unless a date's
+    # (Manage::DateOrdersController) says otherwise.
+    def ordered_roles = @production.roles
+    def new_role(given = {}) = @production.roles.new(given)
+    def find_role(id) = @production.roles.find(id)
+    def order_acts? = @production.act_based?
+    def order_path = manage_casting_order_path(@production)
+    def added_like(_source) = nil
+
+    # Where each change goes: :new, :create, :reorder, :edit, :update, :destroy
+    def order_url_for(what, role = nil)
+      case what
+      when :new then manage_new_casting_role_path(@production)
+      when :create then manage_create_casting_role_path(@production)
+      when :reorder then manage_reorder_casting_roles_path(@production)
+      when :edit then manage_edit_casting_role_path(@production, role)
+      when :update then manage_update_casting_role_path(@production, role)
+      when :destroy then manage_destroy_casting_role_path(@production, role)
+      end
+    end
+
     # The page's own script asks for the order redrawn; a plain form is sent
     # back to the page.
     def show_order
-      return redirect_to(manage_casting_order_path(@production), status: :see_other) unless request.xhr?
+      return redirect_to(order_path, status: :see_other) unless request.xhr?
 
       load_order
       render partial: "manage/roles/order", locals: { production: @production }
@@ -87,19 +109,19 @@ module Manage
       words = @role.errors.map { |error| error.attribute == :name && error.type == :taken ? "There is already a role called #{@role.name}." : error.full_message }.uniq.join(" ")
       return render(json: { error: words }, status: :unprocessable_content) if request.xhr?
 
-      redirect_to manage_casting_order_path(@production), alert: words, status: :see_other
+      redirect_to order_path, alert: words, status: :see_other
     end
 
     # At the end, or right after the one it's like. The whole list is
     # numbered, since an older role may have no position of its own.
     def put_in_order(after: nil)
-      order = @production.roles.reload.to_a - [ @role ]
+      order = ordered_roles.reload.to_a - [ @role ]
       order.insert(after ? order.index(after) + 1 : -1, @role).each_with_index { |role, index| role.update_columns(position: index) }
     end
 
     def load_order
       @change = helpers.current_user_can_manage?(@production)
-      @roles = @production.roles.reload.includes(:role_eligibilities, role_casting_labels: :casting_label).to_a
+      @roles = ordered_roles.reload.includes(:role_eligibilities, role_casting_labels: :casting_label).to_a
       chosen = Person.where(id: @roles.select(&:restricted?).flat_map(&:fill_person_ids)).pluck(:id, :name).to_h
       @chosen_names = @roles.select(&:restricted?).to_h { |role| [ role.id, chosen.values_at(*role.fill_person_ids).compact.sort_by(&:downcase) ] }
       # Who comes out of a date still to come if a role is deleted. Acts are
@@ -119,7 +141,7 @@ module Manage
     end
 
     def set_role
-      @role = @production.roles.find(params.expect(:id))
+      @role = find_role(params.expect(:id))
     end
 
     # `category` says which kind it is in a running order; Role.editor_params
@@ -131,7 +153,7 @@ module Manage
         given["category"] ||= { "act" => "performing" }.fetch(@role.lineup_kind, @role.lineup_kind)
         given["quantity"] ||= @role.quantity
       end
-      Role.editor_params(given, act_based: @production.act_based?)
+      Role.editor_params(given, act_based: order_acts?)
     end
   end
 end

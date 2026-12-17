@@ -105,8 +105,8 @@ RSpec.describe "Who can fill it", type: :request do
     act = show.custom_roles.first
     expect(act.fill_key).to eq(production.roles.first.fill_key)
 
-    get manage_casting_show_cast_path(production, show)
-    expect(response.body).to include("Anyone who does clown", "Who can fill:")
+    get manage_casting_show_choose_path(production, show, role_id: act.id)
+    expect(page.text.squish).to include("Anyone who does clown can fill this.")
     post manage_casting_show_assign_person_path(production, show), params: { person_id: priya.id, role_id: act.id }
     expect(response).to have_http_status(:unprocessable_content)
     expect(response.parsed_body["error"]).to eq("Priya is not on the list of who can fill Clown.")
@@ -116,10 +116,10 @@ RSpec.describe "Who can fill it", type: :request do
     post manage_casting_show_remove_person_path(production, show), params: { assignment_id: show.show_person_role_assignments.first.id }
 
     # One date's own answer, from its role form.
-    get manage_fill_show_roles_path(production, show, role_id: act.id)
+    get manage_edit_casting_show_role_path(production, show, act), headers: xhr
     expect(page.css("input[name='does[]'][checked]").map { |box| box["value"] }).to eq([ "Clown" ])
-    patch manage_update_show_role_path(production, show, act), params: { show_role: { name: "Clown", category: "performing" }, fill: "chosen", does: [], person_ids: [ theo.id ] }, as: :json
-    expect(response.parsed_body.dig("role", "fill_words")).to eq("These people: Theo")
+    patch manage_update_casting_show_role_path(production, show, act), params: { fill: "chosen", does: [], person_ids: [ theo.id ] }, headers: xhr
+    expect(page.text).to include("These people: Theo")
     expect(production.roles.first.fill_rule).to eq("does")
   end
 

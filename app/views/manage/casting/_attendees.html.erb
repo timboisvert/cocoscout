@@ -1,0 +1,14 @@
+<%# Who signed up for this date, under the board. %>
+<% capacity = @show.sign_up_form_instances.sum(&:total_capacity) %>
+<% form = @sign_up_registrations.first.sign_up_form %>
+<section class="mt-5 rounded-xl border border-gray-200 bg-white px-4.5 py-3.5" data-attendees>
+  <div class="mb-2.5 flex items-center justify-between gap-3">
+    <h2 class="text-base font-semibold text-gray-900">Signed up <span class="font-normal text-gray-600"><%= @sign_up_registrations.size %> of <%= capacity %></span></h2>
+    <%= render "shared/button", text: "Open the form", variant: "secondary", size: "small", path: manage_signups_form_path(@production, form) if form %>
+  </div>
+  <div class="flex flex-wrap gap-2">
+    <% @sign_up_registrations.each do |registration| %>
+      <span data-controller="tooltip" data-tooltip-text="<%= registration_slot_tooltip(registration) %>"><%= face_for(registration.person || registration.guest_name.presence || "Guest") %></span>
+    <% end %>
+  </div>
+</section>

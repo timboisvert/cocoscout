@@ -528,6 +528,18 @@ class OrganizationConsolidationService
       label.reload.destroy!
     end
     TalentPoolFill.refill_for(target_org)
+    migrate_casting_notes
+  end
+
+  # A person both organizations noted keeps the words of both, in one note.
+  def migrate_casting_notes
+    CastingNote.where(organization: source_org).find_each do |note|
+      twin = CastingNote.find_by(organization: target_org, person_id: note.person_id)
+      next note.update!(organization: target_org) unless twin
+
+      twin.update!(body: [ twin.body, note.body ].uniq.join("\n\n").truncate(CastingNote::LONGEST))
+      note.destroy!
+    end
   end
 
   def update_message_references

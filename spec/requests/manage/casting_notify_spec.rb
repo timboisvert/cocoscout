@@ -228,8 +228,7 @@ RSpec.describe "Manage::Casting per-individual notify", type: :request do
       notify!(performer)
       expect(act_show.reload.removed_cast_members).to be_empty
 
-      delete manage_casting_show_running_order_act_path(act_production, act_show, magic_copy, confirm: "true")
-      expect(response).to have_http_status(:ok)
+      delete manage_destroy_casting_show_role_path(act_production, act_show, magic_copy)
 
       # The notification record outlives the act — a removal notice is owed
       expect(act_show.reload.removed_cast_members.map(&:id)).to eq([ performer.id ])

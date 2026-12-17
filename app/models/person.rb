@@ -22,6 +22,7 @@ class Person < ApplicationRecord
   # What each organization's team says they do and are good for. Never shown
   # to them.
   has_many :person_casting_labels, dependent: :destroy
+  has_many :casting_notes, dependent: :destroy
   has_many :talent_pool_left_outs, dependent: :destroy
   has_many :production_left_outs, dependent: :destroy
   has_and_belongs_to_many :organizations

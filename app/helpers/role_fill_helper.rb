@@ -24,6 +24,14 @@ module RoleFillHelper
     "#{pluralize(cast, 'person')} #{cast == 1 ? 'is' : 'are'} cast in it on dates still to come, and #{cast == 1 ? 'comes' : 'come'} out of it. The #{'person'.pluralize(cast)} and the dates are not deleted."
   end
 
+  # The same, for one date's own.
+  def date_role_delete_words(role, names)
+    return "This takes the #{role.name.downcase} out of this date’s running order." if role.break?
+    return "It comes off this date only." if names.blank?
+
+    "#{names.to_sentence} #{names.one? ? 'is' : 'are'} cast in it, and #{names.one? ? 'comes' : 'come'} out of it on this date. Nobody is deleted."
+  end
+
   private
 
   # "burlesque, dance, or 2 more"

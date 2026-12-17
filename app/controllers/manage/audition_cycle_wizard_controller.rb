@@ -349,6 +349,7 @@ module Manage
         text: text,
         question_type: qtype,
         required: params[:required] == "1",
+        show_when_casting: params[:show_when_casting] == "1",
         options: options
       }
       save_wizard_state
@@ -393,6 +394,7 @@ module Manage
         text: text,
         question_type: qtype,
         required: params[:required] == "1",
+        show_when_casting: params[:show_when_casting] == "1",
         options: options
       }
       @wizard_state[:form_starter_questions] = questions
@@ -486,6 +488,7 @@ module Manage
               text: q[:text] || q["text"],
               question_type: q[:question_type] || q["question_type"],
               required: q[:required] || q["required"] || false,
+              show_when_casting: q[:show_when_casting] || q["show_when_casting"] || false,
               position: idx
             )
             (q[:options] || q["options"] || []).each do |opt_text|

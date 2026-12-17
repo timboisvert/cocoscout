@@ -1,0 +1,32 @@
+<%# The date, how much of it is cast, Notify, and the date's menu. On a phone
+    it's a line of text with the menu, and the rest is pinned at the bottom. %>
+<%
+  to_notify = cast_to_notify(@show)
+  cast_people = @assignments.filter_map(&:assignable).uniq
+  compose = { controller: "compose-message", action: "click->compose-message#open", compose_message_recipient_type_value: "show_cast", compose_message_recipient_id_value: @show.id,
+              compose_message_recipient_name_value: "#{@show.display_name} Cast",
+              compose_message_cast_members_value: cast_people.map { |person| { name: person.name, headshot: (headshot = person.safe_headshot_variant(:thumb)) ? url_for(headshot) : "" } }.to_json }
+  room = @show.location_space&.name || @show.location&.name
+%>
+<section class="flex items-center gap-4 max-sm:mb-3 sm:mb-5 sm:rounded-xl sm:border sm:border-gray-200 sm:bg-white sm:px-4.5 sm:py-3.5" data-board-bar>
+  <div class="min-w-0 flex-1">
+    <h2 class="max-sm:hidden text-base font-semibold text-gray-900"><%= @show.date_and_time.strftime("%A, %B %-d, %Y") %></h2>
+    <p class="text-[15px] text-gray-600"><%= [ @show.date_and_time.strftime("%-l:%M %p"), (@show.secondary_name.presence unless @show.secondary_name == @production.name), (@show.is_online ? "Online" : room) ].compact.join(" · ") %></p>
+    <% if @show.canceled %><span class="mt-1 inline-flex rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700">Canceled</span><% end %>
+  </div>
+  <% if @progress[:total].positive? %>
+    <div class="max-lg:hidden w-48 flex-none">
+      <p class="mb-1.5 text-sm font-semibold text-gray-900" data-progress><%= cast_so_far(@progress) %></p>
+      <div class="h-1.5 w-full overflow-hidden rounded-full bg-gray-200"><div class="h-full rounded-full <%= @progress[:percentage] >= 100 ? 'bg-green-500' : 'bg-pink-500' %>" style="width: <%= [ @progress[:percentage], 100 ].min %>%"></div></div>
+    </div>
+  <% end %>
+  <% if to_notify.positive? %>
+    <div class="max-lg:hidden flex-none"><%= render "shared/button", text: "Notify #{pluralize(to_notify, 'person')}", variant: "primary", size: "medium", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "notify-modal-#{@show.id}" } %></div>
+  <% end %>
+  <div class="flex-none"><%= render "shared/action_menu", id: "board-#{@show.id}", title: @show.date_and_time.strftime("%A, %B %-d"), label: "More for this date", items: [
+        { text: "Edit the #{@show.act_based? ? 'running order' : 'roles'}", path: manage_casting_show_order_path(@production, @show) },
+        ({ text: "Message the cast", data: compose } if cast_people.any?),
+        { text: "Casting settings for this date", data: { action: "click->casting-settings-modal#openModal" } },
+        { text: "Open this date’s own page", path: manage_show_path(@production, @show) }
+      ] %></div>
+</section>

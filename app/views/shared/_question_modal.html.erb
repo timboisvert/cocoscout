@@ -63,6 +63,15 @@
             </div>
           </div>
 
+          <% if local_assigns[:casting] %>
+            <%# Its answer is read beside each person while casting (CastingApplications) %>
+            <label class="mb-4 flex cursor-pointer items-start gap-2.5">
+              <%= form.check_box :show_when_casting, class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500", data: { question_modal_target: "castingCheckbox" } %>
+              <span><span class="block text-sm font-medium text-gray-900">Show when casting</span>
+              <span class="block text-sm text-gray-600">Each person’s answer shows under their name while you choose who to cast.</span></span>
+            </label>
+          <% end %>
+
           <div data-form-toggle-target="section" data-toggle-value="multiple,ranking" data-question-modal-target="optionsSection" class="<%= @question.question_type_class&.needs_options? ? '' : 'hidden' %> mb-4">
             <%= render partial: "manage/audition_cycles/multiple_options", locals: { form: form } %>
           </div>

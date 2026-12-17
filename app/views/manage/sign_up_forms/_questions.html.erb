@@ -20,7 +20,7 @@
                 <% end %>
               </p>
               <p class="text-sm text-gray-500">
-                Required: <%= question.required ? "Yes" : "No" %>
+                Required: <%= question.required ? "Yes" : "No" %><%= " · Shown when casting" if question.show_when_casting? %>
               </p>
             </div>
 
@@ -36,6 +36,7 @@
                   "question-text": question.text,
                   "question-type": question.question_type,
                   "question-required": question.required,
+                  "question-casting": question.show_when_casting,
                   "question-options": question.question_options.reject(&:marked_for_destruction?).map { |o| { id: o.id, text: o.text } }.to_json,
                   "update-path": manage_update_question_signups_form_path(@production, @sign_up_form, question_id: question.id)
                 } %>

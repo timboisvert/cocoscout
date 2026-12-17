@@ -94,4 +94,65 @@ module CastingHelper
   def cast_total_slots(role, slots)
     [ role.quantity || 1, slots.keys.max || 0 ].max
   end
+
+  # ---- The casting board --------------------------------------------------
+
+  # "6 of 9 cast"
+  def cast_so_far(progress) = "#{progress[:filled]} of #{progress[:total]} cast"
+
+  # How many people have something to hear: cast and not told, or told and
+  # no longer cast. Someone with two acts is one person, and a guest is none.
+  def cast_to_notify(show)
+    (show.unnotified_cast_members.reject(&:guest?).map { |cast| [ cast.assignable_type, cast.assignable_id ] }.uniq + show.removed_cast_members).size
+  end
+
+  # One line of time for a person's card: the past year, today three quarters
+  # of the way along, and the four months to come. A dot is a date they were
+  # cast on, a ring is one still to come, and an amber dot is one they needed
+  # a replacement for.
+  def casting_timeline(history)
+    now = Time.current
+    from = now - 1.year
+    upto = now + 4.months
+    at = ->(time) { (12 + ((time - from) / (upto - from)) * 416).round(1) }
+    missed_days = Array(history.misses).map { |miss| miss.show.date_and_time.to_date }.to_set
+    parts = [ tag.line(x1: 12, y1: 34, x2: at.call(now), y2: 34, stroke: "#9ca3af", "stroke-width": 2),
+              tag.line(x1: at.call(now), y1: 34, x2: 428, y2: 34, stroke: "#9ca3af", "stroke-width": 2, "stroke-dasharray": "3 4") ]
+    month = from.beginning_of_month + 1.month
+    while month < upto
+      parts << tag.line(x1: at.call(month), y1: 29, x2: at.call(month), y2: 39, stroke: "#9ca3af", "stroke-width": 1)
+      # Every other month is named, and a new year says so
+      parts << tag.text(month.strftime(month.month == 1 ? "%b %Y" : "%b"), x: at.call(month), y: 58, "text-anchor": "middle", "font-size": 12, fill: "#4b5563") if month.month.odd?
+      month += 1.month
+    end
+    parts << tag.line(x1: at.call(now), y1: 16, x2: at.call(now), y2: 44, stroke: "#111827", "stroke-width": 2)
+    parts << tag.text("Today", x: at.call(now), y: 11, "text-anchor": "middle", "font-size": 12, "font-weight": 600, fill: "#111827")
+    # Each dot says what it was when it's pointed at, pressed, or tabbed to (casting_board_controller#tip)
+    dot = ->(time, words, **look) { tag.circle(cx: at.call(time), cy: 34, tabindex: 0, class: "cursor-pointer outline-none focus-visible:stroke-gray-900", data: { tip: words }, "aria-label": words, **look) }
+    said = ->(on) { [ on.at.strftime("%A, %B %-d, %Y"), on.production, on.as.to_sentence.presence ].compact.join(" · ") }
+    history.dates.reject { |on| missed_days.include?(on.at.to_date) }.each { |on| parts << dot.call(on.at, said.call(on), r: 5.5, fill: "#ec4899", stroke: "#fff", "stroke-width": 1.5) }
+    Array(history.misses).select { |miss| miss.show.date_and_time.between?(from, upto) }.each do |miss|
+      show = miss.show
+      after = miss.filled_by ? "#{miss.filled_by.name} replaced them." : ((miss.open? || miss.finding_replacement?) && show.date_and_time.future? ? "Still looking for a replacement." : "Nobody replaced them.")
+      words = "#{[ show.date_and_time.strftime('%A, %B %-d, %Y'), show.production.name, miss.role&.name ].compact.join(' · ')}. Needed a replacement. #{after}"
+      parts << dot.call(show.date_and_time, words, r: 5.5, fill: "#d97706", stroke: "#fff", "stroke-width": 1.5)
+    end
+    history.coming_dates.select { |on| on.at < upto }.each { |on| parts << dot.call(on.at, "#{said.call(on)}. Still to come.", r: 4.5, fill: "#fff", stroke: "#ec4899", "stroke-width": 2) }
+    tag.svg(safe_join(parts), viewBox: "0 0 440 64", class: "mt-1 block w-full", role: "group", "aria-label": "#{pluralize(history.dates.size, 'date')} in the past year and #{history.coming} to come")
+  end
+
+  def board_pill(words, good: false)
+    tag.span(words, class: "inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-[13px] font-medium #{good ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-700'}")
+  end
+
+  # A person's headshot or initials, or a guest's initials from their name.
+  FACE_SIZES = { 9 => "h-9 w-9 text-xs", 10 => "h-10.5 w-10.5 text-sm", 14 => "h-14 w-14 text-lg" }.freeze
+  def face_for(who, size: 9)
+    classes = "#{FACE_SIZES.fetch(size)} flex-none rounded-lg"
+    headshot = who.safe_headshot_variant(:thumb) if who.respond_to?(:safe_headshot_variant)
+    return image_tag(headshot, alt: "", loading: "lazy", class: "#{classes} object-cover") if headshot
+
+    initials = who.is_a?(String) ? who.split.values_at(0, -1).uniq.map { |word| word.to_s[0] }.join.upcase : who.initials
+    tag.span(initials, class: "#{classes} flex items-center justify-center bg-gray-200 font-bold text-gray-600", "aria-hidden": true)
+  end
 end

@@ -31,6 +31,7 @@ class CastingLabels
 
   # Someone who is no longer in the organization's Contacts.
   def forget!(person)
+    CastingNote.where(organization: @organization, person: person).destroy_all
     changing { PersonCastingLabel.joins(:casting_label).where(person: person, casting_labels: { organization_id: @organization.id }).destroy_all }
   end
 

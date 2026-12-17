@@ -86,8 +86,8 @@ class CastingConflicts
         .each do |sa|
           key = "#{sa.available_entity_type}_#{sa.available_entity_id}"
           message = "They marked themselves unavailable for this show"
-          message += " — “#{sa.note}”" if sa.note.present?
-          map[key] << Conflict.new(kind: :unavailable, show_id: @show.id, message: message + ".")
+          message += sa.note.present? ? ": “#{sa.note}”" : "."
+          map[key] << Conflict.new(kind: :unavailable, show_id: @show.id, message: message)
         end
     end
   end

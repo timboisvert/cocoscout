@@ -23,7 +23,11 @@ export default class extends Controller {
 
   addIntermission() { this.send(this.createUrlValue, "POST", { "role[name]": "Intermission", "role[category]": "break" }) }
 
-  addLike(event) { this.send(this.createUrlValue, "POST", { like: this.row(event.currentTarget).dataset.roleId }) }
+  addLike(event) {
+    const fields = { like: this.row(event.currentTarget).dataset.roleId }
+    if (event.params.cast) fields.with_cast = "1"
+    this.send(this.createUrlValue, "POST", fields)
+  }
   changeKind(event) { this.send(this.rowUrl(event.currentTarget), "PATCH", { "role[category]": event.params.kind }) }
 
   reorder(event) {

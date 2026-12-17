@@ -1,0 +1,87 @@
+<%# One person, while casting: what they do, when they were last cast, what
+    they answered, and the team's note. @assignment: they have this spot. %>
+<%
+  label = role_display_name(@role, lineup_numbers(@show.available_roles.to_a, show: @show), show: @show)
+  about = @person.city.presence.to_s
+  section = "border-t border-gray-200 px-4.5 py-3.5"
+  items = [ { text: "Open in Contacts", path: manage_person_path(@person) } ]
+  items << { text: "Change what they do", data: { controller: "labels-sheet", action: "click->labels-sheet#ask", labels_sheet_url_param: manage_casting_labels_person_path(@person), labels_sheet_title_param: @person.name } } if can_set_labels?
+%>
+<section class="flex w-full flex-col border border-gray-200 bg-white shadow-xl max-lg:max-h-[88dvh] max-lg:overflow-hidden max-lg:rounded-t-2xl lg:rounded-xl" data-person-card data-person-id="<%= @person.id %>">
+  <div class="min-h-0 flex-1 max-lg:overflow-y-auto max-lg:overscroll-contain">
+    <div class="flex items-start gap-3.5 px-4.5 py-4">
+      <%= face_for(@person, size: 14) %>
+      <div class="min-w-0 flex-1">
+        <h2 class="text-lg font-semibold text-gray-900" tabindex="-1"><%= @person.name %></h2>
+        <% if about.present? %><p class="text-[15px] text-gray-600"><%= about %></p><% end %>
+        <div class="mt-1.5 flex flex-wrap gap-1.5"><%= board_pill(@choice.available? ? "Available" : (@choice.unavailable? ? "Unavailable" : "No answer"), good: @choice.available?) %></div>
+        <% if @choice.note %><p class="mt-1 text-sm text-gray-600">Says about this date: “<%= @choice.note %>”</p><% end %>
+        <% if @choice.busy %><p class="mt-1 text-sm text-amber-800"><%= @choice.busy.sub("They're already cast", "Already cast") %></p><% end %>
+      </div>
+      <div class="flex flex-none items-center gap-1">
+        <%= render "shared/action_menu", id: "person-card", title: @person.name, label: "Actions for #{@person.name}", items: items, fixed: true %>
+        <button type="button" data-action="click->casting-board#closeCard" aria-label="Close" class="flex h-11 w-11 lg:h-9 lg:w-9 cursor-pointer items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100 hover:text-gray-900"><svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg></button>
+      </div>
+    </div>
+
+    <%# How much this organization has cast them, on one line of time, and how often they needed replacing %>
+    <div class="<%= section %>">
+      <div class="flex flex-wrap items-baseline justify-between gap-x-3">
+        <h3 class="text-base font-semibold text-gray-900">Performance</h3>
+        <% if @history.ever.positive? || @history.coming.positive? %>
+          <p class="text-sm text-gray-600"><%= [ "#{@history.dates.size} in the past year", ("#{@history.coming} to come" if @history.coming.positive?), "#{@history.ever + @history.coming} in all" ].compact.join(" · ") %></p>
+        <% end %>
+      </div>
+      <% if @history.ever.zero? && @history.coming.zero? %>
+        <p class="mt-1 text-[15px] text-gray-700">You have not cast <%= @person.first_name.presence || @person.name %> before.</p>
+      <% else %>
+        <%= casting_timeline(@history) %>
+        <% if @history.misses&.any? %><p class="text-sm font-medium text-amber-800">Needed a replacement <%= pluralize(@history.misses.size, "time") %> in the past year</p><% end %>
+      <% end %>
+    </div>
+
+    <%# What the team says they do, and what they've been cast as: acts apart from roles %>
+    <% chips = ->(list) { safe_join(list.map { |name, times| tag.span(safe_join([ name, (tag.span(times, class: "text-gray-600 font-normal") if times) ].compact, " "), class: "rounded-full bg-gray-100 px-2.5 py-0.5 text-sm font-medium text-gray-900") }) } %>
+    <% kinds = [ [ "They do", @choice.does.map { |thing| [ thing, nil ] } ], [ "Acts", @history.acts ], [ "Roles", @history.roles ] ].reject { |_, list| list.empty? } %>
+    <% if kinds.any? %>
+      <div class="<%= section %>">
+        <h3 class="mb-2 text-base font-semibold text-gray-900">Roles and acts</h3>
+        <dl class="grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-2">
+          <% kinds.each do |kind, list| %>
+            <dt class="text-sm text-gray-600"><%= kind %></dt>
+            <dd class="flex flex-wrap gap-1.5"><%= chips.call(list) %></dd>
+          <% end %>
+        </dl>
+      </div>
+    <% end %>
+
+    <% if @application %>
+      <div class="<%= section %>">
+        <div class="mb-2 flex flex-wrap items-baseline justify-between gap-x-3">
+          <h3 class="text-base font-semibold text-gray-900">From the application</h3>
+          <span class="text-sm text-gray-600"><%= @application.title %></span>
+        </div>
+        <dl class="space-y-3.5">
+          <% @application.pairs.first(6).each do |question, answer| %>
+            <div><dt class="text-sm font-semibold text-gray-900"><%= question %></dt><dd class="mt-1 border-l-2 border-pink-300 pl-3 text-[15px] text-gray-700 whitespace-pre-line line-clamp-5"><%= answer %></dd></div>
+          <% end %>
+        </dl>
+        <% if @application.pairs.empty? %><p class="text-[15px] text-gray-600">They answered no questions.</p><% end %>
+        <% whole = @application.request_id ? manage_signups_auditions_cycle_request_path(@application.production_id, @application.cycle_id, @application.request_id) : manage_signups_form_path(@application.production_id, @application.form_id) %>
+        <div class="mt-3.5"><%= render "shared/button", text: @application.request_id ? "See the whole application" : "Open the sign-up form", path: whole, variant: "secondary", size: "small", classes: "w-full" %></div>
+      </div>
+    <% end %>
+
+    <div class="<%= section %>" data-casting-board-target="note"><%= render "manage/casting/person_note" %></div>
+  </div>
+
+  <div class="flex flex-none gap-2.5 border-t border-gray-200 px-4.5 pt-3 pb-[calc(env(safe-area-inset-bottom)+12px)] max-lg:flex-col-reverse lg:pb-3.5">
+    <% if @assignment %>
+      <%= render "shared/button", text: "Take them out", variant: "secondary", size: "medium", type: :button, data: { action: "click->casting-board#removeFromCard", casting_board_assignment_param: @assignment.id } %>
+      <%= render "shared/button", text: "Choose someone else", variant: "primary", size: "medium", type: :button, classes: "flex-1", data: { action: "click->casting-board#replaceFromCard", casting_board_assignment_param: @assignment.id } %>
+    <% else %>
+      <%= render "shared/button", text: "Not this person", variant: "secondary", size: "medium", type: :button, data: { action: "click->casting-board#notThisPerson" } %>
+      <%= render "shared/button", text: "Cast as #{label}", variant: "primary", size: "medium", type: :button, classes: "flex-1", data: { action: "click->casting-board#cast", casting_board_person_param: @person.id } %>
+    <% end %>
+  </div>
+</section>

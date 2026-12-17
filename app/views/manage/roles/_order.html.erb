@@ -1,8 +1,8 @@
-<%# A production's running order, or its roles, edited where it stands. Every
+<%# A production's running order or its roles, or one date's own (@show), edited where it stands. Every
     change is saved as it's made and this is drawn again
     (role_editor_controller, RolesController). Locals: production %>
 <%
-  acts = production.act_based?
+  acts = order_acts?
   standing, lineup = acts ? @roles.partition(&:standing?) : [ [], @roles ]
   numbers = acts ? Role.lineup_numbers_for(@roles) : {}
   how_many = !acts || standing.any?
@@ -10,9 +10,9 @@
 %>
 <section class="rounded-xl border border-gray-200 bg-white" data-role-order>
   <div class="px-4.5 py-4">
-    <h2 class="text-lg font-semibold text-gray-900">Every date starts from this</h2>
+    <h2 class="text-lg font-semibold text-gray-900"><%= @show ? "Only for #{@show.date_and_time.strftime('%A, %B %-d')}" : "Every date starts from this" %></h2>
     <p class="text-[15px] text-gray-600">
-      <% if acts %>A date copies it when the date is made, and can then change its own order without changing this one.<% else %>A date can have its own roles without changing these.<% end %>
+      <% if @show %>What you change here stays with this date. <%= production.name %> and its other dates keep theirs.<% elsif acts %>A date copies it when the date is made, and can then change its own order without changing this one.<% else %>A date can have its own roles without changing these.<% end %>
     </p>
     <p class="mt-2 text-[15px] text-red-700 empty:hidden" data-role-editor-target="failed" role="alert"></p>
   </div>
@@ -34,7 +34,7 @@
       <div data-reorderable-target="list" class="divide-y divide-gray-200">
         <% rows.each_with_index do |role, i| %>
           <% label = role_display_name(role, numbers) %>
-          <div data-position="<%= i %>" data-row-key="role-<%= role.id %>" data-role-id="<%= role.id %>" data-role-name="<%= role.name %>" data-url="<%= manage_update_casting_role_path(production, role) %>"
+          <div data-position="<%= i %>" data-row-key="role-<%= role.id %>" data-role-id="<%= role.id %>" data-role-name="<%= role.name %>" data-url="<%= order_url_for(:update, role) %>"
                class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 px-3 py-2 <%= 'bg-gray-50' if role.break? %>">
             <% if @change %><span class="max-sm:hidden w-8 flex-none"><%= render "shared/row_grip", handle: "role-grip", name: label %></span><% end %>
             <% if acts %><span class="w-6 flex-none text-center text-[15px] font-bold text-pink-600 tabular-nums"><%= numbers[role.id] %></span><% end %>
@@ -62,7 +62,7 @@
               <% end %>
               <% words = role_fill_words(role, @chosen_names[role.id]) %>
               <% if @change %>
-                <button type="button" data-action="click->role-editor#open" data-role-editor-url-param="<%= manage_edit_casting_role_path(production, role) %>" data-role-editor-title-param="<%= role.name %>"
+                <button type="button" data-action="click->role-editor#open" data-role-editor-url-param="<%= order_url_for(:edit, role) %>" data-role-editor-title-param="<%= role.name %>"
                         title="Change who can fill it" class="max-sm:order-4 max-sm:w-full <%= acts ? 'max-sm:pl-8.5' : 'max-sm:pl-0' %> min-w-0 sm:flex-1 rounded-lg px-2 py-1.5 text-left text-[15px] text-gray-700 cursor-pointer hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500"><%= words %></button>
               <% else %>
                 <span class="max-sm:order-4 max-sm:w-full min-w-0 sm:flex-1 sm:px-2 text-[15px] text-gray-700"><%= words %></span>
@@ -70,11 +70,12 @@
             <% end %>
             <% if @change %>
               <%
-                opens = { action: "click->role-editor#open", role_editor_url_param: manage_edit_casting_role_path(production, role), role_editor_title_param: role.name }
+                opens = { action: "click->role-editor#open", role_editor_url_param: order_url_for(:edit, role), role_editor_title_param: role.name }
                 items = [ { text: role.break? ? "Change the name" : "Who can fill it", data: opens } ]
                 items << { text: "Move up", data: { action: "reorderable#moveUp" } } unless i.zero?
                 items << { text: "Move down", data: { action: "reorderable#moveDown" } } unless i == rows.size - 1
                 items << { text: "Add another like it", data: { action: "click->role-editor#addLike" } } if acts && !role.standing? && !role.break?
+                items << { text: "Add another with the same cast", data: { action: "click->role-editor#addLike", role_editor_cast_param: "1" } } if acts && !role.standing? && !role.break? && @cast_names&.key?(role.id)
                 items << { text: role.standing? ? "Make it an act" : "Make it a show role", data: { action: "click->role-editor#changeKind", role_editor_kind_param: role.standing? ? "performing" : "show_role" } } if acts && !role.break?
                 items << { text: "Delete", data: { controller: "modal", action: "click->modal#open", modal_id: "delete-role-#{role.id}" } }
               %>
@@ -100,8 +101,8 @@
   <% if @change %>
     <% @roles.each do |role| %>
       <%= render "shared/confirm_modal", id: "delete-role-#{role.id}", title: "Delete #{role_display_name(role, numbers)}?",
-            message: role_delete_words(role, production, @cast_counts[role.id].to_i), confirm_text: "Delete",
-            url: manage_destroy_casting_role_path(production, role), method: :delete, form_data: { turbo_action: "replace" } %>
+            message: @show ? date_role_delete_words(role, @cast_names[role.id]) : role_delete_words(role, production, @cast_counts[role.id].to_i), confirm_text: "Delete",
+            url: order_url_for(:destroy, role), method: :delete, form_data: { turbo_action: "replace" } %>
     <% end %>
   <% end %>
 </section>
