@@ -1,740 +1,223 @@
-<% content_for :title, @several ? "Vacancies: #{RoleVacancy.how_many(@vacancy.show, @set)}" : "Vacancy: #{@vacancy.role.name}" %>
-
+<%# Someone can't make it: choose what can take their spot, read what the
+    invitation says, and invite people. The first to accept gets it. %>
 <%
-  # Determine current step
-  if @vacancy.filled?
-    current_step = :filled
-  elsif @vacancy.not_filling?
-    current_step = :not_filling
-  elsif @vacancy.cancelled?
-    current_step = :cancelled
-  elsif @invitations.any?
-    current_step = :invite
-  else
-    current_step = :identified
-  end
-
   show = @vacancy.show
-  vacated_by = @vacancy.vacated_by
-  can_manage = current_user_can_manage?(@production)
-
-  # Several acts one person gave up (RoleVacancy#act_set): every one is
-  # listed, the open ones and those someone already took, and the manager
-  # chooses whether different people may take different acts.
+  role = @vacancy.role
+  who = @vacancy.vacated_by
+  first_name = who&.name.to_s.split.first.presence || "They"
+  manages = current_user_can_manage?(@production)
   act_unit = RoleVacancy.unit_for(show, @set)
-  act_units = act_unit.pluralize
-  all_of_them = @set.size == 2 ? "both" : "all #{@set.size}"
-  listed_acts = @set + @filled_siblings
-  act_label = ->(vacancy) { role_display_name(vacancy.role, @lineup_numbers, show: show) }
+  listed = @set + @filled_siblings
+  label_of = ->(act) { role_display_name(act.role, @lineup_numbers, show: show) }
+  spot = label_of.call(@vacancy)
+  inviting = manages && @vacancy.active?
+  card = "rounded-xl border border-gray-200 bg-white"
+  date = show.date_and_time.strftime("%A, %B %-d")
 %>
+<% content_for :title, "Replace #{who&.name || 'a cast member'}" %>
 
-<div class="w-full">
+<div class="w-full pb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice } %>
   <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: [
-      ["Casting", manage_casting_path],
-      [@production.name, manage_casting_production_path(@production)]
-    ],
-    text: @several ? "Open Vacancies" : "Open Vacancy",
-    links: []
+    breadcrumbs: [ [ "Casting", manage_casting_path ], [ @production.name, manage_casting_production_path(@production) ],
+                   [ show.date_and_time.strftime("%A, %b %-d"), manage_casting_show_cast_path(@production, show) ] ],
+    text: who ? "Replace #{who.name}" : "Find a replacement"
   } %>
 
-  <!-- Timeline -->
-  <div class="bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden mb-6">
-    <div class="p-6">
-      <div class="relative">
-        <!-- Timeline line - hidden on mobile -->
-        <div class="hidden md:block absolute top-6 left-0 right-0 h-0.5 bg-gray-200" aria-hidden="true" style="left: 4rem; right: 4rem;"></div>
-
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-8">
-          <!-- Step 1: Vacancy Identified -->
-          <div class="relative flex flex-row md:flex-col items-center md:text-center gap-3 md:gap-0">
-            <div class="flex-shrink-0 w-12 h-12 rounded-full flex items-center justify-center z-10 ring-4 md:mb-3 transition-all bg-pink-500 ring-pink-500 <%= current_step == :identified ? 'shadow-lg shadow-pink-500/50' : '' %>">
-              <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
-              </svg>
-            </div>
-            <h4 class="text-sm font-semibold mb-1 <%= current_step == :identified ? 'text-pink-600' : 'text-gray-900' %>">Vacancy Identified</h4>
-            <p class="text-xs text-gray-500">Cast member can't make it</p>
-          </div>
-
-          <!-- Step 2: Replacement Invitations Sent -->
-          <div class="relative flex flex-row md:flex-col items-center md:text-center gap-3 md:gap-0">
-            <div class="flex-shrink-0 w-12 h-12 rounded-full flex items-center justify-center z-10 ring-4 md:mb-3 transition-all <%= [:invite, :filled].include?(current_step) ? 'bg-pink-500 ring-pink-500' : 'bg-gray-200 ring-white' %> <%= current_step == :invite ? 'shadow-lg shadow-pink-500/50' : '' %>">
-              <svg class="w-6 h-6 <%= [:invite, :filled].include?(current_step) ? 'text-white' : 'text-gray-400' %>" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21.75 6.75v10.5a2.25 2.25 0 01-2.25 2.25h-15a2.25 2.25 0 01-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25m19.5 0v.243a2.25 2.25 0 01-1.07 1.916l-7.5 4.615a2.25 2.25 0 01-2.36 0L3.32 8.91a2.25 2.25 0 01-1.07-1.916V6.75" />
-              </svg>
-            </div>
-            <h4 class="text-sm font-semibold mb-1 <%= current_step == :invite ? 'text-pink-600' : 'text-gray-900' %>">Invitations Sent</h4>
-            <p class="text-xs text-gray-500">Invite cast members to fill the role</p>
-          </div>
-
-          <!-- Step 3: Vacancy Resolved -->
-          <div class="relative flex flex-row md:flex-col items-center md:text-center gap-3 md:gap-0">
-            <div class="flex-shrink-0 w-12 h-12 rounded-full flex items-center justify-center z-10 ring-4 md:mb-3 transition-all <%= current_step == :filled ? 'bg-pink-500 ring-pink-500 shadow-lg shadow-pink-500/50' : (current_step == :cancelled ? 'bg-gray-400 ring-gray-400' : 'bg-gray-200 ring-white') %>">
-              <svg class="w-6 h-6 <%= [:filled, :cancelled].include?(current_step) ? 'text-white' : 'text-gray-400' %>" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-            </div>
-            <h4 class="text-sm font-semibold mb-1 <%= current_step == :filled ? 'text-pink-600' : (current_step == :cancelled ? 'text-gray-600' : 'text-gray-900') %>">
-              <%= current_step == :cancelled ? 'Cancelled' : 'Vacancy Resolved' %>
-            </h4>
-            <p class="text-xs text-gray-500"><%= current_step == :cancelled ? 'Vacancy was cancelled' : 'Role has been filled' %></p>
+  <% unless @vacancy.active? %>
+    <%# Settled one way or another: what happened, and the way back %>
+    <section class="<%= card %> mb-5 px-5 py-5">
+      <% if @vacancy.filled? %>
+        <% taker = @vacancy.filled_by %>
+        <div class="flex items-center gap-3.5">
+          <%= face_for(taker, size: 10) if taker %>
+          <div class="min-w-0">
+            <h2 class="text-lg font-semibold text-gray-900"><%= taker ? link_to(taker.name, manage_person_path(taker), class: "hover:underline") : "Someone" %> took this spot</h2>
+            <p class="text-[15px] text-gray-600"><%= who ? "#{who.name} was #{spot}" : spot %> on <%= date %>.<% if @vacancy.filled_at %> Accepted on <%= @vacancy.filled_at.strftime("%B %-d at %-l:%M %p") %>.<% end %></p>
           </div>
         </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Show Row -->
-  <div class="border border-gray-200 rounded-lg overflow-hidden mb-6 bg-white">
-    <%= render "shared/section_heading", padding: "px-4 py-3", title: "Show & Role" %>
-    <div class="p-4">
-      <div class="flex flex-col md:flex-row md:items-stretch bg-white border border-gray-200 rounded-lg overflow-hidden">
-        <%# Left half: Affected dates %>
-        <div class="w-full md:w-1/2 px-3 py-2">
-          <% affected_shows_list = @vacancy.affected_shows.any? ? @vacancy.affected_shows.order(:date_and_time).to_a : [show] %>
-          <% if affected_shows_list.size > 1 %>
-            <%# Multiple shows stacked vertically %>
-            <div class="space-y-2">
-              <% affected_shows_list.each do |affected_show| %>
-                <div class="flex items-center gap-4">
-                  <div class="flex-shrink-0 w-14 flex items-center gap-1.5">
-                    <span class="text-xl leading-none font-bold text-gray-900"><%= affected_show.date_and_time.strftime("%-d") %></span>
-                    <span class="text-[10px] leading-tight uppercase">
-                      <span class="block font-semibold text-pink-600"><%= affected_show.date_and_time.strftime("%b") %></span>
-                      <span class="block text-gray-500"><%= affected_show.date_and_time.strftime("%a") %></span>
-                    </span>
-                  </div>
-                  <div class="min-w-0">
-                    <div class="font-medium text-gray-900">
-                      <%= affected_show.display_name %>
-                    </div>
-                    <div class="text-sm text-gray-600">
-                      <%= affected_show.time_range_display %>
-                      <% if affected_show.is_online %>
-                        · Online
-                      <% elsif affected_show.location.present? %>
-                        · <%= affected_show.location.name %>
-                      <% end %>
-                    </div>
-                  </div>
-                </div>
-              <% end %>
-            </div>
-          <% else %>
-            <%# Single show %>
-            <div class="flex items-center gap-4">
-              <div class="flex-shrink-0 w-14 flex items-center gap-1.5">
-                <span class="text-xl leading-none font-bold text-gray-900"><%= show.date_and_time.strftime("%-d") %></span>
-                <span class="text-[10px] leading-tight uppercase">
-                  <span class="block font-semibold text-pink-600"><%= show.date_and_time.strftime("%b") %></span>
-                  <span class="block text-gray-500"><%= show.date_and_time.strftime("%a") %></span>
-                </span>
-              </div>
-              <div class="min-w-0">
-                <div class="font-medium text-gray-900">
-                  <%= show.display_name %>
-                </div>
-                <div class="text-sm text-gray-600">
-                  <%= show.time_range_display %>
-                  <% if show.is_online %>
-                    · Online
-                  <% elsif show.location %>
-                    · <%= show.location.name %>
-                  <% end %>
-                </div>
-              </div>
-            </div>
-          <% end %>
-        </div>
-
-        <%# Right half: Vacated by entity with role %>
-        <div class="w-full md:w-1/2 md:border-l border-t md:border-t-0 border-gray-200 px-3 py-2 flex items-center gap-3">
-          <% if vacated_by %>
-            <% vacated_by_path = manage_person_path(vacated_by) %>
-            <%= link_to vacated_by_path, class: "flex items-center gap-3 flex-1 min-w-0 group" do %>
-            <% headshot_variant = vacated_by.safe_headshot_variant(:thumb) %>
-            <% if headshot_variant %>
-              <%= image_tag headshot_variant, class: "w-10 h-10 rounded-lg object-cover flex-shrink-0" %>
-            <% else %>
-              <div class="w-10 h-10 rounded-lg bg-gray-200 flex items-center justify-center text-gray-700 font-bold text-sm flex-shrink-0">
-                <%= vacated_by.initials %>
-              </div>
-            <% end %>
-          <div class="flex-1 min-w-0">
-            <div class="text-[10px] text-gray-400 uppercase tracking-wide">Can't make it</div>
-            <div class="text-sm flex items-center gap-1">
-              <span class="font-medium text-gray-900 group-hover:text-pink-600 transition-colors"><%= vacated_by&.name %></span>
-              <% if listed_acts.size > 1 %>
-                <span class="text-gray-400"><%= pluralize(listed_acts.size, act_unit) %></span>
-              <% else %>
-                <span class="text-gray-400">as</span>
-                <strong class="text-pink-500"><%= act_label.call(@vacancy) %></strong>
-              <% end %>
-            </div>
-          </div>
-            <% end %>
-          <% end %>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <% if listed_acts.size > 1 %>
-    <%# Every act this person gave up in the show, in the lineup's order. %>
-    <div class="border border-gray-200 rounded-lg overflow-hidden mb-6 bg-white" data-vacancy-acts>
-      <%= render "shared/section_heading", padding: "px-4 py-3", title: "The #{act_units.titleize} #{vacated_by&.name || 'They'} Can't Make" %>
-      <div class="divide-y divide-gray-100">
-        <% RoleVacancy.in_lineup_order(show, listed_acts).each do |act| %>
-          <div class="flex items-center justify-between gap-3 px-4 py-3" data-vacancy-act="<%= act.id %>">
-            <span class="text-sm font-medium text-gray-900"><%= act_label.call(act) %></span>
-            <% if act.filled? %>
-              <span class="inline-flex items-center rounded-md bg-green-50 px-2 py-0.5 text-xs font-medium text-green-700 ring-1 ring-inset ring-green-600/20">Taken by <%= act.filled_by&.name || "someone" %></span>
-            <% elsif act.finding_replacement? %>
-              <span class="inline-flex items-center rounded-md bg-pink-50 px-2 py-0.5 text-xs font-medium text-pink-700 ring-1 ring-inset ring-pink-600/20">Invitations sent</span>
-            <% else %>
-              <span class="inline-flex items-center rounded-md bg-gray-50 px-2 py-0.5 text-xs font-medium text-gray-600 ring-1 ring-inset ring-gray-500/10">Open</span>
-            <% end %>
+        <% if @still_open.any? %>
+          <div data-still-open class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-amber-50 px-4 py-3">
+            <p class="text-[15px] text-amber-900"><%= who&.name || "This cast member" %> also can’t make <%= RoleVacancy.names(show, @still_open) %>, and <%= @still_open.one? ? "it is" : "they are" %> still open.</p>
+            <%= render "shared/button", text: "Find a replacement", variant: "secondary", size: "small", path: manage_casting_vacancy_path(@production, @still_open.first) %>
           </div>
         <% end %>
-      </div>
-    </div>
-  <% end %>
-
-  <!-- Other Cast Members -->
-  <% if @other_cast_assignments.any? %>
-    <div class="border border-gray-200 rounded-lg overflow-hidden mb-6 bg-white">
-      <%= render "shared/section_heading", padding: "px-4 py-3", title: "Other Cast Members" %>
-      <div class="p-4">
-        <div class="flex flex-wrap gap-3">
-          <% @other_cast_assignments.each do |assignment| %>
-            <% assignable = assignment.assignable %>
-            <div class="flex items-center gap-2 px-3 py-2 bg-gray-50 rounded-lg">
-              <% headshot_variant = assignable.safe_headshot_variant(:thumb) %>
-              <% if headshot_variant %>
-                <%= image_tag headshot_variant, class: "w-8 h-8 rounded-lg object-cover flex-shrink-0" %>
-              <% else %>
-                <div class="w-8 h-8 rounded-lg bg-gray-200 text-gray-700 flex items-center justify-center font-bold text-xs flex-shrink-0">
-                  <%= assignable.initials %>
-                </div>
-              <% end %>
-              <div class="text-sm">
-                <span class="font-medium text-gray-900"><%= assignable.name %></span>
-                <span class="text-gray-400 mx-1">as</span>
-                <span class="text-pink-500 font-medium"><%= assignment.role.name %></span>
-              </div>
-            </div>
-          <% end %>
-        </div>
-      </div>
-    </div>
-  <% end %>
-
-  <% if @vacancy.active? || @vacancy.not_filling? %>
-    <% is_linked = show.linked? %>
-    <% has_invitations = @invitations.any? %>
-
-    <% if is_linked %>
-      <!-- Linked Events Decision Wrapper -->
-      <div data-controller="linked-vacancy-decision">
-        <!-- Linked Events Decision Box -->
-        <div class="bg-white border border-pink-200 rounded-lg shadow-sm overflow-hidden mb-6">
-          <div class="bg-pink-50 px-4 py-3 border-b border-pink-200">
-            <h3 class="text-md font-semibold text-gray-900 coustard-regular flex items-center gap-2">
-              <svg class="w-5 h-5 text-pink-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
-              </svg>
-              Linked Events
-            </h3>
-          </div>
-          <div class="p-4">
-            <div class="flex flex-col md:flex-row md:items-stretch gap-4">
-              <%# Left half: All linked events %>
-              <div class="w-full md:w-1/2 md:pr-4 md:border-r border-gray-200">
-                <h4 class="text-sm font-semibold text-gray-900 mb-3">All Events in This Linkage</h4>
-                <div class="space-y-2">
-                  <% all_linked_shows = show.event_linkage.shows.order(:date_and_time) %>
-                  <% affected_show_ids = @vacancy.affected_shows.pluck(:id) %>
-                  <% all_linked_shows.each do |linked_show| %>
-                    <% is_past = linked_show.date_and_time < Time.current %>
-                    <% is_affected = affected_show_ids.include?(linked_show.id) %>
-                    <div class="flex items-center gap-4 <%= is_past ? 'opacity-50' : '' %>">
-                      <div class="flex-shrink-0 w-14 flex items-center gap-1.5">
-                        <span class="text-xl leading-none font-bold text-gray-900"><%= linked_show.date_and_time.strftime("%-d") %></span>
-                        <span class="text-[10px] leading-tight uppercase">
-                          <span class="block font-semibold text-pink-600"><%= linked_show.date_and_time.strftime("%b") %></span>
-                          <span class="block text-gray-500"><%= linked_show.date_and_time.strftime("%a") %></span>
-                        </span>
-                      </div>
-                      <div class="min-w-0">
-                        <div class="font-medium text-gray-900">
-                          <%= linked_show.display_name %>
-                        </div>
-                        <div class="text-sm text-gray-600">
-                          <%= linked_show.time_range_display %>
-                          <% if is_past %>
-                            · Past event
-                          <% elsif is_affected %>
-                            · <span class="text-pink-600 font-medium">Can't make it</span>
-                          <% end %>
-                        </div>
-                      </div>
-                    </div>
-                  <% end %>
-                </div>
-              </div>
-
-              <% if can_manage %>
-              <%# Right half: Decision options %>
-              <div class="w-full md:w-1/2 md:pl-4 border-t md:border-t-0 pt-4 md:pt-0">
-                <h4 class="text-sm font-semibold text-gray-900 mb-2">Choose an Action</h4>
-                <p class="text-sm text-gray-600 mb-4">
-                  This vacancy affects <%= @vacancy.affected_shows.count %> linked events. Since these events share the same cast, you have two options:
-                </p>
-
-                <%
-                  # Determine which option should be selected
-                  # not_filling = "Don't find a replacement" is selected
-                  # Otherwise, if there are invitations, "Find a replacement" is selected
-                  show_recast = !@vacancy.not_filling? && has_invitations
-                  show_no_action = @vacancy.not_filling?
-                %>
-
-                <div class="space-y-4">
-                  <!-- Option 1: Find replacement -->
-                  <label class="block cursor-pointer group">
-                    <div class="flex items-start gap-3 p-4 border <%= show_recast ? 'border-pink-300 bg-pink-50' : 'border-gray-200' %> rounded-lg group-hover:border-pink-300 transition-colors" data-action="click->linked-vacancy-decision#selectRecast">
-                      <input type="radio"
-                             name="linked_decision"
-                             value="recast"
-                             <%= 'checked' if show_recast %>
-                             data-linked-vacancy-decision-target="recastRadio"
-                             class="mt-1 accent-pink-500 cursor-pointer">
-                      <div>
-                        <div class="font-semibold text-gray-900">Find a replacement for all events</div>
-                        <p class="text-sm text-gray-500 mt-1">
-                          <% if @several %>
-                            Send invitations to find someone to cover <strong><%= RoleVacancy.names(show, @set) %></strong> for all <%= @vacancy.affected_shows.count %> affected events. Whoever claims an <%= act_unit %> is assigned to it for each event.
-                          <% else %>
-                            Send invitations to find someone to cover the <strong><%= @vacancy.role.name %></strong> role for all <%= @vacancy.affected_shows.count %> affected events. The new cast member will be assigned to each event once they accept.
-                          <% end %>
-                        </p>
-                      </div>
-                    </div>
-                  </label>
-
-                  <!-- Option 2: No replacement -->
-                  <label class="block cursor-pointer group">
-                    <div class="flex items-start gap-3 p-4 border <%= show_no_action ? 'border-gray-300 bg-gray-50' : 'border-gray-200' %> rounded-lg group-hover:border-gray-300 transition-colors" data-action="click->linked-vacancy-decision#selectNoAction">
-                      <input type="radio"
-                             name="linked_decision"
-                             value="no_action"
-                             <%= 'checked' if show_no_action %>
-                             data-linked-vacancy-decision-target="noActionRadio"
-                             class="mt-1 accent-pink-500 cursor-pointer">
-                      <div>
-                        <div class="font-semibold text-gray-900">Don't find a replacement</div>
-                        <p class="text-sm text-gray-500 mt-1">
-                          The original cast member is still assigned to these events. They've let you know they can't make it, but you can work with them directly to resolve this outside of CocoScout. Close this vacancy when resolved.
-                        </p>
-                      </div>
-                    </div>
-                  </label>
-                </div>
-              </div>
-              <% end %>
-            </div>
-          </div>
-        </div>
-
-        <!-- The invitation section is shown/hidden based on decision (shown if recast is selected) -->
-        <div data-linked-vacancy-decision-target="inviteSection" class="<%= show_recast ? '' : 'hidden' %>">
-    <% end %>
-
-    <!-- Invitations Sent -->
-    <% if @invitations.any? %>
-      <div class="bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden mb-6">
-        <%= render "shared/section_heading", padding: "px-4 py-3", title: "Invitations Sent" %>
-        <div class="p-4">
-          <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
-            <%# One card per person: for several acts, one invitation covers
-                every one, so the card says which they claimed. %>
-            <% @invitations.group_by(&:person).each do |person, person_invitations| %>
-              <%
-                invitation = person_invitations.find { |inv| inv.pending? && !inv.expired? } || person_invitations.first
-                claimed = person_invitations.select(&:claimed?)
-                claimed_words = if claimed.any? && listed_acts.size > 1
-                  "Claimed #{claimed.map { |inv| @lineup_numbers[inv.role_vacancy.role_id] ? "Act #{@lineup_numbers[inv.role_vacancy.role_id]}" : inv.role_vacancy.role.name }.to_sentence}"
-                elsif claimed.any?
-                  "Claimed"
-                end
-              %>
-              <div class="flex flex-col items-center text-center p-3 border border-gray-200 rounded-lg bg-white group" data-invitation-card="<%= person.id %>">
-                <% headshot = person.safe_headshot_variant(:thumb) %>
-                <% if headshot %>
-                  <%= image_tag headshot, alt: person.name, class: "w-12 h-12 rounded-lg object-cover mb-2" %>
-                <% else %>
-                  <div class="w-12 h-12 rounded-lg bg-gray-200 flex items-center justify-center text-gray-700 font-bold text-xs mb-2">
-                    <%= person.initials %>
-                  </div>
-                <% end %>
-                <div class="font-medium text-gray-900 text-sm truncate w-full"><%= person.name %></div>
-                <div class="mt-1">
-                  <% if claimed_words %>
-                    <span class="inline-flex items-center rounded-md bg-green-50 px-2 py-0.5 text-xs font-medium text-green-700 ring-1 ring-inset ring-green-600/20">
-                      <%= claimed_words %>
-                    </span>
-                  <% elsif invitation.expired? %>
-                    <span class="inline-flex items-center rounded-md bg-gray-50 px-2 py-0.5 text-xs font-medium text-gray-600 ring-1 ring-inset ring-gray-500/10">
-                      Expired
-                    </span>
-                  <% elsif invitation.declined? %>
-                    <span class="inline-flex items-center rounded-md bg-gray-50 px-2 py-0.5 text-xs font-medium text-gray-600 ring-1 ring-inset ring-gray-500/10">
-                      Declined
-                    </span>
-                  <% else %>
-                    <span class="inline-flex items-center rounded-md bg-gray-50 px-2 py-0.5 text-xs font-medium text-gray-600 ring-1 ring-inset ring-gray-500/10">
-                      Unanswered
-                    </span>
-                  <% end %>
-                </div>
-                <% if can_manage && invitation.pending? && !invitation.expired? %>
-                  <%= button_to manage_resend_casting_vacancy_invitation_path(@production, invitation.role_vacancy, invitation),
-                      method: :post,
-                      class: "mt-2 text-xs text-pink-500 hover:text-pink-600 cursor-pointer pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100 transition-opacity",
-                      form: { class: "inline" } do %>
-                    Resend
-                  <% end %>
-                <% end %>
-              </div>
-            <% end %>
-          </div>
-        </div>
-      </div>
-    <% end %>
-
-    <!-- Invite Cast Members Box -->
-    <% if can_manage %>
-    <div class="bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden mb-6">
-      <%= render "shared/section_heading", title: @invitations.any? ? "Invite More Cast Members" : "Invite Cast Members" %>
-      <div class="p-6">
-
-        <% if @eligible_people.any? || @all_potential_people.any? %>
-            <%
-              quick_members = @eligible_members.select { |m| @availability_by_key["#{m.class.name}_#{m.id}"] == "available" }
-              quick_members = quick_members.select { |m| @role_eligible_member_keys.include?("#{m.class.name}_#{m.id}") } if @vacancy.narrowed?
-              quick = quick_members.map { |m| v = m.safe_headshot_variant(:thumb); { key: "#{m.class.name}_#{m.id}", name: m.name, initials: m.initials, headshotUrl: (v ? url_for(v) : nil) } }
-            %>
-          <%= form_with url: manage_send_invitations_casting_vacancy_path(@production, @vacancy), method: :post, class: "space-y-6",
-                data: { controller: "invite-mode vacancy-terms", vacancy_terms_drafts_value: (@invitation_drafts || {}).to_json } do %>
-            <% if @several %>
-              <%# Who can take them (Tim, 2026-12-12): different people by
-                  default, or one person for all of them. Each invitation
-                  covers every open one either way. %>
-              <div class="mb-4" data-vacancy-taken-together>
-                <label class="block font-semibold mb-1 text-sm">Who can take these <%= pluralize(@set.size, act_unit) %>?</label>
-                <p class="text-xs text-gray-500 mb-3">Everyone you invite is invited to <%= RoleVacancy.names(show, @set) %>.</p>
-                <div class="space-y-2">
-                  <label class="flex items-start gap-2 cursor-pointer">
-                    <input type="radio" name="taken_together" value="0" <%= "checked" unless @together %>
-                           data-action="change->vacancy-terms#choose" class="mt-0.5 accent-pink-500 cursor-pointer">
-                    <span class="text-sm">
-                      <span class="font-medium text-gray-900">Different people can take different <%= act_units %></span>
-                      <span class="block text-xs text-gray-500">Each person you invite chooses which of the <%= pluralize(@set.size, act_unit) %> they'll take, so they can go to different people.</span>
-                    </span>
-                  </label>
-                  <label class="flex items-start gap-2 cursor-pointer">
-                    <input type="radio" name="taken_together" value="1" <%= "checked" if @together %>
-                           data-action="change->vacancy-terms#choose" class="mt-0.5 accent-pink-500 cursor-pointer">
-                    <span class="text-sm">
-                      <span class="font-medium text-gray-900">One person takes <%= all_of_them %></span>
-                      <span class="block text-xs text-gray-500">Whoever claims them takes <%= all_of_them %> <%= act_units %>, and nobody can claim just one.</span>
-                    </span>
-                  </label>
-                </div>
-              </div>
-            <% end %>
-
-            <% unless @vacancy.narrowed? %>
-              <!-- Selection Mode (only when anyone can fill it) -->
-              <div class="mb-4">
-                <label class="block font-semibold mb-2 text-sm">
-                  <%= @invitations.any? ? "Select More Recipients:" : "Select Recipients:" %>
-                </label>
-                <div class="space-y-2">
-                  <div>
-                    <label class="flex items-center cursor-pointer">
-                      <input type="radio"
-                             name="invite_mode"
-                             value="all"
-                             checked
-                             data-invite-mode-target="modeRadio"
-                             data-action="change->invite-mode#updateMode"
-                             class="mr-2 accent-pink-500 cursor-pointer"
-                             <%= 'disabled' if @eligible_members.empty? %>>
-                      <span class="text-sm <%= 'text-gray-400' if @eligible_members.empty? %>">All other talent pool members not currently cast in this show (<%= @eligible_members.count %>)</span>
-                      <button type="button" data-action="click->invite-mode#togglePeopleList" class="ml-2 text-xs text-pink-500 hover:text-pink-600 underline cursor-pointer">
-                        Show
-                      </button>
-                    </label>
-                  </div>
-
-                  <div class="hidden ml-6 p-3 bg-gray-50 border border-gray-200 rounded-lg text-xs" data-invite-mode-target="peopleList">
-                    <div class="space-y-1">
-                      <% @all_potential_members.each do |member| %>
-                        <% is_vacated = member.class.name == @vacated_by_type && member.id == @vacated_by_id %>
-                        <% is_already_cast = @already_cast_person_ids.include?(member.id) %>
-                        <% is_already_invited = @already_invited_person_ids.include?(member.id) %>
-                        <% is_unavailable = is_vacated || is_already_cast || is_already_invited %>
-                        <div class="<%= is_unavailable ? 'text-gray-400' : 'text-gray-600' %>">
-                          <%= member.name %><%= ' (Can\'t make it)' if is_vacated %><%= ' (Already cast in this show)' if is_already_cast && !is_vacated %><%= ' (Already invited)' if is_already_invited && !is_already_cast && !is_vacated %>
-                        </div>
-                      <% end %>
-                    </div>
-                  </div>
-
-                  <label class="flex items-center cursor-pointer">
-                    <input type="radio"
-                           name="invite_mode"
-                           value="specific"
-                           data-invite-mode-target="modeRadio"
-                           data-action="change->invite-mode#updateMode"
-                           class="mr-2 accent-pink-500 cursor-pointer">
-                    <span class="text-sm">Specific cast members</span>
-                  </label>
-                </div>
-
-                <div class="hidden ml-6 mt-3" data-invite-mode-target="specificPeopleSection">
-                  <label class="block font-semibold mb-2 text-sm">Select Recipients</label>
-                  <%= render "manage/vacancies/invitee_picks", quick: quick, quick_label: "Add everyone available" %>
-                </div>
-              </div>
-            <% else %>
-              <%# A list of who can fill it: the picker marks who isn't on it;
-                  "Add all" takes the people on it who are available. %>
-              <div class="mb-4">
-                <label class="block font-semibold mb-1 text-sm">Select Recipients:</label>
-                <p class="text-xs text-gray-500 mb-3">Who can fill <%= @vacancy.role.name %>: <%= role_fill_words(@vacancy.role).then { |words| words[0].downcase + words[1..] } %>. You can still invite anyone else.</p>
-                <%= render "manage/vacancies/invitee_picks", quick: quick, quick_label: "Add everyone who can fill it and is available" %>
-              </div>
-            <% end %>
-
-            <!-- Notification Email -->
-            <div class="mb-2">
-              <label class="block text-sm font-semibold text-gray-900 mb-2">Notification Email</label>
-              <%= fields_for :email_draft, @vacancy_email_draft do |email_form| %>
-                <div class="space-y-3">
-                  <div>
-                    <label class="block text-xs font-medium text-gray-700 mb-1">Subject</label>
-                    <%= email_form.text_field :title, class: "block w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900 placeholder:text-gray-400 focus:border-pink-500 focus:ring-pink-500 text-sm", placeholder: "Email subject...",
-                          data: { vacancy_terms_target: "subject", action: "input->vacancy-terms#edit" } %>
-                  </div>
-                  <div>
-                    <label class="block text-xs font-medium text-gray-700 mb-1">Message</label>
-                    <%= email_form.rich_text_area :body, class: "w-full rounded-lg border border-gray-300 focus:ring-2 focus:ring-pink-500 focus:border-transparent",
-                          data: { vacancy_terms_target: "body", action: "keydown->vacancy-terms#edit trix-paste->vacancy-terms#edit trix-attachment-add->vacancy-terms#edit" } %>
-                    <p class="mt-1 text-xs text-gray-500">Variables like <code class="bg-gray-100 px-1 rounded">{{role_name}}</code>, <code class="bg-gray-100 px-1 rounded">{{production_name}}</code>, and <code class="bg-gray-100 px-1 rounded">{{show_date}}</code> will be filled in automatically.</p>
-                  </div>
-                </div>
-              <% end %>
-            </div>
-
-            <%= render layout: "shared/sticky_actions" do %>
-              <%= render "shared/button",
-                  text: "Send Invitations",
-                  variant: "primary",
-                  type: :submit,
-                  icon: "paper-airplane" %>
-            <% end %>
-          <% end %>
-        <% else %>
-          <div class="text-center py-4 text-gray-500">
-            <p>No one left to invite.</p>
-            <p class="text-sm mt-1">Everyone eligible has already been invited.</p>
-          </div>
-        <% end %>
-      </div>
-    </div>
-    <% end %>
-
-    <% if is_linked %>
-      </div><!-- Close inviteSection wrapper for linked events -->
-
-      <!-- Close Vacancy Box (for linked events, shown only when "no action" is selected) -->
-      <% if can_manage %>
-      <div class="bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden mb-6 <%= has_invitations ? 'hidden' : '' %>" data-linked-vacancy-decision-target="closeSection">
-        <%= render "shared/section_heading", title: @several ? "Close Vacancies" : "Close Vacancy" %>
-        <div class="p-6">
-          <% if @several %>
-            <p class="text-sm text-gray-600 mb-4">
-              If you no longer need to fill one of these <%= act_units %>, you can close it without finding a replacement.
-            </p>
-            <div class="divide-y divide-gray-100 border border-gray-200 rounded-lg">
-              <% @set.each do |act| %>
-                <div class="flex items-center justify-between gap-3 px-4 py-3">
-                  <span class="text-sm font-medium text-gray-900"><%= act_label.call(act) %></span>
-                  <%= render "shared/button", text: "Close Without Filling", variant: "secondary", size: "small", type: :button,
-                        data: { controller: "modal", action: "click->modal#open", modal_id: "confirm-close-vacancy-linked-#{act.id}" } %>
-                </div>
-              <% end %>
-            </div>
-          <% else %>
-            <p class="text-sm text-gray-600 mb-4">
-              If you no longer need to fill this role, you can close the vacancy without finding a replacement.
-            </p>
-            <%= render "shared/button", text: "Close Vacancy Without Filling", variant: "secondary", size: "medium", type: :button,
-                  data: { controller: "modal", action: "click->modal#open", modal_id: "confirm-close-vacancy-linked-#{@vacancy.id}" } %>
-          <% end %>
-        </div>
-      </div>
-      <% @set.each do |act| %>
-        <%= render "shared/confirm_modal", id: "confirm-close-vacancy-linked-#{act.id}", title: @several ? "Close #{act_label.call(act)}?" : "Close vacancy?",
-              message: "Are you sure you want to close this vacancy without filling it? This cannot be undone.", confirm_text: "Close Vacancy",
-              url: manage_cancel_casting_vacancy_path(@production, act), method: :post %>
-      <% end %>
-      <% end %>
-
-    </div><!-- Close linked-vacancy-decision controller wrapper -->
-    <% else %>
-      <!-- Changed Your Mind Box (non-linked only) -->
-      <% if can_manage %>
-      <div class="bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden mb-6">
-        <%= render "shared/section_heading", title: "Changed Your Mind?" %>
-        <div class="p-6">
-          <% if @several %>
-            <%# Each act on its own: closing one or putting the performer back
-                in one leaves the others as they are. %>
-            <p class="text-sm text-gray-600 mb-4">
-              If you no longer need to fill one of these <%= act_units %>, you can close it without finding a replacement<%= ", or put #{@vacancy.vacated_by.name} back in it" if @vacancy.vacated_by %>.
-            </p>
-            <div class="divide-y divide-gray-100 border border-gray-200 rounded-lg">
-              <% @set.each do |act| %>
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3" data-changed-mind-act="<%= act.id %>">
-                  <span class="text-sm font-medium text-gray-900"><%= act_label.call(act) %></span>
-                  <div class="flex items-center gap-2">
-                    <%= render "shared/button", text: "Close Without Filling", variant: "secondary", size: "small", type: :button,
-                          data: { controller: "modal", action: "click->modal#open", modal_id: "confirm-close-vacancy-#{act.id}" } %>
-                    <% if act.vacated_by %>
-                      <%= render "shared/button", text: "Put #{act.vacated_by.name} Back", variant: "primary", size: "small", type: :button,
-                            data: { controller: "modal", action: "click->modal#open", modal_id: "confirm-reclaim-vacancy-#{act.id}" } %>
-                    <% end %>
-                  </div>
-                </div>
-              <% end %>
-            </div>
-          <% else %>
-            <p class="text-sm text-gray-600 mb-4">
-              If you no longer need to fill this role, you can close the vacancy without finding a replacement.
-              The show will proceed without someone in this role.
-            </p>
-            <div class="flex items-center gap-3">
-              <%= render "shared/button", text: "Close Vacancy Without Filling", variant: "secondary", size: "medium", type: :button,
-                    data: { controller: "modal", action: "click->modal#open", modal_id: "confirm-close-vacancy-#{@vacancy.id}" } %>
-              <% if @vacancy.vacated_by %>
-                <%= render "shared/button", text: "Put #{@vacancy.vacated_by.name} Back", variant: "primary", size: "medium", type: :button,
-                      data: { controller: "modal", action: "click->modal#open", modal_id: "confirm-reclaim-vacancy-#{@vacancy.id}" } %>
-              <% end %>
-            </div>
-          <% end %>
-          <% @set.each do |act| %>
-            <%= render "shared/confirm_modal", id: "confirm-close-vacancy-#{act.id}", title: @several ? "Close #{act_label.call(act)}?" : "Close vacancy?",
-                  message: "Are you sure you want to close this vacancy without filling it? This cannot be undone.", confirm_text: "Close Vacancy",
-                  url: manage_cancel_casting_vacancy_path(@production, act), method: :post %>
-            <% if act.vacated_by %>
-              <%= render "shared/confirm_modal", id: "confirm-reclaim-vacancy-#{act.id}", title: "Restore assignment?",
-                    message: "Put #{act.vacated_by.name} back as #{act_label.call(act)}? This will close the vacancy and restore their assignment.", confirm_text: "Put Back",
-                    url: manage_reclaim_casting_vacancy_path(@production, act), method: :post %>
-            <% end %>
-          <% end %>
-        </div>
-      </div>
-      <% end %>
-    <% end %>
-
-  <% elsif @vacancy.filled? %>
-    <!-- Filled By Box -->
-    <div class="bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden mb-6">
-      <div class="bg-green-50 px-4 py-3 border-b border-green-200">
-        <h3 class="text-md font-semibold text-green-900 coustard-regular flex items-center gap-2">
-          <svg class="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-          Role Filled
-        </h3>
-      </div>
-      <div class="p-6">
-        <% filled_person = @vacancy.filled_by %>
-        <% filled_person ||= @vacancy.show.show_person_role_assignments.find_by(role_id: @vacancy.role_id)&.assignable %>
-        <% if filled_person %>
-          <% filled_person_link = filled_person.is_a?(Person) ? manage_person_path(filled_person) : nil %>
-          <% filled_link_classes = "flex items-center gap-3 group #{'pointer-events-none' unless filled_person_link}" %>
-          <%= link_to (filled_person_link || "#"), class: filled_link_classes do %>
-            <% headshot = filled_person.safe_headshot_variant(:thumb) %>
-            <% if headshot %>
-              <%= image_tag headshot, alt: filled_person.name, class: "w-12 h-12 rounded-lg object-cover" %>
-            <% else %>
-              <div class="w-12 h-12 rounded-lg bg-gray-200 flex items-center justify-center text-gray-700 font-bold text-sm">
-                <%= filled_person.initials %>
-              </div>
-            <% end %>
-            <div>
-              <div class="font-medium text-gray-900 group-hover:text-pink-600 transition-colors"><%= filled_person.name %></div>
-              <% if @vacancy.filled_at %>
-                <div class="text-sm text-gray-500">Claimed on <%= @vacancy.filled_at.strftime("%B %d, %Y at %l:%M %p") %></div>
-              <% end %>
-            </div>
-          <% end %>
-        <% end %>
-      </div>
-    </div>
-
-
-    <% if @still_open.any? %>
-      <%# This act is taken, but others the same person gave up are still open. %>
-      <div class="bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden mb-6" data-still-open>
-        <%= render "shared/section_heading", title: "Still Open" %>
-        <div class="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <p class="text-sm text-gray-600"><%= @vacancy.vacated_by&.name || "This cast member" %> also can't make <%= RoleVacancy.names(show, @still_open) %>, and <%= @still_open.size == 1 ? "it is" : "they are" %> still open.</p>
-          <%= render "shared/button", text: "Review", variant: "primary", size: "small", type: :link, path: manage_casting_vacancy_path(@production, @still_open.first) %>
-        </div>
-      </div>
-    <% end %>
-
-  <% elsif @vacancy.cancelled? %>
-    <!-- Cancelled Box -->
-    <div class="bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden mb-6">
-      <div class="bg-purple-50 px-4 py-3 border-b border-purple-200">
-        <h3 class="text-md font-semibold text-purple-900 coustard-regular flex items-center gap-2">
-          <svg class="w-5 h-5 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-          Vacancy Resolved
-        </h3>
-      </div>
-      <div class="p-6">
-        <div class="flex items-center gap-3">
-          <% if @vacancy.vacated_by %>
-            <% headshot = @vacancy.vacated_by.safe_headshot_variant(:thumb) %>
-            <% if headshot %>
-              <%= image_tag headshot, alt: @vacancy.vacated_by.name, class: "w-12 h-12 rounded-lg object-cover" %>
-            <% else %>
-              <div class="w-12 h-12 rounded-lg bg-gray-200 flex items-center justify-center text-gray-700 font-bold text-sm">
-                <%= @vacancy.vacated_by.initials %>
-              </div>
-            <% end %>
-          <% end %>
+      <% elsif @vacancy.cancelled? %>
+        <h2 class="text-lg font-semibold text-gray-900"><%= who&.name || "The cast member" %> can make it after all</h2>
+        <p class="text-[15px] text-gray-600"><%= first_name %> is back as <%= spot %> on <%= date %>.</p>
+      <% else %>
+        <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div class="font-medium text-gray-900"><%= @vacancy.vacated_by&.name %> can make it after all!</div>
-            <div class="text-sm text-gray-500">
-              <% if @vacancy.closed_at %>
-                Reclaimed on <%= @vacancy.closed_at.strftime("%B %d, %Y at %l:%M %p") %>
-              <% else %>
-                The original cast member is back on the call sheet.
-              <% end %>
-            </div>
+            <h2 class="text-lg font-semibold text-gray-900">Closed without a replacement</h2>
+            <p class="text-[15px] text-gray-600"><%= who ? "#{who.name} can’t make it, and nobody is taking #{spot}" : "Nobody is taking #{spot}" %> on <%= date %>.</p>
           </div>
+          <% if manages && who && !show.linked? %>
+            <%= render "shared/button", text: "Put #{first_name} back", variant: "secondary", size: "medium", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "confirm-reclaim-vacancy-#{@vacancy.id}" } %>
+          <% end %>
         </div>
+      <% end %>
+      <div class="mt-4"><%= render "shared/button", text: "Back to the cast", variant: "secondary", size: "small", path: manage_casting_show_cast_path(@production, show) %></div>
+    </section>
+  <% end %>
+
+  <%= form_with url: manage_send_invitations_casting_vacancy_path(@production, @vacancy), method: :post, id: "replacement-form",
+        data: { controller: "replacement", replacement_people_url_value: manage_people_casting_vacancy_path(@production, @vacancy),
+                replacement_drafts_value: @invitation_drafts.to_json, replacement_words_value: @message_words.to_json,
+                replacement_spot_value: spot, replacement_everyone_value: @everyone } do %>
+    <div class="grid items-start gap-5 lg:grid-cols-2">
+      <div class="min-w-0 space-y-5">
+        <section class="<%= card %>">
+          <div class="flex items-start justify-between gap-3 px-5 pt-5">
+            <div class="min-w-0">
+              <h2 class="text-lg font-semibold text-gray-900"><%= @several ? "#{first_name} can’t make #{pluralize(@set.size, act_unit)}" : "What can take this spot?" %></h2>
+              <p class="text-[15px] text-gray-600">
+                <% if @several %>Everyone you invite is invited to <%= RoleVacancy.names(show, @set) %>.<% elsif who %><%= first_name %> was <%= spot %>.<% else %>The spot is <%= spot %>.<% end %>
+              </p>
+            </div>
+            <% if inviting %>
+              <%
+                menu = @set.flat_map do |act|
+                  name = @several ? " (#{label_of.call(act)})" : ""
+                  [ ({ text: "Put #{first_name} back#{name}", data: { controller: "modal", action: "click->modal#open", modal_id: "confirm-reclaim-vacancy-#{act.id}" } } if act.vacated_by && !show.linked?),
+                    { text: "Close without a replacement#{name}", data: { controller: "modal", action: "click->modal#open", modal_id: "confirm-close-vacancy-#{act.id}" } } ]
+                end.compact
+              %>
+              <div class="flex-none"><%= render "shared/action_menu", id: "vacancy-#{@vacancy.id}", title: spot, label: "More for this spot", items: menu %></div>
+            <% end %>
+          </div>
+
+          <% if listed.size > 1 %>
+            <ul data-vacancy-acts class="mx-5 mt-4 divide-y divide-gray-200 rounded-lg border border-gray-200">
+              <% listed.each do |act| %>
+                <li data-vacancy-act="<%= act.id %>" class="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                  <span class="text-[15px] font-medium text-gray-900"><%= label_of.call(act) %></span>
+                  <%= board_pill(act.filled? ? "Taken by #{act.filled_by&.name || 'someone'}" : (act.finding_replacement? ? "Invitations sent" : "Open"), good: act.filled?) %>
+                </li>
+              <% end %>
+            </ul>
+          <% end %>
+
+          <% if show.linked? %>
+            <p class="mx-5 mt-4 rounded-lg bg-gray-50 px-4 py-3 text-[15px] text-gray-700">This date is linked with others. Whoever accepts is cast in all of them: <%= (@vacancy.affected_shows.presence || show.event_linkage.shows).sort_by(&:date_and_time).map { |one| one.date_and_time.strftime("%A, %B %-d") }.to_sentence %>.</p>
+          <% end %>
+
+          <div class="px-5 pb-5 pt-4">
+            <% if !inviting %>
+              <% if @vacancy.active? %><p class="text-[15px] text-gray-600">The production’s team is finding a replacement.</p><% end %>
+            <% elsif @several %>
+              <fieldset data-vacancy-taken-together class="space-y-2.5">
+                <legend class="mb-2 text-[15px] font-semibold text-gray-900">Who can take these <%= pluralize(@set.size, act_unit) %>?</legend>
+                <% [ [ "0", "Different people can take different #{act_unit.pluralize}", "Each person invited chooses the ones they can do." ],
+                     [ "1", "One person takes #{@set.size == 2 ? 'both' : "all #{@set.size}"}", "Whoever accepts takes #{@set.size == 2 ? 'both' : 'all of them'}, and nobody can accept just one." ] ].each do |value, title, detail| %>
+                  <label class="flex cursor-pointer items-start gap-3 rounded-lg border border-gray-300 px-4 py-3 has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50">
+                    <%= radio_button_tag :taken_together, value, (@together ? "1" : "0") == value, class: "mt-1 h-4 w-4 accent-pink-500", data: { action: "change->replacement#choose", replacement_target: "terms" } %>
+                    <span><span class="block text-[15px] font-semibold text-gray-900"><%= title %></span><span class="block text-sm text-gray-600"><%= detail %></span></span>
+                  </label>
+                <% end %>
+              </fieldset>
+            <% else %>
+              <fieldset class="space-y-2.5">
+                <legend class="sr-only">What can take this spot?</legend>
+                <% @replacement.options.each do |option| %>
+                  <label class="block cursor-pointer rounded-lg border border-gray-300 px-4 py-3 has-[input[type=radio]:checked]:border-pink-500 has-[input[type=radio]:checked]:bg-pink-50">
+                    <span class="flex items-start gap-3">
+                      <%= radio_button_tag :take, option.rule, @replacement.rule == option.rule, class: "mt-1 h-4 w-4 accent-pink-500", data: { action: "change->replacement#choose", replacement_target: "rule" } %>
+                      <span class="min-w-0 flex-1">
+                        <span class="block text-[15px] font-semibold text-gray-900"><%= option.title %></span>
+                        <% if option.detail %><span class="block text-sm text-gray-600"><%= option.detail %></span><% end %>
+                        <% if option.rule == Replacement::DOES %>
+                          <span data-replacement-target="kindRow" class="mt-2 block [&[hidden]]:hidden" <%= "hidden" unless @replacement.rule == Replacement::DOES %>>
+                            <span class="mb-1 block text-sm font-medium text-gray-700">What they do</span>
+                            <%= select_tag :take_label_id, options_for_select(@replacement.choices.map { |label| [ label.name, label.id ] }, @replacement.rule == Replacement::DOES ? @replacement.label_ids.first : nil),
+                                  include_blank: "Choose", "aria-label": "What they do", data: { action: "change->replacement#choose", replacement_target: "kind" },
+                                  class: "block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-[15px] text-gray-900 focus:border-pink-500 focus:ring-pink-500" %>
+                          </span>
+                        <% end %>
+                      </span>
+                    </span>
+                  </label>
+                <% end %>
+              </fieldset>
+            <% end %>
+          </div>
+        </section>
+
+        <% if inviting %>
+          <section class="<%= card %> px-5 py-5">
+            <h2 class="text-lg font-semibold text-gray-900">What they’ll read</h2>
+            <div data-replacement-target="preview" class="mt-3 rounded-lg bg-gray-50 px-4 py-3.5 text-[15px] leading-relaxed text-gray-800 [&_a]:pointer-events-none [&_a]:inline-block [&_a]:rounded-md [&_a]:bg-pink-500 [&_a]:px-4 [&_a]:py-2 [&_a]:text-sm [&_a]:font-medium [&_a]:text-white [&_p+p]:mt-3 [&_div+div]:mt-3"></div>
+            <div class="mt-3.5"><%= render "shared/button", text: "Change the message", variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "replacement-message" } %></div>
+          </section>
+        <% end %>
+
       </div>
+
+      <% if inviting %>
+        <section class="<%= card %> flex min-w-0 flex-col" data-replacement-target="people">
+          <%= render "manage/vacancies/people" %>
+        </section>
+
+        <%= render layout: "shared/sheet", locals: { id: "replacement-message", title: "Change the message", size: "lg",
+              footer: render("shared/button", text: "Done", variant: "primary", size: "medium", type: :button, data: { action: "click->modal#close" }) } do %>
+          <%= fields_for :email_draft, @vacancy_email_draft do |email| %>
+            <label class="mb-1 block text-sm font-medium text-gray-700" for="email_draft_title">Subject</label>
+            <%= email.text_field :title, class: "block w-full rounded-lg border border-gray-300 px-3 py-2 text-[15px] text-gray-900 focus:border-pink-500 focus:ring-pink-500",
+                  data: { replacement_target: "subject", action: "input->replacement#edit" } %>
+            <label class="mb-1 mt-4 block text-sm font-medium text-gray-700">Message</label>
+            <%= email.rich_text_area :body, class: "w-full rounded-lg border border-gray-300 focus:border-transparent focus:ring-2 focus:ring-pink-500",
+                  data: { replacement_target: "body", action: "trix-change->replacement#edit" } %>
+            <p class="mt-2 text-sm text-gray-600">The words in double braces, such as {{production_name}}, are filled in for each person. The button in the message opens the page where they accept.</p>
+          <% end %>
+        <% end %>
+      <% end %>
     </div>
+  <% end %>
+
+  <%# Outside the form above: sending one again is a form of its own %>
+  <% if @invitations.any? %>
+    <section class="<%= card %> mt-5 lg:w-[calc(50%-0.625rem)]">
+      <h2 class="px-5 pt-5 text-lg font-semibold text-gray-900">Invited</h2>
+      <ul class="mt-2 divide-y divide-gray-200">
+        <% @invitations.group_by(&:person).each do |person, theirs| %>
+          <%
+            invitation = theirs.find { |one| one.pending? && !one.expired? } || theirs.first
+            claimed = theirs.select(&:claimed?)
+            status = if claimed.any?
+              listed.size > 1 ? "Claimed #{claimed.map { |one| label_of.call(one.role_vacancy).split(' · ').first }.to_sentence}" : "Accepted"
+            elsif theirs.all?(&:declined?) then "Declined"
+            elsif invitation.expired? then "No longer open"
+            else "No answer yet"
+            end
+            again = manages && invitation.pending? && !invitation.expired?
+          %>
+          <li data-invitation-card="<%= person.id %>" class="flex items-center gap-3 px-5 py-2.5">
+            <%= face_for(person) %>
+            <span class="min-w-0 flex-1 truncate text-[15px] font-medium text-gray-900"><%= person.name %></span>
+            <%= board_pill(status, good: claimed.any?) %>
+            <div class="flex-none <%= 'w-11 lg:w-9' unless again %>">
+              <%= render "shared/action_menu", id: "invitation-#{invitation.id}", title: person.name, label: "Actions for #{person.name}", fixed: true,
+                    items: [ { text: "Send the invitation again", path: manage_resend_casting_vacancy_invitation_path(@production, invitation.role_vacancy, invitation), method: :post } ] if again %>
+            </div>
+          </li>
+        <% end %>
+      </ul>
+      <div class="h-2.5"></div>
+    </section>
+  <% end %>
+
+  <% if manages %>
+    <% @set.each do |act| %>
+      <% next unless act.active? || act.not_filling? %>
+      <% if act.active? %>
+        <%= render "shared/confirm_modal", id: "confirm-close-vacancy-#{act.id}", title: "Close without a replacement?",
+              message: "Nobody takes #{label_of.call(act)} on #{date}, and the people invited can no longer accept.",
+              confirm_text: "Close", url: manage_cancel_casting_vacancy_path(@production, act), method: :post %>
+      <% end %>
+      <% if act.vacated_by && !show.linked? %>
+        <%= render "shared/confirm_modal", id: "confirm-reclaim-vacancy-#{act.id}", title: "Put #{first_name} back?",
+              message: "#{act.vacated_by.name} is cast as #{label_of.call(act)} again, and the people invited can no longer accept.",
+              confirm_text: "Put #{first_name} back", url: manage_reclaim_casting_vacancy_path(@production, act), method: :post %>
+      <% end %>
+    <% end %>
   <% end %>
 </div>

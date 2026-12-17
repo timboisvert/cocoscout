@@ -30,6 +30,7 @@ class RoleVacancy < ApplicationRecord
     show.date_and_time.present? && show.date_and_time < Time.current
   end
 
+  validates :take_rule, inclusion: { in: %w[any same does] }, allow_nil: true
   validates :status, presence: true
   validates :role, presence: true
 
@@ -129,6 +130,9 @@ class RoleVacancy < ApplicationRecord
 
   def fill!(person, by: nil, notify: true)
     transaction do
+      # An act taken earlier in the same claim may have given this date a
+      # running order of its own, which moves this vacancy onto its copy
+      reload
       # Get all shows in the linkage or just the primary show
       if show.linked?
         shows_to_update = show.event_linkage.shows.to_a
@@ -153,6 +157,9 @@ class RoleVacancy < ApplicationRecord
         # Unmark the show as finalized since the cast changed
         affected_show.update!(casting_finalized_at: nil)
       end
+
+      # An act takes the name of what its new performer does, on this date
+      Replacement.new(self).take!(person) if take_rule.present?
 
       # Update the vacancy status
       update!(

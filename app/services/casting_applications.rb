@@ -4,7 +4,9 @@
 # casting them. `productions` are the ones whoever is casting can open, and
 # what was sent to `first` (the production being cast) comes before the rest.
 class CastingApplications
-  Application = Struct.new(:title, :production_id, :cycle_id, :request_id, :form_id, :pairs, keyword_init: true)
+  # What the team calls it: an audition request where auditions are in
+  # person, an audition where they are sent as video, and a sign-up.
+  Application = Struct.new(:title, :production_id, :cycle_id, :request_id, :form_id, :pairs, :called, keyword_init: true)
   # A file has no words to show.
   WITHOUT_WORDS = %w[file_upload].freeze
 
@@ -50,10 +52,11 @@ class CastingApplications
                 .sort_by { |answer| [ answer.question.position || 0, answer.question_id ] }
                 .filter_map { |answer| (words = self.class.words(answer).presence) && [ answer.question.text, words ] }
     if sent.is_a?(AuditionRequest)
-      Application.new(title: "Auditions, #{sent.created_at.strftime('%B %Y')}", production_id: production_of(sent), cycle_id: sent.audition_cycle_id, request_id: sent.id, pairs: pairs)
+      Application.new(title: "Auditions, #{sent.created_at.strftime('%B %Y')}", production_id: production_of(sent), cycle_id: sent.audition_cycle_id, request_id: sent.id, pairs: pairs,
+                      called: sent.audition_cycle&.video_upload? ? "audition" : "audition request")
     else
       form = form_of(sent)
-      Application.new(title: "#{form.name}, #{sent.created_at.strftime('%B %Y')}", production_id: form.production_id, form_id: form.id, pairs: pairs)
+      Application.new(title: "#{form.name}, #{sent.created_at.strftime('%B %Y')}", production_id: form.production_id, form_id: form.id, pairs: pairs, called: "sign-up")
     end
   end
 

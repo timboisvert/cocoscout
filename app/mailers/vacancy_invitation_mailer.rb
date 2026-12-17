@@ -18,7 +18,8 @@ class VacancyInvitationMailer < ApplicationMailer
     @claim_url = claim_vacancy_url(invitation.token)
     @email_batch_id = email_batch_id
     @vacancies = Array(vacancies).presence
-    @template_key = INVITE_KEYS.include?(template_key) && @vacancies ? template_key : "vacancy_invitation"
+    # One spot's invitation follows what can take it (any act, or a kind)
+    @template_key = INVITE_KEYS.include?(template_key) && @vacancies ? template_key : Replacement.new(invitation.role_vacancy).template_key
 
     rendered = ContentTemplateService.render(@template_key, build_template_vars)
 
@@ -60,6 +61,8 @@ class VacancyInvitationMailer < ApplicationMailer
       claim_url: @claim_url,
       shows_list: shows_text,
       show_date: @show.date_and_time.strftime("%B %-d at %-I:%M %p"),
+      spot_date: @show.date_and_time.strftime("%A, %B %-d, at %-l:%M %p"),
+      spot: Replacement.new(@invitation.role_vacancy).spot_words,
       event_name: @show.display_name,
       show_name: @show.display_name,
       show_info: "#{@show.date_and_time.strftime("%A, %B %d at %l:%M %p").strip} - #{@show.display_name}",

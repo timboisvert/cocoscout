@@ -4,7 +4,7 @@ module Manage
   class VacanciesController < Manage::ManageController
     before_action :set_production
     before_action :check_production_access
-    before_action :set_vacancy, only: %i[show send_invitations cancel reclaim]
+    before_action :set_vacancy, only: %i[show people send_invitations cancel reclaim]
     # Production team viewers look; managers change things (Tim, 2026-10-17).
     before_action :ensure_user_is_manager, except: %i[show]
 
@@ -30,85 +30,28 @@ module Manage
         []
       end
 
-      # Always get everyone the production casts from - even for a role with a list of who can fill it,
-      # users should be able to choose anyone (the list is advice)
-      people = @production.cast_from_people.includes(profile_headshots: { image_attachment: :blob })
-      all_members = people.to_a
+      @replacement = replacement
+      @everyone = params[:everyone] == "1" || @several
+      load_people
 
-      # Track which members are "role-eligible" for a role with a list (for UI indication)
-      @role_eligible_member_keys = Set.new
-      if @vacancy.narrowed?
-        @vacancy.eligible_members.each do |member|
-          @role_eligible_member_keys << "#{member.class.name}_#{member.id}"
-        end
-      end
+      # The message for each choice, so the page can show what they'll read
+      keys = { "any" => VacancyTemplates::INVITE_ANY, "does" => VacancyTemplates::INVITE_KIND, "same" => "vacancy_invitation" }
+      keys = keys.transform_values { "vacancy_invitation" } unless @replacement.act?
+      keys = { "separately" => "vacancy_invitation_several", "together" => "vacancy_invitation_together" } if @several
+      @invitation_drafts = keys.transform_values { |key| { subject: default_vacancy_email_subject(key), body: default_vacancy_email_body(key) } }
+      first = @invitation_drafts.fetch(@several ? (@together ? "together" : "separately") : @replacement.rule)
+      @vacancy_email_draft = EmailDraft.new(title: first[:subject], body: first[:body])
+      @message_words = vacancy_email_template_vars.merge(recipient_name: "there", claim_url: "#")
+    end
 
-      # Track the member who vacated the role (to show grayed out)
-      @vacated_by_id = @vacancy.vacated_by_id
-      @vacated_by_type = @vacancy.vacated_by_type
-
-      # Track members who have already been invited (to show grayed out):
-      # for several acts, invited to every one of them.
-      @already_invited_person_ids = fully_invited_person_ids
-
-      # Track members who already have a role in this show (to show grayed out)
-      @already_cast_person_ids = @vacancy.show.show_person_role_assignments
-                                              .where(assignable_type: "Person")
-                                              .pluck(:assignable_id)
-
-      # What each person said about this date: "available", "unavailable", or nothing.
-      @availability_by_key = ShowAvailability.where(show_id: @vacancy.show_id)
-                                             .to_h { |a| [ "#{a.available_entity_type}_#{a.available_entity_id}", a.status.to_s ] }
-
-      # Sort: role-eligible first (for a role with a list), then who said they're
-      # available for the date (V1.1 plan §4), unavailable at bottom, then by name
-      availability_rank = { "available" => 0, "unavailable" => 2 }
-      @all_potential_members = all_members.sort_by do |member|
-        is_vacated = member.class.name == @vacated_by_type && member.id == @vacated_by_id
-        is_already_cast = @already_cast_person_ids.include?(member.id)
-        is_already_invited = @already_invited_person_ids.include?(member.id)
-        is_unavailable = is_vacated || is_already_cast || is_already_invited
-        is_role_eligible = @role_eligible_member_keys.include?("#{member.class.name}_#{member.id}")
-        [
-          is_unavailable ? 2 : (is_role_eligible ? 0 : 1),  # eligible first, then others, unavailable last
-          availability_rank.fetch(@availability_by_key["#{member.class.name}_#{member.id}"], 1),
-          member.name.downcase
-        ]
-      end
-
-      # Members who can actually be invited (excludes already cast, already invited, and vacated)
-      @eligible_members = @all_potential_members.reject do |member|
-        is_vacated = member.class.name == @vacated_by_type && member.id == @vacated_by_id
-        is_already_cast = @already_cast_person_ids.include?(member.id)
-        is_already_invited = @already_invited_person_ids.include?(member.id)
-        is_vacated || is_already_cast || is_already_invited
-      end
-
-      # For backward compatibility (the radio's count when anyone can fill it)
-      @eligible_people = @eligible_members
-
-      # Get other cast members for display (excluding the person who vacated)
-      @other_cast_assignments = @vacancy.show.show_person_role_assignments
-                                            .includes(:role)
-                                            .where.not(
-                                              assignable_type: @vacated_by_type,
-                                              assignable_id: @vacated_by_id
-                                            )
-                                            .order("roles.position ASC")
-      @all_potential_people = @all_potential_members
-
-      # Create email draft for invitation form. For several acts, the page
-      # swaps it for the other choice's words when the choice changes, until
-      # the manager edits it (vacancy_terms_controller.js).
-      @vacancy_email_draft = EmailDraft.new(
-        title: default_vacancy_email_subject(@invitation_template_key),
-        body: default_vacancy_email_body(@invitation_template_key)
-      )
-      if @several
-        @invitation_drafts = { "separately" => "vacancy_invitation_several", "together" => "vacancy_invitation_together" }.transform_values do |key|
-          { subject: default_vacancy_email_subject(key), body: default_vacancy_email_body(key) }
-        end
-      end
+    # The list of who to invite again, for another choice of what can take
+    # the spot
+    def people
+      @several = @vacancy.several?
+      @replacement = replacement
+      @everyone = params[:everyone] == "1" || @several
+      load_people
+      render partial: "manage/vacancies/people"
     end
 
     def send_invitations
@@ -125,6 +68,16 @@ module Manage
         acts.each { |act| act.taken_together = together }
       end
       template_key = invitation_template_key(acts.size > 1 && together)
+      # One spot: what can take it is kept, and it chooses the invitation
+      if acts.size == 1
+        taking = replacement
+        if taking.rule == Replacement::DOES && taking.labels.empty?
+          return redirect_to(manage_casting_vacancy_path(@production, @vacancy), alert: "Choose what they do.")
+        end
+
+        @vacancy.update!(take_rule: taking.rule, take_label_ids: taking.rule == Replacement::DOES ? taking.label_ids : [])
+        template_key = taking.template_key
+      end
 
       # Get email content from EmailDraft form fields (may contain {{placeholders}})
       email_draft_params = params[:email_draft] || {}
@@ -271,6 +224,29 @@ module Manage
     # Which invitation goes: one act's, or for several acts, the words for
     # different people taking different ones or for one person taking all.
     # The keys spelled out for communications:validate.
+    def replacement
+      Replacement.new(@vacancy, rule: params[:take].presence, label_ids: (Array(params[:take_label_id]) if params.key?(:take_label_id)))
+    end
+
+    # Who the choice makes worth inviting: nobody already invited, not the
+    # person who dropped out, and nobody already in the cast (on a night of
+    # acts someone can do a second one). Available people first, then whoever
+    # was cast most recently.
+    def load_people
+      show = @vacancy.show
+      pool = @everyone ? @production.cast_from_people : Person.where(id: @replacement.people.map(&:id))
+      @in_show = show.show_person_role_assignments.where(assignable_type: "Person").pluck(:assignable_id).to_set
+      out = fully_invited_person_ids + [ (@vacancy.vacated_by_id if @vacancy.vacated_by_type == "Person") ].compact
+      out += @in_show.to_a unless show.act_based?
+      people = pool.where.not(id: out.uniq).includes(profile_headshots: { image_attachment: :blob }).to_a
+      @availability = ShowAvailability.where(show_id: show.id, available_entity_type: "Person", available_entity_id: people.map(&:id))
+                                      .to_h { |one| [ one.available_entity_id, one.status.to_s ] }
+      @does = CastingLabels.new(Current.organization).names_by_person(people, CastingLabel::DOES)
+      @past = CastingHistory.new(Current.organization, people.map(&:id))
+      rank = { "available" => 0, "unavailable" => 2 }
+      @people = people.sort_by { |person| [ rank.fetch(@availability[person.id], 1), -@past.for(person).last_on.to_i, person.name.downcase ] }
+    end
+
     def invitation_template_key(together)
       return "vacancy_invitation" unless @vacancy.several?
 
@@ -322,6 +298,8 @@ module Manage
         show_date: show.date_and_time.strftime("%B %-d at %-I:%M %p"),
         event_name: show.display_name,
         show_name: show.display_name,
+        spot_date: @vacancy.show.date_and_time.strftime("%A, %B %-d, at %-l:%M %p"),
+        spot: replacement.spot_words,
         show_info: "#{show.date_and_time.strftime("%A, %B %d at %l:%M %p").strip} - #{show.display_name}"
       }.merge(several)
     end

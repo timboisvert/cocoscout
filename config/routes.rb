@@ -1643,6 +1643,7 @@ Rails.application.routes.draw do
 
     # Casting > Vacancies
     get  "/casting/:production_id/vacancies/:id", to: "vacancies#show", as: "casting_vacancy"
+    get  "/casting/:production_id/vacancies/:id/people", to: "vacancies#people", as: "people_casting_vacancy"
     post "/casting/:production_id/vacancies/:id/send_invitations", to: "vacancies#send_invitations", as: "send_invitations_casting_vacancy"
     post "/casting/:production_id/vacancies/:id/cancel", to: "vacancies#cancel", as: "cancel_casting_vacancy"
     post "/casting/:production_id/vacancies/:id/reclaim", to: "vacancies#reclaim", as: "reclaim_casting_vacancy"
