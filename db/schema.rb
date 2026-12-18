@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_17_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_18_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -3633,6 +3633,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_100000) do
     t.index ["public_key"], name: "index_productions_on_public_key", unique: true
   end
 
+  create_table "profile_edit_days", force: :cascade do |t|
+    t.bigint "person_id", null: false
+    t.date "day", null: false
+    t.string "sections", default: [], null: false, array: true
+    t.integer "saves", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["day"], name: "index_profile_edit_days_on_day"
+    t.index ["person_id", "day"], name: "index_profile_edit_days_on_person_id_and_day", unique: true
+  end
+
   create_table "profile_headshots", force: :cascade do |t|
     t.string "profileable_type", null: false
     t.bigint "profileable_id", null: false
@@ -7251,6 +7262,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_100000) do
   add_foreign_key "production_ticketings", "ticket_sets", on_delete: :nullify
   add_foreign_key "productions", "agreement_templates"
   add_foreign_key "productions", "organizations"
+  add_foreign_key "profile_edit_days", "people", on_delete: :cascade
   add_foreign_key "profile_hidden_dates", "people", on_delete: :cascade
   add_foreign_key "profile_hidden_dates", "shows", on_delete: :cascade
   add_foreign_key "profile_inquiries", "people"

@@ -1,0 +1,102 @@
+<%# Who is using profiles (Tim, 2026-12-18): people changing their profile
+    day by day, new profiles, the total, the parts they change, and who they
+    are. usage: ProfileUsageReport. Charts are the shared line-chart. %>
+<%
+  editing = usage.editing_by_day
+  fresh = usage.new_by_day
+  totals = usage.total_by_day
+  editors = usage.editors
+  sections = usage.sections
+  choice = "px-2.5 py-1 text-xs font-medium"
+  charts = [
+    [ "People who changed their profile each day", "#{number_with_delimiter(editors.size)} #{"person".pluralize(editors.size)} in the last #{usage.days} days.", editing, "people", "person" ],
+    [ "New profiles each day", "#{number_with_delimiter(usage.new_in_period)} in the last #{usage.days} days, and #{number_with_delimiter(usage.new_before)} in the #{usage.days} days before.", fresh, "new profiles", "new profile" ],
+    [ "Profiles in all", "Every profile there was at the end of each day.", totals, "profiles", "profile" ]
+  ]
+%>
+<div class="space-y-4" data-profile-usage>
+  <div class="flex flex-wrap items-center gap-3">
+    <span class="inline-flex rounded-md border border-gray-300 overflow-hidden bg-white" role="group" aria-label="Period">
+      <% ProfileUsageReport::PERIODS.each do |days| %>
+        <%= link_to (days == 365 ? "1 year" : "#{days} days"), profiles_monitor_path(days: (days unless days == 30)),
+              class: "#{choice} #{usage.days == days ? "bg-pink-500 text-white" : "text-gray-700 hover:bg-gray-50"}",
+              aria: { current: (usage.days == days ? "true" : nil) } %>
+      <% end %>
+    </span>
+    <% if usage.filled_in_days? %>
+      <p class="text-xs text-gray-500">Each save is recorded from <%= ProfileEditDay::RECORDED_FROM.strftime("%B %-d, %Y") %>. Earlier days count what a person added and still has, on the day it was added; a change, a removal, and a new bio are not in them.</p>
+    <% end %>
+  </div>
+
+  <% charts.each do |title, words, series, label, singular| %>
+    <div class="bg-white border border-gray-200 rounded-lg p-5" data-chart="<%= label %>">
+      <h2 class="font-semibold text-gray-900"><%= title %></h2>
+      <p class="text-xs text-gray-500 mt-0.5"><%= words %></p>
+      <div class="mt-4 h-44" data-controller="line-chart" data-line-chart-data-value="<%= series.to_json %>" data-line-chart-label-value="<%= label %>" data-line-chart-singular-value="<%= singular %>">
+        <canvas data-line-chart-target="canvas"></canvas>
+      </div>
+    </div>
+  <% end %>
+
+  <div class="grid grid-cols-1 lg:grid-cols-[20rem_minmax(0,1fr)] gap-4 items-start">
+    <div class="bg-white border border-gray-200 rounded-lg p-5" data-profile-sections>
+      <h2 class="font-semibold text-gray-900">What they changed</h2>
+      <p class="text-xs text-gray-500 mt-0.5">People who changed each part in the last <%= usage.days %> days.</p>
+      <% if sections.any? %>
+        <table class="w-full text-sm mt-3">
+          <tbody class="divide-y divide-gray-100">
+            <% sections.each do |name, people| %>
+              <tr><td class="py-1.5 text-gray-900"><%= name %></td><td class="py-1.5 text-right tabular-nums text-gray-700"><%= number_with_delimiter(people) %></td></tr>
+            <% end %>
+          </tbody>
+        </table>
+      <% else %>
+        <p class="text-sm text-gray-600 mt-3">Nobody changed their profile in this period.</p>
+      <% end %>
+    </div>
+
+    <div class="bg-white border border-gray-200 rounded-lg overflow-hidden" data-profile-editors>
+      <div class="p-5 pb-3">
+        <h2 class="font-semibold text-gray-900">Who changed their profile</h2>
+        <p class="text-xs text-gray-500 mt-0.5">
+          <%= number_with_delimiter(editors.size) %> <%= "person".pluralize(editors.size) %> in the last <%= usage.days %> days, the latest first<%= ", and the first #{ProfileUsageReport::EDITORS_SHOWN} are listed" if editors.size > ProfileUsageReport::EDITORS_SHOWN %>.
+        </p>
+      </div>
+      <% if editors.any? %>
+        <div class="overflow-x-auto">
+          <table class="min-w-full text-sm">
+            <thead>
+              <tr class="text-left text-xs text-gray-500 border-y border-gray-200 bg-gray-50">
+                <th class="px-5 py-2 font-medium">Person</th>
+                <th class="px-3 py-2 font-medium">Last changed</th>
+                <th class="px-3 py-2 font-medium text-right">Days</th>
+                <th class="px-3 py-2 font-medium">What they changed</th>
+                <th class="px-5 py-2 font-medium">Public profile</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100">
+              <% editors.first(ProfileUsageReport::EDITORS_SHOWN).each do |row| %>
+                <% person = row[:person] %>
+                <tr class="hover:bg-gray-50">
+                  <td class="px-5 py-2 whitespace-nowrap"><%= link_to person.name, person_detail_path(person), class: "font-medium text-gray-900 underline decoration-gray-300 hover:text-pink-600" %></td>
+                  <td class="px-3 py-2 whitespace-nowrap text-gray-700"><%= row[:last_day] == usage.today ? "Today" : row[:last_day].strftime("%b %-d") %></td>
+                  <td class="px-3 py-2 text-right tabular-nums text-gray-700"><%= row[:days] %></td>
+                  <td class="px-3 py-2 text-gray-700 min-w-[14rem]"><%= row[:sections].to_sentence %></td>
+                  <td class="px-5 py-2 whitespace-nowrap">
+                    <% if person.public_key.present? && PublicProfile.new(person).open? %>
+                      <%= link_to "View", public_profile_path(person.public_key), target: "_blank", rel: "noopener", title: "cocoscout.com/#{person.public_key}", class: "text-gray-900 underline decoration-gray-300 hover:text-pink-600" %>
+                    <% else %>
+                      <span class="text-gray-500">Not open</span>
+                    <% end %>
+                  </td>
+                </tr>
+              <% end %>
+            </tbody>
+          </table>
+        </div>
+      <% else %>
+        <p class="px-5 pb-5 text-sm text-gray-600">Nobody changed their profile in this period.</p>
+      <% end %>
+    </div>
+  </div>
+</div>

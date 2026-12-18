@@ -79,6 +79,8 @@ class Person < ApplicationRecord
   # Profile system associations
   # In the order they were added. With no order, the database gives back the one last saved at the end.
   has_many :profile_headshots, -> { order(:position, :id) }, as: :profileable, dependent: :destroy
+  # The days they changed their profile (superadmin's Profiles page).
+  has_many :profile_edit_days, dependent: :delete_all
   # A performer's union, in their own words; these are offered as they type.
   UNION_SUGGESTIONS = [ "Non-union", "SAG-AFTRA", "Actors' Equity (AEA)", "SAG-AFTRA and Actors' Equity", "AGVA", "AGMA", "Equity Membership Candidate (EMC)", "SAG-AFTRA eligible" ].freeze
   validates :union_status, length: { maximum: 60 }

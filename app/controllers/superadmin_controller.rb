@@ -1211,7 +1211,7 @@ class SuperadminController < ApplicationController
     @storage_breakdown.sort_by! { |item| -item[:size_bytes] }
   end
 
-  # Profiles Monitor - Profile statistics and insights
+  # Profiles: who is using them, how complete they are, and what people do with them
   def profiles
     # Exclude demo users from all profile stats
     non_demo_people = Person.where.not("email LIKE ?", "%@#{DEMO_EMAIL_DOMAIN}")
@@ -1227,11 +1227,6 @@ class SuperadminController < ApplicationController
     @signed_in_24h = non_demo_users.where("last_seen_at > ?", 24.hours.ago).count
     @signed_in_7d = non_demo_users.where("last_seen_at > ?", 7.days.ago).count
     @signed_in_30d = non_demo_users.where("last_seen_at > ?", 30.days.ago).count
-
-    # Profile creation timeline
-    @created_today = non_demo_people.where("created_at > ?", Time.current.beginning_of_day).count
-    @created_this_week = non_demo_people.where("created_at > ?", 7.days.ago).count
-    @created_this_month = non_demo_people.where("created_at > ?", 30.days.ago).count
 
     # Profile completeness - headshots
     @with_headshots = non_demo_active.joins(:profile_headshots).distinct.count
@@ -1300,18 +1295,8 @@ class SuperadminController < ApplicationController
       .distinct.count
     @submitted_video_percent = @active_profiles.positive? ? (@submitted_video_auditions.to_f / @active_profiles * 100).round(1) : 0
 
-    # Recent profile activity (last 50) - exclude demo
-    @recent_profiles = non_demo_active
-                             .order(created_at: :desc)
-                             .limit(50)
-                             .select(:id, :name, :email, :public_key, :created_at)
-
-    # Daily sign-ups for the last 14 days (for chart) - exclude demo
-    @daily_signups = (0..13).map do |days_ago|
-      date = days_ago.days.ago.to_date
-      count = non_demo_people.where(created_at: date.beginning_of_day..date.end_of_day).count
-      { date: date, count: count }
-    end.reverse
+    # Who is changing their profile, and how that grows (ProfileUsageReport).
+    @usage = ProfileUsageReport.new(days: params[:days])
   end
 
   # Cache Monitor
