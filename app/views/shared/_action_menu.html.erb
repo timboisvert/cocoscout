@@ -16,15 +16,19 @@
     label  the button's accessible name (default "More actions")
     fixed  true floats the dropdown over the page, for a menu inside a
            card that clips (overflow-hidden) or scrolls
+    alert  true puts a small amber dot on the button: something in the
+           menu wants doing. Give that item alert: true and it carries
+           the same dot. The label says so too.
 %>
 <% id = local_assigns.fetch(:id) %>
 <% items = Array(local_assigns[:items]).compact %>
 <% if items.any? %>
 <div class="relative inline-block" data-controller="action-menu dropdown" data-action-menu-sheet-id-value="<%= id %>-sheet"<%= " data-dropdown-fixed-value=true".html_safe if local_assigns[:fixed] %>>
   <button type="button" data-action="action-menu#open"
-          class="w-11 h-11 sm:w-9 sm:h-9 inline-flex items-center justify-center rounded-lg border border-gray-300 bg-white text-gray-600 hover:bg-gray-50 hover:text-gray-900 transition-colors cursor-pointer"
-          aria-label="<%= local_assigns[:label] || "More actions" %>" aria-haspopup="menu">
+          class="relative w-11 h-11 sm:w-9 sm:h-9 inline-flex items-center justify-center rounded-lg border border-gray-300 bg-white text-gray-600 hover:bg-gray-50 hover:text-gray-900 transition-colors cursor-pointer"
+          aria-label="<%= local_assigns[:label] || "More actions" %><%= ", something to do" if local_assigns[:alert] %>" aria-haspopup="menu">
     <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+    <% if local_assigns[:alert] %><span class="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-amber-500 ring-2 ring-white" data-menu-alert aria-hidden="true"></span><% end %>
   </button>
 
   <div data-dropdown-target="menu" role="menu" class="hidden absolute right-0 top-full mt-1.5 w-60 bg-white border border-gray-200 rounded-xl shadow-[0_16px_40px_rgba(17,24,39,0.16)] overflow-hidden z-50 py-1">

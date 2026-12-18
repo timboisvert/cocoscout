@@ -3,7 +3,9 @@
 <% items.each do |item| %>
   <% inner = capture do %>
     <% if item[:icon] %><svg class="w-[18px] h-[18px] text-gray-500 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="<%= item[:icon] %>"/></svg><% end %>
-    <span><%= item[:text] %></span>
+    <%# alert: true marks the item the button's amber dot is about %>
+    <% if item[:alert] %><span class="h-2.5 w-2.5 flex-none rounded-full bg-amber-500" data-menu-alert-item aria-hidden="true"></span><% end %>
+    <span class="<%= 'font-semibold text-gray-900' if item[:alert] %>"><%= item[:text] %></span>
   <% end %>
   <% method = (item[:method] || :get).to_sym %>
   <% if item[:path].nil? %>

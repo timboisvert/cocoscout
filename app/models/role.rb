@@ -20,6 +20,7 @@ class Role < ApplicationRecord
   belongs_to :show, optional: true  # nil for production-level roles, set for show-specific roles
 
   has_many :show_person_role_assignments, dependent: :destroy
+  has_many :run_casts, dependent: :destroy
   has_many :shows, through: :show_person_role_assignments
 
   has_many :vacancies, class_name: "RoleVacancy", dependent: :destroy

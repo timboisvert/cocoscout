@@ -20,41 +20,37 @@
     </div>
   <% end %>
 
+  <% if @production.cast_for_run? && @production.casting_state == :on %>
+    <div class="mt-4"><%= render "manage/casting/whole_run", run: WholeRun.new(@production), can_manage: current_user_can_manage?(@production) %></div>
+  <% end %>
+
   <div class="mt-4">
     <%= render "manage/casting/status", status: @casting_status, can_manage: current_user_can_manage?(@production) %>
   </div>
 
-  <div class="pt-4 mt-2" data-controller="casting-filter">
+  <%# The production's dates, as Casting's front page lists them: To do,
+      then Cast and notified. Past dates are one click away. %>
+  <% can = current_user_can_manage?(@production) %>
+  <div class="mt-4">
     <%= render "shared/filters/filter_bar", filter_groups: [
-      {
-        label: "View",
-        filters: [
-          { text: "Upcoming", path: manage_casting_production_path(@production, filter: "upcoming", hide_canceled: @hide_canceled), active: @filter == "upcoming" },
-          { text: "Past", path: manage_casting_production_path(@production, filter: "past", hide_canceled: @hide_canceled), active: @filter == "past" }
-        ]
-      },
-      { separator: true },
-      {
-        partial: "shared/filters/toggle_filter",
-        locals: {
-          label: "Hide Canceled Events",
-          active: @hide_canceled,
-          toggle_action: "click->casting-filter#toggle"
-        }
-      }
+      { label: "View", filters: [
+        { text: "Coming up", path: manage_casting_production_path(@production, filter: "upcoming"), active: @filter == "upcoming" },
+        { text: "Past", path: manage_casting_production_path(@production, filter: "past"), active: @filter == "past" } ] }
     ] %>
 
-    <!-- Show Cast Assignments Section -->
     <div>
-      <% if @shows.any? %>
-        <div class="space-y-1">
-          <% @shows.each do |show| %>
-            <%
-              sign_up_regs = @sign_up_registrations_by_show[show.id] || []
-            %>
-            <%= render "manage/casting/cast_card", show: show, production: @production, title: nil, roles: @roles, roles_count: @roles_count, people_by_id: @people_by_id, sign_up_registrations: sign_up_regs %>
-          <% end %>
-        </div>
+      <% if @filter == "past" %>
+        <%= render "manage/casting/front_list", title: "Past dates", rows: @front.rows, can: can, single: true if @front.rows.any? %>
+      <% elsif @front.rows.any? %>
+        <% if @front.to_do.any? %>
+          <%= render "manage/casting/front_list", title: "To do", rows: @front.to_do, can: can, single: true, count: pluralize(@front.to_do.size, "date") %>
+        <% else %>
+          <p class="mt-5 rounded-xl border border-gray-200 bg-white px-4 py-4 text-[15px] text-gray-600">Nothing to do. Every coming date listed here is cast and notified.</p>
+        <% end %>
+        <%= render "manage/casting/front_list", title: "Cast and notified", rows: @front.done, can: can, single: true if @front.done.any? %>
+      <% end %>
+      <% if @front.more? %>
+        <div class="mt-4 text-center"><%= render "shared/button", text: "Show more dates", variant: "secondary", size: "small", path: manage_casting_production_path(@production, filter: @filter, all: 1) %></div>
       <% end %>
       <%# What the list above leaves out, said plainly: a date with casting
           off isn't here, and an empty list isn't "nothing scheduled". %>
@@ -65,7 +61,7 @@
           coming ? "Every date coming up in #{@production.name} is canceled." : "Every past date of #{@production.name} was canceled."
         elsif @dates_in_view.zero?
           coming ? "No dates are coming up in #{@production.name}." : "#{@production.name} has no past dates."
-        elsif @shows.empty?
+        elsif @front.rows.empty?
           if coming
             "Casting is off for #{off == 1 ? 'the one date' : "all #{off} dates"} coming up, so there is nothing to cast here."
           else
@@ -77,10 +73,10 @@
         dates_link = coming && off.positive? && current_user_can_manage?(@production)
       %>
       <% if note %>
-        <p class="text-gray-600 text-sm <%= 'mt-3' if @shows.any? %>" data-casting-list-note>
+        <p class="mt-3 text-sm text-gray-600" data-casting-list-note>
           <%= note %>
           <% if dates_link %>
-            <%= link_to "Choose which dates are cast", manage_casting_settings_path(@production, anchor: "dates"), class: "text-pink-600 hover:text-pink-700 font-medium" %>
+            <span class="ml-2 inline-block align-middle"><%= render "shared/button", text: "Choose which dates are cast", variant: "secondary", size: "small", path: manage_casting_settings_path(@production, anchor: "dates") %></span>
           <% end %>
         </p>
       <% end %>

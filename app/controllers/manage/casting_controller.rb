@@ -12,224 +12,41 @@ module Manage
     # Production team viewers look; managers change things (Tim, 2026-10-17).
     before_action :ensure_user_is_manager, except: %i[index org_index show_cast]
 
-    # Org-level casting index (moved from org_casting_controller)
+    # Casting's front page: every coming date that still wants something
+    # under To do, then the dates that are cast and notified
+    # (CastingFrontPage). Past dates are one click away.
     def org_index
-      # Store the shows filter (default to upcoming)
-      @filter = params[:filter] || session[:casting_filter] || "upcoming"
-      session[:casting_filter] = @filter
-
-      # Hide canceled events toggle (default: true - hide canceled)
-      @hide_canceled = if params[:hide_canceled].present?
-        params[:hide_canceled] == "true"
-      else
-        session[:casting_hide_canceled].nil? ? true : session[:casting_hide_canceled]
-      end
-      session[:casting_hide_canceled] = @hide_canceled
-
-      # Get all in-house productions the user has access to (exclude third-party)
       @productions = Current.user.accessible_productions.castable.order(:name)
-
-      # Handle production filter
       @production_filter = params[:production].presence
-
-      # Get shows with casting enabled across all in-house productions
-      base_productions = @production_filter ? @productions.where(id: @production_filter) : @productions
-      base_shows = Show.where(production: base_productions, casting_enabled: true)
-                       .includes(:production, :location, :custom_roles, show_person_role_assignments: :role)
-
-      # Apply canceled filter
-      base_shows = base_shows.where(canceled: false) if @hide_canceled
-
-      # Month-based pagination
-      @current_month = if params[:month].present?
-        Date.parse(params[:month]).in_time_zone.beginning_of_month
-      else
-        Time.current.beginning_of_month
-      end
-      month_end = @current_month.end_of_month
-
-      case @filter
-      when "past"
-        date_bounds = base_shows.where("date_and_time < ?", Time.current)
-      else
-        @filter = "upcoming"
-        date_bounds = base_shows.where("date_and_time >= ?", Time.current)
-      end
-
-      @first_month = date_bounds.minimum(:date_and_time)&.in_time_zone&.beginning_of_month
-      @last_month = date_bounds.maximum(:date_and_time)&.in_time_zone&.beginning_of_month
-
-      @prev_month = @current_month - 1.month
-      @next_month = @current_month + 1.month
-      @can_go_prev = @first_month.present? && @prev_month >= @first_month
-      @can_go_next = @last_month.present? && @next_month <= @last_month
-
-      # Scope shows to the selected month; past shows run newest first
-      @shows = date_bounds
-                .where("shows.date_and_time >= ? AND shows.date_and_time <= ?", @current_month, month_end)
-                .order(Arel.sql(@filter == "past" ? "shows.date_and_time DESC" : "shows.date_and_time ASC"))
-                .to_a
-
-      # Preload roles per production (one query for all productions)
-      @roles_by_production = Role.where(production_id: @productions.map(&:id), show_id: nil)
-                                 .group_by(&:production_id)
-      @productions.each { |production| @roles_by_production[production.id] ||= [] }
-
-      # Precompute max assignment updated_at per show
-      show_ids = @shows.map(&:id)
-      @assignments_max_updated_at_by_show = ShowPersonRoleAssignment
-        .where(show_id: show_ids)
-        .group(:show_id)
-        .maximum(:updated_at)
-
-      # Precompute the set of notified (cast) assignables per show, so the cast card
-      # can show how many are still un-notified even when a show is fully cast.
-      @notified_keys_by_show = Hash.new { |h, k| h[k] = Set.new }
-      ShowCastNotification.cast_notifications.where(show_id: show_ids)
-                          .pluck(:show_id, :assignable_type, :assignable_id)
-                          .each { |sid, type, id| @notified_keys_by_show[sid] << [ type, id ] }
-
-      # Precompute max role updated_at per show for custom roles
-      @roles_max_updated_at_by_show = {}
-      @shows.each do |show|
-        if show.use_custom_roles?
-          @roles_max_updated_at_by_show[show.id] = show.custom_roles.map(&:updated_at).compact.max
-        else
-          roles = @roles_by_production[show.production_id] || []
-          @roles_max_updated_at_by_show[show.id] = roles.map(&:updated_at).compact.max
-        end
-      end
-
-      # Preload assignables (people) with their headshots
-      all_assignments = @shows.flat_map(&:show_person_role_assignments)
-
-      person_ids = all_assignments.select { |a| a.assignable_type == "Person" }.map(&:assignable_id).uniq
-
-      @people_by_id = Person
-                      .where(id: person_ids)
-                      .includes(profile_headshots: { image_attachment: :blob })
-                      .index_by(&:id)
-
-      # Load cancelled vacancies for all shows (one query for the whole list)
-      @cancelled_vacancies_by_show = Show.cant_make_it_vacancies_by_assignment_for(show_ids)
-
-      # Load open vacancies for non-linked shows (one query for the whole list)
-      non_linked_show_ids = @shows.reject(&:linked?).map(&:id)
-      @open_vacancies_by_show = non_linked_show_ids.index_with { {} }
-      RoleVacancy.open.where(show_id: non_linked_show_ids).includes(:role, :vacated_by)
-                 .group_by(&:show_id)
-                 .each { |sid, vacancies| @open_vacancies_by_show[sid] = vacancies.group_by(&:role_id) }
-
-      # Load sign-up registrations for shows with linked sign-up forms
-      sign_up_registrations = SignUpRegistration
-        .joins(sign_up_slot: :sign_up_form_instance)
-        .where(sign_up_form_instances: { show_id: show_ids })
-        .where(status: %w[confirmed waitlisted])
-        .includes(:person, person: { profile_headshots: { image_attachment: :blob } }, sign_up_slot: { sign_up_form_instance: :sign_up_form })
-        .to_a
-
-      @sign_up_registrations_by_show = sign_up_registrations.group_by { |r| r.sign_up_slot.sign_up_form_instance.show_id }
+      @filter = params[:filter] == "past" ? "past" : "upcoming"
+      shown = @production_filter ? @productions.where(id: @production_filter) : @productions
+      @front = CastingFrontPage.new(shown, past: @filter == "past", all: params[:all].present?)
+      pools = Current.organization.talent_pools
+      @pool_count = pools.count
+      @pool_people = TalentPoolMembership.where(talent_pool: pools, member_type: "Person").distinct.count(:member_id)
+      # A role that is really a shift, offered to the owner and managers (StaffingOffer)
+      @staffing_offer = StaffingOffer.new(Current.organization).offers.first if Current.user.superadmin? || Current.organization.manageable_by?(Current.user)
     end
 
+    # A production's casting: where it stands, its whole-run cast when it
+    # has one, and its dates as Casting's front page lists them (To do,
+    # then Cast and notified). Canceled dates are left out.
     def index
-      # Store the shows filter (default to upcoming)
       @filter = params[:filter] || session[:casting_filter] || "upcoming"
+      @filter = "upcoming" unless @filter == "past"
       session[:casting_filter] = @filter
-
-      # Hide canceled shows toggle (default: true - hide canceled)
-      @hide_canceled = if params[:hide_canceled].present?
-        params[:hide_canceled] == "true"
-      else
-        session[:casting_hide_canceled].nil? ? true : session[:casting_hide_canceled]
-      end
-      session[:casting_hide_canceled] = @hide_canceled
-
-      base_shows = @production.shows
-                              .where(casting_enabled: true)
-                              .includes(:location, :custom_roles, show_person_role_assignments: :role)
-
-      # Apply canceled filter
-      base_shows = base_shows.where(canceled: false) if @hide_canceled
-
-      case @filter
-      when "past"
-        @shows = base_shows.where("date_and_time < ?", Time.current).order(date_and_time: :desc)
-      else
-        @filter = "upcoming"
-        @shows = base_shows.where("date_and_time >= ?", Time.current).order(:date_and_time)
-      end
+      past = @filter == "past"
+      @front = CastingFrontPage.new(Production.where(id: @production.id), past: past, all: params[:all].present?)
 
       # Where casting stands (Not set up, Casting on, Off), and the dates
       # this list leaves out because their casting is off: the page says how
       # many, so an empty list never reads as "nothing is scheduled".
       @casting_status = CastingStatus.new(@production)
-      in_view = @production.shows
-      in_view = in_view.where(canceled: false) if @hide_canceled
-      in_view = @filter == "past" ? in_view.where("date_and_time < ?", Time.current) : in_view.where("date_and_time >= ?", Time.current)
+      time = past ? "date_and_time < ?" : "date_and_time >= ?"
+      in_view = @production.shows.where(canceled: [ false, nil ]).where(time, Time.current)
       @dates_in_view = in_view.count
       @casting_off_in_view = in_view.where(casting_enabled: false).count
-      @canceled_hidden = @hide_canceled && @dates_in_view.zero? && @production.shows.where(canceled: true)
-                                                                              .where(@filter == "past" ? "date_and_time < ?" : "date_and_time >= ?", Time.current).exists?
-
-      # Eager load roles for the production (used in cast_card partial)
-      @roles = @production.roles.order(:position).to_a
-      @roles_count = @roles.size
-      @roles_max_updated_at = @roles.map(&:updated_at).compact.max
-
-      # Precompute max assignment updated_at per show to avoid N+1 in cache key
-      show_ids = @shows.map(&:id)
-      @assignments_max_updated_at_by_show = ShowPersonRoleAssignment
-        .where(show_id: show_ids)
-        .group(:show_id)
-        .maximum(:updated_at)
-
-      # Precompute the set of notified (cast) assignables per show, so the cast card
-      # can show how many are still un-notified even when a show is fully cast.
-      @notified_keys_by_show = Hash.new { |h, k| h[k] = Set.new }
-      ShowCastNotification.cast_notifications.where(show_id: show_ids)
-                          .pluck(:show_id, :assignable_type, :assignable_id)
-                          .each { |sid, type, id| @notified_keys_by_show[sid] << [ type, id ] }
-
-      # Precompute max role updated_at per show for custom roles
-      @roles_max_updated_at_by_show = {}
-      @shows.each do |show|
-        if show.use_custom_roles?
-          @roles_max_updated_at_by_show[show.id] = show.custom_roles.map(&:updated_at).compact.max
-        else
-          @roles_max_updated_at_by_show[show.id] = @roles_max_updated_at
-        end
-      end
-
-      # Preload assignables (people) with their headshots
-      all_assignments = @shows.flat_map(&:show_person_role_assignments)
-
-      person_ids = all_assignments.select { |a| a.assignable_type == "Person" }.map(&:assignable_id).uniq
-
-      @people_by_id = Person
-                      .where(id: person_ids)
-                      .includes(profile_headshots: { image_attachment: :blob })
-                      .index_by(&:id)
-
-      # Load cancelled vacancies (can't make it but still cast) for all shows
-      @cancelled_vacancies_by_show = Show.cant_make_it_vacancies_by_assignment_for(show_ids)
-
-      # Load open vacancies for non-linked shows (person removed, role needs filling).
-      # Linked shows keep person cast with "can't make it" indicator.
-      non_linked_show_ids = @shows.reject(&:linked?).map(&:id)
-      @open_vacancies_by_show = non_linked_show_ids.index_with { {} }
-      RoleVacancy.open.where(show_id: non_linked_show_ids).includes(:role, :vacated_by)
-                 .group_by(&:show_id)
-                 .each { |sid, vacancies| @open_vacancies_by_show[sid] = vacancies.group_by(&:role_id) }
-
-      # Load sign-up registrations for shows that have linked sign-up forms
-      sign_up_registrations = SignUpRegistration
-        .joins(sign_up_slot: :sign_up_form_instance)
-        .where(sign_up_form_instances: { show_id: show_ids })
-        .where(status: %w[confirmed waitlisted])
-        .includes(:person, person: { profile_headshots: { image_attachment: :blob } }, sign_up_slot: { sign_up_form_instance: :sign_up_form })
-        .to_a
-
-      @sign_up_registrations_by_show = sign_up_registrations.group_by { |r| r.sign_up_slot.sign_up_form_instance.show_id }
+      @canceled_hidden = @dates_in_view.zero? && @production.shows.where(canceled: true).where(time, Time.current).exists?
     end
 
     def show_cast

@@ -1,0 +1,105 @@
+<%# The cast, for every date: a production cast once for its whole run.
+    Role by role: who is cast, who covers, and any date a cover is in.
+    Locals: run (a WholeRun), can_manage. %>
+<%
+  rows = run.rows
+  face = ->(person) { safe_join([ face_for(person), tag.span(person.name, class: "min-w-0 truncate") ]) }
+  field = "block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-[15px] text-gray-900 focus:border-pink-500 focus:ring-pink-500"
+  day = ->(show) { show.date_and_time.strftime("%A, %B %-d") }
+%>
+<section class="overflow-hidden rounded-xl border border-gray-200 bg-white" data-controller="modal" data-whole-run>
+  <div class="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3.5">
+    <div class="min-w-0 flex-1 basis-72">
+      <h2 class="text-lg font-semibold text-gray-900">The cast, for every date</h2>
+      <p class="text-[15px] text-gray-600">A change here reaches every coming date. A cover steps in on one date without changing the others.</p>
+    </div>
+    <% if can_manage && rows.any? { |row| row.cast.any? } %>
+      <%= render "shared/button", text: "Notify the cast", variant: "primary", size: "medium", type: :button, data: { action: "click->modal#open", modal_id: "notify-run-cast" } %>
+    <% end %>
+  </div>
+
+  <% if rows.empty? %>
+    <div class="border-t border-gray-200 px-4 py-6 text-[15px] text-gray-600">
+      This production has no roles yet.
+      <% if can_manage %><span class="ml-2 inline-block align-middle"><%= render "shared/button", text: "Add roles", variant: "secondary", size: "small", path: manage_casting_order_path(run.production) %></span><% end %>
+    </div>
+  <% else %>
+    <div class="hidden border-y border-gray-200 bg-gray-50 px-4 py-2 text-sm font-medium text-gray-600 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1.5fr)_minmax(0,1.4fr)_2.75rem] md:gap-4">
+      <span>Role</span><span>Cast</span><span>Cover</span><span>Dates</span><span></span>
+    </div>
+    <% rows.each do |row| %>
+      <div class="grid grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-x-4 gap-y-1.5 border-b border-gray-200 px-4 py-2.5 last:border-b-0 max-md:border-t max-md:first:border-t-0 md:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1.5fr)_minmax(0,1.4fr)_2.75rem]" data-run-role="<%= row.role.id %>">
+        <p class="text-[15px] font-semibold text-gray-900 max-md:col-start-1"><%= row.role.name %><% if row.role.total_slots > 1 %> <span class="font-normal text-gray-600">· <%= row.role.total_slots %></span><% end %></p>
+        <div class="min-w-0 space-y-1.5 max-md:col-start-1">
+          <span class="text-sm text-gray-600 md:hidden">Cast</span>
+          <% row.cast.each do |person| %><p class="flex items-center gap-2.5 text-[15px] text-gray-900"><%= face.call(person) %></p><% end %>
+          <% if row.cast.empty? %>
+            <% if can_manage %><%= render "shared/button", text: "Choose the cast", variant: "secondary", size: "small", type: :button, data: { action: "click->modal#open", modal_id: "run-role-#{row.role.id}" } %>
+            <% else %><p class="text-[15px] text-gray-600">Nobody yet</p><% end %>
+          <% end %>
+        </div>
+        <div class="min-w-0 space-y-1.5 max-md:col-start-1">
+          <span class="text-sm text-gray-600 md:hidden">Cover</span>
+          <% row.covers.each do |person| %><p class="flex items-center gap-2.5 text-[15px] text-gray-700"><%= face.call(person) %></p><% end %>
+          <% if row.covers.empty? %>
+            <% if can_manage %><%= render "shared/button", text: "Choose a cover", variant: "secondary", size: "small", type: :button, data: { action: "click->modal#open", modal_id: "run-role-#{row.role.id}" } %>
+            <% else %><p class="text-[15px] text-gray-600">No cover</p><% end %>
+          <% end %>
+        </div>
+        <div class="min-w-0 text-[15px] max-md:col-start-1">
+          <% if row.stepping.any? %>
+            <% row.stepping.each do |one| %><p class="text-amber-800"><%= one.person.name.split.first %> covers <%= day.call(one.show) %></p><% end %>
+          <% else %>
+            <p class="text-gray-600"><%= run.dates.any? ? "Every date" : "No dates coming up" %></p>
+          <% end %>
+        </div>
+        <div class="max-md:col-start-2 max-md:row-start-1 max-md:row-span-4 max-md:self-start">
+          <% if can_manage %>
+            <%= render "shared/action_menu", id: "run-role-menu-#{row.role.id}", title: row.role.name, label: "Actions for #{row.role.name}", fixed: true, items: [
+                  { text: "Change the cast and cover", data: { action: "click->modal#open", modal_id: "run-role-#{row.role.id}" } },
+                  ({ text: "A cover steps in on a date", data: { action: "click->modal#open", modal_id: "run-step-#{row.role.id}" } } if row.cast.any? && row.covers.any? && run.dates.any?),
+                  *row.stepping.map { |one| { text: "Back to the cast on #{one.show.date_and_time.strftime('%B %-d')}", path: manage_casting_run_step_out_path(run.production, row.role, show_id: one.show.id, cover_id: one.person.id), method: :post } }
+                ].compact %>
+          <% end %>
+        </div>
+      </div>
+    <% end %>
+  <% end %>
+
+  <% if can_manage %>
+    <% rows.each do |row| %>
+      <%= render layout: "shared/sheet", locals: { id: "run-role-#{row.role.id}", title: row.role.name, footer: safe_join([
+            render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }),
+            render("shared/button", text: "Save", variant: "primary", size: "medium", type: :submit, form_id: "run-role-form-#{row.role.id}") ]) } do %>
+        <%= form_with url: manage_casting_run_role_path(run.production, row.role), method: :patch, id: "run-role-form-#{row.role.id}" do %>
+          <p class="mb-1.5 text-sm font-medium text-gray-700">Cast<% if row.role.total_slots > 1 %>, up to <%= row.role.total_slots %><% end %></p>
+          <%= render "shared/person_select", name: "cast_ids", from: %w[pool contacts], multiple: true, chosen: row.cast, production_id: run.production.id,
+                title: "Cast as #{row.role.name}", label: "Choose who is cast" %>
+          <p class="mb-1.5 mt-5 text-sm font-medium text-gray-700">Cover</p>
+          <%= render "shared/person_select", name: "cover_ids", from: %w[pool contacts], multiple: true, chosen: row.covers, production_id: run.production.id,
+                title: "Cover for #{row.role.name}", label: "Choose a cover" %>
+          <p class="mt-4 text-[15px] text-gray-600">Saving brings every coming date into line. A date whose cast is finalized stays as it is.</p>
+        <% end %>
+      <% end %>
+
+      <% if row.cast.any? && row.covers.any? && run.dates.any? %>
+        <%= render layout: "shared/sheet", locals: { id: "run-step-#{row.role.id}", title: "A cover steps in as #{row.role.name}", footer: safe_join([
+              render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }),
+              render("shared/button", text: "Save", variant: "primary", size: "medium", type: :submit, form_id: "run-step-form-#{row.role.id}") ]) } do %>
+          <%= form_with url: manage_casting_run_step_in_path(run.production, row.role), method: :post, id: "run-step-form-#{row.role.id}" do %>
+            <label for="run-step-date-<%= row.role.id %>" class="mb-1 block text-sm font-medium text-gray-700">Date</label>
+            <%= select_tag :show_id, options_for_select(run.dates.map { |show| [ "#{day.call(show)}, #{show.date_and_time.strftime('%-l:%M %p')}", show.id ] }), id: "run-step-date-#{row.role.id}", class: field %>
+            <label for="run-step-out-<%= row.role.id %>" class="mb-1 mt-4 block text-sm font-medium text-gray-700">Who is out</label>
+            <%= select_tag :out_id, options_for_select(row.cast.map { |person| [ person.name, person.id ] }), id: "run-step-out-#{row.role.id}", class: field %>
+            <label for="run-step-cover-<%= row.role.id %>" class="mb-1 mt-4 block text-sm font-medium text-gray-700">Who steps in</label>
+            <%= select_tag :cover_id, options_for_select(row.covers.map { |person| [ person.name, person.id ] }), id: "run-step-cover-#{row.role.id}", class: field %>
+            <p class="mt-4 text-[15px] text-gray-600">Only this date changes. Nobody is notified until you notify the cast.</p>
+          <% end %>
+        <% end %>
+      <% end %>
+    <% end %>
+    <%= render "shared/confirm_modal", id: "notify-run-cast", title: "Notify the cast?",
+          message: "Everyone in the cast with a CocoScout account gets one message listing every coming date they are in.",
+          confirm_text: "Notify the cast", url: manage_casting_run_notify_path(run.production), method: :post %>
+  <% end %>
+</section>

@@ -1,0 +1,67 @@
+# frozen_string_literal: true
+
+# Casting's front page (Tim and Andie, 2026-12-16): the coming dates that
+# still want something from you under To do, then the ones that are cast
+# and notified. One row per date, across every production this person can
+# open, or one production when it is chosen.
+class CastingFrontPage
+  # How many dates each list shows before "Show more"
+  PAGE = 30
+
+  Row = Struct.new(:show, :filled, :total, :people, :parts, :vacancy, :out, :out_part, :waiting, :state, keyword_init: true) do
+    def full? = total.positive? && filled >= total
+    def pill = total.zero? ? "No roles yet" : (filled.zero? ? "Not cast" : (full? ? "Fully cast" : "#{filled} of #{total} cast"))
+  end
+
+  attr_reader :productions, :past
+
+  def initialize(productions, past: false, all: false)
+    @productions = productions
+    @past = past
+    @all = all
+  end
+
+  def to_do = rows.reject { |row| row.state == :done }
+  def done = rows.select { |row| row.state == :done }
+  def more? = !@all && scope.count > PAGE
+
+  def rows
+    @rows ||= begin
+      shows = (@all ? scope : scope.limit(PAGE)).includes(:production, :location).to_a
+      ids = shows.map(&:id)
+      held = ShowPersonRoleAssignment.where(show_id: ids).includes(:role).order(:position, :id).group_by(&:show_id)
+      people = Person.where(id: held.values.flatten.select { |one| one.assignable_type == "Person" }.map(&:assignable_id)).index_by(&:id)
+      vacancies = RoleVacancy.active.where(show_id: ids).includes(:vacated_by, :role).order(:id).group_by(&:show_id)
+      notified = ShowCastNotification.cast_notifications.where(show_id: ids, assignable_type: "Person").pluck(:show_id, :assignable_id).group_by(&:first).transform_values { |all| all.map(&:last) }
+      shows.map do |show|
+        # In the order of the roles or the running order, show roles after the acts
+        mine = held[show.id].to_a.sort_by { |one| [ one.role&.standing? ? 1 : 0, one.role&.position || 0, one.position || 0, one.id ] }
+        total = show.available_roles.castable.sum(:quantity)
+        vacancy = vacancies[show.id]&.first
+        # What each person plays on this date, for the name under the pointer
+        parts = mine.select { |one| one.assignable_type == "Person" }.group_by(&:assignable_id).transform_values { |all| ActAssignmentLabeler.labels(all, show: show).to_sentence }
+        row = Row.new(show: show, parts: parts, filled: [ mine.size, total ].min, total: total, vacancy: vacancy,
+                      people: mine.filter_map { |one| people[one.assignable_id] if one.assignable_type == "Person" }.uniq)
+        row.state = if past then :past
+        elsif vacancy then :replace
+        elsif !row.full? then :cast
+        elsif !show.casting_finalized? then :notify
+        else :done
+        end
+        # Who can't make it
+        row.out = vacancy.vacated_by if vacancy && vacancy.vacated_by.is_a?(Person)
+        row.out_part = ActAssignmentLabeler.labels(vacancies[show.id].select { |one| one.vacated_by == row.out }.map(&:role), show: show).to_sentence if row.out
+        # How many of the cast have not been notified, for the pill of a date that is cast
+        row.waiting = (row.people.map(&:id) - notified[show.id].to_a).size
+        row
+      end
+    end
+  end
+
+  private
+
+  def scope
+    base = Show.where(production: productions, casting_enabled: true, canceled: [ false, nil ])
+    past ? base.where("date_and_time < ?", Time.current).order(date_and_time: :desc) : base.where("date_and_time >= ?", Time.current).order(:date_and_time)
+  end
+end

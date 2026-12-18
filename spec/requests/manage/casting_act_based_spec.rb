@@ -167,13 +167,11 @@ RSpec.describe "Manage::Casting act-based board", type: :request do
       create(:show_person_role_assignment, show: show, role: magic_copies.last, assignable: performer)
     end
 
-    it "labels the casting index cast card with numbered acts and no slot for the break" do
+    it "names a person's acts under the pointer on the production's list of dates" do
       get manage_casting_production_path(production)
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("Act 1 · Magic")
-      expect(response.body).to include("Act 3 · Magic")
-      expect(response.body).to include("Act 2 · Variety - Not Cast")
-      expect(response.body).not_to include("Intermission - Not Cast")
+      expect(response.body).to include("#{performer.name} - 2 acts as Magic (Acts 1 and 3)")
+      expect(response.body).not_to include("Intermission")
     end
 
     it "labels the shows list cast summary the same way" do
@@ -218,7 +216,7 @@ RSpec.describe "Manage::Casting act-based board", type: :request do
 
       get manage_casting_production_path(production)
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("#{performer.name} in 2 acts as Magic (Acts 1 and 3)")
+      expect(response.body).to include("#{performer.name} can’t make it - 2 acts as Magic (Acts 1 and 3)")
     end
 
     it "groups a person's same-named acts wherever their assignments are listed" do
@@ -253,21 +251,6 @@ RSpec.describe "Manage::Casting act-based board", type: :request do
       expect(response.body).not_to include('data-label="Act 4')
       # Six spots to cast, not all of them acts
       expect(response.body).to include("0 of 6 cast")
-    end
-
-    it "puts the show roles after the acts on the casting index cast card, behind a divider, whatever their position" do
-      show # the lazy let — the card is the show's
-      get manage_casting_production_path(production)
-      expect(response).to have_http_status(:ok)
-      body = response.body
-      expect(body).to include('data-tooltip-text="Show roles"')
-      expect(body.index("Act 3 · Magic - Not Cast")).to be < body.index("MC - Not Cast")
-      expect(body.index("MC - Not Cast")).to be < body.index("Stage Kitten - Not Cast")
-
-      # Even a show role created first (position 0) lists after the lineup
-      mc.update!(position: -1)
-      get manage_casting_production_path(production)
-      expect(response.body.index("Act 1 · Magic - Not Cast")).to be < response.body.index("MC - Not Cast")
     end
 
     it "casts two people into the two-slot show role" do

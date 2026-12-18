@@ -158,7 +158,7 @@ module CastingHelper
   end
 
   # A person's headshot or initials, or a guest's initials from their name.
-  FACE_SIZES = { 9 => "h-9 w-9 text-xs", 10 => "h-10.5 w-10.5 text-sm", 14 => "h-14 w-14 text-lg" }.freeze
+  FACE_SIZES = { 7 => "h-7 w-7 text-[11px]", 9 => "h-9 w-9 text-xs", 10 => "h-10.5 w-10.5 text-sm", 14 => "h-14 w-14 text-lg" }.freeze
   def face_for(who, size: 9)
     classes = "#{FACE_SIZES.fetch(size)} flex-none rounded-lg"
     headshot = who.safe_headshot_variant(:thumb) if who.respond_to?(:safe_headshot_variant)

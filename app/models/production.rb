@@ -176,6 +176,12 @@ class Production < ApplicationRecord
   # order of acts (Magic, Clown, Intermission, Magic…) and cast each act. Acts
   # are Role records either way — the mode changes how casting is presented and
   # how act-based pay derives each performer's act count.
+  # Cast date by date, or once for the whole run (WholeRun)
+  CAST_FOR = %w[date run].freeze
+  validates :cast_for, inclusion: { in: CAST_FOR }
+  has_many :run_casts, dependent: :destroy
+  def cast_for_run? = cast_for == "run" && role_based?
+
   enum :casting_mode, {
     role_based: "role_based",
     act_based: "act_based"

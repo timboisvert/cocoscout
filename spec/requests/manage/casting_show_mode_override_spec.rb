@@ -67,9 +67,8 @@ RSpec.describe "Manage::Casting per-show casting-mode override", type: :request 
     it "numbers acts on the overridden show's cast card and plain names on the other" do
       get manage_casting_production_path(production)
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("Act 1 · Magic")
-      expect(response.body).to include("Act 2 · Variety - Not Cast")
-      expect(response.body).to include("Variety - Not Cast")
+      expect(response.body).to include("#{performer.name} - Magic (Act 1)\"")
+      expect(response.body).to include("#{performer.name} - Magic\"")
     end
 
     it "labels the shows list per show" do

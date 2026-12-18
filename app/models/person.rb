@@ -34,6 +34,7 @@ class Person < ApplicationRecord
   has_many :questionnaire_responses, as: :respondent, dependent: :destroy
 
   has_many :show_person_role_assignments, as: :assignable, dependent: :destroy
+  has_many :run_casts, dependent: :destroy
   has_many :shows, through: :show_person_role_assignments
   has_many :roles, through: :show_person_role_assignments
 

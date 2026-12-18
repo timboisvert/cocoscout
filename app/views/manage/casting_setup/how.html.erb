@@ -4,8 +4,9 @@
   card = "flex h-full cursor-pointer items-start gap-3 rounded-lg border border-gray-200 px-4 py-3 has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50"
   radio = "mt-1 h-4 w-4 flex-none border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500"
   ways = [ [ "lineup", "A new lineup for each date", "Acts in a running order.", "Variety, burlesque, stand-up, cabaret" ],
-           [ "roles", "The same roles, with different people each date", "You fill the roles date by date.", "Improv, sketch, rotating casts" ] ]
-  chosen = @production.act_based? ? "lineup" : "roles"
+           [ "roles", "The same roles, with different people each date", "You fill the roles date by date.", "Improv, sketch, rotating casts" ],
+           [ "run", "The same cast for the whole run", "Cast it once, and every date follows. Covers step in by date.", "Plays, musicals, dance concerts, tours" ] ]
+  chosen = @production.act_based? ? "lineup" : (@production.cast_for_run? ? "run" : "roles")
 %>
 <% content_for :title, "Set up casting · #{@production.name}" %>
 <div class="w-full pb-10">
@@ -26,7 +27,7 @@
               <span class="mt-1 block text-sm text-gray-600"><%= kinds %></span></span>
           </label>
         <% end %>
-        <label class="<%= card %> md:col-span-2">
+        <label class="<%= card %>">
           <%= radio_button_tag :way, "none", false, class: radio, data: { action: "change->casting-way#draw", casting_way_target: "way" } %>
           <span><span class="block text-[15px] font-semibold text-gray-900">We don’t cast people in this production</span>
             <span class="block text-[15px] text-gray-600">Casting stays out of the way. You can change this later.</span></span>

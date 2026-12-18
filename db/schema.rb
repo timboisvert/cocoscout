@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_18_010000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_18_030000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -2938,31 +2938,31 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_010000) do
     t.date "sales_tax_set_aside_since", default: -> { "CURRENT_DATE" }
     t.string "stripe_terminal_location_id"
     t.boolean "staff_see_ticket_counts", default: true, null: false
+    t.datetime "balance_pooled_at"
     t.string "email_accent_color"
     t.string "email_footer_line"
     t.string "email_website_url"
     t.string "email_instagram"
     t.string "email_mailing_address"
-    t.datetime "balance_pooled_at"
+    t.datetime "pro_monthly_from"
+    t.datetime "pro_monthly_until"
+    t.jsonb "comp_reminders", default: {}, null: false
+    t.string "time_zone", default: "Central Time (US & Canada)", null: false
     t.string "settlement_day_mode", default: "smart", null: false
     t.integer "settlement_day_starts_at", default: 6, null: false
     t.date "books_locked_through"
     t.datetime "books_locked_at"
     t.bigint "books_locked_by_id"
     t.boolean "books_nonprofit", default: false, null: false
+    t.date "settle_up_starts_on"
     t.jsonb "books_profile", default: {}, null: false
-    t.jsonb "books_check", default: {}, null: false
     t.jsonb "money_categories_hidden", default: [], null: false
     t.datetime "books_categories_set_up_at"
     t.bigint "books_categories_set_up_by_id"
-    t.date "settle_up_starts_on"
-    t.datetime "pro_monthly_from"
-    t.datetime "pro_monthly_until"
-    t.jsonb "comp_reminders", default: {}, null: false
-    t.string "time_zone", default: "Central Time (US & Canada)", null: false
+    t.jsonb "books_check", default: {}, null: false
     t.jsonb "payout_pay_order", default: ["staffing", "contractor", "performer"], null: false
-    t.integer "payout_bank_after_days", default: 3, null: false
     t.boolean "payout_waits_on_balance", default: true, null: false
+    t.integer "payout_bank_after_days", default: 3, null: false
     t.datetime "renewal_reminded_for"
     t.boolean "contracts_require_tickets", default: true, null: false
     t.datetime "made_for_contractor_at"
@@ -2996,6 +2996,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_010000) do
     t.boolean "course_approval_required", default: false, null: false
     t.boolean "stipends_enabled", default: false, null: false
     t.jsonb "stipend_rules", default: {}, null: false
+    t.string "staffing_offers_kept", default: [], null: false, array: true
     t.index ["books_categories_set_up_by_id"], name: "index_organizations_on_books_categories_set_up_by_id"
     t.index ["books_locked_by_id"], name: "index_organizations_on_books_locked_by_id"
     t.index ["invite_token"], name: "index_organizations_on_invite_token", unique: true
@@ -3676,6 +3677,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_010000) do
     t.jsonb "content_note_keys", default: [], null: false
     t.text "content_note_text"
     t.boolean "next_steps", default: false, null: false
+    t.string "cast_for", default: "date", null: false
     t.index ["agreement_template_id"], name: "index_productions_on_agreement_template_id"
     t.index ["archived_at"], name: "index_productions_on_archived_at"
     t.index ["casting_mode"], name: "index_productions_on_casting_mode"
@@ -4048,6 +4050,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_010000) do
     t.boolean "dry_run", default: false, null: false
     t.boolean "sound_is_json", default: false
     t.index ["delivered", "failed", "processing", "deliver_after", "created_at"], name: "index_rpush_notifications_multi", where: "((NOT delivered) AND (NOT failed))"
+  end
+
+  create_table "run_casts", force: :cascade do |t|
+    t.bigint "production_id", null: false
+    t.bigint "role_id", null: false
+    t.bigint "person_id", null: false
+    t.boolean "cover", default: false, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["person_id"], name: "index_run_casts_on_person_id"
+    t.index ["production_id"], name: "index_run_casts_on_production_id"
+    t.index ["role_id", "person_id"], name: "index_run_casts_on_role_id_and_person_id", unique: true
+    t.index ["role_id"], name: "index_run_casts_on_role_id"
   end
 
   create_table "sales_assignments", force: :cascade do |t|
@@ -7400,6 +7415,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_010000) do
   add_foreign_key "roles", "shows", on_delete: :cascade
   add_foreign_key "room_ticketing_settings", "location_spaces"
   add_foreign_key "room_ticketing_settings", "organizations"
+  add_foreign_key "run_casts", "people"
+  add_foreign_key "run_casts", "productions"
+  add_foreign_key "run_casts", "roles"
   add_foreign_key "sales_assignments", "leads", on_delete: :nullify
   add_foreign_key "sales_assignments", "organizations", on_delete: :cascade
   add_foreign_key "sales_assignments", "sales_reps"

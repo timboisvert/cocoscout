@@ -45,7 +45,10 @@ class ProductionNextSteps
       Step.new(key: :casting, title: "Casting", done: true, action: "Change", path: manage_casting_settings_path(production), words: "You don’t cast people in this production.")
     else
       Step.new(key: :casting, title: "Casting", done: true, action: "Change", path: manage_casting_settings_path(production),
-               words: production.act_based? ? "A new lineup for each date." : "The same roles, with different people each date.")
+               words: if production.act_based? then "A new lineup for each date."
+                      elsif production.cast_for_run? then "The same cast for the whole run."
+                      else "The same roles, with different people each date."
+                      end)
     end
   end
 

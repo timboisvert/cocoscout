@@ -47,6 +47,31 @@
   <% end %>
 </div>
 
+<% if @production.role_based? %>
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" id="cast-for" data-settings-card="cast-for">
+    <div class="px-6 py-4 border-b border-gray-200">
+      <h2 class="text-lg font-semibold text-gray-900">Each date, or the whole run</h2>
+      <p class="text-sm text-gray-600 mt-1">Whether every date has a cast of its own, or one cast plays them all.</p>
+    </div>
+    <%= form_with url: manage_update_casting_settings_path(@production), method: :patch, local: true, data: { turbo_action: "replace" } do %>
+      <div class="px-6 py-5">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <%= render "manage/casting_settings/choice", name: "production[cast_for]", value: "date", checked: !@production.cast_for_run?,
+                title: "Different people each date",
+                help: "Cast each date on its own. Best for comedy, improv, and variety." %>
+          <%= render "manage/casting_settings/choice", name: "production[cast_for]", value: "run", checked: @production.cast_for_run?,
+                title: "The same cast for the whole run",
+                help: "Cast it once, and every date follows. Covers step in by date. Best for plays, musicals, dance concerts, and tours." %>
+        </div>
+        <p class="text-sm text-gray-600 mt-4">Switching keeps everyone who is cast. Someone already cast in a role on every coming date becomes its cast for the run.</p>
+      </div>
+      <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+        <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+      </div>
+    <% end %>
+  </div>
+<% end %>
+
 <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" id="dates" data-settings-card="dates">
   <div class="px-6 py-4 border-b border-gray-200">
     <h2 class="text-lg font-semibold text-gray-900">Which dates?</h2>

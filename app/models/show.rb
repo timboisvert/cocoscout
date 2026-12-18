@@ -290,6 +290,8 @@ class Show < ApplicationRecord
   # default lineup at creation, then diverge freely. Editing the default never
   # touches existing shows.
   after_create :materialize_running_order!, if: :should_materialize_running_order?
+  # A date added to a production cast for its whole run starts with that cast
+  after_create -> { WholeRun.new(production).join(self) }, if: -> { production&.cast_for_run? }
 
   # Set default attendance_enabled based on event type
   before_validation :set_attendance_enabled_default, on: :create

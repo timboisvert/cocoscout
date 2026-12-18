@@ -38,6 +38,9 @@ module Manage
           CastingModeConverter.to_roles!(@production)
         end
 
+        # Acts are cast date by date; a run that starts keeps the cast it has.
+        @production.update!(cast_for: "date") if @production.act_based? && @production.cast_for == "run"
+        WholeRun.new(@production).adopt! if @production.cast_for_run? && @production.saved_change_to_cast_for?
         redirect_to manage_casting_settings_path(@production), notice: "Casting settings updated."
       else
         @section = DEFAULT_SECTION
@@ -123,7 +126,7 @@ module Manage
     end
 
     def casting_settings_params
-      permitted = params.require(:production).permit(:casting_source, :casting_mode, :default_signup_based_casting, :default_attendance_enabled)
+      permitted = params.require(:production).permit(:casting_source, :casting_mode, :cast_for, :default_signup_based_casting, :default_attendance_enabled)
       # An unknown mode would raise out of the enum; drop it instead.
       if permitted.key?(:casting_mode) && !Production.casting_modes.key?(permitted[:casting_mode].to_s)
         permitted.delete(:casting_mode)

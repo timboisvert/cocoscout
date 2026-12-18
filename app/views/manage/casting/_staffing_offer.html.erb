@@ -1,0 +1,35 @@
+<%# "When a role is really a shift": one quiet line on Casting's front page,
+    and the window it opens. Only for owners and managers of an organization
+    on Pro that is not using Staffing (StaffingOffer). Locals: offer. %>
+<%
+  id = "staffing-offer-#{offer.key.parameterize}"
+  card = "flex cursor-pointer items-start gap-3 rounded-lg border border-gray-200 px-4 py-3 has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50"
+  radio = "mt-1 h-4 w-4 flex-none border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500"
+  price = number_to_currency(StaffBillingService::PER_ACTIVE_STAFF_CENTS / 100.0, precision: 0)
+  where = offer.productions == 1 ? "one of your productions" : "#{offer.productions} of your productions"
+%>
+<div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-gray-200 bg-white px-4 py-3" data-controller="modal" data-staffing-offer="<%= offer.key %>">
+  <p class="min-w-0 flex-1 basis-72 text-[15px] text-gray-700">“<%= offer.name %>” is cast in <%= where %>. A job like that can be a shift in Staffing instead.</p>
+  <%= render "shared/button", text: "See how", variant: "secondary", size: "small", type: :button, data: { action: "click->modal#open", modal_id: id } %>
+
+  <%= render layout: "shared/sheet", locals: { id: id, title: "Schedule the #{offer.name.downcase} in Staffing?", size: "lg", footer: safe_join([
+        render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }),
+        render("shared/button", text: "Continue", variant: "primary", size: "medium", type: :submit, form_id: "#{id}-form") ]) } do %>
+    <%= form_with url: manage_staffing_offer_path(offer.key), method: :patch, id: "#{id}-form" do %>
+      <p class="text-[15px] text-gray-700">“<%= offer.name %>” is cast in <%= where %>. In Staffing, one shift can cover two shows in a row, hours and tips are paid together, and tax forms are taken care of.</p>
+      <p class="mt-4 rounded-lg bg-gray-50 px-4 py-3 text-[15px] text-gray-700">Staffing costs <strong><%= price %> per staff member per month</strong>, only in the months you pay them through it. An unpaid shift costs nothing.</p>
+      <div class="mt-4 space-y-2.5">
+        <label class="<%= card %>">
+          <%= radio_button_tag :choice, "move", true, id: "#{id}-move", class: radio %>
+          <span><span class="block text-[15px] font-semibold text-gray-900">Move it to Staffing</span>
+            <span class="block text-sm text-gray-600">Whoever is cast as <%= offer.name %> on a coming date gets a shift instead, and the role leaves casting. Past dates stay as they are. Nobody is notified until you publish the schedule.</span></span>
+        </label>
+        <label class="<%= card %>">
+          <%= radio_button_tag :choice, "keep", false, id: "#{id}-keep", class: radio %>
+          <span><span class="block text-[15px] font-semibold text-gray-900">Keep casting it</span>
+            <span class="block text-sm text-gray-600">We won’t bring this up again.</span></span>
+        </label>
+      </div>
+    <% end %>
+  <% end %>
+</div>

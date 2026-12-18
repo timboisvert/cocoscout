@@ -119,18 +119,22 @@ RSpec.describe "Manage::Casting per-individual notify", type: :request do
 
       get manage_casting_production_path(production)
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("Fully cast")
-      expect(response.body).to include("3 not notified")
+      row = Nokogiri::HTML(response.body).at_css("[data-front-row='#{show.id}']")
+      expect(row["data-state"]).to eq("notify")
+      expect(row.text).to include("3 not notified")
+      expect(row.at_css("[data-menu-alert]")).to be_present
     end
 
-    it "shows 'all notified' once everyone has been notified" do
+    it "has nothing to notify once everyone cast has been notified" do
       keys = cast.map { |p| "Person:#{p.id}" }
       # Only 4 of 5 roles cast; notify all 4 -> partially cast but all-notified.
       post manage_casting_show_notify_path(production, show), params: {
         assignable_keys: keys, cast_email_draft: { title: "Hi", body: "x" }
       }
       get manage_casting_production_path(production)
-      expect(response.body).to include("all notified")
+      row = Nokogiri::HTML(response.body).at_css("[data-front-row='#{show.id}']")
+      expect(row.text).to include("4 of 5 cast")
+      expect(row.at_css("[data-menu-alert]")).to be_nil
     end
   end
 

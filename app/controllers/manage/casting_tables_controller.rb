@@ -426,74 +426,10 @@ module Manage
     end
 
     def send_casting_notifications
-      # Group assignments by person
-      assignments_by_assignable = @casting_table.casting_table_draft_assignments
-                                                 .includes(:show, :role)
-                                                 .group_by { |da| [ da.assignable_type, da.assignable_id ] }
-
-      assignments_by_assignable.each do |(type, id), assignments|
-        if type == "Person"
-          person = Person.find(id)
-          next unless person.user.present?
-
-          # Group assignments by production for display
-          assignments_by_production = assignments.group_by { |a| a.show.production }
-
-          # Build production names for subject
-          production_names = assignments_by_production.keys.map(&:name)
-          formatted_names = format_production_names_for_notification(production_names)
-
-          # Build shows list HTML grouped by production
-          shows_by_production = build_shows_by_production_html(assignments_by_production)
-
-          rendered = ContentTemplateService.render("casting_table_notification", {
-            person_name: person.first_name || "there",
-            production_names: formatted_names,
-            shows_by_production: shows_by_production
-          })
-
-          MessageService.send_direct(
-            template_key: "casting_table_notification", push_body: rendered[:push_body],
-            sender: nil,
-            recipient_person: person,
-            subject: rendered[:subject],
-            body: rendered[:body],
-            production: assignments_by_production.keys.first,
-            organization: @casting_table.organization,
-            system_generated: true
-          )
-        end
+      @casting_table.casting_table_draft_assignments.includes(:role, show: :production).where(assignable_type: "Person").group_by(&:assignable_id).each do |id, assignments|
+        person = Person.find_by(id: id)
+        CastDatesNotice.send!(person, assignments, organization: @casting_table.organization) if person
       end
-    end
-
-    def format_production_names_for_notification(names)
-      case names.length
-      when 0
-        ""
-      when 1
-        names.first
-      when 2
-        names.join(" and ")
-      else
-        "#{names[0..-2].join(', ')}, and #{names.last}"
-      end
-    end
-
-    # Each night lists what the person was given there, labelled the way the
-    # cast page labels it: "Magic (Act 3)", or "2 acts as Magic (Acts 1 and 3)"
-    # on an act-based show; plain role names otherwise.
-    def build_shows_by_production_html(assignments_by_production)
-      html = +""
-      assignments_by_production.each do |production, prod_assignments|
-        html << "<h3>#{ERB::Util.h(production.name)}</h3>\n<ul>\n"
-        prod_assignments.group_by(&:show).sort_by { |show, _| show.date_and_time }.each do |show, show_assignments|
-          roles = ActAssignmentLabeler.labels(show_assignments.map(&:role), show: show).join(", ")
-          date_str = show.date_and_time.strftime("%-m/%-d/%Y %-l %p")
-          html << "<li>#{date_str} (#{ERB::Util.h(show.display_name)}): #{ERB::Util.h(roles)}</li>\n"
-        end
-        html << "</ul>\n"
-      end
-      html
     end
   end
 end

@@ -1538,6 +1538,11 @@ Rails.application.routes.draw do
     get  "/contacts/questionnaires/:id/responses/:response_id", to: "questionnaires#show_response", as: "response_contacts_questionnaire"
 
     # Casting - production-level (new URL pattern: /manage/casting/:production_id)
+    patch "/casting/staffing-offers/:id", to: "staffing_offers#update", as: "staffing_offer"
+    patch "/casting/:production_id/run/roles/:role_id", to: "run_casts#update", as: "casting_run_role"
+    post  "/casting/:production_id/run/roles/:role_id/step-in", to: "run_casts#step_in", as: "casting_run_step_in"
+    post  "/casting/:production_id/run/roles/:role_id/step-out", to: "run_casts#step_out", as: "casting_run_step_out"
+    post  "/casting/:production_id/run/notify", to: "run_casts#notify", as: "casting_run_notify"
     get  "/casting/:production_id", to: "casting#index", as: "casting_production"
     get  "/casting/:production_id/settings", to: "casting_settings#show", as: "casting_settings"
     patch "/casting/:production_id/settings", to: "casting_settings#update", as: "update_casting_settings"

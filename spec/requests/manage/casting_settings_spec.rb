@@ -224,7 +224,7 @@ RSpec.describe "Manage::CastingSettings", type: :request do
       expect(response.body).to include(settings_path)
     end
 
-    it "lists productions as Roles & Acts on the org casting page, tagged by how each casts" do
+    it "opens Roles & Acts from Lineups on the org casting page, tagged by how each casts" do
       act_production = create(:production, organization: org, name: "Variety Night", casting_mode: "act_based")
       act_production.roles.create!(name: "Magic", position: 0)
       act_production.roles.create!(name: "Intermission", category: "break", position: 1)
@@ -233,7 +233,7 @@ RSpec.describe "Manage::CastingSettings", type: :request do
 
       get manage_casting_path
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("Roles &amp; Acts")
+      expect(response.body).to include("Lineups", "Roles and acts to reuse")
       expect(response.body).not_to include("Roles &amp; Lineups")
       expect(response.body).not_to include("Define roles or a lineup")
 

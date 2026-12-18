@@ -94,7 +94,7 @@ RSpec.describe "Casting set-up", type: :request do
     it "asks how you cast it on one page, saves the choice at once, and goes on to who you cast from" do
       get manage_casting_setup_path(production)
       expect(response).to have_http_status(:ok)
-      expect(doc.css("input[name=way]").map { |radio| radio["value"] }).to eq(%w[lineup roles none])
+      expect(doc.css("input[name=way]").map { |radio| radio["value"] }).to eq(%w[lineup roles run none])
       expect(response.body).to include("How do you cast it?", "A new lineup for each date", "The same roles, with different people each date", "Continue to who you cast from")
 
       post manage_casting_setup_save_path(production), params: { way: "roles" }
@@ -195,7 +195,7 @@ RSpec.describe "Casting set-up", type: :request do
       tabs = doc.css("nav[aria-label='Settings sections'] a").map { |a| text_of(a) }
       expect(tabs).to eq([ "Casting", "Roles", "Who you cast from" ])
       expect(response.body).not_to include("casts by roles", "casts by acts")
-      expect(doc.css("[data-settings-card]").map { |card| card["data-settings-card"] }).to eq(%w[answer source style dates attendance])
+      expect(doc.css("[data-settings-card]").map { |card| card["data-settings-card"] }).to eq(%w[answer source style cast-for dates attendance])
     end
 
     # The sections are a list down the side (Tim, 2026-11-20), so there is

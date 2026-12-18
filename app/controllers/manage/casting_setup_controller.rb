@@ -10,11 +10,11 @@ module Manage
   # casting board.
   class CastingSetupController < Manage::ManageController
     # How a production is cast, as the page words it, and what each means
-    # underneath. The same cast for the whole run, and whoever can make it,
-    # come with whole-run casting.
+    # underneath.
     WAYS = {
-      "lineup" => { casting_mode: "act_based" },
-      "roles" => { casting_mode: "role_based" }
+      "lineup" => { casting_mode: "act_based", cast_for: "date" },
+      "roles" => { casting_mode: "role_based", cast_for: "date" },
+      "run" => { casting_mode: "role_based", cast_for: "run" }
     }.freeze
 
     before_action :set_production
@@ -41,6 +41,7 @@ module Manage
       Production.transaction do
         @production.update!(casting_source: "talent_pool", casting_setup_completed: true, **way)
         CastingAnswer.choose_rule!(@production, matching: @production.casting_event_matching)
+        WholeRun.new(@production).adopt! if @production.cast_for_run?
         if @production.act_based? && params[:lineup_id].present?
           Current.organization.saved_lineups.where(act_based: true).find_by(id: params[:lineup_id])&.add_to!(@production)
         end
