@@ -2,12 +2,6 @@
 <% acts = order_acts? %>
 <% content_for :title, casting_structure_label(@show || @production) %>
 <%
-  links = []
-  if @change
-    opens = ->(id) { { controller: "modal", action: "click->modal#open", modal_id: id } }
-    links << { text: acts ? "Use a saved lineup" : "Use saved roles", variant: "secondary", type: :button, data: opens.call("use-lineup") } if @saved_lineups.any?
-    links << { text: acts ? "Save as a lineup to reuse" : "Save these roles to reuse", variant: "secondary", type: :button, data: opens.call("save-lineup") } if @roles.any? && !@show
-  end
   crumbs = [ [ "Casting", manage_casting_path ], [ @production.name, manage_casting_production_path(@production) ] ]
 %>
 <%= render layout: "shared/settings_layout", locals: {
@@ -18,12 +12,6 @@
 } do %>
 <div class="w-full" data-controller="role-editor" data-role-editor-order-url-value="<%= order_url_for(:reorder) %>"
      data-role-editor-new-url-value="<%= order_url_for(:new) %>" data-role-editor-create-url-value="<%= order_url_for(:create) %>">
-  <% if links.any? %>
-    <div class="mb-4 flex flex-wrap gap-2" data-order-actions>
-      <% links.each do |link| %><%= render "shared/button", text: link[:text], variant: "secondary", size: "small", type: :button, data: link[:data] %><% end %>
-    </div>
-  <% end %>
-
   <div data-role-editor-target="order"><%= render "manage/roles/order", production: @production %></div>
 
   <% if @change %>

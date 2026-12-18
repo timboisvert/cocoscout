@@ -28,16 +28,20 @@
 %>
 <section class="rounded-xl border border-gray-200 bg-white" data-role-order>
   <div class="px-4.5 py-4">
-    <% if @show && @change %>
-      <%# Rarely wanted: a time for each act (one stretch; a segment has its
-          own choice), and going back to the production's. %>
+    <% if @change %>
+      <%# Rarely wanted, so in the order's one dot menu: a time for each act
+          (one stretch; a segment has its own choice), going back to the
+          production's, and saved lineups (Tim, 2026-12-18: "Move the save
+          as a reusable lineup button somewhere else"). %>
       <%
         order_items = []
-        order_items << { text: one_timed ? "Don’t give each act a time" : "Give each act a time", path: manage_casting_show_order_times_path(production, @show, own_times: one_timed ? 0 : 1), method: :patch } if acts && !segmented && lineup.any?
-        order_items << { text: "Use the production’s #{acts ? 'running order' : 'roles'} again", data: { controller: "modal", action: "click->modal#open", modal_id: "reset-order" } } unless @show.running_order_matches_default?
+        order_items << { text: acts ? "Save as a lineup to reuse" : "Save these roles to reuse", data: { controller: "modal", action: "click->modal#open", modal_id: "save-lineup" } } if @roles.any? && !@show
+        order_items << { text: acts ? "Use a saved lineup" : "Use saved roles", data: { controller: "modal", action: "click->modal#open", modal_id: "use-lineup" } } if @saved_lineups.any?
+        order_items << { text: one_timed ? "Don’t give each act a time" : "Give each act a time", path: manage_casting_show_order_times_path(production, @show, own_times: one_timed ? 0 : 1), method: :patch } if @show && acts && !segmented && lineup.any?
+        order_items << { text: "Use the production’s #{acts ? 'running order' : 'roles'} again", data: { controller: "modal", action: "click->modal#open", modal_id: "reset-order" } } if @show && !@show.running_order_matches_default?
       %>
       <div class="float-right ml-3" data-order-menu>
-        <%= render "shared/action_menu", id: "order-of-#{@show.id}", title: acts ? "Running order" : "Roles", label: "More for this #{acts ? 'running order' : 'list of roles'}", items: order_items %>
+        <%= render "shared/action_menu", id: "order-of-#{@show&.id || 'production'}", title: acts ? "Running order" : "Roles", label: "More for this #{acts ? 'running order' : 'list of roles'}", items: order_items %>
       </div>
     <% end %>
     <h2 class="text-lg font-semibold text-gray-900"><%= @show ? "Only for #{@show.date_and_time.strftime('%A, %B %-d')}" : "Every date starts from this" %></h2>
