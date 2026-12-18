@@ -439,7 +439,7 @@ module Manage
       load_board
       draw = ->(partial) { render_to_string(partial: "manage/casting/#{partial}", formats: [ :html ]) }
       render json: {
-        bar_html: draw.call("board_bar"), roles_html: draw.call("board_rows"), foot_html: draw.call("board_foot"),
+        bar_html: draw.call("board_bar"), task_html: draw.call("board_task"), roles_html: draw.call("board_rows"), foot_html: draw.call("board_foot"),
         linkage_sync_html: draw.call("linkage_sync_bar_content"), notify_modal_html: draw.call("notify_modal"),
         can_finalize: @can_finalize,
         progress: { assignment_count: @progress[:filled], role_count: @progress[:total], percentage: @progress[:percentage] }, **more

@@ -139,7 +139,10 @@ RSpec.describe "The casting board", type: :request do
       expect(who).to eq([ [ "Magic", "Ada Lark" ] ])
       body = response.parsed_body
       expect(body.keys).to include("bar_html", "roles_html", "foot_html", "notify_modal_html")
-      expect(body["bar_html"]).to include("1 of 2 cast", "Notify 1 person")
+      expect(body["bar_html"]).to include("1 of 2 cast")
+      # Notify is the task at the top of the right column, not a button in the bar
+      expect(body["bar_html"]).not_to include("Notify 1 person")
+      expect(body["task_html"]).to include("1 person has not been notified", "Notify 1 person")
       expect(Nokogiri::HTML(body["roles_html"]).at_css("[data-spot]")["data-name"]).to eq("Ada Lark")
     end
 

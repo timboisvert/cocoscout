@@ -6,7 +6,7 @@
       <h2 class="text-[15px] font-semibold text-gray-900">The dates linked to this one are different</h2>
       <p class="text-[15px] text-gray-700"><%= @sync_info[:linked_shows_info].reject { |info| info[:in_sync] }.map { |info| info[:show].date_and_time.strftime("%B %-d") }.to_sentence %> <%= @sync_info[:linked_shows_info].reject { |info| info[:in_sync] }.one? ? "has" : "have" %> other <%= what == "roles" ? "roles" : "acts" %> or another cast.</p>
     </div>
-    <%= render "shared/button", text: "Copy this date to them", variant: "primary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "confirm-sync-linked-#{@show.id}" } %>
+    <%= render "shared/button", text: "Copy this date to them", variant: "primary", size: "medium", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "confirm-sync-linked-#{@show.id}" } %>
     <%= render "shared/confirm_modal", id: "confirm-sync-linked-#{@show.id}", title: "Copy this date to the linked dates?",
           message: "Their #{what} and cast are replaced with this date’s.", confirm_text: "Copy it",
           url: manage_casting_show_copy_to_linked_path(@production, show_id: @show.id), method: :post %>

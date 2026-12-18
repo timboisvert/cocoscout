@@ -35,7 +35,7 @@
 
       <p class="mb-4 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-[15px] text-red-800 empty:hidden" data-casting-board-target="failed" role="alert"></p>
 
-      <div class="grid grid-cols-1 items-start gap-5 <%= 'lg:grid-cols-2' if @roles.any? %>">
+      <div class="grid grid-cols-1 items-start gap-5 <%= 'lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' if @roles.any? %>">
         <div class="min-w-0">
           <div data-casting-board-target="left">
             <div data-casting-board-target="rows" class="group/board"><%= render "manage/casting/board_rows" %></div>
@@ -50,6 +50,7 @@
           <%# Who to choose: beside the board on a computer, a sheet on a phone. %>
           <div data-casting-board-target="picker" data-action="click->casting-board#backdrop"
                class="min-w-0 lg:sticky lg:top-4 max-lg:fixed max-lg:inset-0 max-lg:z-50 max-lg:flex max-lg:items-end max-lg:bg-black/50 max-lg:not-data-[open]:hidden">
+            <div data-casting-board-target="task" class="max-lg:hidden"><%= render "manage/casting/board_task" %></div>
             <div data-casting-board-target="choosing" hidden class="w-full [&[hidden]]:hidden"></div>
             <section data-casting-board-target="idle" class="max-lg:hidden w-full rounded-xl border border-gray-200 bg-white px-6 py-10 text-center [&[hidden]]:hidden">
               <% if !editing %>

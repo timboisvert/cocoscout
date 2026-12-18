@@ -1,7 +1,7 @@
-<%# The date, how much of it is cast, Notify, and the date's menu. On a phone
+<%# The date, how much of it is cast, and the date's menu (Notify is the
+    task at the top of the right column, manage/casting/board_task). On a phone
     it's a line of text with the menu, and the rest is pinned at the bottom. %>
 <%
-  to_notify = cast_to_notify(@show)
   cast_people = @assignments.filter_map(&:assignable).uniq
   compose = { controller: "compose-message", action: "click->compose-message#open", compose_message_recipient_type_value: "show_cast", compose_message_recipient_id_value: @show.id,
               compose_message_recipient_name_value: "#{@show.display_name} Cast",
@@ -23,9 +23,6 @@
   <% end %>
   <% if @board == :finalized %>
     <div class="max-lg:hidden flex-none"><%= render "shared/button", text: "Reopen casting", variant: "secondary", size: "medium", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "reopen-casting-#{@show.id}" } %></div>
-  <% end %>
-  <% if to_notify.positive? && @board == :cast %>
-    <div class="max-lg:hidden flex-none"><%= render "shared/button", text: "Notify #{pluralize(to_notify, 'person')}", variant: "primary", size: "medium", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "notify-modal-#{@show.id}" } %></div>
   <% end %>
   <% menu = [
        ({ text: "Edit this #{front_kind(@show)}’s #{@show.act_based? ? 'running order' : 'roles'}", path: manage_casting_show_order_path(@production, @show) } if @board == :cast),
