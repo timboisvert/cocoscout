@@ -66,6 +66,28 @@ module SpotTimes
               from: (whole ? [ call, starts.min ].compact.min : nil), upto: (whole && roles.all?(&:ends_minute) ? ends.max : nil))
   end
 
+  # The spots of a date that goes by times, put in a new order: each takes
+  # the start of the place it lands in. A spot with a length keeps it, and
+  # the next one starts no earlier than it ends. A chosen show keeps its own
+  # time and its place; show roles have no times.
+  def self.retime!(show, ids)
+    lineup = show.available_roles.reload.to_a.reject { |role| role.standing? || role.guest_show_id }
+    places = lineup.map(&:starts_minute)
+    moved = ids.filter_map { |id| lineup.find { |role| role.id == id } }
+    return unless moved.size == lineup.size && places.compact.any?
+
+    ends = nil
+    moved.each_with_index do |role, index|
+      length = (role.ends_minute - role.starts_minute) % 1440 if role.starts_minute && role.ends_minute
+      start = places[index]
+      start = ends if ends && (start.nil? || at(show, start) < at(show, ends))
+      next ends = nil if start.nil? && role.update_columns(starts_minute: nil, ends_minute: nil)
+
+      role.update_columns(starts_minute: start, ends_minute: (length ? (start + length) % 1440 : nil))
+      ends = length ? role.ends_minute : nil
+    end
+  end
+
   # A date that goes by times keeps its spots in the order of their times:
   # earliest first, the ones with no time after them, show roles untouched.
   # Only a date with an order of its own has times.

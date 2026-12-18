@@ -73,7 +73,7 @@ RSpec.describe "A show inside a show, and times", type: :request do
     expect(show.reload.available_roles.map(&:name).first).to eq("Clown")
 
     get manage_casting_show_order_path(production, show)
-    expect(page.css("[data-row-times] input[type=time]").size).to eq(4)
+    expect(page.css("[data-row-times] input[type=time]").size).to eq(2)
     expect(page.at_css("[data-order-menu]").text.squish).to include("Use the production’s running order again")
     expect(page.at_css("[data-order-actions]")&.text.to_s).not_to include("again")
   end
@@ -110,6 +110,27 @@ RSpec.describe "A show inside a show, and times", type: :request do
     expect([ show.reload.order_by_times?, production.reload.order_by_times? ]).to eq([ true, false ])
     get manage_casting_show_settings_path(production, show)
     expect(page.css("[data-settings-card='order-times'], [data-settings-card='call-times']").size).to eq(2)
+  end
+
+  it "swaps the times of two spots that are swapped, and keeps a spot's length" do
+    show.update!(order_by_times: true)
+    post manage_create_casting_show_role_path(production, show), params: { role: { name: "Clown", category: "performing" } }, xhr: true
+    post manage_create_casting_show_role_path(production, show), params: { role: { name: "Song", category: "performing" } }, xhr: true
+    patch manage_update_casting_show_role_path(production, show, act("Magic")), params: { role: { starts_at: "19:30", ends_at: "19:50" } }, xhr: true
+    patch manage_update_casting_show_role_path(production, show, act("Clown")), params: { role: { starts_at: "19:45" } }, xhr: true
+    patch manage_update_casting_show_role_path(production, show, act("Song")), params: { role: { starts_at: "20:00" } }, xhr: true
+
+    # A new start alone keeps the length
+    patch manage_update_casting_show_role_path(production, show, act("Magic")), params: { role: { starts_at: "19:25" } }, xhr: true
+    expect(SpotTimes.words(act("Magic"))).to eq("7:25 to 7:45 PM")
+
+    # Clown and Song swapped: each takes the other's time
+    post manage_reorder_casting_show_roles_path(production, show), params: { role_ids: [ act("Magic").id, act("Song").id, act("Clown").id ] }, xhr: true
+    expect(show.reload.available_roles.map { |role| [ role.name, SpotTimes.words(role) ] }).to eq([ [ "Magic", "7:25 to 7:45 PM" ], [ "Song", "7:45 PM" ], [ "Clown", "8:00 PM" ] ])
+
+    # Magic, 20 minutes long, moved to second: it starts at the second time, and Clown after it ends
+    post manage_reorder_casting_show_roles_path(production, show), params: { role_ids: [ act("Song").id, act("Magic").id, act("Clown").id ] }, xhr: true
+    expect(show.reload.available_roles.map { |role| [ role.name, SpotTimes.words(role) ] }).to eq([ [ "Song", "7:25 PM" ], [ "Magic", "7:45 to 8:05 PM" ], [ "Clown", "8:05 PM" ] ])
   end
 
   it "notifies the smaller show's people once, with the cast" do

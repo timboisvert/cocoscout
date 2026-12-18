@@ -9,7 +9,7 @@
   # A date's order is numbered, or it goes by times: the times take the
   # numbers' place and the spots sort by when they start.
   timed = @show&.order_by_times? || false
-  lead = "w-[16.5rem] flex-none max-sm:order-3 max-sm:w-full"
+  lead = "w-[6.25rem] sm:w-[11rem] flex-none"
   field = "rounded-lg border border-gray-300 bg-white px-3 py-2 text-[15px] text-gray-900 shadow-xs focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
 %>
 <section class="rounded-xl border border-gray-200 bg-white" data-role-order>
@@ -31,7 +31,7 @@
   <% if @roles.any? %>
     <div class="max-sm:hidden flex items-center gap-2.5 border-y border-gray-200 bg-gray-50 px-3 py-2 text-[13px] font-medium text-gray-600">
       <% if @change %><span class="w-8 flex-none"></span><% end %>
-      <% if timed %><span class="w-[16.5rem] flex-none">When it goes on</span><% elsif acts %><span class="w-6 flex-none"></span><% end %>
+      <% if timed %><span class="w-[11rem] flex-none">Starts</span><% elsif acts %><span class="w-6 flex-none"></span><% end %>
       <span class="w-80 flex-none">Name</span>
       <% if how_many %><span class="w-20 flex-none">How many</span><% end %>
     </div>
@@ -46,21 +46,26 @@
           <% label = role_display_name(role, numbers) %>
           <div data-position="<%= i %>" data-row-key="role-<%= role.id %>" data-role-id="<%= role.id %>" data-role-name="<%= role.name %>" data-url="<%= order_url_for(:update, role) %>"
                class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 px-3 py-2 <%= 'bg-gray-50' if role.break? %>">
-            <% sorted = timed && !role.standing? %>
+            <%# A chosen show goes on at its own time, so it is never moved here. %>
+            <% sorted = timed && role.guest_show? %>
             <% if @change %><span class="max-sm:hidden w-8 flex-none"><%= render "shared/row_grip", handle: "role-grip", name: label unless sorted %></span><% end %>
             <% unless timed %><% if acts %><span class="w-6 flex-none text-center text-[15px] font-bold text-pink-600 tabular-nums"><%= numbers[role.id] %></span><% end %><% end %>
             <%
+              # One small start time on the row. How long it runs is optional,
+              # and is set in the spot's window.
               when_fields = ->(role) {
-                safe_join([ [ "starts_at", role.starts_minute, "From" ], [ "ends_at", role.ends_minute, "To" ] ].map { |name, minute, word|
-                  tag.input(type: "time", name: "role[#{name}]", value: SpotTimes.field(minute), id: "role-#{name}-#{role.id}", "aria-label": "#{word}, #{role.name}",
-                            data: { action: "change->role-editor#changeTime keydown.enter->role-editor#leave:prevent" }, class: "#{field} w-[7.25rem] px-2 tabular-nums")
-                }, tag.span("to", class: "text-sm text-gray-600"))
+                safe_join([
+                  tag.input(type: "time", name: "role[starts_at]", value: SpotTimes.field(role.starts_minute), id: "role-starts_at-#{role.id}", "aria-label": "Starts, #{role.name}",
+                            data: { action: "change->role-editor#changeTime keydown.enter->role-editor#leave:prevent" },
+                            class: "#{field} w-[6.25rem] px-2 py-1.5 tabular-nums [&::-webkit-calendar-picker-indicator]:hidden"),
+                  (tag.span("to #{SpotTimes.clock(role.ends_minute)}", class: "max-sm:hidden text-sm text-gray-600 tabular-nums whitespace-nowrap") if role.ends_minute)
+                ].compact)
               }
             %>
             <% if timed %>
               <span class="<%= lead %> flex items-center gap-1.5" data-row-times>
                 <% if role.standing? %>
-                <% elsif role.guest_show? %><span class="px-2 text-[15px] font-medium text-gray-900 tabular-nums"><%= SpotTimes.words(role) %></span>
+                <% elsif role.guest_show? %><span class="px-2 text-sm sm:text-[15px] font-medium text-gray-900 tabular-nums"><%= SpotTimes.words(role) %></span>
                 <% elsif @change %><%= when_fields.call(role) %>
                 <% else %><span class="px-2 text-[15px] text-gray-900 tabular-nums" data-spot-time><%= SpotTimes.words(role) %></span><% end %>
               </span>
@@ -124,7 +129,7 @@
 
   <% if @change %>
     <div class="border-t border-gray-200 px-3 py-3">
-      <div class="flex flex-wrap items-center gap-2.5 <%= acts ? 'sm:pl-19' : 'sm:pl-10.5' %>">
+      <div class="flex flex-wrap items-center gap-2.5">
         <%= render "shared/button", text: acts ? "Add an act or show role" : "Add a role", icon: "plus", variant: "primary", size: "medium", type: :button, data: { action: "click->role-editor#openAdd" } %>
         <%= render "shared/button", text: "Add an intermission", variant: "secondary", size: "medium", type: :button, data: { action: "click->role-editor#addIntermission" } if acts %>
         <%= render "shared/button", text: "Add a show", variant: "secondary", size: "medium", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "guest-show-sheet" } if @show %>

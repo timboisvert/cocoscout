@@ -61,6 +61,14 @@ module Manage
                   notice: (guest ? "#{@role.name} is in this #{helpers.front_kind(@show)} at #{guest.date_and_time.strftime('%-l:%M %p')}." : "There is a spot for a show. Choose which show from its menu when you know.")
     end
 
+    # By times, a spot that is moved takes the time of the place it lands
+    # in, so two spots swapped swap their times. One that runs for a set
+    # length keeps its length, and the spot after it starts when it ends.
+    def reorder
+      SpotTimes.retime!(@show, Array(params[:role_ids]).map(&:to_i)) if @show.order_by_times?
+      super
+    end
+
     def reset
       RunningOrderReset.new(@show).perform!
       redirect_to order_path, notice: "This date uses the production’s #{order_acts? ? 'running order' : 'roles'} again.", status: :see_other

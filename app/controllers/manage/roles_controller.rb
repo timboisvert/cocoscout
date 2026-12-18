@@ -68,7 +68,10 @@ module Manage
     # (SpotTimes). What isn't sent stays as it is.
     def take_times(role)
       sent = params.fetch(:role, {})
+      was = role.starts_minute
       role.starts_minute = SpotTimes.minute(sent[:starts_at]) if sent.key?(:starts_at)
+      # A new start alone keeps how long the spot runs
+      role.ends_minute = (role.ends_minute + role.starts_minute - was) % 1440 if !sent.key?(:ends_at) && was && role.starts_minute && role.ends_minute
       role.ends_minute = SpotTimes.minute(sent[:ends_at]) if sent.key?(:ends_at)
       role.ends_minute = nil unless role.starts_minute
     end
