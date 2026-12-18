@@ -9,7 +9,15 @@
   standing, lineup = acts ? @roles.partition(&:standing?) : [ [], @roles ]
   # A date that goes by times shows each spot's time where its number was
   timed = @show.order_by_times?
-  lead = timed ? "w-[8.5rem] flex-none text-sm font-semibold text-gray-900 tabular-nums" : "w-6 flex-none"
+  # Down the left of every row: the time or the number, then the name
+  lead = "w-6 flex-none text-center text-[15px] font-bold text-pink-600 tabular-nums"
+  named = "block min-w-0 text-sm text-gray-600 lg:w-52 lg:flex-none lg:text-[15px] lg:font-semibold lg:text-gray-900"
+  # By times, the time stands where the number was: over the name on a
+  # computer, before it on a phone.
+  small_time = ->(role) {
+    words = (SpotTimes.words(role) if timed)
+    words ? safe_join([ tag.span(words, class: "max-lg:hidden block text-sm font-bold text-pink-600 tabular-nums", data: { spot_time: true }), tag.span("#{words} · ", class: "lg:hidden tabular-nums") ]) : "".html_safe
+  }
   fades = "transition-opacity group-data-[choosing]/board:not-data-[chosen]:not-hover:not-focus-within:opacity-50"
   amber = "block text-sm text-amber-800"
 %>
@@ -25,42 +33,34 @@
   <% end %>
   <% calls = @show.own_call_times? ? CastCallTime.where(show_id: @show.id).pluck(:person_id, :minute).to_h : {} %>
   <% (standing + lineup).each do |role| %>
-    <% if role.show_to_choose? %>
-      <%# A spot kept for a show nobody has chosen yet. %>
-      <div class="flex items-baseline gap-2.5 border-b border-gray-200 bg-gray-50 py-2 pl-3.5 pr-3 <%= fades %>" data-role-heading="<%= role.id %>">
-        <% if timed %><span class="<%= lead %>" data-spot-time><%= SpotTimes.words(role) %></span><% elsif acts %><span class="w-6 flex-none" aria-hidden="true"></span><% end %>
-        <h3 class="min-w-0 flex-1 text-[15px] font-semibold text-gray-900"><%= role.name %></h3>
-      </div>
-      <div class="flex items-center gap-3 border-b border-gray-200 last:border-b-0 py-2.5 pl-3.5 pr-3 <%= fades %>" data-guest-show="to-choose">
-        <% if timed || acts %><span class="<%= timed ? 'w-[8.5rem] flex-none max-sm:hidden' : 'w-6 flex-none' %>" aria-hidden="true"></span><% end %>
-        <span class="min-w-0 flex-1 text-[15px] text-gray-700">The show for this spot is not chosen yet.</span>
-        <div class="flex-none"><%= render "shared/action_menu", id: "guest-#{role.id}", title: role.name, label: "Actions for #{role.name}", fixed: true, alert: true,
-              items: [ { text: "Choose the show", path: manage_casting_show_order_path(@production, @show, choose: role.id), alert: true } ] %></div>
-      </div>
-      <% next %>
-    <% end %>
-    <% if role.guest_show? %>
-      <%# An existing show in this spot: read from that show, never cast here. %>
+    <% if role.show_spot? %>
+      <%# A show in this spot: read from that show, never cast here. Or a
+          spot kept for a show nobody has chosen yet. %>
       <% guest = role.guest_show %>
-      <% theirs = guest.show_person_role_assignments.includes(:assignable).filter_map { |one| one.assignable&.name || one.guest_name }.uniq %>
-      <div class="flex items-baseline gap-2.5 border-b border-gray-200 bg-gray-50 py-2 pl-3.5 pr-3 <%= fades %>" data-role-heading="<%= role.id %>">
-        <% if timed %><span class="<%= lead %>" data-spot-time><%= SpotTimes.words(role) %></span><% elsif acts %><span class="w-6 flex-none" aria-hidden="true"></span><% end %>
-        <h3 class="min-w-0 flex-1 text-[15px] font-semibold text-gray-900"><%= role.name %></h3>
-        <% unless timed %><span class="flex-none text-sm text-gray-600 tabular-nums"><%= SpotTimes.words(role) %></span><% end %>
-      </div>
-      <div class="flex items-center gap-3 border-b border-gray-200 last:border-b-0 py-2.5 pl-3.5 pr-3 <%= fades %>" data-guest-show="<%= guest.id %>">
-        <% if timed || acts %><span class="<%= timed ? 'w-[8.5rem] flex-none max-sm:hidden' : 'w-6 flex-none' %>" aria-hidden="true"></span><% end %>
-        <span class="min-w-0 flex-1 text-[15px] text-gray-700">
-          <span class="block text-gray-900"><%= guest_show_words(guest) %></span>
-          <span class="block text-sm text-gray-600"><%= theirs.any? ? "In it: #{theirs.first(6).join(', ')}#{", and #{theirs.size - 6} more" if theirs.size > 6}." : "Its cast is set on the show itself." %></span>
-        </span>
-        <div class="flex-none"><%= render "shared/action_menu", id: "guest-#{role.id}", title: role.name, label: "Actions for #{role.name}", fixed: true,
-              items: [ { text: "View #{front_kind(guest)}", path: manage_show_path(guest.production, guest) } ] %></div>
+      <% theirs = guest ? guest.show_person_role_assignments.includes(:assignable).filter_map { |one| one.assignable&.name || one.guest_name }.uniq : [] %>
+      <div class="flex items-center gap-3 border-b border-gray-200 last:border-b-0 py-2.5 pl-3.5 pr-3 <%= fades %>" data-role-heading="<%= role.id %>" data-guest-show="<%= guest&.id || 'to-choose' %>">
+        <% if acts && !timed %><span class="w-6 flex-none" aria-hidden="true"></span><% end %>
+        <div class="min-w-0 flex-1 lg:flex lg:items-center lg:gap-2.5">
+          <span class="<%= named %>"><%= small_time.call(role) %><%= role.name %><% if !timed && SpotTimes.words(role) %><span class="lg:block lg:text-sm lg:font-normal lg:text-gray-600 tabular-nums"><span class="lg:hidden"> · </span><%= SpotTimes.words(role) %></span><% end %></span>
+          <span class="block min-w-0 flex-1 text-[15px] text-gray-700">
+            <% if guest %>
+              <span class="block text-gray-900"><%= guest_show_words(guest) %></span>
+              <span class="block text-sm text-gray-600"><%= theirs.any? ? "In it: #{theirs.first(6).join(', ')}#{", and #{theirs.size - 6} more" if theirs.size > 6}." : "Its cast is set on the show itself." %></span>
+            <% else %>
+              The show for this spot is not chosen yet.
+            <% end %>
+          </span>
+        </div>
+        <div class="flex-none"><%= render "shared/action_menu", id: "guest-#{role.id}", title: role.name, label: "Actions for #{role.name}", fixed: true, alert: guest.nil?,
+              items: [ (guest ? { text: "View #{front_kind(guest)}", path: manage_show_path(guest.production, guest) } : { text: "Choose the show", path: manage_casting_show_order_path(@production, @show, choose: role.id), alert: true }) ] %></div>
       </div>
       <% next %>
     <% end %>
     <% if role.break? %>
-      <div class="border-b border-gray-200 last:border-b-0 bg-gray-50 px-4 py-2.5 text-sm font-medium text-gray-600 <%= fades %>" data-role-break><% if timed && role.starts_minute %><span class="mr-2 font-semibold text-gray-900 tabular-nums"><%= SpotTimes.words(role) %></span><% end %><%= role.name %></div>
+      <div class="flex items-center gap-3 border-b border-gray-200 last:border-b-0 bg-gray-50 py-2.5 pl-3.5 pr-3 text-sm font-medium text-gray-600 <%= fades %>" data-role-break>
+        <% if acts && !timed %><span class="w-6 flex-none" aria-hidden="true"></span><% end %>
+        <span><%= small_time.call(role) %><%= role.name %></span>
+      </div>
       <% next %>
     <% end %>
     <%
@@ -70,13 +70,6 @@
       looking = (@open_vacancies[role.id] || []).dup
       opens = { action: "click->casting-board#choose" }
     %>
-    <%# The act's or role's name on a line of its own, so a long name never
-        squeezes the people under it (Tim, 2026-12-18). %>
-    <div class="flex items-baseline gap-2.5 border-b border-gray-200 bg-gray-50 py-2 pl-3.5 pr-3 <%= fades %>" data-role-heading="<%= role.id %>">
-      <% if timed %><span class="<%= lead %>" data-spot-time><%= SpotTimes.words(role) unless role.standing? %></span><% elsif acts %><span class="w-6 flex-none text-center text-[15px] font-bold text-pink-600 tabular-nums"><%= numbers[role.id] %></span><% end %>
-      <h3 class="min-w-0 flex-1 text-[15px] font-semibold text-gray-900"><%= role.name %></h3>
-      <% if total > 1 %><span class="flex-none text-sm text-gray-600"><%= spots.size %> of <%= total %> cast</span><% end %>
-    </div>
     <% (1..total).each do |spot| %>
       <%
         cast = spots[spot]
@@ -104,12 +97,16 @@
             ({ text: "See who can replace #{vacancy.vacated_by.name}", path: manage_casting_vacancy_path(@production, vacancy) } if vacancy&.vacated_by) ]
         end
       %>
-      <div data-spot data-role-id="<%= role.id %>" data-label="<%= label %>" data-assignment-id="<%= cast&.id %>" data-name="<%= name %>" data-person-id="<%= person&.id %>"
+      <div data-spot <%= "data-role-heading=#{role.id}" if spot == 1 %> data-role-id="<%= role.id %>" data-label="<%= label %>" data-assignment-id="<%= cast&.id %>" data-name="<%= name %>" data-person-id="<%= person&.id %>"
            class="group/spot relative flex items-center gap-3 border-b border-gray-200 last:border-b-0 py-2.5 pl-3.5 pr-3 data-[chosen]:bg-pink-50 data-[chosen]:shadow-[inset_0_0_0_2px_var(--color-pink-500)] <%= fades %>">
-        <% if timed || acts %><span class="<%= timed ? 'w-[8.5rem] flex-none max-sm:hidden' : 'w-6 flex-none' %>" aria-hidden="true"></span><% end %>
-        <div class="relative min-w-0 flex-1 flex items-center gap-2.5">
+        <% if acts && !timed %><span class="<%= lead %>"><%= numbers[role.id] if spot == 1 %></span><% end %>
+        <div class="relative min-w-0 flex-1 max-lg:grid max-lg:grid-cols-[1fr_auto] max-lg:items-center max-lg:gap-x-3 lg:flex lg:items-center lg:gap-2.5">
+          <%# The act's or role's name down the left, once for its first spot. %>
+          <span class="<%= named %> <%= 'lg:invisible' if spot > 1 %>">
+            <%= small_time.call(role) unless role.standing? %><%= role.name %><% if total > 1 %><span class="lg:block lg:text-sm lg:font-normal lg:text-gray-600"><span class="lg:hidden">, spot <%= spot %></span><span class="max-lg:hidden"><%= spots.size %> of <%= total %> cast</span></span><% end %>
+          </span>
           <% if cast %>
-            <span class="flex-none"><%= face_for(person || cast.guest_name) %></span>
+            <span class="max-lg:col-start-2 max-lg:row-span-2 max-lg:row-start-1 flex-none"><%= face_for(person || cast.guest_name) %></span>
             <span class="min-w-0 flex-1">
               <% if person && viewing %>
                 <span class="block text-[15px] max-lg:font-semibold text-gray-900"><%= name %></span>
@@ -129,16 +126,16 @@
             <%# A conflict is one amber pill; the whole sentence is under the pointer. %>
             <% Array((@conflicts_by_member["Person_#{person.id}"] if casting && person)).first(1).each do |conflict| %>
               <% whole = conflict.overlap? ? conflict.message.sub("They're already cast", "Also cast") : "Marked unavailable for this date" %>
-              <span class="relative z-10 flex-none inline-flex whitespace-nowrap rounded-full bg-amber-100 px-2.5 py-0.5 text-[13px] font-medium text-amber-900" title="<%= whole %>" data-conflict><%= conflict.overlap? ? "Conflict" : "Unavailable" %><span class="sr-only">: <%= whole %></span></span>
+              <span class="relative z-10 flex-none max-lg:col-start-1 max-lg:justify-self-start max-lg:mt-1 inline-flex whitespace-nowrap rounded-full bg-amber-100 px-2.5 py-0.5 text-[13px] font-medium text-amber-900" title="<%= whole %>" data-conflict><%= conflict.overlap? ? "Conflict" : "Unavailable" %><span class="sr-only">: <%= whole %></span></span>
             <% end %>
             <span class="max-lg:hidden flex-none"><%= board_pill(person ? (told ? "Notified" : "Not notified") : "Guest", good: told) %></span>
           <% elsif !casting %>
-            <span class="min-w-0 flex-1">
+            <span class="min-w-0 flex-1 max-lg:col-start-1">
               <span class="block text-[15px] text-gray-600">Nobody is cast</span>
               <% if vacancy %><span class="<%= amber %>"><%= vacancy.vacated_by&.name || "Someone" %> can’t make it. <%= vacancy.finding_replacement? ? "The people invited have not accepted yet." : "This spot needs a replacement." %></span><% end %>
             </span>
           <% else %>
-            <span class="min-w-0 flex-1">
+            <span class="min-w-0 flex-1 max-lg:col-start-1">
               <button type="button" data-action="click->casting-board#choose" aria-label="Choose someone for <%= spot_label %>"
                       class="block w-full cursor-pointer text-left text-[15px] font-semibold lg:font-medium text-pink-600 after:absolute after:inset-0 lg:rounded-lg lg:border lg:border-dashed lg:border-gray-400 lg:px-3.5 lg:py-2 lg:hover:border-pink-500 lg:hover:bg-pink-50 group-data-[chosen]/spot:border-pink-500 focus:outline-none focus-visible:after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-pink-500"><span class="group-data-[chosen]/spot:hidden">Choose someone</span><span class="hidden group-data-[chosen]/spot:inline">Choosing now</span></button>
               <% if vacancy %><span class="<%= amber %> lg:mt-1"><%= vacancy.vacated_by&.name || "Someone" %> can’t make it. <%= vacancy.finding_replacement? ? "The people invited have not accepted yet." : "This spot needs a replacement." %></span><% end %>
