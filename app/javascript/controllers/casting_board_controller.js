@@ -106,6 +106,15 @@ export default class extends Controller {
   // --- one person's card ---
 
   // From the list, or from someone already cast
+  // From a row's menu: their box, opened at the call time.
+  async setCall(event) {
+    await this.read(event)
+    const field = this.cardTarget.querySelector("[data-card-call] input[type=time]")
+    if (!field) return
+    field.scrollIntoView({ block: "center" })
+    field.focus({ preventScroll: true })
+  }
+
   async read(event) {
     const row = event.currentTarget.closest("[data-person-id]")
     const person = row.dataset.personId

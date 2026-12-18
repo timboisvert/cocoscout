@@ -158,6 +158,7 @@ RSpec.describe "A show inside a show, and times", type: :request do
     expect(CastCallTime.find_by(show: show, person: ada).minute).to eq(21 * 60 + 45)
     get manage_casting_show_cast_path(production, show)
     expect(page.at_css("[data-call]").text).to eq("Call 9:45 PM")
+    expect(page.at_css("[data-spot][data-person-id='#{ada.id}']").text).to include("Change call time")
 
     night = SpotTimes.night(show, ada)
     expect(night.call.strftime("%-l:%M %p")).to eq("9:45 PM")

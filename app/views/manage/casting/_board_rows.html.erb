@@ -88,6 +88,7 @@
             ({ text: "See who can replace #{cast ? 'them' : (vacancy.vacated_by&.name || 'them')}", path: manage_casting_vacancy_path(@production, vacancy) } if vacancy) ]
         elsif cast
           [ { text: "Choose someone else", data: opens },
+            ({ text: calls[person.id] ? "Change call time" : "Set call time", data: { action: "click->casting-board#setCall" } } if person && @show.own_call_times?),
             { text: "Move to another #{acts ? 'act or role' : 'role'}", data: { action: "click->casting-board#openMove" } },
             ({ text: "They can’t make it", data: { action: "click->casting-board#openCantMakeIt" } } if person && !missing),
             ({ text: "See who can replace them", path: manage_casting_vacancy_path(@production, vacancy) } if vacancy),
