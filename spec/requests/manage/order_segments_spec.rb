@@ -38,7 +38,9 @@ RSpec.describe "Running order segments", type: :request do
   it "shows no segment until a second is added, then splits the order in two" do
     get manage_casting_show_order_path(production, show)
     expect(page.css("[data-role-order] [data-segment]")).to be_empty
-    expect(page.at_css("[data-role-order]").text).to include("Add a segment")
+    # One Add button opens a menu of the five things, and Done editing is on the right
+    expect(page.css("[data-order-add] [role='menu'] [role='menuitem']").map { |item| item.text.squish }).to eq([ "An act", "A show role", "A show", "An intermission", "A segment" ])
+    expect(page.at_css("[data-order-done]").text.squish).to eq("Done editing")
 
     early, late = split_the_date
     # The first starts when the date does and ends when the second starts

@@ -56,11 +56,15 @@ export default class extends Controller {
 
   // --- adding: an act or a show role, then everything about it ---
 
-  async openAdd() {
+  // From the Add menu the kind is already chosen (an act or a show role),
+  // so the window opens on its details.
+  async openAdd(event) {
+    const kind = event?.params?.kind
     this.showStep("kind", "Add to the running order")
     document.getElementById("add-role-sheet").classList.remove("hidden")
     await this.loadAdd()
     if (this.addForm && !this.addStep("kind")) this.showStep("details", "Add a role")
+    else if (kind) this.addWindowTarget.querySelector(`[data-role-editor-kind-param='${kind}']`)?.click()
   }
 
   chooseKind({ params }) {
