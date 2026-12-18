@@ -1468,7 +1468,11 @@ Rails.application.routes.draw do
 
     # Casting - org-level (aggregates all productions)
     get  "/casting",            to: "casting#org_index", as: "casting"
-    get  "/casting/roles",      to: "roles#org_index", as: "casting_roles"
+    # Lineups: the running orders and lists of roles an organization keeps
+    # to use again. /casting/roles was a list of productions (to 2026-12-18).
+    get    "/casting/lineups",     to: "lineups#index",   as: "casting_lineups"
+    delete "/casting/lineups/:id", to: "lineups#destroy", as: "casting_lineup"
+    get    "/casting/roles",       to: redirect("/manage/casting/lineups")
     # Talent pools, every one in one list; "match" counts who a new pool would hold.
     get    "/casting/talent-pools",                  to: "talent_pools#index",         as: "casting_talent_pools"
     post   "/casting/talent-pools",                  to: "talent_pools#create"
@@ -1586,7 +1590,10 @@ Rails.application.routes.draw do
     post   "/casting/:production_id/talent-pools/put-back", to: "cast_from#put_back",        as: "casting_talent_pool_put_back"
 
     # Casting > Shows (new URL pattern: /manage/casting/:production_id/:show_id)
-    get  "/casting/:production_id/:show_id/cast", to: "casting#show_cast", as: "casting_show_cast"
+    get "/casting/:production_id/:show_id/cast", to: "casting#show_cast", as: "casting_show_cast"
+    # One date's casting settings: what it does its own way
+    get   "/casting/:production_id/:show_id/settings", to: "date_casting_settings#show", as: "casting_show_settings"
+    patch "/casting/:production_id/:show_id/settings", to: "date_casting_settings#update"
     post "/casting/:production_id/:show_id/assign_person_to_role", to: "casting#assign_person_to_role", as: "casting_show_assign_person"
     post "/casting/:production_id/:show_id/assign_guest_to_role", to: "casting#assign_guest_to_role", as: "casting_show_assign_guest"
     post "/casting/:production_id/:show_id/remove_person_from_role", to: "casting#remove_person_from_role", as: "casting_show_remove_person"

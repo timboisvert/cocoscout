@@ -1,0 +1,22 @@
+<%# Talent pools, or anyone by name: the first thing about who a
+    production casts. Locals: production. %>
+<div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="source">
+  <div class="px-6 py-4 border-b border-gray-200">
+    <h2 class="text-lg font-semibold text-gray-900">Who you cast</h2>
+    <p class="text-sm text-gray-600 mt-1">Where the people you assign to a date come from. A single date can do it the other way.</p>
+  </div>
+  <%= form_with url: manage_update_casting_settings_path(production), method: :patch, local: true, data: { turbo_action: "replace" } do %>
+    <%= hidden_field_tag :return_to, "cast_from", id: nil %>
+    <div class="px-6 py-5 grid grid-cols-1 lg:grid-cols-2 gap-3">
+      <%= render "manage/casting_settings/choice", name: "production[casting_source]", value: "talent_pool", checked: !production.casting_manual?,
+            title: "Talent Pool",
+            help: "Cast the people in this production's talent pool." %>
+      <%= render "manage/casting_settings/choice", name: "production[casting_source]", value: "manual", checked: production.casting_manual?,
+            title: "Manual Entry",
+            help: "Add anyone by name or email as you need them. Good for guests and one-off events." %>
+    </div>
+    <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+      <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+    </div>
+  <% end %>
+</div>

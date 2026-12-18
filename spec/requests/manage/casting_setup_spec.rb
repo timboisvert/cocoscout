@@ -49,8 +49,10 @@ RSpec.describe "Casting set-up", type: :request do
       create(:show, production: production, event_type: "rehearsal", date_and_time: 2.days.from_now)
 
       line = board.at_css("[data-casting-status='on']")
-      expect(line.css("a").map { |tile| text_of(tile) }).to eq([ "Roles 2 roles", "Talent pool Nobody yet", "Dates Casting is enabled for 1 of the 2 dates coming up", "Availability Who can make which date" ])
-      expect(line.css("a").map { |tile| tile["href"] }).to include(manage_casting_order_path(production), manage_casting_talent_pool_path(production), manage_casting_settings_path(production, anchor: "dates"))
+      # The section's action cards, on a phone and a computer: the ways in, Settings last
+      cards = line.css("a").map { |tile| [ tile["href"], text_of(tile) ] }.uniq(&:first)
+      expect(cards.map(&:first)).to eq([ manage_casting_order_path(production), manage_casting_talent_pool_path(production), manage_org_availability_path, manage_casting_settings_path(production) ])
+      expect(text_of(line)).to include("Roles", "2 roles", "Talent Pool", "Nobody yet", "Settings", "Casting is enabled for 1 of the 2 dates coming up")
     end
 
     it "says Off, with the way to change it, when people aren't cast in the production" do
@@ -70,7 +72,7 @@ RSpec.describe "Casting set-up", type: :request do
       note = board.at_css("[data-casting-list-note]")
       expect(response.body).not_to include("No upcoming shows scheduled.")
       expect(text_of(note)).to include("Casting is off for all 2 dates coming up, so there is nothing to cast here.")
-      expect(note.at_css("a")["href"]).to eq(manage_casting_settings_path(production, anchor: "dates"))
+      expect(note.at_css("a")["href"]).to eq(manage_casting_settings_section_path(production_id: production, section: "dates"))
     end
 
     it "says how many more dates have casting off under the ones it lists, and says so plainly when there are none at all" do
@@ -93,8 +95,12 @@ RSpec.describe "Casting set-up", type: :request do
     end
 
     it "asks how you cast it on one page, saves the choice at once, and goes on to who you cast from" do
+      # Set-up is the first state of Casting Settings' How you cast
       get manage_casting_setup_path(production)
+      expect(response).to redirect_to(manage_casting_settings_path(production))
+      follow_redirect!
       expect(response).to have_http_status(:ok)
+      expect(doc.css("nav[aria-label='Settings sections'] a").map { |a| text_of(a) }).to eq([ "How you cast", "Who you cast from", "Roles", "Dates", "Attendance" ])
       expect(doc.css("input[name=way]").map { |radio| radio["value"] }).to eq(%w[lineup roles run none])
       expect(response.body).to include("How do you cast it?", "A new lineup for each date", "The same roles, with different people each date", "Continue to who you cast from")
 
@@ -112,7 +118,7 @@ RSpec.describe "Casting set-up", type: :request do
         { "name" => "Host", "kind" => "show_role", "quantity" => 1, "fill" => "anyone", "ids" => [] },
         { "name" => "Burlesque", "kind" => "act", "quantity" => 1, "fill" => "anyone", "ids" => [] },
         { "name" => "Intermission", "kind" => "break", "quantity" => 1, "fill" => "anyone", "ids" => [] } ])
-      get manage_casting_setup_path(production)
+      get manage_casting_settings_path(production)
       expect(response.body).to include("Start from a lineup you’ve used", "Burlesque night, 2 acts")
 
       post manage_casting_setup_save_path(production), params: { way: "lineup", lineup_id: org.saved_lineups.first.id }
@@ -165,6 +171,8 @@ RSpec.describe "Casting set-up", type: :request do
     let!(:show) { create(:show, production: production, date_and_time: 2.weeks.from_now) }
     let!(:rehearsal) { create(:show, production: production, event_type: "rehearsal", date_and_time: 1.week.from_now) }
 
+    before { production.update!(casting_setup_completed: true) }
+
     it "opens with the production's answer, in Tim's words" do
       get manage_casting_settings_path(production)
 
@@ -190,13 +198,28 @@ RSpec.describe "Casting set-up", type: :request do
     # Tim, 2026-11-18: the tabs read as a mess. Three tabs now (Casting,
     # Roles, Talent Pool), each a stack of cards like Ticketing's and Money's,
     # with the dates in a window opened from the first.
-    it "has three tabs, with no line of prose above them" do
+    it "has five sections, each a short stack of cards, and every one in the same frame" do
+      cards = -> { doc.css("[data-settings-card]").map { |card| card["data-settings-card"] } }
       get manage_casting_settings_path(production)
 
       tabs = doc.css("nav[aria-label='Settings sections'] a").map { |a| text_of(a) }
-      expect(tabs).to eq([ "Casting", "Roles", "Who you cast from" ])
+      expect(tabs).to eq([ "How you cast", "Who you cast from", "Roles", "Dates", "Attendance" ])
       expect(response.body).not_to include("casts by roles", "casts by acts")
-      expect(doc.css("[data-settings-card]").map { |card| card["data-settings-card"] }).to eq(%w[answer source style cast-for dates attendance])
+      expect(cards.call).to eq(%w[answer style cast-for])
+
+      get manage_casting_settings_section_path(production_id: production, section: "dates")
+      expect(cards.call).to eq(%w[dates])
+      get manage_casting_settings_section_path(production_id: production, section: "attendance")
+      expect(cards.call).to eq(%w[attendance])
+
+      # Who you cast from and the roles are sections of the same list
+      [ manage_casting_talent_pool_path(production), manage_casting_order_path(production) ].each do |path|
+        get path
+        expect(response).to have_http_status(:ok)
+        expect(doc.css("nav[aria-label='Settings sections'] a").map { |a| text_of(a) }).to eq(tabs)
+      end
+      get manage_casting_talent_pool_path(production)
+      expect(cards.call).to include("source")
     end
 
     # The sections are a list down the side (Tim, 2026-11-20), so there is
@@ -212,7 +235,7 @@ RSpec.describe "Casting set-up", type: :request do
     # Tim, 2026-11-18: "all events, just events of the following type, or
     # types... or only specific dates. Like ticketing got this right."
     it "asks which dates are cast the way Ticketing asks which it sells, and saving brings the coming dates into line" do
-      get manage_casting_settings_path(production)
+      get manage_casting_settings_section_path(production_id: production, section: "dates")
 
       card = doc.at_css("#dates[data-settings-card='dates']")
       expect(text_of(card.at_css("h2"))).to eq("Which dates?")
@@ -222,7 +245,7 @@ RSpec.describe "Casting set-up", type: :request do
         .to eq([ [ rehearsal.id, false ], [ show.id, true ] ])
 
       patch manage_casting_dates_path(production), params: { matching: "event_types", event_types: %w[rehearsal] }
-      expect(response).to redirect_to(manage_casting_settings_path(production, anchor: "dates"))
+      expect(response).to redirect_to(manage_casting_settings_section_path(production_id: production, section: "dates"))
       expect(production.reload).to have_attributes(casting_event_matching: "event_types", casting_event_type_filter: %w[rehearsal])
       expect(rehearsal.reload.casting_enabled).to be(true)
       expect(show.reload.casting_enabled).to be(false)
@@ -231,7 +254,7 @@ RSpec.describe "Casting set-up", type: :request do
       expect(production.reload.casting_event_matching).to eq("manual")
       expect(show.reload.casting_enabled).to be(true)
       expect(rehearsal.reload.casting_enabled).to be(false)
-      get manage_casting_settings_path(production)
+      get manage_casting_settings_section_path(production_id: production, section: "dates")
       expect(doc.at_css("#dates input[name=matching][value=manual]")["checked"]).to be_present
 
       patch manage_casting_dates_path(production), params: { matching: "all" }
@@ -243,7 +266,7 @@ RSpec.describe "Casting set-up", type: :request do
     it "has nothing to choose under Which dates? when people aren't cast in the production" do
       production.update!(casts_people: false)
 
-      get manage_casting_settings_path(production)
+      get manage_casting_settings_section_path(production_id: production, section: "dates")
       card = doc.at_css("[data-settings-card='dates']")
       expect(card.at_css("input[name=matching]")).to be_nil
       expect(text_of(card.at_css("[data-casting-dates-off]"))).to include("We don't cast people in The Holly Problem, so none of its dates are cast.")
@@ -252,12 +275,12 @@ RSpec.describe "Casting set-up", type: :request do
       expect(production.reload.casting_event_matching).to eq("all")
     end
 
-    it "lands an old address on the tab that holds it now, the dates one at its card" do
+    it "lands an old address on the section that holds it now" do
       get manage_casting_settings_section_path(production_id: production, section: "source")
-      expect(response).to redirect_to(manage_casting_settings_path(production))
+      expect(response).to redirect_to(manage_casting_talent_pool_path(production))
 
-      get manage_casting_settings_section_path(production_id: production, section: "dates")
-      expect(response).to redirect_to(manage_casting_settings_path(production, anchor: "dates"))
+      get manage_casting_settings_section_path(production_id: production, section: "general")
+      expect(response).to redirect_to(manage_casting_settings_path(production))
     end
 
     it "saves who you cast and attendance from their own cards, and roles or acts from the Roles tab" do
@@ -265,8 +288,11 @@ RSpec.describe "Casting set-up", type: :request do
       expect(response).to redirect_to(manage_casting_settings_path(production))
       expect(production.reload).to be_casting_manual
 
+      patch manage_update_casting_settings_path(production), params: { production: { casting_source: "talent_pool" }, return_to: "cast_from" }
+      expect(response).to redirect_to(manage_casting_talent_pool_path(production))
+
       # Attendance is a switch, not a tick box, and it sends "0" when off.
-      get manage_casting_settings_path(production)
+      get manage_casting_settings_section_path(production_id: production, section: "attendance")
       attendance = doc.at_css("[data-settings-card='attendance']")
       expect(attendance.at_css("input[type=checkbox][name='production[default_attendance_enabled]']")["class"]).to include("sr-only", "peer")
       expect(attendance.at_css("input[type=hidden][name='production[default_attendance_enabled]']")["value"]).to eq("0")

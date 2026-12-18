@@ -7,7 +7,7 @@
     { icon: "user-group", text: "Talent Pools", description: "#{pluralize(@pool_count, 'pool')}, #{pluralize(@pool_people, 'person')}", path: manage_casting_talent_pools_path },
     { icon: "calendar", text: "Availability", description: "Who can make which date", path: manage_org_availability_path },
     { icon: "table-cells", text: "Casting Tables", description: "Cast many dates at once", path: manage_casting_tables_path, locked: !Current.organization&.on_paid_plan?, feature: :casting_table },
-    { icon: "clipboard-list", text: "Lineups", description: "Roles and acts to reuse", path: manage_casting_roles_path }
+    { icon: "clipboard-list", text: "Lineups", description: "Roles and acts to reuse", path: manage_casting_lineups_path }
   ]
   link = ->(extra = {}) { manage_casting_path({ filter: (@filter == "past" ? "past" : nil), production: @production_filter }.merge(extra).compact) }
   list = ->(title, rows, count: nil) { render "manage/casting/front_list", title: title, rows: rows, can: can, count: count }
@@ -17,6 +17,7 @@
   <%= render partial: "shared/notice", locals: { notice: notice } %>
   <%= render "shared/module_header", title: "Casting", actions: tiles %>
 
+  <%= render "manage/casting/actions", rows: @front.rows unless @filter == "past" %>
   <% if @staffing_offer %><%= render "manage/casting/staffing_offer", offer: @staffing_offer %><% end %>
 
   <%= render "shared/intro_guide", guide_key: "casting_intro", title: "New to casting in CocoScout?",

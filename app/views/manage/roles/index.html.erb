@@ -10,14 +10,20 @@
     links << { text: "Use the production’s #{acts ? 'running order' : 'roles'} again", variant: "secondary", type: :button, data: opens.call("reset-order") } if @show && !@show.running_order_matches_default?
   end
   crumbs = [ [ "Casting", manage_casting_path ], [ @production.name, manage_casting_production_path(@production) ] ]
-  crumbs << [ @show.date_and_time.strftime("%A, %b %-d"), manage_casting_show_cast_path(@production, @show) ] if @show
 %>
+<%= render layout: "shared/settings_layout", locals: {
+  title: (@show ? "Casting settings for this date" : "Casting Settings"),
+  breadcrumbs: (@show ? casting_date_breadcrumbs(@production, @show) : crumbs),
+  sections: (@show ? casting_date_settings_sections(@production, @show) : casting_settings_sections(@production)), current: "roles",
+  banner: (@show ? casting_date_settings_banner(@production, @show) : nil), width: "max-w-none"
+} do %>
 <div class="w-full" data-controller="role-editor" data-role-editor-order-url-value="<%= order_url_for(:reorder) %>"
      data-role-editor-new-url-value="<%= order_url_for(:new) %>" data-role-editor-create-url-value="<%= order_url_for(:create) %>">
-  <%= render partial: "shared/notice", locals: { notice: notice } %>
-  <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: crumbs, text: casting_structure_label(@show || @production), links: links
-  } %>
+  <% if links.any? %>
+    <div class="mb-4 flex flex-wrap gap-2" data-order-actions>
+      <% links.each do |link| %><%= render "shared/button", text: link[:text], variant: "secondary", size: "small", type: :button, data: link[:data] %><% end %>
+    </div>
+  <% end %>
 
   <div data-role-editor-target="order"><%= render "manage/roles/order", production: @production %></div>
 
@@ -85,3 +91,4 @@
     <% end %>
   <% end %>
 </div>
+<% end %>

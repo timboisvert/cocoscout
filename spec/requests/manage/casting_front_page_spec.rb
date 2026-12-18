@@ -68,8 +68,15 @@ RSpec.describe "Casting's front page", type: :request do
       waiting = date(2).tap { |show| show.show_person_role_assignments.create!(role: host, assignable: ada) }
       get manage_casting_production_path(production)
       box = doc.at_css("[data-casting-actions]")
-      expect(box.text.squish).to include("To do", "The cast of #{waiting.date_and_time.strftime('%A, %B %-d')} has not been notified.", "Notify the cast")
+      # The shared Actions box: one line a date, and the line opens it
+      expect(box.at_css("h2").text.squish).to eq("Actions")
+      expect(box.text.squish).to include("Notify", "1 person cast and not notified", waiting.date_and_time.strftime("%A, %B %-d"))
       expect(box.at_css("a[href='#{manage_casting_show_cast_path(production, waiting)}']")).to be_present
+
+      # Casting's own front page has it too, naming the production
+      get manage_casting_path
+      box = doc.at_css("[data-casting-actions]")
+      expect(box.text.squish).to include("1 person cast and not notified", production.name)
     end
 
     it "keeps past dates one click away" do

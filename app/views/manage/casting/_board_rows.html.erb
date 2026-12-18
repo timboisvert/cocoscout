@@ -13,7 +13,6 @@
 <section class="overflow-hidden rounded-xl border border-gray-200 bg-white" data-board-rows>
   <div class="flex items-center justify-between gap-3 border-b border-gray-200 px-4.5 py-3">
     <h2 class="text-lg font-semibold text-gray-900"><%= casting_structure_label(@show) %></h2>
-    <%= render "shared/button", text: acts ? "Edit the order" : "Edit the roles", variant: "secondary", size: "small", path: manage_casting_show_order_path(@production, @show) if @roles.any? && casting %>
   </div>
   <% if @roles.empty? %>
     <div class="px-4.5 py-8 text-center">

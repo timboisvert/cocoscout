@@ -47,13 +47,13 @@ RSpec.describe Show, "a new date's casting" do
   end
 
   it "says what a new date starts with, truthfully for each choice" do
-    expect(production.casting_dates_words).to eq("New shows, classes, workshops, and open mics start with casting on. Rehearsals and meetings start with it off.")
+    expect(production.casting_dates_words).to eq("New shows, classes, workshops, and open mics start with casting enabled. Rehearsals and meetings start without it.")
 
     production.update!(casting_event_matching: "event_types", casting_event_type_filter: %w[show rehearsal])
-    expect(production.casting_dates_words).to eq("New shows and rehearsals start with casting on. Meetings, classes, workshops, and open mics start with it off.")
+    expect(production.casting_dates_words).to eq("New shows and rehearsals start with casting enabled. Meetings, classes, workshops, and open mics start without it.")
 
     production.update!(casting_event_type_filter: EventTypes.all)
-    expect(production.casting_dates_words).to eq("Every new date starts with casting on.")
+    expect(production.casting_dates_words).to eq("Every new date starts with casting enabled.")
 
     production.update!(casting_event_matching: "manual")
     expect(production.casting_dates_words).to eq("A new date starts with casting off until you pick it.")

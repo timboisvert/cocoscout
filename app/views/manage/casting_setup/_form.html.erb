@@ -1,20 +1,16 @@
 <%# Set up casting: how this production is cast, or that people aren't cast
-    in it. One page; who you cast from comes next. %>
+    in it. Drawn in Casting Settings, How you cast; who you cast from comes
+    next. Locals: production, lineups. %>
 <%
   card = "flex h-full cursor-pointer items-start gap-3 rounded-lg border border-gray-200 px-4 py-3 has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50"
   radio = "mt-1 h-4 w-4 flex-none border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500"
   ways = [ [ "lineup", "A new lineup for each date", "Acts in a running order.", "Variety, burlesque, stand-up, cabaret" ],
            [ "roles", "The same roles, with different people each date", "You fill the roles date by date.", "Improv, sketch, rotating casts" ],
            [ "run", "The same cast for the whole run", "Cast it once, and every date follows. Covers step in by date.", "Plays, musicals, dance concerts, tours" ] ]
-  chosen = @production.act_based? ? "lineup" : (@production.cast_for_run? ? "run" : "roles")
+  chosen = production.act_based? ? "lineup" : (production.cast_for_run? ? "run" : "roles")
 %>
-<% content_for :title, "Set up casting · #{@production.name}" %>
-<div class="w-full pb-10">
-  <%= render partial: "shared/notice", locals: { notice: notice } %>
-  <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: [ [ "Casting", manage_casting_path ], [ @production.name, manage_casting_production_path(@production) ] ], text: "Set up casting", links: [] } %>
-
-  <%= form_with url: manage_casting_setup_save_path(@production), method: :post, data: { controller: "casting-way" } do %>
+<div data-casting-setup>
+  <%= form_with url: manage_casting_setup_save_path(production), method: :post, data: { controller: "casting-way" } do %>
     <fieldset class="rounded-xl border border-gray-200 bg-white p-4">
       <legend class="sr-only">How do you cast it?</legend>
       <h2 class="mb-3 text-lg font-semibold text-gray-900" aria-hidden="true">How do you cast it?</h2>
@@ -35,7 +31,7 @@
       </div>
     </fieldset>
 
-    <% if @lineups.any? %>
+    <% if lineups.any? %>
       <div class="mt-5 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border border-gray-200 bg-white p-4 [&[hidden]]:hidden" data-casting-way-target="lineup" <%= "hidden" unless chosen == "lineup" %>>
         <div class="min-w-0 flex-1 basis-72">
           <h2 class="text-lg font-semibold text-gray-900">Start from a lineup you’ve used</h2>
@@ -43,14 +39,14 @@
         </div>
         <div class="w-full sm:w-72">
           <label for="lineup_id" class="mb-1 block text-sm font-medium text-gray-700">Lineup</label>
-          <%= select_tag :lineup_id, options_for_select(@lineups.map { |lineup| [ "#{lineup.name}, #{pluralize(lineup.acts.size, 'act')}", lineup.id ] }), include_blank: "Start with no acts",
+          <%= select_tag :lineup_id, options_for_select(lineups.map { |lineup| [ "#{lineup.name}, #{pluralize(lineup.acts.size, 'act')}", lineup.id ] }), include_blank: "Start with no acts",
                 class: "block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-[15px] text-gray-900 focus:border-pink-500 focus:ring-pink-500" %>
         </div>
       </div>
     <% end %>
 
     <div class="mt-5 flex justify-end gap-2">
-      <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", path: manage_production_path(@production) %>
+      <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", path: manage_production_path(production) %>
       <span data-casting-way-target="go"><%= render "shared/button", text: "Continue to who you cast from", variant: "primary", size: "medium", type: :submit %></span>
     </div>
   <% end %>

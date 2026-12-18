@@ -29,7 +29,7 @@ RSpec.describe "Manage::Casting act-based board", type: :request do
       get manage_casting_show_cast_path(production, show)
       expect(response).to have_http_status(:ok)
 
-      expect(response.body).to include("Running order", "Edit the order")
+      expect(response.body).to include("Running order", "’s running order")
       expect(response.body).to include('data-label="Act 1 · Magic"', 'data-label="Act 2 · Variety"', 'data-label="Act 3 · Magic"')
       expect(response.body).not_to include('data-label="Act 4')
 
@@ -402,7 +402,7 @@ RSpec.describe "Manage::Casting act-based board", type: :request do
     it "keeps the role vocabulary and plain names" do
       get manage_casting_show_cast_path(production, show)
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include('data-label="Magic"', "0 of 2 cast", "Edit the roles", "Casting settings")
+      expect(response.body).to include('data-label="Magic"', "0 of 2 cast", "’s roles", "Casting settings")
       expect(response.body).not_to include("Running order")
     end
   end

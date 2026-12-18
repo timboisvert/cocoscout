@@ -26,13 +26,11 @@
          data-casting-board-remove-url-value="<%= manage_casting_show_remove_person_path(@production, @show) %>">
       <div data-casting-board-target="sync"><%= render "manage/casting/linkage_sync_bar_content" if editing %></div>
 
-      <%# The date's own casting settings open from the bar's menu. %>
-      <div <%= tag.attributes(data: { controller: "casting-settings-modal", casting_settings_modal_update_url_value: manage_show_path(@production, @show) }) if editing %>>
+      <div>
         <div class="flex items-center justify-between gap-3 sm:contents">
           <div class="min-w-0 flex-1" data-casting-board-target="bar"><%= render "manage/casting/board_bar" %></div>
           <% if arrows %><div class="sm:hidden flex-none -mr-2 mb-3"><%= arrows %></div><% end %>
         </div>
-        <%= render "manage/casting/casting_settings_modal", show: @show, production: @production if editing %>
       </div>
 
       <p class="mb-4 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-[15px] text-red-800 empty:hidden" data-casting-board-target="failed" role="alert"></p>

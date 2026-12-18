@@ -22,8 +22,10 @@ module Manage
     before_action :ensure_user_is_manager
     before_action :ensure_setup_applies
 
+    # Set-up is the first state of Casting Settings' How you cast.
     def how
-      @lineups = Current.organization.saved_lineups.where(act_based: true).order(:name).to_a
+      flash.keep
+      redirect_to manage_casting_settings_path(@production)
     end
 
     def save_how

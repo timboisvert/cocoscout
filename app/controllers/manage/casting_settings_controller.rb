@@ -6,18 +6,18 @@ module Manage
   class CastingSettingsController < ManageController
     include CastingHelper
 
-    # One section, and the way to two pages of their own:
+    # The sections drawn here; Who you cast from (CastFromController) and
+    # the roles or running order (RolesController) are sections of the same
+    # list, drawn in the same frame (CastingHelper#casting_settings_sections).
     #
-    #   general            "Casting": are people cast in it, where they come
-    #                      from, roles or acts, which dates are cast, attendance
-    #   Roles, or Running order  (RolesController)
-    #   Who you cast from        (CastFromController)
-    SECTIONS = %w[general].freeze
-    SECTION_LABELS = { "general" => "Casting" }.freeze
-    DEFAULT_SECTION = "general"
-    # Addresses the older tabs had: each lands on the tab that holds it now
-    # ("dates" at its card).
-    MOVED_SECTIONS = { "source" => {}, "dates" => { anchor: "dates" } }.freeze
+    #   how         are people cast in it, roles or acts, each date or the
+    #               whole run; for a production not set up yet, set-up itself
+    #   dates       which dates are cast
+    #   attendance  whether attendance is taken
+    SECTIONS = %w[how dates attendance].freeze
+    DEFAULT_SECTION = "how"
+    # Addresses the older tabs had.
+    MOVED_SECTIONS = { "general" => "how", "source" => "cast_from" }.freeze
 
     before_action :set_production
     # Production team viewers look; managers change things (Tim, 2026-10-17).
@@ -41,7 +41,7 @@ module Manage
         # Acts are cast date by date; a run that starts keeps the cast it has.
         @production.update!(cast_for: "date") if @production.act_based? && @production.cast_for == "run"
         WholeRun.new(@production).adopt! if @production.cast_for_run? && @production.saved_change_to_cast_for?
-        redirect_to manage_casting_settings_path(@production), notice: "Casting settings updated."
+        redirect_to settings_return_path, notice: "Casting settings updated."
       else
         @section = DEFAULT_SECTION
         load_section_data
@@ -74,7 +74,7 @@ module Manage
       end
 
       CastingAnswer.choose_rule!(@production, matching: params[:matching], event_types: params[:event_types], show_ids: params[:show_ids])
-      redirect_to manage_casting_settings_path(@production, anchor: "dates"), notice: "The dates were updated."
+      redirect_to manage_casting_settings_section_path(production_id: @production, section: "dates"), notice: "The dates were updated."
     end
 
     private
@@ -89,31 +89,33 @@ module Manage
       end
     end
 
-    def sections
-      SECTIONS.map do |key|
-        { key: key, label: section_label(key),
-          path: manage_casting_settings_section_path(production_id: @production, section: key) }
-      end + [ { key: "roles", label: helpers.casting_structure_label(@production), path: manage_casting_order_path(@production) },
-              { key: "cast_from", label: "Who you cast from", path: manage_casting_talent_pool_path(@production) } ]
+    # The section a card was saved from.
+    def settings_return_path
+      case params[:return_to].to_s
+      when "cast_from" then manage_casting_talent_pool_path(@production)
+      when "attendance" then manage_casting_settings_section_path(production_id: @production, section: "attendance")
+      else manage_casting_settings_path(@production)
+      end
     end
-    helper_method :sections
-
-    def section_label(key) = SECTION_LABELS[key]
-    helper_method :section_label
 
     def set_section
       @section = params[:section].presence || DEFAULT_SECTION
       return if @section.in?(SECTIONS)
-      return redirect_to(manage_casting_talent_pool_path(@production)) if @section == "talent_pool"
+      return redirect_to(manage_casting_talent_pool_path(@production)) if @section.in?(%w[talent_pool cast_from]) || MOVED_SECTIONS[@section] == "cast_from"
       return redirect_to(manage_casting_order_path(@production)) if @section == "roles"
 
-      redirect_to manage_casting_settings_path(@production, MOVED_SECTIONS.fetch(@section, {}))
+      redirect_to manage_casting_settings_path(@production)
     end
 
-    # Each tab loads only what it draws.
+    # Each section loads only what it draws.
     def load_section_data
-      @dates = CastingAnswer.upcoming(@production).includes(:location, :location_space, linked_show: { production: :organization }).to_a
-      @cast_ids = CastingAnswer.cast_show_ids(@production).to_set
+      case @section
+      when "dates"
+        @dates = CastingAnswer.upcoming(@production).includes(:location, :location_space, linked_show: { production: :organization }).to_a
+        @cast_ids = CastingAnswer.cast_show_ids(@production).to_set
+      when "how"
+        @lineups = Current.organization.saved_lineups.where(act_based: true).order(:name).to_a if @production.casting_not_set_up?
+      end
     end
 
     def set_production

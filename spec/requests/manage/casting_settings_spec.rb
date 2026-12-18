@@ -7,11 +7,11 @@ RSpec.describe "Manage::CastingSettings", type: :request do
   let(:owner) { create(:user, password: password) }
   let!(:org) { create(:organization, :pro, owner: owner) }
   let!(:owner_role) { create(:organization_role, :manager, user: owner, organization: org) }
-  let!(:production) { create(:production, organization: org) }
+  let!(:production) { create(:production, organization: org, casting_setup_completed: true) }
 
   before { post handle_signin_path, params: { email_address: owner.email_address, password: password } }
 
-  it "opens on the Casting tab with a strip to the others" do
+  it "opens on How you cast, with the other sections down the side" do
     get manage_casting_settings_path(production)
 
     expect(response).to have_http_status(:ok)
@@ -210,44 +210,41 @@ RSpec.describe "Manage::CastingSettings", type: :request do
     let(:settings_path) { manage_casting_settings_path(production) }
     let!(:show) { create(:show, production: production) }
 
-    it "links from the production's casting board, the show board, and the per-show settings modal" do
+    it "links from the production's casting board, the date's board, and the date's own settings" do
       get manage_casting_production_path(production)
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("Casting Settings")
       expect(response.body).to include(settings_path)
 
       get manage_casting_show_cast_path(production, show)
       expect(response).to have_http_status(:ok)
-      # The way in from a show board is the per-show settings modal's footer
-      expect(response.body).to include("#{production.name}&#39;s casting settings")
-      expect(response.body).to include("Change how the whole production casts (roles or acts, source, lineup) in")
-      expect(response.body).to include(settings_path)
+      # The way in from a date's board is its own casting settings, which
+      # name the production's.
+      expect(response.body).to include(manage_casting_show_settings_path(production, show))
+      get manage_casting_show_settings_path(production, show)
+      expect(response.body).to include("Change them for every date", settings_path)
     end
 
-    it "opens Roles & Acts from Lineups on the org casting page, tagged by how each casts" do
-      act_production = create(:production, organization: org, name: "Variety Night", casting_mode: "act_based")
-      act_production.roles.create!(name: "Magic", position: 0)
-      act_production.roles.create!(name: "Intermission", category: "break", position: 1)
-      act_production.roles.create!(name: "Clown", position: 2)
-      production.roles.create!(name: "Host")
+    it "opens the lineups kept to use again from Lineups on the org casting page" do
+      org.saved_lineups.create!(name: "Burlesque night", act_based: true, items: [
+        { "name" => "Host", "kind" => "show_role", "quantity" => 1, "fill" => "anyone", "ids" => [] },
+        { "name" => "Fan dance", "kind" => "act", "quantity" => 1, "fill" => "anyone", "ids" => [] } ])
 
       get manage_casting_path
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("Lineups", "Roles and acts to reuse")
-      expect(response.body).not_to include("Roles &amp; Lineups")
-      expect(response.body).not_to include("Define roles or a lineup")
+      expect(response.body).to include("Lineups", "Roles and acts to reuse", manage_casting_lineups_path)
 
-      get manage_casting_roles_path
+      get manage_casting_lineups_path
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("Roles &amp; Acts")
-      expect(response.body).to include("Choose a production to manage its roles or lineup and casting settings")
-      expect(response.body).to include(manage_casting_order_path(production))
-      expect(response.body).to include(manage_casting_order_path(act_production))
-      expect(response.body).to match(%r{>\s*Acts\s*</span>})
-      expect(response.body).to match(%r{>\s*Roles\s*</span>})
-      # The lineup keeps its running order, the intermission as a divider
-      expect(response.body).to include("— Intermission —")
-      expect(response.body.index("Magic")).to be < response.body.index("— Intermission —")
+      expect(response.body).to include("Burlesque night", "2 acts", "Host and Fan dance")
+      expect(response.body).not_to include("Roles &amp; Acts")
+
+      # The address the list of productions had
+      get "/manage/casting/roles"
+      expect(response).to redirect_to("/manage/casting/lineups")
+
+      delete manage_casting_lineup_path(org.saved_lineups.first)
+      expect(response).to redirect_to(manage_casting_lineups_path)
+      expect(org.saved_lineups.count).to eq(0)
     end
   end
 end

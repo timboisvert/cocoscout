@@ -28,11 +28,6 @@ RSpec.describe "Production picker skip", type: :request do
       get manage_signups_forms_new_wizard_path
       expect(response).to redirect_to(manage_signups_forms_wizard_path(production))
     end
-
-    it "skips the roles production list" do
-      get manage_casting_roles_path
-      expect(response).to redirect_to(manage_casting_order_path(production))
-    end
   end
 
   describe "with several productions" do
@@ -53,12 +48,6 @@ RSpec.describe "Production picker skip", type: :request do
 
     it "still shows the sign-up form wizard picker" do
       get manage_signups_forms_new_wizard_path
-      expect(response).to have_http_status(:ok)
-      expect(response.body).to include("Rising Stars")
-    end
-
-    it "still shows the roles production list" do
-      get manage_casting_roles_path
       expect(response).to have_http_status(:ok)
       expect(response.body).to include("Rising Stars")
     end

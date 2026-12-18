@@ -5,11 +5,12 @@
   heading = "text-lg font-semibold text-gray-900"
   line = "text-[15px] text-gray-600"
 %>
-<div class="w-full">
-  <%= render partial: "shared/notice", locals: { notice: notice } %>
-  <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: [ [ "Casting", manage_casting_path ], [ @production.name, manage_casting_production_path(@production) ] ], text: "Who you cast from"
-  } %>
+<%= render layout: "shared/settings_layout", locals: {
+  title: "Casting Settings",
+  breadcrumbs: [ [ "Casting", manage_casting_path ], [ @production.name, manage_casting_production_path(@production) ] ],
+  sections: casting_settings_sections(@production), current: "cast_from", width: "max-w-none"
+} do %>
+  <%= render "manage/cast_from/source", production: @production if change %>
 
   <div class="grid gap-5 lg:grid-cols-2 lg:items-start" data-controller="talent-pool" data-talent-pool-add-url-value="<%= manage_casting_pool_people_path(@own_pool) %>">
     <div class="space-y-5 min-w-0">
@@ -126,7 +127,7 @@
             <%= name %>
           </label>
         <% end %>
-      </div>
+      <% end %>
     <% end %>
   <% end %>
 <% end %>

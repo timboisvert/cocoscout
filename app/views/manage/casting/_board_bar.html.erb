@@ -28,9 +28,9 @@
     <div class="max-lg:hidden flex-none"><%= render "shared/button", text: "Notify #{pluralize(to_notify, 'person')}", variant: "primary", size: "medium", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "notify-modal-#{@show.id}" } %></div>
   <% end %>
   <% menu = [
-       ({ text: "Edit the #{@show.act_based? ? 'running order' : 'roles'}", path: manage_casting_show_order_path(@production, @show) } if @board == :cast),
+       ({ text: "Edit this #{front_kind(@show)}’s #{@show.act_based? ? 'running order' : 'roles'}", path: manage_casting_show_order_path(@production, @show) } if @board == :cast),
        ({ text: "Message the cast", data: compose } if cast_people.any? && @board != :look),
-       ({ text: "Casting settings for this date", data: { action: "click->casting-settings-modal#openModal" } } if @board == :cast),
+       ({ text: "Casting settings for this #{front_kind(@show)}", path: manage_casting_show_settings_path(@production, @show) } if @board == :cast),
        { text: front_view_words(@show), path: manage_show_path(@production, @show) } ].compact %>
   <div class="flex-none"><%= render "shared/action_menu", id: "board-#{@show.id}", title: @show.date_and_time.strftime("%A, %B %-d"), label: "More for this date", items: menu %></div>
 </section>

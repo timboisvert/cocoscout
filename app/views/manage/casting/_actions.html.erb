@@ -1,30 +1,26 @@
-<%# What a production's casting wants from you, at the top of its page,
-    and nothing at all when it wants nothing (Tim, 2026-12-19): a cast to
-    notify, someone to replace. Locals: rows (CastingFrontPage rows), production. %>
+<%# What casting wants from you, at the top of Casting and of a production's
+    casting page, and nothing at all when it wants nothing: someone to
+    replace, a cast to notify. One line each in the shared Actions box, and
+    the line opens the date (Tim, 2026-12-18: "the actions box ... the
+    slimmer version that looks better on mobile", not the pink panel).
+    Locals: rows (CastingFrontPage rows), production (nil on Casting, where
+    each line names its production). %>
 <%
-  urgent = rows.select { |row| row.state.in?(%i[replace notify]) }
-  day = ->(row) { row.show.date_and_time.strftime("%A, %B %-d") }
-  line = ->(row) do
+  shown = 6
+  urgent = rows.select { |row| row.state.in?(%i[replace notify]) }.sort_by { |row| [ row.state == :replace ? 0 : 1, row.show.date_and_time ] }
+  items = urgent.first(shown).map do |row|
+    its = local_assigns[:production] || row.show.production
+    day = row.show.date_and_time.strftime("%A, %B %-d")
+    where = local_assigns[:production] ? day : "#{its.name}, #{day}"
     if row.state == :replace
-      who = row.outs.first&.first&.name
-      who ? "#{who} can’t make it on #{day.call(row)}." : "Someone is needed on #{day.call(row)}."
+      who = row.outs.map { |person, _part| person.name }.uniq
+      text = who.any? ? "#{who.to_sentence} can’t make it" : "Someone is needed"
+      { key: "replace-#{row.show.id}", topic: "Replace", tone: :red, text: text, detail: where, action: { path: front_first(row, its)[:path] } }
     else
-      "The cast of #{day.call(row)} has not been notified."
+      { key: "notify-#{row.show.id}", topic: "Notify", text: (row.waiting.positive? ? "#{pluralize(row.waiting, 'person')} cast and not notified" : "The cast has not been notified"), detail: where, action: { path: front_first(row, its)[:path] } }
     end
   end
-  button = ->(row, short) do
-    action = front_first(row, production)
-    { text: (short ? action[:text] : "#{row.show.date_and_time.strftime('%B %-d')}: #{action[:text].downcase}"), path: action[:path] }
-  end
+  left = urgent.size - shown
+  note = left.positive? ? tag.span("and #{pluralize(left, 'more date')} below", class: "text-xs font-normal text-gray-500") : nil
 %>
-<% if urgent.any? %>
-  <div class="mt-4" data-casting-actions>
-    <% if urgent.size == 1 %>
-      <%= render "shared/alert_panel", eyebrow: "To do", headline: line.call(urgent.first), actions: [ button.call(urgent.first, true) ] %>
-    <% else %>
-      <%= render "shared/alert_panel", eyebrow: "To do", headline: "#{urgent.size} dates want something from you",
-            body: urgent.first(3).map { |row| line.call(row) }.join(" ") + (urgent.size > 3 ? " And #{pluralize(urgent.size - 3, 'more date')} below." : ""),
-            actions: urgent.first(3).map { |row| button.call(row, false) } %>
-    <% end %>
-  </div>
-<% end %>
+<%= render "shared/actions_box", items: items, id: "casting-actions-title", classes: "mt-4 mb-4", note: note, data: { casting_actions: true } %>

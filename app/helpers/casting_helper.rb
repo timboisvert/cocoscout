@@ -177,8 +177,44 @@ module CastingHelper
     end
   end
 
+  # Casting Settings' sections, one list on every page of a production's
+  # casting settings (Tim, 2026-12-18: "the settings are everywhere and
+  # they don't follow our standards"). Who you cast from and the roles keep
+  # their own controllers and addresses, and are drawn in the same frame.
+  def casting_settings_sections(production)
+    [ { key: "how", label: "How you cast", path: manage_casting_settings_section_path(production_id: production, section: "how") },
+      { key: "cast_from", label: "Who you cast from", path: manage_casting_talent_pool_path(production) },
+      { key: "roles", label: casting_structure_label(production), path: manage_casting_order_path(production) },
+      { key: "dates", label: "Dates", path: manage_casting_settings_section_path(production_id: production, section: "dates") },
+      { key: "attendance", label: "Attendance", path: manage_casting_settings_section_path(production_id: production, section: "attendance") } ]
+  end
+
+  # One date's casting settings: the same frame, each thing the date can do
+  # its own way marked "Changed" when it does.
+  def casting_date_settings_sections(production, show)
+    changed = show.uses_custom_casting_source? || show.uses_custom_casting_mode?
+    [ { key: "casting", label: "Casting", path: manage_casting_show_settings_path(production, show), badge: (changed ? "Changed" : nil) },
+      { key: "roles", label: casting_structure_label(show), path: manage_casting_show_order_path(production, show),
+        badge: (show.running_order_matches_default? ? nil : "Changed") } ]
+  end
+
+  def casting_date_breadcrumbs(production, show)
+    [ [ "Casting", manage_casting_path ], [ production.name, manage_casting_production_path(production) ],
+      [ show.date_and_time.strftime("%A, %b %-d"), manage_casting_show_cast_path(production, show) ] ]
+  end
+
+  # The bar across a date's casting settings, as a date's ticket settings have.
+  def casting_date_settings_banner(production, show)
+    safe_join([ tag.strong("Settings for #{show.date_and_time.strftime('%A, %B %-d')} only."), " ",
+                "Anything you leave as it is uses #{possessive(production.name)} casting settings. ",
+                link_to("Change them for every date", manage_casting_settings_path(production), class: "font-medium underline hover:text-pink-700") ])
+  end
+
   # "View show", "View rehearsal": the menu item that opens the date itself
-  def front_view_words(show) = "View #{show.event_type.to_s.humanize.downcase.presence || 'event'}"
+  def front_view_words(show) = "View #{front_kind(show)}"
+
+  # What a date is, in the menu's words: "show", "rehearsal", "open mic".
+  def front_kind(show) = show.event_type.to_s.humanize.downcase.presence || "event"
 
   # A person's headshot or initials, or a guest's initials from their name.
   FACE_SIZES = { 7 => "h-7 w-7 text-[11px]", 9 => "h-9 w-9 text-xs", 10 => "h-10.5 w-10.5 text-sm", 14 => "h-14 w-14 text-lg" }.freeze

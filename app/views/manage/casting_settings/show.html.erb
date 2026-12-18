@@ -6,7 +6,7 @@
     ["Casting", manage_casting_path],
     [@production.name, manage_casting_production_path(@production)]
   ],
-  sections: sections,
+  sections: casting_settings_sections(@production),
   current: @section
 } do %>
   <%= render "manage/casting_settings/sections/#{@section}" %>

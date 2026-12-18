@@ -48,13 +48,31 @@ RSpec.describe "Manage::Casting per-show casting-mode override", type: :request 
       expect(response.body).to include("Casting settings")
     end
 
-    it "offers the casting-style override in the casting settings modal" do
+    it "offers the roles or acts override in the date's casting settings, with the one override switch" do
       get manage_casting_show_cast_path(production, variety_night)
-      expect(response.body).to include("Override the production's casting style for this event")
-      expect(response.body).to include('name="show[casting_mode]"')
-      expect(response.body).to include("Assignments are kept either way")
-      # But no stacked running-order editor — the board itself is the editor
-      expect(response.body).not_to include("Edit running order")
+      expect(response.body).to include(manage_casting_show_settings_path(production, variety_night))
+      expect(response.body).not_to include("casting-settings-modal")
+
+      get manage_casting_show_settings_path(production, plain_night)
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include('name="show[own_casting_mode]"', 'name="show[casting_mode]"', 'name="show[own_casting_source]"', 'name="show[casting_enabled]"')
+      expect(response.body).to include("Settings for #{plain_night.date_and_time.strftime('%A, %B %-d')} only.", "Switching keeps everyone who is cast on this date.")
+
+      patch manage_casting_show_settings_path(production, plain_night), params: { show: { own_casting_mode: "1", casting_mode: "act_based" } }
+      expect(response).to redirect_to(manage_casting_show_settings_path(production, plain_night))
+      expect(plain_night.reload.casting_mode).to eq("act_based")
+
+      # Off, the date uses the production's again
+      patch manage_casting_show_settings_path(production, plain_night), params: { show: { own_casting_mode: "0" } }
+      expect(plain_night.reload.casting_mode).to be_nil
+
+      patch manage_casting_show_settings_path(production, plain_night), params: { show: { own_casting_source: "1", casting_source: "manual" } }
+      expect(plain_night.reload.casting_source).to eq("manual")
+      patch manage_casting_show_settings_path(production, plain_night), params: { show: { own_casting_source: "0" } }
+      expect(plain_night.reload.casting_source).to be_nil
+
+      patch manage_casting_show_settings_path(production, plain_night), params: { show: { casting_enabled: "0" } }
+      expect(plain_night.reload.casting_enabled).to be(false)
     end
   end
 
@@ -186,7 +204,7 @@ RSpec.describe "Manage::Casting per-show casting-mode override", type: :request 
   end
 
   describe "saving the override" do
-    it "persists casting_mode from the casting settings modal (JSON PATCH)" do
+    it "persists casting_mode sent to the date as JSON" do
       patch manage_show_path(production, plain_night),
             params: { show: { casting_mode: "act_based" } }.to_json,
             headers: { "CONTENT_TYPE" => "application/json", "ACCEPT" => "application/json" }
@@ -331,11 +349,11 @@ RSpec.describe "Manage::Casting per-show casting-mode override", type: :request 
       expect(cast.find_by(assignable: performer).role).to eq(host)
     end
 
-    it "offers the casting-style select on the edit screen and saves it" do
-      get edit_manage_production_show_path(production, plain_night)
+    it "sends the edit screen's Casting section to the date's casting settings, and the date still takes a style" do
+      get edit_manage_production_show_path(production, plain_night, tab: "casting")
       expect(response).to have_http_status(:ok)
-      expect(response.body).to match(/Same as the production \((roles|acts)\)/)
-      expect(response.body).to include('name="show[casting_mode]"')
+      expect(response.body).to include(manage_casting_show_settings_path(production, plain_night))
+      expect(response.body).not_to include('name="show[casting_mode]"')
 
       patch manage_show_path(production, plain_night),
             params: { show: { casting_mode: "act_based", event_type: "show", date_and_time: plain_night.date_and_time.iso8601 } }

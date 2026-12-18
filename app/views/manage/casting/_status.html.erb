@@ -1,7 +1,6 @@
 <%# Where the production's casting stands, said once at the top of its
-    casting board: the "Not set up" panel with the way in, four ways in
-    with their counts when casting is enabled (Tim, 2026-12-19: only what
-    is useful, each with its link), or one line for "Off". The same three states the
+    casting board: the "Not set up" panel with the way in, the section's
+    action cards when casting is enabled, or one line for "Off". The same three states the
     production's page shows (CastingStatus). Locals: status, can_manage. %>
 <% production = status.production %>
 <% if status.state == :not_set_up && can_manage %>
@@ -13,28 +12,24 @@
           actions: [ { text: "Set it up", path: manage_casting_setup_path(production) } ] %>
   </div>
 <% elsif status.state == :on %>
-  <%# Casting is enabled: what it is made of, each a way in to change it. %>
+  <%# Casting is enabled: the ways in, on the action cards every section's
+      front page uses (shared/module_actions, and shared/section_tiles on
+      a phone), with Settings last. It was four boxes of its own until
+      2026-12-18 (Tim: "that is a brand new style"). %>
   <%
-    lineup = production.act_based?
     pooled = status.pool?
-    tiles = [
-      [ (lineup ? "Lineup" : "Roles"), status.roles_words, manage_casting_order_path(production) ],
-      [ "Talent pool", (pooled ? (status.pool_count.zero? ? "Nobody yet" : pluralize(status.pool_count, "person")) : "People are added by name"), manage_casting_talent_pool_path(production) ],
-      # Which dates are cast is a setting: someone who only reads sees the count
-      [ "Dates", status.dates_words, (manage_casting_settings_path(production, anchor: "dates") if can_manage) ],
-      [ "Availability", "Who can make which date", manage_org_availability_path ]
-    ]
+    actions = [
+      { icon: "queue-list", text: (production.act_based? ? "Lineup" : "Roles"), description: status.roles_words.upcase_first, path: manage_casting_order_path(production) },
+      { icon: "user-group", text: "Talent Pool", description: (pooled ? (status.pool_count.zero? ? "Nobody yet" : pluralize(status.pool_count, "person")) : "People are added by name"), path: manage_casting_talent_pool_path(production) },
+      { icon: "calendar", text: "Availability", description: "Who can make which date", path: manage_org_availability_path },
+      # Which dates are cast is a setting, so it is said on the way into settings
+      ({ icon: "cog", text: "Settings", description: status.dates_words, path: manage_casting_settings_path(production) } if can_manage)
+    ].compact
   %>
-  <nav aria-label="Casting for <%= production.name %>" class="grid grid-cols-2 gap-3 lg:grid-cols-4" data-casting-status="on">
-    <% tiles.each do |title, words, path| %>
-      <% inside = safe_join([ tag.span(title, class: "block text-[15px] font-semibold text-gray-900"), " ", tag.span(words, class: "block text-sm text-gray-600") ]) %>
-      <% if path %>
-        <%= link_to inside, path, class: "block rounded-lg border border-gray-300 bg-gray-50 px-3.5 py-3 hover:border-pink-300 hover:bg-white" %>
-      <% else %>
-        <div class="rounded-lg border border-gray-200 bg-gray-50 px-3.5 py-3"><%= inside %></div>
-      <% end %>
-    <% end %>
-  </nav>
+  <div data-casting-status="on">
+    <div class="sm:hidden"><%= render "shared/section_tiles", actions: actions %></div>
+    <div class="hidden sm:block"><%= render "shared/module_actions", actions: actions %></div>
+  </div>
 <% else %>
   <div class="bg-white border border-gray-200 rounded-lg px-5 py-4 mb-6 flex flex-wrap items-center justify-between gap-3" data-casting-status="<%= status.state %>">
     <div class="flex flex-wrap items-center gap-2 min-w-0">

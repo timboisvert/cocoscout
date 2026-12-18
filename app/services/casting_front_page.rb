@@ -46,12 +46,6 @@ class CastingFrontPage
         parts = mine.select { |one| one.assignable_type == "Person" }.group_by(&:assignable_id).transform_values { |all| ActAssignmentLabeler.labels(all, show: show).to_sentence }
         row = Row.new(show: show, parts: parts, filled: [ mine.size, total ].min, total: total, vacancy: vacancy,
                       people: mine.filter_map { |one| people[one.assignable_id] if one.assignable_type == "Person" }.uniq)
-        row.state = if past then :past
-        elsif vacancy then :replace
-        elsif !row.full? then :cast
-        elsif !show.casting_finalized? then :notify
-        else :done
-        end
         # Who can't make it, each with what they were cast in. On linked
         # dates the person stays cast; otherwise their spot is open.
         row.outs = vacancies[show.id].to_a.select { |one| one.vacated_by.is_a?(Person) }.group_by(&:vacated_by).map do |person, theirs|
@@ -59,6 +53,16 @@ class CastingFrontPage
         end
         # How many of the cast have not been notified, for the pill of a date that is cast
         row.waiting = (row.people.map(&:id) - notified[show.id].to_a).size
+        # "Not notified" is about people, as the date's own page counts
+        # them, and its Notify button shows on the same terms: a full cast
+        # everyone has heard about is done, finalized or not (Tim, 2026-12-18: the list said not notified, the cast page
+        # said everyone was).
+        row.state = if past then :past
+        elsif vacancy then :replace
+        elsif !row.full? then :cast
+        elsif row.waiting.positive? && !show.casting_finalized? then :notify
+        else :done
+        end
         row
       end
     end

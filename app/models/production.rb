@@ -244,11 +244,11 @@ class Production < ApplicationRecord
     if casting_event_matching == "manual"
       "A new date starts with casting off until you pick it."
     elsif (EventTypes.all - kinds).empty?
-      "Every new date starts with casting on."
+      "Every new date starts with casting enabled."
     else
       on = kinds.map { |kind| EventTypes.labels[kind].to_s.downcase.pluralize }
       off = (EventTypes.all - kinds).map { |kind| EventTypes.labels[kind].to_s.downcase.pluralize }
-      "New #{on.to_sentence} start with casting on. #{off.to_sentence.upcase_first} start with it off."
+      "New #{on.to_sentence} start with casting enabled. #{off.to_sentence.upcase_first} start without it."
     end
   end
 

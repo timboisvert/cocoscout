@@ -5,24 +5,11 @@ module Manage
     include TalentPoolAccess
     include RoleFillAnswer
 
-    before_action :set_production, except: [ :org_index ]
-    before_action :check_production_access, except: [ :org_index ]
+    before_action :set_production
+    before_action :check_production_access
     before_action :set_role, only: %i[edit update destroy]
-    before_action :ensure_user_is_manager, except: [ :org_index ]
+    before_action :ensure_user_is_manager
     helper_method :order_acts?, :order_path, :order_url_for
-
-    # Org-level roles index (moved from org_roles_controller)
-    def org_index
-      # Exclude third-party productions (no casting/roles), filtered by user access
-      @productions = Current.user.accessible_productions.castable
-                             .includes(:roles)
-                             .order(:name)
-      # With exactly one castable production the list is a one-row picker —
-      # go straight to that production's roles.
-      if @productions.one?
-        redirect_to manage_casting_order_path(@productions.first) and return
-      end
-    end
 
     # The production's running order, or its roles: every name edited where
     # it stands (role_editor_controller).
