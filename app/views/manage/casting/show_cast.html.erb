@@ -56,6 +56,9 @@
               <% if !editing %>
                 <h2 class="text-lg font-semibold text-gray-900"><%= @show.casting_finalized? ? "The cast is finalized" : "The cast so far" %></h2>
                 <p class="mx-auto mt-1 max-w-sm text-[15px] text-gray-600"><%= @board == :look ? (@show.casting_finalized? ? "Everyone cast has been notified." : "This date is still being cast.") : "Everyone cast has been notified. Press a name to read about them. To change who is cast, reopen casting, and notify the cast again when you are done." %></p>
+                <% if @board == :finalized %>
+                  <div class="mt-4 inline-block" data-reopen><%= render "shared/button", text: "Reopen casting", variant: "secondary", size: "medium", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "reopen-casting-#{@show.id}" } %></div>
+                <% end %>
               <% else %>
               <div data-casting-board-target="idleOpen">
                 <h2 class="text-lg font-semibold text-gray-900">Choose a spot to cast</h2>
@@ -85,3 +88,5 @@
     </div>
     <div class="relative z-[70]"><%= render "manage/casting_labels/sheets" unless @board == :look %></div>
 </div>
+<%# "Message the cast" in the date's menu opens this window; without it the item did nothing. %>
+<%= render "shared/compose_message_modal" unless @board == :look %>

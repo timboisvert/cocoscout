@@ -12,7 +12,6 @@
   <div class="min-w-0 flex-1">
     <h2 class="max-sm:hidden text-base font-semibold text-gray-900"><%= @show.date_and_time.strftime("%A, %B %-d, %Y") %></h2>
     <p class="text-[15px] text-gray-600"><%= [ @show.date_and_time.strftime("%-l:%M %p"), (@show.secondary_name.presence unless @show.secondary_name == @production.name), (@show.is_online ? "Online" : room) ].compact.join(" · ") %></p>
-    <% if @show.casting_finalized? %><span class="mt-1 inline-flex rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium text-green-800">Finalized</span><% end %>
     <% if @show.canceled %><span class="mt-1 inline-flex rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700">Canceled</span><% end %>
   </div>
   <% if @progress[:total].positive? %>
@@ -21,9 +20,8 @@
       <div class="h-1.5 w-full overflow-hidden rounded-full bg-gray-200"><div class="h-full rounded-full <%= @progress[:percentage] >= 100 ? 'bg-green-500' : 'bg-pink-500' %>" style="width: <%= [ @progress[:percentage], 100 ].min %>%"></div></div>
     </div>
   <% end %>
-  <% if @board == :finalized %>
-    <div class="max-lg:hidden flex-none"><%= render "shared/button", text: "Reopen casting", variant: "secondary", size: "medium", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "reopen-casting-#{@show.id}" } %></div>
-  <% end %>
+  <%# No button and no Finalized pill here: the box in the right column
+      says the cast is finalized, and Reopen casting is in it (Tim, 2026-12-18). %>
   <%# Linked dates: one small mark, checked while they keep one cast. It
       opens what it is linked with and the way to cast this date on its own
       (Tim, 2026-12-18: not a bar at the top, "it's so busy there"). %>

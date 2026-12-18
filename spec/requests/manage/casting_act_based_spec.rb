@@ -197,6 +197,14 @@ RSpec.describe "Manage::Casting act-based board", type: :request do
       # choose, and reopening is the one way back to changing it
       expect(response.body).to include("The cast is finalized", "Reopen casting", "Running order", "Intermission", 'data-label="Act 1 · Magic"')
       expect(response.body).not_to include("casting-board#choose", "Edit the order", "Take them out")
+      # Reopen casting is in the right-hand box, not in the bar at the top,
+      # which has no Finalized pill either (Tim, 2026-12-18)
+      page = Nokogiri::HTML(response.body)
+      expect(page.at_css("[data-reopen]").text.squish).to eq("Reopen casting")
+      expect(page.at_css("[data-board-bar]").text).not_to include("Reopen casting", "Finalized")
+      # "Message the cast" has its window on the page
+      expect(page.at_css("[data-board-bar]").text).to include("Message the cast")
+      expect(page.at_css("#compose-message-modal")).to be_present
 
       # The performer's page shows the night in order: numbered acts with
       # who's doing them, intermission as a divider
