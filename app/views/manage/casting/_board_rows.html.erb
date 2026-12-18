@@ -35,9 +35,11 @@
     </div>
   <% end %>
   <% calls = @show.own_call_times? ? CastCallTime.where(show_id: @show.id).pluck(:person_id, :minute).to_h : {} %>
-  <% (standing + lineup).each do |role| %>
+  <%# Show roles for the whole show first, then everything in its segment. %>
+  <% whole = segments.any? ? standing.reject { |role| segments.map(&:id).include?(role.order_segment_id) } : standing %>
+  <% (whole + (segments.any? ? @roles - whole : lineup)).each do |role| %>
     <% timed = role.timed?(show: @show) %>
-    <% if segments.any? && !role.standing? && role.order_segment_id != in_segment && (segment = segments.find { |one| one.id == role.order_segment_id }) %>
+    <% if segments.any? && !whole.include?(role) && role.order_segment_id != in_segment && (segment = segments.find { |one| one.id == role.order_segment_id }) %>
       <% in_segment = segment.id %>
       <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-gray-200 bg-gray-100 px-3.5 py-2 <%= fades %>" data-segment="<%= segment.id %>">
         <h3 class="text-[15px] font-semibold text-gray-900"><%= segment_names[segment.id] %></h3>

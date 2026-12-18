@@ -71,6 +71,12 @@ export default class extends Controller {
     document.getElementById("add_role_kind").value = params.kind
     document.getElementById("add_role_name").placeholder = params.example
     this.addWindowTarget.querySelector("[data-add-quantity]").hidden = params.kind !== "show_role"
+    // A show role covers the whole show unless a segment is chosen; an act is always in one.
+    const segment = document.getElementById("add_role_segment")
+    if (segment) {
+      segment.options[0].hidden = segment.options[0].disabled = params.kind !== "show_role"
+      segment.value = params.kind === "show_role" ? "" : segment.dataset.last
+    }
     this.showStep("details", params.title)
   }
 

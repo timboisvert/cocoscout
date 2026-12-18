@@ -75,7 +75,6 @@ RSpec.describe "A show inside a show, and times", type: :request do
     get manage_casting_show_order_path(production, show)
     expect(page.css("[data-row-times] input[type=time]").size).to eq(2)
     expect(page.at_css("[data-order-menu]").text.squish).to include("Use the production’s running order again")
-    expect(page.at_css("[data-order-menu]")&.text.to_s).not_to include("again")
   end
 
   it "keeps a spot for a show not chosen yet, and takes the show later" do

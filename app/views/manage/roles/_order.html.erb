@@ -15,9 +15,11 @@
   segmented = segments.any?
   one_timed = !segmented && (@show&.order_by_times? || false)
   groups = []
-  groups << [ nil, standing ] if standing.any?
+  # A show role covers the whole show unless it was put in a segment
+  whole = segmented ? standing.reject { |role| segments.map(&:id).include?(role.order_segment_id) } : standing
+  groups << [ nil, whole ] if whole.any?
   if segmented
-    segments.each_with_index { |segment, i| groups << [ segment, lineup.select { |role| role.order_segment_id == segment.id || (i == segments.size - 1 && !segments.map(&:id).include?(role.order_segment_id)) } ] }
+    segments.each_with_index { |segment, i| groups << [ segment, (@roles - whole).select { |role| role.order_segment_id == segment.id || (i == segments.size - 1 && !segments.map(&:id).include?(role.order_segment_id)) } ] }
   elsif lineup.any?
     groups << [ nil, lineup ]
   end
@@ -46,7 +48,7 @@
     <% end %>
     <h2 class="text-lg font-semibold text-gray-900"><%= @show ? "Only for #{@show.date_and_time.strftime('%A, %B %-d')}" : "Every date starts from this" %></h2>
     <p class="text-[15px] text-gray-600">
-      <% if @show %>What you change here stays with this date. <%= production.name %> and its other dates keep theirs.<% elsif acts %>A date copies it when the date is made, and can then change its own order without changing this one.<% else %>A date can have its own roles without changing these.<% end %>
+      <% if @show %>What you change here stays with this date. <%= production.name %> and its other dates keep theirs.<% elsif acts %>A change here reaches the coming dates that have nobody cast yet and no changes of their own. A date can change its own order without changing this one.<% else %>A date can have its own roles without changing these.<% end %>
     </p>
     <p class="mt-2 text-[15px] text-red-700 empty:hidden" data-role-editor-target="failed" role="alert"></p>
   </div>
@@ -158,7 +160,8 @@
                 items.unshift({ text: "Choose the show", path: manage_casting_show_order_path(production, @show, choose: role.id) }) if role.show_to_choose? && @show
                 items << { text: "Move up", data: { action: "reorderable#moveUp" } } unless i.zero? || sorted
                 items << { text: "Move down", data: { action: "reorderable#moveDown" } } unless i == rows.size - 1 || sorted
-                (segments - [ segment ]).each { |other| items << { text: "Move to #{segment_names[other.id]}", data: { action: "click->role-editor#moveTo", role_editor_segment_param: other.id } } } if segment
+                (segments - [ segment ]).each { |other| items << { text: "Move to #{segment_names[other.id]}", data: { action: "click->role-editor#moveTo", role_editor_segment_param: other.id } } } if segment || role.standing?
+                items << { text: "Cover the whole show", data: { action: "click->role-editor#moveTo", role_editor_segment_param: "" } } if segment && role.standing?
                 items << { text: "Add another like it", data: { action: "click->role-editor#addLike" } } if acts && !role.standing? && !role.break?
                 items << { text: "Add another with the same cast", data: { action: "click->role-editor#addLike", role_editor_cast_param: "1" } } if acts && !role.standing? && !role.break? && @cast_names&.key?(role.id)
                 items << { text: role.standing? ? "Make it an act" : "Make it a show role", data: { action: "click->role-editor#changeKind", role_editor_kind_param: role.standing? ? "performing" : "show_role" } } if acts && !role.break?

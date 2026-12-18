@@ -84,6 +84,29 @@ RSpec.describe "Running order segments", type: :request do
     expect(early.reload.own_times?).to be(false)
   end
 
+  # Tim, 2026-12-18: "A show role should be default cover the entire show,
+  # but you can select a segment to put it in."
+  it "has a show role cover the whole show, or only the segment it is put in" do
+    early, late = split_the_date
+    create(:show_person_role_assignment, show: show, role: act("Host"), assignable: ada)
+    expect(SpotTimes.night(show.reload, ada).parts.map { |part| part[:words] }).to eq([ nil ])
+
+    patch manage_update_casting_show_role_path(production, show, act("Host")), params: { role: { order_segment_id: late.id } }, xhr: true
+    expect(act("Host").order_segment_id).to eq(late.id)
+    expect(show.reload.available_roles.map(&:name)).to eq(%w[Magic Song Clown Host])
+    expect(SpotTimes.night(show, ada).parts.map { |part| [ part[:words], part[:shared] ] }).to eq([ [ "10:00 PM to 12:00 AM", true ] ])
+
+    get manage_casting_show_order_path(production, show)
+    row = page.at_css("[data-role-order] [data-role-id='#{act('Host').id}']")
+    expect(row.text).to include("Cover the whole show", "Move to Segment 1")
+    expect(row.at_css("span.text-pink-600")&.text.to_s.strip).to eq("") # still no number
+
+    patch manage_update_casting_show_role_path(production, show, act("Host")), params: { role: { order_segment_id: "" } }, xhr: true
+    expect(act("Host").order_segment_id).to be_nil
+    expect(show.reload.available_roles.map(&:name)).to eq(%w[Host Magic Song Clown])
+    expect(early.reload.roles.map(&:name)).to eq(%w[Magic Song])
+  end
+
   it "puts a show in a segment as a numbered spot, with the show's own time left alone" do
     guest = create(:show, production: other_production, date_and_time: night.change(hour: 20, min: 30), duration_minutes: 30)
     early, _late = split_the_date
@@ -121,6 +144,24 @@ RSpec.describe "Running order segments", type: :request do
     expect([ theirs.show_to_choose?, Role.lineup_numbers_for(show.available_roles.to_a)[theirs.id] ]).to eq([ true, 4 ])
     get manage_casting_show_order_path(production, show)
     expect(page.at_css("[data-role-order] [data-role-id='#{theirs.id}']").text).to include("To be chosen", "Choose the show")
+  end
+
+  # Tim, 2026-12-18: a date that "hasn't been cast yet ... doesn't show my
+  # new starting running order."
+  it "carries a change to the production's order to coming dates with nobody cast, and leaves the others" do
+    cast_date = create(:show, production: production, date_and_time: night + 1.day)
+    create(:show_person_role_assignment, show: cast_date, role: cast_date.available_roles.find_by!(name: "Magic"), assignable: ada)
+    own_date = create(:show, production: production, date_and_time: night + 2.days)
+    post manage_create_casting_show_role_path(production, own_date), params: { role: { name: "Juggling", category: "performing" } }, xhr: true
+    show
+
+    post manage_create_casting_role_path(production), params: { role: { name: "Finale", category: "performing" } }, xhr: true
+    post manage_casting_order_segments_path(production), params: { segment: { name: "Second half" } }
+
+    expect(show.reload.available_roles.map(&:name)).to eq(%w[Host Magic Song Clown Finale])
+    expect(show.order_segments.map(&:label)).to eq([ "Segment 1", "Second half" ])
+    expect(cast_date.reload.available_roles.map(&:name)).to eq(%w[Host Magic Song Clown])
+    expect(own_date.reload.available_roles.map(&:name)).to eq(%w[Host Magic Song Clown Juggling])
   end
 
   it "lets a production's order have segments by name, which a new date copies" do

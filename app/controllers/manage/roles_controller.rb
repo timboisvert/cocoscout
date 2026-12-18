@@ -9,6 +9,9 @@ module Manage
     before_action :check_production_access
     before_action :set_role, only: %i[edit update destroy]
     before_action :ensure_user_is_manager
+    # A change to the production's order reaches the coming dates that
+    # still had it and have nobody cast (Show.following_order_of).
+    around_action :carry_to_uncast_dates, only: %i[create update destroy reorder add_show add_segment update_segment remove_segment]
     helper_method :order_acts?, :order_path, :order_url_for
 
     # The production's running order, or its roles: every name edited where
@@ -128,6 +131,14 @@ module Manage
 
     private
 
+    def carry_to_uncast_dates
+      return yield if @show
+
+      following = Show.following_order_of(@production)
+      yield
+      following.each { |show| RunningOrderReset.new(show.reload).perform! } if response.successful? || response.redirect?
+    end
+
     # Whose segments these are, and what one holds: a production's has a name only.
     def segment_owner = @production
     def segment_fields(_given, first: false, upto: nil) = {}
@@ -147,8 +158,12 @@ module Manage
       role.ends_minute = SpotTimes.minute(sent[:ends_at]) if sent.key?(:ends_at)
       role.ends_minute = nil unless role.starts_minute
       # The segment it is put in or moved to
+      # A show role with no segment covers the whole show.
+      return unless sent.key?(:order_segment_id)
+
       wanted = sent[:order_segment_id]
-      return unless wanted.present? && !role.standing? && (segment = segment_owner.order_segments.find_by(id: wanted))
+      return role.order_segment = nil if wanted.blank? && role.standing?
+      return unless wanted.present? && (segment = segment_owner.order_segments.find_by(id: wanted))
 
       # Moved from another segment, it goes to the end of this one
       role.position = ordered_roles.maximum(:position).to_i + 1 if role.persisted? && role.order_segment_id != segment.id

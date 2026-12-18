@@ -1072,7 +1072,7 @@ class Show < ApplicationRecord
         standing: act_based? && role.standing?,
         # A spot the production keeps for a show: this date chooses which
         show_spot: (role[:show_spot] if act_based?),
-        order_segment: (segments[role.order_segment_id] unless role.standing?)
+        order_segment: segments[role.order_segment_id]
       )
 
       new_role.fill_like(role)
@@ -1108,9 +1108,26 @@ class Show < ApplicationRecord
   def running_order_matches_default?
     return true unless use_custom_roles?
 
-    signature = ->(roles) { roles.map { |r| [ r.category, r.name.to_s.downcase.strip, r.quantity, r.standing? ] } }
-    signature.call(custom_roles.sort_by { |r| [ r.position || 0, r.created_at ] }) ==
-      signature.call(production.roles.production_roles.to_a)
+    # A date that has set hours or times has an order of its own
+    return false if self[:order_by_times] || order_segments.any? { |segment| segment.starts_minute || segment.own_times? }
+
+    # Each spot, with which segment it is in (by the segment's place and name)
+    signature = ->(roles, segments) {
+      places = segments.each_with_index.to_h { |segment, index| [ segment.id, [ index, segment.name.to_s ] ] }
+      roles.map { |r| [ r.category, r.name.to_s.downcase.strip, r.quantity, r.standing?, r[:show_spot].present? && r.guest_show_id.nil?, places[r.order_segment_id] ] }
+    }
+    order_segments.map { |segment| segment.name.to_s } == production.order_segments.map { |segment| segment.name.to_s } &&
+      signature.call(custom_roles.sort_by { |r| [ r.position || 0, r.created_at ] }, order_segments.to_a) ==
+        signature.call(production.roles.production_roles.to_a, production.order_segments.to_a)
+  end
+
+  # Coming dates that still have the production's running order as it is
+  # now and nobody cast: the ones that take a change to it (Tim, 2026-12-18:
+  # a date that "hasn't been cast yet ... doesn't show my new starting
+  # running order"). A date with a cast, or an order of its own, keeps its own.
+  def self.following_order_of(production)
+    production.shows.where(date_and_time: Time.current..).where.missing(:show_person_role_assignments)
+              .includes(:order_segments, :custom_roles).select { |show| show.use_custom_roles? && show.running_order_matches_default? }
   end
 
   # Lazy path for shows that predate copy-at-creation (or whose production had

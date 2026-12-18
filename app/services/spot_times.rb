@@ -42,8 +42,9 @@ module SpotTimes
     unsaid = role.order_segment_id.nil? && role.show && role.show[:order_by_times].nil?
     return [ role.starts_minute, role.ends_minute ] if role.starts_minute && (role.show_spot? || role.timed? || unsaid)
 
+    # A show role put in a segment is needed for the segment's hours
     segment = role.order_segment
-    [ segment.starts_minute, segment.ends_minute ] if segment&.starts_minute && !segment.own_times? && !role.standing?
+    [ segment.starts_minute, segment.ends_minute ] if segment&.starts_minute && (role.standing? || !segment.own_times?)
   end
 
   # "8:15 to 8:45 PM", "8:15 PM", or nil. A spot that holds a show reads
@@ -72,7 +73,7 @@ module SpotTimes
     labels = ActAssignmentLabeler.labels(roles, show: show)
     spans = roles.to_h { |role| [ role, span(role) || [] ] }
     parts = roles.reject(&:break?).zip(labels).sort_by { |role, _| [ spans[role][0] ? 0 : 1, at(show, spans[role][0]) || show.date_and_time, role.position ] }
-                 .map { |role, label| { role: role, label: label, words: words(role), shared: (spans[role][0].present? && !role.show_spot? && role.order_segment.present? && !role.order_segment.own_times?) } }
+                 .map { |role, label| { role: role, label: label, words: words(role), shared: (spans[role][0].present? && !role.show_spot? && role.order_segment.present? && (role.standing? || !role.order_segment.own_times?)) } }
     own = (CastCallTime.find_by(show_id: show.id, person_id: person.id)&.minute if show.own_call_times?)
     call = own ? at(show, own) : (show.call_time if show.respond_to?(:call_time_enabled) && show.call_time_enabled)
     starts = roles.filter_map { |role| at(show, spans[role][0]) }
@@ -124,13 +125,14 @@ module SpotTimes
     segments = show.order_segments.reload.to_a
     return unless segments.any? || show.order_by_times?
 
-    standing, lineup = show.available_roles.reload.to_a.partition(&:standing?)
+    known = segments.map(&:id)
+    standing, lineup = show.available_roles.reload.to_a.partition { |role| role.standing? && !known.include?(role.order_segment_id) }
     by_time = ->(roles) {
-      timed, untimed = roles.partition { |role| role.guest_show_id || role.starts_minute }
-      timed.sort_by { |role| [ role.guest_show ? role.guest_show.date_and_time : at(show, role.starts_minute), role.position ] } + untimed
+      held, acts = roles.partition(&:standing?)
+      timed, untimed = acts.partition { |role| role.guest_show_id || role.starts_minute }
+      held + timed.sort_by { |role| [ role.guest_show ? role.guest_show.date_and_time : at(show, role.starts_minute), role.position ] } + untimed
     }
     ordered = if segments.any?
-      known = segments.map(&:id)
       stray = lineup.reject { |role| known.include?(role.order_segment_id) }
       stray.each { |role| role.update_columns(order_segment_id: segments.last.id) }
       segments.flat_map do |segment|

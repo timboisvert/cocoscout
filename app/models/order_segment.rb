@@ -6,7 +6,8 @@
 # segment's hours. A production's order has segments too, with names only;
 # a date copies them with the order, and hours and times are the date's.
 # An order has none until a second is wanted; then the first holds what was
-# there. Show roles (the host, a stage manager) are in no segment.
+# there. A show role (the host, a stage manager) covers the whole show
+# unless it is put in a segment (Tim, 2026-12-18).
 class OrderSegment < ApplicationRecord
   belongs_to :show, optional: true
   belongs_to :production, optional: true
@@ -36,8 +37,8 @@ class OrderSegment < ApplicationRecord
   def self.arrange!(roles, segments)
     return if segments.empty?
 
-    standing, lineup = roles.to_a.partition(&:standing?)
     known = segments.map(&:id)
+    standing, lineup = roles.to_a.partition { |role| role.standing? && !known.include?(role.order_segment_id) }
     lineup.reject { |role| known.include?(role.order_segment_id) }.each { |role| role.update_columns(order_segment_id: segments.last.id) }
     ordered = segments.flat_map { |segment| lineup.select { |role| role.order_segment_id == segment.id } }
     (standing + ordered).each_with_index { |role, index| role.update_columns(position: index) unless role.position == index }
