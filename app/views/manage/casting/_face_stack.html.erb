@@ -17,8 +17,12 @@
       <span class="flex opacity-60"><%= face_for(person, size: size) %></span><%= mark %>
     </span>
   <% end %>
-  <% row.people.each do |person| %>
-    <% if out.key?(person.id) %>
+  <% (row.stack || row.people).each do |person| %>
+    <% if person.is_a?(Role) %>
+      <%# A show in the order, in its place: its poster, and its name and time under the pointer. %>
+      <span class="-ml-2 -mt-1.5 flex rounded-lg ring-2 ring-white hover:z-10" data-front-show data-controller="tooltip"
+            data-tooltip-text="<%= [ person.name, (person.guest_show ? "a show" : "a show to be chosen"), SpotTimes.words(person) ].compact.join(' - ') %>"><%= show_tile_for(person, size: size) %></span>
+    <% elsif out.key?(person.id) %>
       <span class="relative -ml-2 -mt-1.5 flex rounded-lg ring-2 ring-amber-400 hover:z-10" data-front-out data-front-face data-controller="tooltip" data-tooltip-text="<%= words.call(person, row.parts[person.id]) %>"><%= face_for(person, size: size) %><%= mark %></span>
     <% else %>
       <span class="-ml-2 -mt-1.5 flex rounded-lg ring-2 ring-white hover:z-10" data-front-face data-controller="tooltip" data-tooltip-text="<%= [ person.name, row.parts[person.id].presence ].compact.join(' - ') %>"><%= face_for(person, size: size) %></span>

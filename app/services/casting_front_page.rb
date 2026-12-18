@@ -8,7 +8,7 @@ class CastingFrontPage
   # How many dates each list shows before "Show more"
   PAGE = 30
 
-  Row = Struct.new(:show, :filled, :total, :people, :parts, :vacancy, :outs, :waiting, :state, keyword_init: true) do
+  Row = Struct.new(:show, :filled, :total, :people, :parts, :vacancy, :outs, :waiting, :state, :stack, keyword_init: true) do
     def full? = total.positive? && filled >= total
     def pill = total.zero? ? "No roles yet" : (filled.zero? ? "Not cast" : (full? ? "Fully cast" : "#{filled} of #{total} cast"))
   end
@@ -46,6 +46,16 @@ class CastingFrontPage
         parts = mine.select { |one| one.assignable_type == "Person" }.group_by(&:assignable_id).transform_values { |all| ActAssignmentLabeler.labels(all, show: show).to_sentence }
         row = Row.new(show: show, parts: parts, filled: [ mine.size, total ].min, total: total, vacancy: vacancy,
                       people: mine.filter_map { |one| people[one.assignable_id] if one.assignable_type == "Person" }.uniq)
+        # The faces in order, with a show that sits in the order in its
+        # place among them (a Role that holds a show, chosen or not).
+        spots = show.available_roles.to_a.select(&:show_spot?)
+        row.stack = if spots.any?
+          place = ->(role) { [ role&.standing? ? 1 : 0, role&.position || 0 ] }
+          cast = mine.select { |one| one.assignable_type == "Person" }.filter_map { |one| [ place.call(one.role) + [ 0 ], people[one.assignable_id] ] if people[one.assignable_id] }
+          (cast + spots.map { |role| [ place.call(role) + [ 1 ], role ] }).sort_by(&:first).map(&:last).uniq
+        else
+          row.people
+        end
         # Who can't make it, each with what they were cast in. On linked
         # dates the person stays cast; otherwise their spot is open.
         row.outs = vacancies[show.id].to_a.select { |one| one.vacated_by.is_a?(Person) }.group_by(&:vacated_by).map do |person, theirs|

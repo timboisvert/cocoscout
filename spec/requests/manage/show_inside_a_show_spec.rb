@@ -163,6 +163,18 @@ RSpec.describe "A show inside a show, and times", type: :request do
     expect([ spot.show_spot?, spot.show_to_choose?, spot.intermission? ]).to eq([ true, true, false ])
   end
 
+  it "shows the show among the faces on the casting lists, in its place in the order" do
+    create(:show_person_role_assignment, show: show, role: magic, assignable: ada)
+    post manage_casting_show_order_add_show_path(production, show), params: { guest_show_id: guest.id }
+    post manage_casting_show_order_add_show_path(production, show), params: { guest_show_id: "later", starts_at: "21:00" }
+
+    get manage_casting_production_path(production)
+    stack = page.at_css("[data-face-stack]")
+    expect(stack.css("[data-front-face], [data-front-show]").map { |one| one["data-tooltip-text"] }).to eq(
+      [ "Ada Lark - Magic (Act 1)", "#{guest.display_name.presence || 'What A Year!'} - a show - 8:15 to 8:45 PM", "Show - a show to be chosen - 9:00 PM" ]
+    )
+  end
+
   it "notifies the smaller show's people once, with the cast" do
     create(:show_person_role_assignment, show: guest, role: create(:role, production: other_production, name: "Host"), assignable: bo)
     post manage_casting_show_order_add_show_path(production, show), params: { guest_show_id: guest.id }

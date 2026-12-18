@@ -236,6 +236,21 @@ module CastingHelper
     tag.span(initials, class: "#{classes} flex items-center justify-center bg-gray-200 font-bold text-gray-600", "aria-hidden": true)
   end
 
+  # A show that sits in a date's order, among the faces: its production's
+  # poster, or a dashed tile while no show is chosen. The size of a face.
+  def show_tile_for(role, size: 9)
+    classes = "#{FACE_SIZES.fetch(size)} flex-none rounded-lg"
+    poster = role.guest_show&.production&.safe_poster_variant(:small)
+    return image_tag(poster, alt: "", loading: "lazy", class: "#{classes} object-cover") if poster
+
+    look = role.guest_show ? "bg-pink-100 text-pink-700" : "border border-dashed border-gray-400 bg-white text-gray-600"
+    tag.span(class: "#{classes} flex items-center justify-center #{look}", "aria-hidden": true) do
+      tag.svg(class: "h-4 w-4", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 2) do
+        tag.path("stroke-linecap": "round", "stroke-linejoin": "round", d: "M4 6h16v12H4zM4 10h16M9 6v4M15 6v4")
+      end
+    end
+  end
+
   # The table's running total: every spot on its dates, and how many of the
   # filled ones were chosen on this table.
   def casting_table_tally(board)
