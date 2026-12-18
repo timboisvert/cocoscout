@@ -5,7 +5,7 @@ module Manage
   # production's (RolesController). A date that still uses the production's
   # gets a copy of it at the first change, with its cast kept.
   class DateOrdersController < Manage::RolesController
-    before_action :take_own_order, only: %i[create update destroy reorder add_show]
+    before_action :take_own_order, only: %i[create update destroy reorder add_show by_times]
     # Linked dates that keep one cast take the change to the roles too.
     after_action :reach_linked_dates, only: %i[create update destroy reorder reset add_show]
     helper_method :guest_show_choices
@@ -21,6 +21,15 @@ module Manage
       super
     end
 
+    # Numbered, or by times: the times replace the numbers, and the spots
+    # sort by when they start.
+    def by_times
+      @show.update!(order_by_times: params[:by_times] == "1")
+      keep_time_order
+      redirect_to order_path, status: :see_other,
+                  notice: (@show.order_by_times? ? "This #{helpers.front_kind(@show)} goes by times. Give each spot its time, and the order sorts itself." : "This #{helpers.front_kind(@show)} is numbered in the order you put it in.")
+    end
+
     # A spot that holds another show: a contracted show inside this one.
     # Nobody is cast in it here; its people and its pay stay its own.
     def add_show
@@ -30,10 +39,17 @@ module Manage
       @role = new_role(name: guest.display_name.presence || guest.production.name, category: Role::BREAK_CATEGORY, quantity: 1, guest_show: guest)
       return refuse unless @role.save
 
-      # In the order by its time, when the spots around it have times
-      later = ordered_roles.reload.to_a.find { |role| role != @role && !role.standing? && (at = SpotTimes.at(@show, role.starts_minute)) && at > guest.date_and_time }
-      order = ordered_roles.to_a - [ @role ]
-      order.insert(later ? order.index(later) : -1, @role).each_with_index { |role, index| role.update_columns(position: index) }
+      # Where it was put: first, or after a chosen spot (last when neither).
+      # An order by times sorts it in by its own time afterward.
+      order = ordered_roles.reload.to_a - [ @role ]
+      lineup = order.reject(&:standing?)
+      at = case params[:after].to_s
+      when "first" then lineup.first ? order.index(lineup.first) : -1
+      when /\A\d+\z/ then (found = order.index { |role| role.id == params[:after].to_i }) ? found + 1 : -1
+      else -1
+      end
+      order.insert(at, @role).each_with_index { |role, index| role.update_columns(position: index) }
+      keep_time_order
       redirect_to order_path, notice: "#{@role.name} is in this #{helpers.front_kind(@show)} at #{guest.date_and_time.strftime('%-l:%M %p')}.", status: :see_other
     end
 
@@ -43,6 +59,23 @@ module Manage
     end
 
     private
+
+    # Spots with a time, earliest first; the ones without keep their order
+    # after them. Show roles stay where they are, outside the order.
+    def keep_time_order
+      return unless @show&.order_by_times?
+
+      standing, lineup = @show.available_roles.reload.to_a.partition(&:standing?)
+      timed, untimed = lineup.partition { |role| role.guest_show_id || role.starts_minute }
+      timed = timed.sort_by { |role| [ role.guest_show ? role.guest_show.date_and_time : SpotTimes.at(@show, role.starts_minute), role.position ] }
+      (standing + timed + untimed).each_with_index { |role, index| role.update_columns(position: index) unless role.position == index }
+    end
+
+    # An order that goes by times is drawn in the order of its times.
+    def show_order
+      keep_time_order
+      super
+    end
 
     def reach_linked_dates
       LinkedCastSync.new(@show.reload).push! if response.successful? || response.redirect?

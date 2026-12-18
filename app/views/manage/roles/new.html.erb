@@ -36,5 +36,16 @@
       <%= number_field_tag "role[quantity]", 1, id: "add_role_quantity", min: 1, max: 100, required: true, inputmode: "numeric", class: input %>
     </div>
   </div>
+  <% if @show&.order_by_times? %>
+    <% time = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" %>
+    <fieldset class="mt-5" data-window-times>
+      <legend class="block text-sm font-medium text-gray-700">When it goes on</legend>
+      <div class="mt-1.5 flex flex-wrap items-end gap-3">
+        <div class="w-40"><label for="add_role_starts_at" class="block text-sm text-gray-600 mb-1">From about</label><%= time_field_tag "role[starts_at]", nil, id: "add_role_starts_at", class: time %></div>
+        <div class="w-40"><label for="add_role_ends_at" class="block text-sm text-gray-600 mb-1">To about</label><%= time_field_tag "role[ends_at]", nil, id: "add_role_ends_at", class: time %></div>
+      </div>
+      <p class="mt-1.5 text-sm text-gray-600">It takes its place in the order by this time, and whoever is cast in it sees it on their schedule.</p>
+    </fieldset>
+  <% end %>
   <div class="mt-5"><%= render "manage/roles/fill", role: @role, sheet: "add-role-sheet" %></div>
 <% end %>

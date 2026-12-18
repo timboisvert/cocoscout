@@ -153,6 +153,15 @@ module CastingHelper
     tag.svg(safe_join(parts), viewBox: "0 0 440 64", class: "block w-full", role: "group", "aria-label": "The past six months and the next three")
   end
 
+  # What a spot that holds another show is called: a contracted show, with
+  # whose it is when the contract says, or an existing show.
+  def guest_show_words(guest)
+    contract = guest.space_rental&.contract
+    return "Existing show from #{guest.production.name}" unless contract
+
+    contract.contractor_name.present? ? "Contracted show, with #{contract.contractor_name}" : "Contracted show"
+  end
+
   def board_pill(words, good: false)
     tag.span(words, class: "inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-[13px] font-medium #{good ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-700'}")
   end

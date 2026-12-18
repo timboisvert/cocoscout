@@ -19,6 +19,13 @@ export default class extends Controller {
     this.send(this.rowUrl(field), "PATCH", { [field.name]: field.value.trim() }, field)
   }
 
+  // When a spot goes on. An emptied time is saved as no time.
+  changeTime(event) {
+    const field = event.currentTarget
+    if (field.value === field.defaultValue) return
+    this.send(this.rowUrl(field), "PATCH", { [field.name]: field.value }, field)
+  }
+
   leave(event) { event.currentTarget.blur() }
 
   addIntermission() { this.send(this.createUrlValue, "POST", { "role[name]": "Intermission", "role[category]": "break" }) }

@@ -32,7 +32,7 @@ RSpec.describe "A show inside a show, and times", type: :request do
 
   it "puts a show in the order as a spot nobody is cast in" do
     get manage_casting_show_order_path(production, show)
-    expect(page.at_css("#guest-show-sheet").text.squish).to include("A show goes here", "What A Year!", "8:15 PM to 8:45 PM")
+    expect(page.at_css("#guest-show-sheet").text.squish).to include("Add an existing show", "What A Year!", "8:15 PM to 8:45 PM", "Where it goes in the running order")
 
     post manage_casting_show_order_add_show_path(production, show), params: { guest_show_id: guest.id }
     spot = show.reload.available_roles.find_by!(guest_show_id: guest.id)
@@ -46,12 +46,35 @@ RSpec.describe "A show inside a show, and times", type: :request do
     create(:show_person_role_assignment, show: guest, role: create(:role, production: other_production, name: "Host"), assignable: bo)
     get manage_casting_show_cast_path(production, show)
     row = page.at_css("[data-guest-show='#{guest.id}']").text.squish
-    expect(row).to include("A show of its own", "In it: Bo Finch.")
+    expect(row).to include("Existing show from What A Year!", "In it: Bo Finch.")
     expect(page.at_css("[data-role-heading='#{spot.id}']").text.squish).to include("8:15 to 8:45 PM")
 
     # A show that is not on during it cannot be placed
     elsewhere = create(:show, production: other_production, date_and_time: night + 3.days)
     expect { post manage_casting_show_order_add_show_path(production, show), params: { guest_show_id: elsewhere.id } }.not_to change(Role, :count)
+  end
+
+  it "goes where it is put: first, after a spot, or by its time" do
+    post manage_create_casting_show_role_path(production, show), params: { role: { name: "Clown", category: "performing" } }, xhr: true
+    patch manage_update_casting_show_role_path(production, show, magic), params: { role: { starts_at: "19:45", ends_at: "20:00" } }, xhr: true
+    patch manage_update_casting_show_role_path(production, show, act("Clown")), params: { role: { starts_at: "21:00", ends_at: "" } }, xhr: true
+
+    # Numbered, it goes where it is put
+    post manage_casting_show_order_add_show_path(production, show), params: { guest_show_id: guest.id, after: "first" }
+    expect(show.reload.available_roles.first.guest_show_id).to eq(guest.id)
+
+    # By times, the order sorts itself: 7:45, the 8:15 show, 9:00
+    post manage_casting_show_order_by_times_path(production, show), params: { by_times: 1 }
+    expect(show.reload.available_roles.map(&:name)).to eq([ "Magic", guest.display_name.presence || "What A Year!", "Clown" ])
+
+    # A time changed later moves its spot
+    patch manage_update_casting_show_role_path(production, show, act("Clown")), params: { role: { starts_at: "19:00" } }, xhr: true
+    expect(show.reload.available_roles.map(&:name).first).to eq("Clown")
+
+    get manage_casting_show_order_path(production, show)
+    expect(page.css("[data-row-times] input[type=time]").size).to eq(4)
+    expect(page.at_css("[data-order-menu]").text.squish).to include("Number it instead of using times", "Use the production’s running order again")
+    expect(page.at_css("[data-order-actions]")&.text.to_s).not_to include("again")
   end
 
   it "notifies the smaller show's people once, with the cast" do
@@ -69,6 +92,9 @@ RSpec.describe "A show inside a show, and times", type: :request do
     expect(SpotTimes.words(spot)).to eq("10:15 to 10:30 PM")
 
     create(:show_person_role_assignment, show: show, role: spot, assignable: ada)
+    get manage_casting_show_cast_path(production, show)
+    expect(page.at_css("[data-role-heading='#{spot.id}'] [data-spot-time]")).to be_nil # numbered: no times on the page
+    show.update!(order_by_times: true)
     get manage_casting_show_cast_path(production, show)
     expect(page.at_css("[data-role-heading='#{spot.id}'] [data-spot-time]").text).to eq("10:15 to 10:30 PM")
 

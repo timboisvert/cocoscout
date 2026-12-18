@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_18_060100) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_18_070000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -4817,6 +4817,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_060100) do
     t.text "content_note_text"
     t.boolean "place_to_be_announced", default: false, null: false
     t.boolean "sync_linked_casting"
+    t.boolean "order_by_times", default: false, null: false
     t.index ["casting_mode"], name: "index_shows_on_casting_mode"
     t.index ["casting_source"], name: "index_shows_on_casting_source"
     t.index ["course_offering_id"], name: "index_shows_on_course_offering_id"

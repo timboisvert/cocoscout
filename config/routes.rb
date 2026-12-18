@@ -1618,6 +1618,7 @@ Rails.application.routes.draw do
     post   "/casting/:production_id/:show_id/order/reorder", to: "date_orders#reorder", as: "reorder_casting_show_roles"
     post   "/casting/:production_id/:show_id/order/reset", to: "date_orders#reset", as: "reset_casting_show_order"
     post   "/casting/:production_id/:show_id/order/show", to: "date_orders#add_show", as: "casting_show_order_add_show"
+    post   "/casting/:production_id/:show_id/order/by_times", to: "date_orders#by_times", as: "casting_show_order_by_times"
     post   "/casting/:production_id/:show_id/order", to: "date_orders#create", as: "create_casting_show_role"
     get    "/casting/:production_id/:show_id/order/:id/edit", to: "date_orders#edit", as: "edit_casting_show_role"
     patch  "/casting/:production_id/:show_id/order/:id", to: "date_orders#update", as: "update_casting_show_role"
