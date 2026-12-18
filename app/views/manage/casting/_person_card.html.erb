@@ -23,14 +23,9 @@
         a pill by the name is never read as something about the casting. %>
     <% first = @person.first_name.presence || @person.name %>
     <div class="<%= section %>" data-card-availability>
-      <h3 class="text-base font-semibold text-gray-900">Availability for this <%= front_kind(@show) %></h3>
-      <div class="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-        <% if @choice.available? || @choice.unavailable? %>
-          <%= board_pill(@choice.available? ? "Available" : "Unavailable", good: @choice.available?) %>
-          <span class="text-[15px] text-gray-700"><%= first %> answered <%= @choice.available? ? "available" : "unavailable" %> for <%= @show.date_and_time.strftime("%A, %B %-d") %>.</span>
-        <% else %>
-          <span class="text-[15px] text-gray-700"><%= first %> has not answered whether they can make <%= @show.date_and_time.strftime("%A, %B %-d") %>.</span>
-        <% end %>
+      <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+        <h3 class="text-base font-semibold text-gray-900">Availability for this <%= front_kind(@show) %></h3>
+        <%= board_pill(@choice.available? ? "Available" : (@choice.unavailable? ? "Unavailable" : "No answer"), good: @choice.available?) %>
       </div>
       <% if @choice.note %><p class="mt-1.5 text-sm text-gray-600">Their note: “<%= @choice.note %>”</p><% end %>
       <% if @choice.busy %>
