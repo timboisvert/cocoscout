@@ -1,6 +1,6 @@
-<%# Casting's front page: four ways in, then the coming dates. To do is
-    every date that still wants something (someone to replace, spots to
-    fill, a cast to notify); Cast and notified is the rest. %>
+<%# Casting's front page: four ways in, then the coming dates in one list,
+    soonest first. A date that still wants something (someone to replace,
+    spots to fill, a cast to notify) says so on its own row. %>
 <%
   can = module_change?(:casting)
   tiles = [
@@ -49,12 +49,8 @@
   <% elsif @front.rows.empty? %>
     <div class="mt-5"><%= render "shared/empty_state", icon: "people", title: "Nothing to cast", body: "Coming dates with casting enabled show up here." %></div>
   <% else %>
-    <% if @front.to_do.any? %>
-      <%= list.call("To do", @front.to_do, count: pluralize(@front.to_do.size, "date")) %>
-    <% else %>
-      <p class="mt-5 rounded-xl border border-gray-200 bg-white px-4 py-4 text-[15px] text-gray-600">Nothing to do. Every coming date listed here is cast and notified.</p>
-    <% end %>
-    <%= list.call("Cast and notified", @front.done) if @front.done.any? %>
+    <%# One list, soonest first (Tim, 2026-12-18: "Just give one list, no ToDo"). Each row says what it still wants. %>
+    <%= list.call(nil, @front.rows) %>
   <% end %>
 
   <% if @front.more? %>

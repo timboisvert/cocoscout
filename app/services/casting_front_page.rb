@@ -1,9 +1,9 @@
 # frozen_string_literal: true
 
-# Casting's front page (Tim and Andie, 2026-12-16): the coming dates that
-# still want something from you under To do, then the ones that are cast
-# and notified. One row per date, across every production this person can
-# open, or one production when it is chosen.
+# Casting's front page: the coming dates in one list, soonest first, each
+# row saying what it still wants (Tim, 2026-12-18; they were split into To
+# do and Cast and notified). One row per date, across every production this
+# person can open, or one production when it is chosen.
 class CastingFrontPage
   # How many dates each list shows before "Show more"
   PAGE = 30
@@ -25,8 +25,6 @@ class CastingFrontPage
   # One date's row, for the Casting card on its own page
   def self.for_show(show) = new(Production.where(id: show.production_id), shows: [ show.id ]).rows.first
 
-  def to_do = rows.reject { |row| row.state == :done }
-  def done = rows.select { |row| row.state == :done }
   def more? = !@all && scope.count > PAGE
 
   def rows

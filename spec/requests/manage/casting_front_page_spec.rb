@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# Casting's front page: To do, then Cast and notified; and the offer to
+# Casting's front page: the coming dates in one list, soonest first; and the offer to
 # schedule a role that is really a shift in Staffing.
 RSpec.describe "Casting's front page", type: :request do
   let(:password) { "Password123!" }
@@ -21,7 +21,7 @@ RSpec.describe "Casting's front page", type: :request do
   def states = doc.css("[data-front-row]").to_h { |row| [ row["data-front-row"].to_i, row["data-state"] ] }
 
   describe "the lists" do
-    it "puts each coming date under To do or Cast and notified, by what it still wants" do
+    it "lists the coming dates in one list, soonest first, each saying what it still wants" do
       open_date = date(1)
       cast_only = date(2).tap { |show| show.show_person_role_assignments.create!(role: host, assignable: ada) }
       done = date(3).tap { |show| show.show_person_role_assignments.create!(role: host, assignable: ada); show.finalize_casting! }
@@ -37,15 +37,19 @@ RSpec.describe "Casting's front page", type: :request do
       expect(response).to have_http_status(:ok)
       expect(states).to eq(open_date.id => "cast", cast_only.id => "notify", done.id => "done", dropped.id => "replace")
 
-      to_do = doc.at_css("[data-casting-list='to-do']")
-      expect(to_do.text.squish).to include("To do", "3 dates", "Not cast", "Not notified", "Notify the cast", "Find a replacement")
+      # Tim, 2026-12-18: one list in date order, never To do and then the rest.
+      expect(doc.css("[data-casting-list]").size).to eq(1)
+      to_do = doc.at_css("[data-casting-list='dates']")
+      expect(to_do.css("[data-front-row]").map { |row| row["data-front-row"].to_i }).to eq([ open_date.id, cast_only.id, done.id, dropped.id ])
+      expect(to_do.at_css("h2")).to be_nil
+      expect(doc.text).not_to include("To do", "Cast and notified", "Nothing to do")
+      expect(to_do.text.squish).to include("Not cast", "Not notified", "Notify the cast", "Find a replacement")
       expect(to_do.at_css("[data-front-row='#{dropped.id}'] [data-front-out]")["data-tooltip-text"]).to eq("Ada Actor can’t make it - Host")
       # A date to notify or replace carries a dot on its menu; one to cast does not
       expect(doc.css("[data-front-row]").select { |row| row.at_css("[data-menu-alert]") }.map { |row| row["data-front-row"].to_i }).to eq([ cast_only.id, dropped.id ])
       expect(to_do.css("[data-front-row='#{cast_only.id}'] [data-menu-alert-item]").map { |dot| dot.parent.text.squish }.uniq).to eq([ "Notify the cast" ])
       expect(to_do.at_css("[data-front-row='#{cast_only.id}'] [data-front-face]")["data-tooltip-text"]).to eq("Ada Actor - Host")
       expect(to_do.at_css("[data-front-row='#{dropped.id}'] a[href='#{manage_casting_vacancy_path(production, RoleVacancy.last)}']")).to be_present
-      expect(doc.at_css("[data-casting-list='cast-and-notified']").css("[data-front-row]").map { |row| row["data-front-row"].to_i }).to eq([ done.id ])
       expect(doc.text).to include("Talent Pools", "Availability", "Casting Tables", "Lineups")
     end
 

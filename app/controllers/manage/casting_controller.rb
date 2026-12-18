@@ -29,8 +29,8 @@ module Manage
     end
 
     # A production's casting: where it stands, its whole-run cast when it
-    # has one, and its dates as Casting's front page lists them (To do,
-    # then Cast and notified). Canceled dates are left out.
+    # has one, and its dates as Casting's front page lists them, soonest
+    # first. Canceled dates are left out.
     def index
       @filter = params[:filter] || session[:casting_filter] || "upcoming"
       @filter = "upcoming" unless @filter == "past"
