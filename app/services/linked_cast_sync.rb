@@ -77,6 +77,14 @@ class LinkedCastSync
 
   # The target's roles become this date's: by name and place among the
   # same-named, as copying to linked dates always matched them.
+  # A time on this date, as the same point in a linked date that starts
+  # earlier or later (a 7:00 and a 9:30 of one night).
+  def later(minute, target)
+    return nil unless minute
+
+    (minute + ((target.date_and_time - @show.date_and_time) / 60).round) % 1440
+  end
+
   def match_roles(target, source_roles)
     return if !@show.use_custom_roles? && !target.use_custom_roles?
 
@@ -87,7 +95,17 @@ class LinkedCastSync
     source.each do |key, from|
       role = existing[key] || target.custom_roles.new(name: from.name, production: target.production)
       role.assign_attributes(position: from.position, quantity: from.quantity, category: from.category, standing: from.standing,
-                             starts_minute: from.starts_minute, ends_minute: from.ends_minute)
+                             starts_minute: later(from.starts_minute, target), ends_minute: later(from.ends_minute, target))
+      # A spot kept for a show stays one. The show itself only goes along
+      # when it is on during the linked date too; otherwise the linked date
+      # keeps the show it has, or the spot waits for one.
+      if from.show_spot?
+        fits = from.guest_show && from.guest_show.date_and_time >= target.date_and_time && from.guest_show.date_and_time < (target.ends_at || target.date_and_time + 6.hours)
+        role.guest_show = from.guest_show if fits
+        role.show_spot = Role::SHOW_SPOT_NAMES.keys.first unless role.guest_show
+      else
+        role.assign_attributes(guest_show: nil, show_spot: nil)
+      end
       role.fill_like(from)
       role.save!
     end

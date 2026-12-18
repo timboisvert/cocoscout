@@ -80,8 +80,12 @@ module SpotTimes
     moved.each_with_index do |role, index|
       length = (role.ends_minute - role.starts_minute) % 1440 if role.starts_minute && role.ends_minute
       start = places[index]
-      start = ends if ends && (start.nil? || at(show, start) < at(show, ends))
-      next ends = nil if start.nil? && role.update_columns(starts_minute: nil, ends_minute: nil)
+      # A place with no time stays without one, whatever ran before it
+      if start.nil?
+        role.update_columns(starts_minute: nil, ends_minute: nil)
+        next ends = nil
+      end
+      start = ends if ends && at(show, start) < at(show, ends)
 
       role.update_columns(starts_minute: start, ends_minute: (length ? (start + length) % 1440 : nil))
       ends = length ? role.ends_minute : nil

@@ -80,11 +80,11 @@ RSpec.describe "A show inside a show, and times", type: :request do
 
   it "keeps a spot for a show not chosen yet, and takes the show later" do
     post manage_casting_show_order_add_show_path(production, show), params: { guest_show_id: "later", starts_at: "20:15", ends_at: "20:45" }
-    spot = show.reload.available_roles.find_by!(name: "Show to be chosen")
+    spot = show.reload.available_roles.find_by!(name: "Show")
     expect([ spot.show_to_choose?, spot.break?, SpotTimes.words(spot) ]).to eq([ true, true, "8:15 to 8:45 PM" ])
 
     get manage_casting_show_cast_path(production, show)
-    expect(page.at_css("[data-guest-show='to-choose']").text.squish).to include("The show for this spot is not chosen yet.", "Choose the show")
+    expect(page.at_css("[data-guest-show='to-choose']").text.squish).to include("Show", "Choose a show")
 
     get manage_casting_show_order_path(production, show, choose: spot.id)
     expect(page.at_css("#guest-show-sheet").text.squish).to include("Choose the show", "What A Year!")
@@ -128,9 +128,33 @@ RSpec.describe "A show inside a show, and times", type: :request do
     post manage_reorder_casting_show_roles_path(production, show), params: { role_ids: [ act("Magic").id, act("Song").id, act("Clown").id ] }, xhr: true
     expect(show.reload.available_roles.map { |role| [ role.name, SpotTimes.words(role) ] }).to eq([ [ "Magic", "7:25 to 7:45 PM" ], [ "Song", "7:45 PM" ], [ "Clown", "8:00 PM" ] ])
 
+    # A spot with no time, after one with a length, stays without a time
+    post manage_create_casting_show_role_path(production, show), params: { role: { name: "Finale", category: "performing" } }, xhr: true
+    post manage_reorder_casting_show_roles_path(production, show), params: { role_ids: [ act("Song").id, act("Magic").id, act("Clown").id, act("Finale").id ] }, xhr: true
+    post manage_reorder_casting_show_roles_path(production, show), params: { role_ids: [ act("Song").id, act("Clown").id, act("Magic").id, act("Finale").id ] }, xhr: true
+    expect([ SpotTimes.words(act("Magic")), act("Finale").starts_minute ]).to eq([ "8:05 to 8:25 PM", nil ])
+    post manage_reorder_casting_show_roles_path(production, show), params: { role_ids: [ act("Magic").id, act("Song").id, act("Clown").id, act("Finale").id ] }, xhr: true
+    act("Finale").destroy!
+
     # Magic, 20 minutes long, moved to second: it starts at the second time, and Clown after it ends
     post manage_reorder_casting_show_roles_path(production, show), params: { role_ids: [ act("Song").id, act("Magic").id, act("Clown").id ] }, xhr: true
     expect(show.reload.available_roles.map { |role| [ role.name, SpotTimes.words(role) ] }).to eq([ [ "Song", "7:25 PM" ], [ "Magic", "7:45 to 8:05 PM" ], [ "Clown", "8:05 PM" ] ])
+  end
+
+  it "gives a linked date the same spots at its own times, and a show's spot stays one" do
+    second = create(:show, production: production, date_and_time: night + 2.hours, duration_minutes: 90)
+    linkage = EventLinkage.create!(production: production)
+    [ show, second ].each { |one| one.update!(event_linkage: linkage) }
+
+    patch manage_update_casting_show_role_path(production, show, magic), params: { role: { starts_at: "19:45", ends_at: "20:00" } }, xhr: true
+    post manage_casting_show_order_add_show_path(production, show), params: { guest_show_id: guest.id }
+    LinkedCastSync.new(show.reload).push!
+
+    theirs = second.reload.available_roles.index_by(&:name)
+    expect(SpotTimes.words(theirs["Magic"])).to eq("9:45 to 10:00 PM")
+    spot = theirs[guest.display_name.presence || "What A Year!"]
+    # The 8:15 show is not on during the 9:30 date, so its spot waits for one
+    expect([ spot.show_spot?, spot.show_to_choose?, spot.intermission? ]).to eq([ true, true, false ])
   end
 
   it "notifies the smaller show's people once, with the cast" do

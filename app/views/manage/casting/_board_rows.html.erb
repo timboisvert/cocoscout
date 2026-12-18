@@ -46,13 +46,17 @@
             <% if guest %>
               <span class="block text-gray-900"><%= guest_show_words(guest) %></span>
               <span class="block text-sm text-gray-600"><%= theirs.any? ? "In it: #{theirs.first(6).join(', ')}#{", and #{theirs.size - 6} more" if theirs.size > 6}." : "Its cast is set on the show itself." %></span>
+            <% elsif casting %>
+              <%# The same box an empty spot has, for a show instead of a person. %>
+              <%= link_to "Choose a show", manage_casting_show_order_path(@production, @show, choose: role.id), data: { choose_show: true },
+                    class: "block w-full text-left text-[15px] font-semibold lg:font-medium text-pink-600 lg:rounded-lg lg:border lg:border-dashed lg:border-gray-400 lg:px-3.5 lg:py-2 lg:hover:border-pink-500 lg:hover:bg-pink-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500" %>
             <% else %>
-              The show for this spot is not chosen yet.
+              <span class="text-gray-600">No show is chosen</span>
             <% end %>
           </span>
         </div>
-        <div class="flex-none"><%= render "shared/action_menu", id: "guest-#{role.id}", title: role.name, label: "Actions for #{role.name}", fixed: true, alert: guest.nil?,
-              items: [ (guest ? { text: "View #{front_kind(guest)}", path: manage_show_path(guest.production, guest) } : { text: "Choose the show", path: manage_casting_show_order_path(@production, @show, choose: role.id), alert: true }) ] %></div>
+        <div class="flex-none <%= 'w-11 lg:w-9' unless guest %>"><%= render "shared/action_menu", id: "guest-#{role.id}", title: role.name, label: "Actions for #{role.name}", fixed: true,
+              items: [ { text: "View #{front_kind(guest)}", path: manage_show_path(guest.production, guest) } ] if guest %></div>
       </div>
       <% next %>
     <% end %>

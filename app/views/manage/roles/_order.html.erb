@@ -72,7 +72,7 @@
             <% end %>
             <% if role.show_spot? %>
               <span class="min-w-0 flex-1 text-[15px] font-medium text-gray-900" data-guest-show="<%= role.guest_show_id || 'to-choose' %>"><%= role.name %><% if !timed && SpotTimes.words(role) %> <span class="font-normal text-gray-600">· <%= SpotTimes.words(role) %></span><% end %></span>
-              <span class="min-w-0 truncate rounded-full empty:hidden <%= role.guest_show? ? 'bg-pink-50 text-pink-800' : 'bg-amber-50 text-amber-800' %> px-2.5 py-0.5 text-[13px] font-medium"><%= role.guest_show? ? (role.guest_show.space_rental_id ? "Contracted show" : "Existing show") : ("Show to be chosen" unless role.name == Role::SHOW_SPOT_NAMES["later"]) %></span>
+              <span class="min-w-0 truncate rounded-full empty:hidden <%= role.guest_show? ? 'bg-pink-50 text-pink-800' : 'bg-amber-50 text-amber-800' %> px-2.5 py-0.5 text-[13px] font-medium"><%= role.guest_show? ? (role.guest_show.space_rental_id ? "Contracted show" : "Existing show") : "To be chosen" %></span>
             <% elsif role.break? %>
               <span class="min-w-0 flex-1 sm:w-80 sm:flex-none truncate text-sm font-medium text-gray-600"><%= role.name %></span>
             <% else %>
@@ -133,6 +133,8 @@
         <%= render "shared/button", text: acts ? "Add an act or show role" : "Add a role", icon: "plus", variant: "primary", size: "medium", type: :button, data: { action: "click->role-editor#openAdd" } %>
         <%= render "shared/button", text: "Add an intermission", variant: "secondary", size: "medium", type: :button, data: { action: "click->role-editor#addIntermission" } if acts %>
         <%= render "shared/button", text: "Add a show", variant: "secondary", size: "medium", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "guest-show-sheet" } if @show %>
+        <%# Back to the cast page, without hunting for the breadcrumb. %>
+        <% if @show %><span class="sm:ml-auto" data-order-done><%= link_to manage_casting_show_cast_path(production, @show) do %><%= render "shared/button", text: "Done editing", variant: "secondary", size: "medium" %><% end %></span><% end %>
       </div>
     </div>
   <% elsif @roles.empty? %>
