@@ -17,7 +17,7 @@ module Manage
 
     # One card at a time: each sends only its own fields.
     def update
-      given = params.fetch(:show, {}).permit(:casting_enabled, :own_casting_source, :casting_source, :own_casting_mode, :casting_mode)
+      given = params.fetch(:show, {}).permit(:casting_enabled, :own_casting_source, :casting_source, :own_casting_mode, :casting_mode, :sync_linked_casting)
       attrs = {}
       attrs[:casting_enabled] = given[:casting_enabled] == "1" if given.key?(:casting_enabled)
       if given.key?(:own_casting_source)
@@ -29,8 +29,15 @@ module Manage
         attrs[:casting_mode] = own ? given[:casting_mode] : nil
       end
 
+      # This date's own answer about keeping one cast with its linked dates
+      attrs[:sync_linked_casting] = given[:sync_linked_casting] == "1" if given.key?(:sync_linked_casting)
+      joins = attrs[:sync_linked_casting] && !@show.syncs_linked_casting?
+
       was_act_based = @show.act_based?
       if @show.update(attrs)
+        # Joining again is the one moment the linked dates take this date's
+        # roles and cast.
+        LinkedCastSync.new(@show).push! if joins
         # Roles to acts makes a role of several people one act per person;
         # acts to roles folds same-named runs into one role. The cast is kept.
         if !was_act_based && @show.act_based?
@@ -38,7 +45,8 @@ module Manage
         elsif was_act_based && @show.role_based?
           CastingModeConverter.to_roles_for_show!(@show)
         end
-        redirect_to manage_casting_show_settings_path(@production, @show), notice: "The settings for this date were updated.", status: :see_other
+        back = params[:return_to] == "cast" ? manage_casting_show_cast_path(@production, @show) : manage_casting_show_settings_path(@production, @show)
+        redirect_to back, notice: "The settings for this date were updated.", status: :see_other
       else
         redirect_to manage_casting_show_settings_path(@production, @show), alert: @show.errors.full_messages.to_sentence, status: :see_other
       end

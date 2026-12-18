@@ -24,6 +24,12 @@ module Manage
 
       @cast_members = @people.sort_by(&:name)
 
+      # The request that is out, and who a new one would go to
+      @availability_request = AvailabilityRequest.current_for(@production)
+      @can_request = Current.user.manager_for_production?(@production)
+      @not_answered = AvailabilityRequests.people_for(@production, @shows) if @can_request
+      @with_accounts = @people.count { |person| person.user_id.present? } if @can_request
+
       # Fetch all availabilities for these shows in one query
       # Use .map(&:id) on already-loaded array instead of .pluck which triggers another query
       show_ids = @shows.map(&:id)
@@ -76,6 +82,36 @@ module Manage
         cast_members: @cast_members,
         availabilities: @availabilities
       }
+    end
+
+    # Request availability: these dates, whoever has not answered them (or
+    # everyone), an answer by a day. It replaced sending a questionnaire.
+    def request_availability
+      return redirect_to(manage_casting_availability_path(@production), alert: "Only this production's managers can request availability.") unless Current.user.manager_for_production?(@production)
+
+      shows = @production.shows.where(canceled: false).where("date_and_time >= ?", Time.current).where(id: Array(params[:show_ids])).order(:date_and_time).to_a
+      reply_by = begin
+        Date.iso8601(params[:reply_by].to_s)
+      rescue ArgumentError
+        nil
+      end
+      made = AvailabilityRequests.create(production: @production, shows: shows, by: Current.user, reply_by: reply_by,
+                                         note: params[:note], everyone: params[:people] == "everyone")
+      if made.persisted?
+        count = made.person_ids.size
+        redirect_to manage_casting_availability_path(@production), notice: "Availability was requested from #{count} #{'person'.pluralize(count)}.", status: :see_other
+      else
+        redirect_to manage_casting_availability_path(@production, request: 1), alert: made.errors.full_messages.first || "Choose a day to answer by.", status: :see_other
+      end
+    end
+
+    def remind
+      return redirect_to(manage_casting_availability_path(@production), alert: "Only this production's managers can send a reminder.") unless Current.user.manager_for_production?(@production)
+
+      made = AvailabilityRequest.where(production: @production).find(params[:id])
+      count = AvailabilityRequests.remind(made)
+      redirect_to manage_casting_availability_path(@production), status: :see_other,
+                  notice: (count.positive? ? "A reminder was sent to #{count} #{'person'.pluralize(count)}." : "Everyone has answered.")
     end
 
     def org_index
@@ -199,6 +235,7 @@ module Manage
         role: role,
         assignable: person
       )
+      LinkedCastSync.new(show).push!
 
       render json: { success: true, assignment_id: assignment.id }
     rescue ActiveRecord::RecordInvalid => e

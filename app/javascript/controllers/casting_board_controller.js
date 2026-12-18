@@ -6,7 +6,7 @@ import { confirmDialog } from "controllers/lib/confirm_dialog"
 // on a phone). Press a name there to read about them. Every change is sent as
 // it's made, and the server's answer is the board drawn again.
 export default class extends Controller {
-  static targets = ["sync", "bar", "rows", "foot", "notify", "failed", "left", "card", "picker", "choosing", "filters", "people", "idle", "idleOpen", "idleDone", "start", "note", "moves", "task"]
+  static targets = ["bar", "rows", "foot", "notify", "failed", "left", "card", "picker", "choosing", "filters", "people", "idle", "idleOpen", "idleDone", "start", "note", "moves", "task"]
   static values = { chooseUrl: String, personUrl: String, assignUrl: String, guestUrl: String, replaceUrl: String, moveUrl: String, removeUrl: String }
 
   disconnect() { this.untip() }
@@ -305,7 +305,6 @@ export default class extends Controller {
     if (this.hasTaskTarget && data.task_html !== undefined) this.taskTarget.innerHTML = data.task_html
     this.rowsTarget.innerHTML = data.roles_html
     this.footTarget.innerHTML = data.foot_html
-    this.syncTarget.innerHTML = data.linkage_sync_html
     this.notifyTarget.innerHTML = data.notify_modal_html
     this.drawIdle()
     if (!was) return

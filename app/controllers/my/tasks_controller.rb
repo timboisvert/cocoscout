@@ -12,6 +12,7 @@ module My
       @people = service.people
 
       @open_availability_items = service.open_availability_items
+      @availability_requests = AvailabilityRequest.waiting_on(@open_availability_items.select { |item| item[:entity_type] == "Person" }.map { |item| item[:entity].id }.uniq)
       @answered_availability_items = service.answered_availability_items
       @open_signup_items = service.open_signup_items
       @answered_signup_items = service.answered_signup_items

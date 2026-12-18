@@ -5,6 +5,10 @@ export default class extends Controller {
 
     connect() {
         this.keyHandler = this.handleKeydown.bind(this)
+        // A sheet the page arrives with already open closes on Escape too
+        if (this.element.hasAttribute('data-sheet') && !this.element.classList.contains('hidden')) {
+            document.addEventListener('keydown', this.keyHandler)
+        }
     }
 
     disconnect() {

@@ -1568,6 +1568,8 @@ Rails.application.routes.draw do
 
     # Casting > Availability (new URL pattern: /manage/casting/:production_id/availability)
     get  "/casting/:production_id/availability", to: "casting_availability#index", as: "casting_availability"
+    post "/casting/:production_id/availability/request", to: "casting_availability#request_availability", as: "casting_availability_request"
+    post "/casting/:production_id/availability/requests/:id/remind", to: "casting_availability#remind", as: "casting_availability_remind"
     get  "/casting/:production_id/availability/:id/show_modal", to: "casting_availability#show_modal", as: "show_modal_casting_availability"
 
     # Casting > Roles

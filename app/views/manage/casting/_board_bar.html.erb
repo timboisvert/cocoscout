@@ -24,6 +24,21 @@
   <% if @board == :finalized %>
     <div class="max-lg:hidden flex-none"><%= render "shared/button", text: "Reopen casting", variant: "secondary", size: "medium", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "reopen-casting-#{@show.id}" } %></div>
   <% end %>
+  <%# Linked dates: one small mark, checked while they keep one cast. It
+      opens what it is linked with and the way to cast this date on its own
+      (Tim, 2026-12-18: not a bar at the top, "it's so busy there"). %>
+  <% linked = Array(@linked_shows) %>
+  <% if linked.any? %>
+    <% synced = LinkedCastSync.new(@show).syncing? %>
+    <button type="button" class="relative flex-none inline-flex h-9 w-9 items-center justify-center rounded-lg border border-gray-300 bg-white text-gray-700 cursor-pointer hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500"
+            aria-label="<%= synced ? "Linked dates keep one cast" : "Linked dates, this one cast on its own" %>" title="<%= synced ? "Linked dates keep one cast" : "Linked, and cast on its own" %>"
+            data-controller="modal" data-action="click->modal#open" data-modal-id="linked-dates-<%= @show.id %>" data-linked-mark="<%= synced ? 'synced' : 'own' %>">
+      <svg class="h-[18px] w-[18px]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13.19 8.688a4.5 4.5 0 0 1 1.242 7.244l-4.5 4.5a4.5 4.5 0 0 1-6.364-6.364l1.757-1.757m13.35-.622 1.757-1.757a4.5 4.5 0 0 0-6.364-6.364l-4.5 4.5a4.5 4.5 0 0 0 1.242 7.244"/></svg>
+      <% if synced %>
+        <span class="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-green-600 text-white ring-2 ring-white" aria-hidden="true"><svg class="h-2.5 w-2.5" fill="none" stroke="currentColor" stroke-width="3.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"/></svg></span>
+      <% end %>
+    </button>
+  <% end %>
   <% menu = [
        ({ text: "Edit this #{front_kind(@show)}’s #{@show.act_based? ? 'running order' : 'roles'}", path: manage_casting_show_order_path(@production, @show) } if @board == :cast),
        ({ text: "Message the cast", data: compose } if cast_people.any? && @board != :look),

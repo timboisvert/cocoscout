@@ -1,0 +1,41 @@
+<%# The window the link mark opens: the dates this one is linked with, and
+    whether this date keeps one cast with them or is cast on its own. %>
+<% linked = Array(@linked_shows) %>
+<% if linked.any? %>
+  <% synced = @show.syncs_linked_casting? %>
+  <% can = @board != :look %>
+  <%= render layout: "shared/sheet", locals: { id: "linked-dates-#{@show.id}", title: "Linked dates", footer: (can ? safe_join([
+        render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }),
+        render("shared/button", text: "Save", variant: "primary", size: "medium", type: :submit, form_id: "linked-dates-form-#{@show.id}") ]) : nil) } do %>
+    <p class="text-[15px] text-gray-700">This <%= front_kind(@show) %> is linked with:</p>
+    <div class="mt-3 rounded-xl border border-gray-200 divide-y divide-gray-200" data-linked-dates>
+      <% linked.each do |other| %>
+        <%= link_to manage_casting_show_cast_path(other.production, other), class: "flex items-center gap-3 px-4 py-3 hover:bg-gray-50" do %>
+          <span class="min-w-0 flex-1">
+            <span class="block text-[15px] font-medium text-gray-900"><%= other.date_and_time.strftime("%A, %B %-d") %></span>
+            <span class="block truncate text-sm text-gray-600"><%= [ other.date_and_time.strftime("%-l:%M %p"), other.secondary_name.presence ].compact.join(" · ") %></span>
+          </span>
+          <%= board_pill(other.syncs_linked_casting? && synced ? "Same cast" : "Cast on its own", good: other.syncs_linked_casting? && synced) %>
+        <% end %>
+      <% end %>
+    </div>
+    <% if can %>
+      <%= form_with url: manage_casting_show_settings_path(@production, @show), method: :patch, id: "linked-dates-form-#{@show.id}", class: "mt-5" do %>
+        <%= hidden_field_tag :return_to, "cast", id: nil %>
+        <div class="flex items-start gap-3">
+          <%= render "shared/toggle_switch", name: "show[sync_linked_casting]", checked: synced, hidden_false: true, id: "linked-sync-#{@show.id}", aria_label: "Keep this date’s cast the same as its linked dates" %>
+          <div class="min-w-0 text-sm">
+            <label for="linked-sync-<%= @show.id %>" class="block cursor-pointer font-semibold text-gray-900">Keep this date’s cast the same as its linked dates</label>
+            <% if synced %>
+              <p class="mt-0.5 text-gray-600">A change to the roles or the cast here changes the linked dates at once. Switch this off to cast this <%= front_kind(@show) %> on its own. Nobody is taken out of either.</p>
+            <% else %>
+              <p class="mt-0.5 text-gray-600">This <%= front_kind(@show) %> is cast on its own. Switching this on replaces the linked dates’ roles and cast with this date’s.</p>
+            <% end %>
+          </div>
+        </div>
+      <% end %>
+    <% elsif synced %>
+      <p class="mt-4 text-sm text-gray-600">They keep one cast.</p>
+    <% end %>
+  <% end %>
+<% end %>

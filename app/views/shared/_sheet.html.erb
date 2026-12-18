@@ -16,13 +16,14 @@
     footer optional HTML (usually shared/button calls); full-width buttons
            stacked on a phone, right-aligned in a row from sm up
     size   "md" (default), "lg" or "xl": the width from sm up
+    open   true when the page arrives with it already open
 %>
 <%
   id = local_assigns.fetch(:id)
   width = { "lg" => "sm:max-w-2xl", "xl" => "sm:max-w-4xl" }.fetch(local_assigns[:size].to_s, "sm:max-w-lg")
 %>
 <div id="<%= id %>"
-     class="hidden fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center sm:p-4"
+     class="<%= 'hidden ' unless local_assigns[:open] %>fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center sm:p-4"
      data-controller="modal" data-action="click->modal#closeOnBackdrop" data-sheet>
   <div class="bg-white w-full <%= width %> rounded-t-2xl sm:rounded-xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col"
        role="dialog" aria-modal="true" aria-labelledby="<%= id %>-title" data-action="click->modal#stopPropagation">

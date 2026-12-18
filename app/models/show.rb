@@ -360,6 +360,12 @@ class Show < ApplicationRecord
     event_linkage_id.present?
   end
 
+  # Whether this date keeps one cast with the dates it is linked to
+  # (LinkedCastSync): its own answer, else its production's.
+  def syncs_linked_casting?
+    sync_linked_casting.nil? ? production.sync_linked_casting? : sync_linked_casting
+  end
+
   # Get all other shows in the same linkage (excluding self)
   def linked_shows
     return Show.none unless linked?

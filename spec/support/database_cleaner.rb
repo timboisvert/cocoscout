@@ -267,4 +267,5 @@ def seed_content_templates
   VacancyTemplates.ensure!(overwrite: true)
   DateChangeTemplates.ensure!(overwrite: true)
   SalesTaxTemplates.ensure!(overwrite: true)
+  AvailabilityRequestTemplates.ensure!(overwrite: true)
 end

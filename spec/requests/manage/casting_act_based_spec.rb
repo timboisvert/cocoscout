@@ -322,7 +322,7 @@ RSpec.describe "Manage::Casting act-based board", type: :request do
       end
     end
 
-    describe "copying the cast to a linked show" do
+    describe "bringing a linked date into line with this one" do
       it "carries the show-role flag onto the linked show's lineup" do
         linkage = EventLinkage.create!(production: production)
         show.update!(event_linkage: linkage, use_custom_roles: true)

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_18_030000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_18_050000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -414,6 +414,22 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_030000) do
     t.index ["audition_request_id"], name: "index_auditions_on_audition_request_id"
     t.index ["audition_session_id"], name: "index_auditions_on_audition_session_id"
     t.index ["auditionable_type", "auditionable_id"], name: "index_auditions_on_auditionable"
+  end
+
+  create_table "availability_requests", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "production_id", null: false
+    t.bigint "requested_by_id"
+    t.date "reply_by", null: false
+    t.text "note"
+    t.jsonb "show_ids", default: [], null: false
+    t.jsonb "person_ids", default: [], null: false
+    t.datetime "reminded_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_id"], name: "index_availability_requests_on_organization_id"
+    t.index ["production_id"], name: "index_availability_requests_on_production_id"
+    t.index ["requested_by_id"], name: "index_availability_requests_on_requested_by_id"
   end
 
   create_table "balance_top_ups", force: :cascade do |t|
@@ -3678,6 +3694,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_030000) do
     t.text "content_note_text"
     t.boolean "next_steps", default: false, null: false
     t.string "cast_for", default: "date", null: false
+    t.boolean "sync_linked_casting", default: true, null: false
     t.index ["agreement_template_id"], name: "index_productions_on_agreement_template_id"
     t.index ["archived_at"], name: "index_productions_on_archived_at"
     t.index ["casting_mode"], name: "index_productions_on_casting_mode"
@@ -4783,6 +4800,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_030000) do
     t.jsonb "content_note_keys", default: [], null: false
     t.text "content_note_text"
     t.boolean "place_to_be_announced", default: false, null: false
+    t.boolean "sync_linked_casting"
     t.index ["casting_mode"], name: "index_shows_on_casting_mode"
     t.index ["casting_source"], name: "index_shows_on_casting_source"
     t.index ["course_offering_id"], name: "index_shows_on_course_offering_id"
@@ -7030,6 +7048,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_030000) do
   add_foreign_key "audition_wizard_states", "users"
   add_foreign_key "auditions", "audition_requests"
   add_foreign_key "auditions", "audition_sessions"
+  add_foreign_key "availability_requests", "organizations"
+  add_foreign_key "availability_requests", "productions"
+  add_foreign_key "availability_requests", "users", column: "requested_by_id"
   add_foreign_key "balance_top_ups", "organizations"
   add_foreign_key "balance_top_ups", "users", column: "requested_by_id", on_delete: :nullify
   add_foreign_key "balance_withdrawals", "organizations"

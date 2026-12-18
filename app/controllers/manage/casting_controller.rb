@@ -345,61 +345,14 @@ module Manage
       end
     end
 
+    # Make the linked dates match this one (LinkedCastSync). The cast page
+    # does it by itself after every change; this is the same step by hand.
     def copy_cast_to_linked
-      unless @show.linked?
-        redirect_to manage_casting_show_cast_path(@production, @show),
-                    alert: "This event is not linked to any other events."
-        return
-      end
-
-      linked_shows = @show.linked_shows.to_a
-      if linked_shows.empty?
-        redirect_to manage_casting_show_cast_path(@production, @show),
-                    alert: "No linked events found."
-        return
-      end
-
-      # Get source show's roles and assignments
-      source_roles = @show.available_roles.to_a
-      source_assignments = @show.show_person_role_assignments.includes(:role).to_a
-      source_using_custom = @show.use_custom_roles?
-
-      copied_count = 0
-
-      ActiveRecord::Base.transaction do
-        linked_shows.each do |target_show|
-          # First, sync roles
-          sync_roles_to_show(target_show, source_roles, source_using_custom)
-
-          # Get target show's roles by name (after syncing)
-          target_roles = target_show.available_roles.reload.index_by(&:name)
-
-          # Clear existing assignments on target show
-          target_show.show_person_role_assignments.destroy_all
-
-          # Copy assignments from source to target
-          source_assignments.each do |source_assignment|
-            source_role_name = source_assignment.role&.name
-            next unless source_role_name
-
-            target_role = target_roles[source_role_name]
-            if target_role
-              target_show.show_person_role_assignments.create!(
-                role: target_role,
-                assignable_type: source_assignment.assignable_type,
-                assignable_id: source_assignment.assignable_id
-              )
-              copied_count += 1
-            end
-          end
-        end
-      end
-
+      reached = LinkedCastSync.new(@show).push!
       redirect_to manage_casting_show_cast_path(@production, @show),
-                  notice: "Roles and cast successfully synced to #{linked_shows.count} linked #{'event'.pluralize(linked_shows.count)}."
+                  (reached.positive? ? { notice: "The linked dates have this date’s roles and cast." } : { alert: "This date is cast on its own, so nothing was copied." })
     rescue ActiveRecord::RecordInvalid => e
-      redirect_to manage_casting_show_cast_path(@production, @show),
-                  alert: "Failed to sync: #{e.message}"
+      redirect_to manage_casting_show_cast_path(@production, @show), alert: "The linked dates could not be changed: #{e.message}"
     end
 
     private
@@ -428,19 +381,22 @@ module Manage
       @notified_keys = @show.notified_assignable_keys
       @progress = @show.casting_progress
       @linked_shows ||= @show.linked? ? @show.linked_shows.to_a : []
-      @sync_info = build_linkage_sync_info(@show, @linked_shows) if @show.linked?
-      @can_finalize = @progress[:percentage] == 100 && (@sync_info.nil? || @sync_info[:all_in_sync])
+      # Linked dates that keep one cast are in step by themselves, and one
+      # cast on its own is meant to differ, so neither holds finalizing back.
+      @can_finalize = @progress[:percentage] == 100
       @cast_email_draft = EmailDraft.new(title: default_cast_email_subject, body: default_cast_email_body)
       @removed_email_draft = EmailDraft.new(title: default_removed_email_subject, body: default_removed_email_body)
     end
 
     # The board's pieces, drawn again after a change.
     def render_board(**more)
+      # Linked dates that keep one cast take this change with it.
+      LinkedCastSync.new(@show).push!
       load_board
       draw = ->(partial) { render_to_string(partial: "manage/casting/#{partial}", formats: [ :html ]) }
       render json: {
         bar_html: draw.call("board_bar"), task_html: draw.call("board_task"), roles_html: draw.call("board_rows"), foot_html: draw.call("board_foot"),
-        linkage_sync_html: draw.call("linkage_sync_bar_content"), notify_modal_html: draw.call("notify_modal"),
+        notify_modal_html: draw.call("notify_modal"),
         can_finalize: @can_finalize,
         progress: { assignment_count: @progress[:filled], role_count: @progress[:total], percentage: @progress[:percentage] }, **more
       }
@@ -508,55 +464,6 @@ module Manage
     end
 
     # Sync roles from source to target show
-    def sync_roles_to_show(target_show, source_roles, source_using_custom)
-      # If source uses production roles and target also uses production roles, they're already in sync
-      if !source_using_custom && !target_show.use_custom_roles?
-        return
-      end
-
-      # Target needs to use custom roles to match source
-      target_show.update!(use_custom_roles: true)
-
-      # Match roles by match_key (name + ordinal among same-named roles) so an
-      # act-based lineup that repeats "Magic" syncs each occurrence to its own.
-      existing_roles = Role.match_keys_for(target_show.custom_roles.reload)
-      source_by_key = Role.match_keys_for(source_roles)
-
-      # Remove custom roles that don't exist in source (and their assignments)
-      existing_roles.each do |key, role|
-        unless source_by_key.key?(key)
-          role.destroy!
-        end
-      end
-
-      # Add or update roles to match source
-      source_by_key.each do |key, source_role|
-        target_role = existing_roles[key]
-        if target_role
-          # Update existing role to match source (including quantity and category)
-          target_role.fill_like(source_role)
-          target_role.update!(
-            position: source_role.position,
-            quantity: source_role.quantity,
-            category: source_role.category,
-            standing: source_role.standing
-          )
-        else
-          # Create new role with all attributes from source
-          new_role = target_show.custom_roles.new(
-            name: source_role.name,
-            position: source_role.position,
-            quantity: source_role.quantity,
-            category: source_role.category,
-            standing: source_role.standing,
-            production: target_show.production
-          )
-          new_role.fill_like(source_role)
-          new_role.save!
-        end
-      end
-    end
-
     def set_production
       unless Current.organization
         redirect_to select_organization_path, alert: "Please select an organization first."
@@ -580,18 +487,16 @@ module Manage
     end
 
     # Lock the show once it's fully cast and everyone (non-guest) is notified.
-    # For linked events, only locks when in sync, and finalizes the group together
+    # Linked dates that keep one cast are finalized together
     # (notifying any still-unnotified members on the linked shows first).
     # Returns true if it locked.
     def autolock_if_complete!(cast_subject:, cast_body:, removed_subject:, removed_body:)
       return false unless @show.fully_cast? && all_notifiable_notified?(@show)
 
       shows_to_lock = [ @show ]
-      if @show.linked?
-        linked = @show.linked_shows.to_a
-        return false unless build_linkage_sync_info(@show, linked)[:all_in_sync]
-        shows_to_lock += linked.reject(&:casting_finalized?)
-      end
+      # The linked dates that keep one cast with this one go with it; a
+      # date cast on its own is finalized from its own page.
+      shows_to_lock += LinkedCastSync.new(@show).peers.reject(&:casting_finalized?)
 
       # Notify anyone still unnotified across the group (e.g. linked siblings), then lock.
       deliver_cast_notifications(
@@ -861,71 +766,6 @@ module Manage
     # effective mode wins (it may override the production's).
     def casting_unit_word
       (@show || @production)&.act_based? ? "act" : "role"
-    end
-
-    # Build sync info comparing this show's cast with linked shows
-    def build_linkage_sync_info(show, linked_shows)
-      current_roles = show.available_roles.pluck(:id, :name).to_h
-      # What a role is, for comparing two lineups: its name, how many, its kind, and who can fill it
-      signatures = ->(event) { event.available_roles.includes(:role_eligibilities, :role_casting_labels).map { |r| [ r.name, r.quantity, r.category, r.standing, r.fill_key ].join("|") }.sort }
-      current_role_signatures = signatures.call(show)
-
-      sync_info = {
-        all_in_sync: true,
-        roles_match: true,
-        casts_match: true,
-        linked_shows_info: [],
-        current_role_names: current_roles.values.sort
-      }
-
-      linked_shows.each do |linked_show|
-        linked_roles = linked_show.available_roles.pluck(:id, :name).to_h
-        linked_role_signatures = signatures.call(linked_show)
-
-        # Check if roles match (by name, quantity, kind, and who can fill them)
-        roles_match = current_role_signatures == linked_role_signatures
-
-        # Check if casts match (comparing assignable keys, normalized by role name)
-        # Build a map of role_name => [assignable_key, ...] for comparison
-        current_cast_by_role = {}
-        show.show_person_role_assignments.each do |a|
-          role_name = current_roles[a.role_id]
-          next unless role_name
-          current_cast_by_role[role_name] ||= []
-          current_cast_by_role[role_name] << "#{a.assignable_type}_#{a.assignable_id}"
-        end
-
-        linked_cast_by_role = {}
-        linked_show.show_person_role_assignments.each do |a|
-          role_name = linked_roles[a.role_id]
-          next unless role_name
-          linked_cast_by_role[role_name] ||= []
-          linked_cast_by_role[role_name] << "#{a.assignable_type}_#{a.assignable_id}"
-        end
-
-        # Normalize for comparison (sort the arrays)
-        current_cast_by_role.transform_values!(&:sort)
-        linked_cast_by_role.transform_values!(&:sort)
-
-        casts_match = current_cast_by_role == linked_cast_by_role
-
-        show_info = {
-          show: linked_show,
-          roles_match: roles_match,
-          casts_match: casts_match,
-          in_sync: roles_match && casts_match,
-          role_names: linked_roles.values.sort,
-          cast_count: linked_show.show_person_role_assignments.count,
-          fully_cast: linked_show.fully_cast?
-        }
-
-        sync_info[:linked_shows_info] << show_info
-        sync_info[:all_in_sync] = false unless show_info[:in_sync]
-        sync_info[:roles_match] = false unless roles_match
-        sync_info[:casts_match] = false unless casts_match
-      end
-
-      sync_info
     end
   end
 end

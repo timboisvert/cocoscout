@@ -6,6 +6,8 @@ module Manage
   # gets a copy of it at the first change, with its cast kept.
   class DateOrdersController < Manage::RolesController
     before_action :take_own_order, only: %i[create update destroy reorder]
+    # Linked dates that keep one cast take the change to the roles too.
+    after_action :reach_linked_dates, only: %i[create update destroy reorder reset]
 
     # A role can't hold fewer people than are cast in it.
     def update
@@ -24,6 +26,10 @@ module Manage
     end
 
     private
+
+    def reach_linked_dates
+      LinkedCastSync.new(@show.reload).push! if response.successful? || response.redirect?
+    end
 
     # Runs before every action here: production, access, then the date.
     def set_production

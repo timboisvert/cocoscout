@@ -9,9 +9,21 @@
     ],
     text: "Availability",
     links: [
-      { text: "Request Availability", path: manage_contacts_questionnaires_path, icon: "clipboard" }
+      (@selected_production ? { text: "Request Availability", path: manage_casting_availability_path(@selected_production, request: 1), icon: "clipboard" }
+                            : { text: "Request Availability", path: "#", icon: "clipboard", data: { controller: "modal", action: "click->modal#open", modal_id: "request-availability-for" } })
     ]
   } %>
+
+  <% unless @selected_production %>
+    <%= render layout: "shared/sheet", locals: { id: "request-availability-for", title: "Request availability" } do %>
+      <p class="text-[15px] text-gray-700">Choose the production to request availability for.</p>
+      <div class="mt-3 rounded-xl border border-gray-200 divide-y divide-gray-200">
+        <% @all_productions.each do |production| %>
+          <%= link_to production.name, manage_casting_availability_path(production, request: 1), class: "block px-4 py-3 text-[15px] font-medium text-gray-900 hover:bg-gray-50" %>
+        <% end %>
+      </div>
+    <% end %>
+  <% end %>
 
   <%# Filter bar — same construction as the other org-level lists %>
   <%= render "shared/filters/filter_bar", filter_groups: [

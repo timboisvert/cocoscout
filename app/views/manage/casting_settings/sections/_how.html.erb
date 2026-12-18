@@ -54,4 +54,23 @@
     <% end %>
   </div>
 <% end %>
+<div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="linked">
+  <div class="px-6 py-4 border-b border-gray-200">
+    <h2 class="text-lg font-semibold text-gray-900">Linked dates</h2>
+    <p class="text-sm text-gray-600 mt-1">Dates you link, such as two performances of one night, can keep one cast.</p>
+  </div>
+  <%= form_with url: manage_update_casting_settings_path(@production), method: :patch, local: true, data: { turbo_action: "replace" } do %>
+    <div class="px-6 py-4 flex items-start gap-3">
+      <%= render "shared/toggle_switch", name: "production[sync_linked_casting]", checked: @production.sync_linked_casting?,
+            hidden_false: true, aria_label: "Keep the cast the same on linked dates" %>
+      <div class="text-sm min-w-0">
+        <p class="font-semibold text-gray-900">Keep the cast the same on linked dates</p>
+        <p class="text-gray-600 mt-0.5">A change to the roles or the cast of one date changes the dates linked to it at once. Any one date can be cast on its own from its cast page.</p>
+      </div>
+    </div>
+    <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+      <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+    </div>
+  <% end %>
+</div>
 <% end %>

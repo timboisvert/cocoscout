@@ -9,7 +9,7 @@
     ],
     text: @production.name,
     links: [
-      { text: "Questionnaires", path: manage_contacts_questionnaires_path, icon: "clipboard-list" },
+      *([ { text: "Request Availability", path: manage_casting_availability_path(@production, request: 1), icon: "clipboard" } ] if current_user_can_manage?(@production) && @production.castable?),
       # Settings is the last action card when casting is enabled
       *([ { text: "Casting Settings", path: manage_casting_settings_path(@production), icon: "cog", variant: "secondary" } ] if current_user_can_manage?(@production) && @casting_status.state != :on)
     ]
