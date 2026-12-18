@@ -176,7 +176,7 @@ RSpec.describe "A show inside a show, and times", type: :request do
     get manage_casting_production_path(production)
     stack = page.at_css("[data-face-stack]")
     expect(stack.css("[data-front-face], [data-front-show]").map { |one| one["data-tooltip-text"] }).to eq(
-      [ "Ada Lark - Magic (Act 1)", "#{guest.display_name.presence || 'What A Year!'} - a show - 8:15 to 8:45 PM", "Show - a show to be chosen - 9:00 PM" ]
+      [ "Ada Lark - Magic (Act 1)", "#{guest.display_name.presence || 'What A Year!'} - a show - 8:15 to 8:45 PM" ] # a spot nobody has chosen a show for is not drawn, like a spot nobody is cast in
     )
   end
 
