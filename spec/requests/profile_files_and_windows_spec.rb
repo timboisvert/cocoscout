@@ -95,7 +95,7 @@ RSpec.describe "My Profile's headshots, résumés, and windows", type: :request 
 
       rows = page.css("#resumes [data-resume-row]")
       expect(rows.map { |row| row.at_css("[data-row-title]").text }).to eq([ "Performance résumé", "Commercial résumé" ])
-      expect(rows.first.text.squish).to include("The one Download résumé gives")
+      expect(rows.first.text.squish).to include("The one View résumé gives")
       expect(items("resume-#{first.id}-actions")).to eq([ "Rename", "Remove résumé" ])
       expect(items("resume-#{second.id}-actions")).to eq([ "Move to the top", "Rename", "Remove résumé" ])
       expect(page.css("#resumes form form")).to be_empty

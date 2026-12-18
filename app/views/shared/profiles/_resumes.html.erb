@@ -12,7 +12,7 @@
   form_url = update_profile_path(entity)
   input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
   label_class = "block text-sm font-medium text-gray-700 mb-1"
-  # The order the public profile reads them in: its Download résumé button gives the first.
+  # The order the public profile reads them in: its View résumé button gives the first.
   resumes = entity.profile_resumes.select { |resume| resume.persisted? && resume.file.attached? }.sort_by { |resume| [ resume.is_primary ? 0 : 1, resume.position, resume.id ] }
 %>
 <div id="resumes" class="mb-6" data-controller="profile-section profile-resumes">
@@ -36,11 +36,11 @@
       </div>
       <p class="text-sm text-gray-600" data-made-resume-where>
         <% if made.enough? %>
-          On your public profile, Download résumé gives the first file below. With no file, it gives this one.
+          On your public profile, View résumé gives the first file below. With no file, it gives this one.
         <% elsif resumes.any? %>
-          On your public profile, Download résumé gives the first file below.
+          On your public profile, View résumé gives the first file below.
         <% else %>
-          Download résumé appears on your public profile when the profile shows three or more credits and training entries in all, or when you add a file below.
+          View résumé appears on your public profile when the profile shows three or more credits and training entries in all, or when you add a file below.
         <% end %>
       </p>
     <% else %>
@@ -69,7 +69,7 @@
             <div class="flex-1 min-w-0">
               <p class="text-[15px] font-semibold text-gray-900 break-words" data-row-title><%= resume.name %></p>
               <p class="text-sm text-gray-600 break-all">
-                <%= resume.file.filename %><% if index.zero? && resumes.size > 1 %> · The one Download résumé gives<% end %>
+                <%= resume.file.filename %><% if index.zero? && resumes.size > 1 %> · The one View résumé gives<% end %>
               </p>
             </div>
             <div class="flex-none flex items-center" data-row-actions>

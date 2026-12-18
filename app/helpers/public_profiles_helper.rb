@@ -39,11 +39,11 @@ module PublicProfilesHelper
     canonical_address(public_profile_path(person.public_key)).sub(%r{\Ahttps?://}, "")
   end
 
-  # Where a visitor's "Download résumé" goes: the first file the performer
+  # Where a visitor's "View résumé" goes: the first file the performer
   # uploaded, and with none, the résumé their profile makes once it has enough
   # on it. Nothing when they keep résumés off their public profile or there is neither.
   def profile_resume_download_path(person, uploaded)
-    return rails_blob_path(uploaded.file, disposition: "attachment") if uploaded
+    return rails_blob_path(uploaded.file, disposition: "inline") if uploaded
     return nil unless person.resumes_visible?
 
     public_profile_resume_path(person.public_key) if ProfileResumePdf.new(person, address: "").enough?

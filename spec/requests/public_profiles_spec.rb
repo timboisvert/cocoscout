@@ -167,11 +167,11 @@ RSpec.describe "Public profiles", type: :request do
         let(:password) { "Password123!" }
 
         def button
-          Nokogiri::HTML(response.body).css("a").find { |link| link.text.strip == "Download résumé" }
+          Nokogiri::HTML(response.body).css("a").find { |link| link.text.strip == "View résumé" }
         end
 
         # Tim, 2026-12-15 (screens 72 to 74): no button for a page with three skills on it.
-        it "is what Download résumé gives with no file, once it has three credits or training entries on it" do
+        it "is what View résumé gives with no file, once it has three credits or training entries on it" do
           person.profile_skills.create!(category: "comedy_styles", skill_name: "Improv")
           person.performance_credits.create!(title: "Late Lineup", role: "Featured comic", year_start: 2025)
           person.performance_credits.create!(title: "Early Lineup", role: "Host", year_start: 2024)
@@ -247,8 +247,13 @@ RSpec.describe "Public profiles", type: :request do
         get public_profile_path(person.public_key)
 
         page = Nokogiri::HTML(response.body)
-        expect(page.css("a").map { |link| link.text.strip }).to include("Download résumé")
+        expect(page.css("a").map { |link| link.text.strip }).to include("View résumé")
         expect(page.at_css("[data-more-resumes]").css("a").map(&:text)).to eq([ "Commercial" ])
+        # Tim, 2026-12-18: a résumé opens to be read; nobody has to download it to see it.
+        opens = page.css("a").select { |link| link.text.strip == "View résumé" } + page.at_css("[data-more-resumes]").css("a").to_a
+        expect(opens.size).to eq(2)
+        expect(opens.map { |link| link["target"] }).to all(eq("_blank"))
+        expect(opens.map { |link| link["href"] }).to all(include("disposition=inline"))
       end
 
       it "has no list of more résumés for someone with one" do
@@ -256,7 +261,7 @@ RSpec.describe "Public profiles", type: :request do
 
         get public_profile_path(person.public_key)
 
-        expect(response.body).to include("Download résumé")
+        expect(response.body).to include("View résumé")
         expect(Nokogiri::HTML(response.body).at_css("[data-more-resumes]")).to be_nil
       end
 
