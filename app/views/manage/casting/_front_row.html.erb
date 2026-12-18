@@ -19,20 +19,10 @@
   under = single ? own : [ time, own ].compact.join(" · ")
   production = show.production
   cast_path = manage_casting_show_cast_path(production, show)
-  pill, tone = case row.state
-  when :notify then [ (row.waiting.positive? && row.waiting < row.people.size ? "#{row.waiting} not notified" : "Not notified"), "bg-amber-100 text-amber-900" ]
-  when :done then [ row.pill, "bg-green-100 text-green-800" ]
-  else [ row.pill, row.full? ? "bg-green-100 text-green-800" : (row.filled.zero? ? "bg-gray-100 text-gray-700" : "bg-amber-100 text-amber-900") ]
-  end
-  # What this date wants, first in its dot menu; the menu's dot says there is something
-  first = case row.state
-  when :replace then { text: "Find a replacement", path: manage_casting_vacancy_path(production, row.vacancy) }
-  when :notify then { text: "Notify the cast", path: cast_path }
-  when :cast then { text: "Cast this date", path: cast_path }
-  end
+  pill, tone = front_pill(row)
+  first = front_first(row, production)
   first = nil unless can
-  urgent = first && row.state.in?(%i[replace notify])
-  first = first.merge(alert: true) if urgent
+  urgent = first && first[:alert]
 %>
 <div class="relative grid grid-cols-[3.75rem_minmax(0,1fr)_2.75rem] items-center gap-x-3 gap-y-1 border-b border-gray-200 px-4 py-3 last:border-b-0 hover:bg-gray-50 md:gap-x-4 md:grid-cols-[4rem_minmax(0,1fr)_minmax(0,1.2fr)_8.5rem_2.75rem]" data-front-row="<%= show.id %>" data-state="<%= row.state %>">
   <div class="flex items-center gap-1.5 max-md:row-span-2 max-md:self-start">
@@ -43,27 +33,13 @@
     <%= link_to title, cast_path, class: "block truncate text-[15px] font-semibold text-gray-900 after:absolute after:inset-0" %>
     <% if under.present? %><p class="text-sm text-gray-600"><%= under %></p><% end %>
   </div>
-  <%# Everyone cast, in the order of the roles or acts, as one overlapping
-      stack; past the column's width it goes on in a second layer that
-      overlaps the first. %>
-  <div class="relative flex min-w-0 flex-wrap items-center pl-2 pt-1.5 max-md:hidden">
-    <%# Someone who can't make it: their face, marked amber. No words in the row. %>
-    <% if row.out %>
-      <span class="relative -ml-2 -mt-1.5 mr-4 flex rounded-lg ring-2 ring-amber-400" data-front-out data-controller="tooltip" data-tooltip-text="<%= row.out.name %> can’t make it<%= " - #{row.out_part}" if row.out_part.present? %>">
-        <span class="flex opacity-60"><%= face_for(row.out) %></span>
-        <span class="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-amber-500 text-[10px] font-bold text-white ring-2 ring-white" aria-hidden="true">!</span>
-      </span>
-    <% end %>
-    <% row.people.each do |person| %>
-      <span class="-ml-2 -mt-1.5 flex rounded-lg ring-2 ring-white hover:z-10" data-front-face data-controller="tooltip" data-tooltip-text="<%= [ person.name, row.parts[person.id].presence ].compact.join(' - ') %>"><%= face_for(person) %></span>
-    <% end %>
-  </div>
+  <div class="min-w-0 max-md:hidden"><%= render "manage/casting/face_stack", row: row %></div>
   <div class="flex max-md:col-start-2 max-md:row-start-2 md:justify-end"><span class="inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-[13px] font-medium <%= tone %>"><%= pill %></span></div>
   <div class="relative max-md:col-start-3 max-md:row-start-1 max-md:row-span-2">
     <%= render "shared/action_menu", id: "front-row-#{show.id}", title: "#{production.name}, #{show.date_and_time.strftime('%B %-d')}", label: "Actions for #{production.name}, #{show.date_and_time.strftime('%B %-d')}", fixed: true, alert: urgent, items: [
           first,
           ({ text: "View cast", path: cast_path } unless first && first[:path] == cast_path),
-          { text: "View #{show.event_type.to_s.humanize.downcase.presence || 'event'}", path: manage_show_path(production, show) },
+          { text: front_view_words(show), path: manage_show_path(production, show) },
           (single ? nil : { text: "All of #{production.name}’s casting", path: manage_casting_production_path(production) }) ].compact %>
   </div>
 </div>

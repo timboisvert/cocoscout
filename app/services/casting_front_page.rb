@@ -8,18 +8,22 @@ class CastingFrontPage
   # How many dates each list shows before "Show more"
   PAGE = 30
 
-  Row = Struct.new(:show, :filled, :total, :people, :parts, :vacancy, :out, :out_part, :waiting, :state, keyword_init: true) do
+  Row = Struct.new(:show, :filled, :total, :people, :parts, :vacancy, :outs, :waiting, :state, keyword_init: true) do
     def full? = total.positive? && filled >= total
     def pill = total.zero? ? "No roles yet" : (filled.zero? ? "Not cast" : (full? ? "Fully cast" : "#{filled} of #{total} cast"))
   end
 
   attr_reader :productions, :past
 
-  def initialize(productions, past: false, all: false)
+  def initialize(productions, past: false, all: false, shows: nil)
     @productions = productions
     @past = past
-    @all = all
+    @all = all || shows.present?
+    @shows = shows
   end
+
+  # One date's row, for the Casting card on its own page
+  def self.for_show(show) = new(Production.where(id: show.production_id), shows: [ show.id ]).rows.first
 
   def to_do = rows.reject { |row| row.state == :done }
   def done = rows.select { |row| row.state == :done }
@@ -48,9 +52,11 @@ class CastingFrontPage
         elsif !show.casting_finalized? then :notify
         else :done
         end
-        # Who can't make it
-        row.out = vacancy.vacated_by if vacancy && vacancy.vacated_by.is_a?(Person)
-        row.out_part = ActAssignmentLabeler.labels(vacancies[show.id].select { |one| one.vacated_by == row.out }.map(&:role), show: show).to_sentence if row.out
+        # Who can't make it, each with what they were cast in. On linked
+        # dates the person stays cast; otherwise their spot is open.
+        row.outs = vacancies[show.id].to_a.select { |one| one.vacated_by.is_a?(Person) }.group_by(&:vacated_by).map do |person, theirs|
+          [ person, ActAssignmentLabeler.labels(theirs.map(&:role), show: show).to_sentence ]
+        end
         # How many of the cast have not been notified, for the pill of a date that is cast
         row.waiting = (row.people.map(&:id) - notified[show.id].to_a).size
         row
@@ -61,6 +67,8 @@ class CastingFrontPage
   private
 
   def scope
+    return Show.where(production: productions, id: @shows).order(:date_and_time) if @shows
+
     base = Show.where(production: productions, casting_enabled: true, canceled: [ false, nil ])
     past ? base.where("date_and_time < ?", Time.current).order(date_and_time: :desc) : base.where("date_and_time >= ?", Time.current).order(:date_and_time)
   end

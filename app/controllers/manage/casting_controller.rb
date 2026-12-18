@@ -38,7 +38,7 @@ module Manage
       past = @filter == "past"
       @front = CastingFrontPage.new(Production.where(id: @production.id), past: past, all: params[:all].present?)
 
-      # Where casting stands (Not set up, Casting on, Off), and the dates
+      # Where casting stands (Not set up, Casting enabled, Off), and the dates
       # this list leaves out because their casting is off: the page says how
       # many, so an empty list never reads as "nothing is scheduled".
       @casting_status = CastingStatus.new(@production)

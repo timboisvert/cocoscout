@@ -1249,7 +1249,7 @@ module Manage
       end
 
       @show.update!(casting_enabled: true)
-      redirect_to manage_show_path(@production, @show), notice: "Casting is on for this #{(EventTypes.labels[@show.event_type.to_s] || "date").downcase}."
+      redirect_to manage_show_path(@production, @show), notice: "Casting is enabled for this #{(EventTypes.labels[@show.event_type.to_s] || "date").downcase}."
     end
 
     def attendance

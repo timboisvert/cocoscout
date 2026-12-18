@@ -35,6 +35,9 @@ class Production < ApplicationRecord
   # "Only people who are good for ...", of the people in the pools it uses.
   has_many :production_good_fors, dependent: :destroy
   has_many :good_for_labels, through: :production_good_fors, source: :casting_label
+  # The whole run's cast, declared before the roles so it goes first when a
+  # production is deleted: a run cast points at its role.
+  has_many :run_casts, dependent: :delete_all
   has_many :roles, -> { where(show_id: nil) }, dependent: :delete_all  # Production-level roles only
   has_many :all_roles, class_name: "Role", dependent: false  # All roles including show-specific
   has_many :show_person_role_assignments, through: :shows
@@ -179,7 +182,6 @@ class Production < ApplicationRecord
   # Cast date by date, or once for the whole run (WholeRun)
   CAST_FOR = %w[date run].freeze
   validates :cast_for, inclusion: { in: CAST_FOR }
-  has_many :run_casts, dependent: :destroy
   def cast_for_run? = cast_for == "run" && role_based?
 
   enum :casting_mode, {

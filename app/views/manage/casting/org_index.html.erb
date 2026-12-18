@@ -46,7 +46,7 @@
       <div class="mt-5"><%= render "shared/empty_state", icon: "people", title: "No past dates", body: "Dates that were cast show up here once they have passed." %></div>
     <% end %>
   <% elsif @front.rows.empty? %>
-    <div class="mt-5"><%= render "shared/empty_state", icon: "people", title: "Nothing to cast", body: "Coming dates with casting on show up here." %></div>
+    <div class="mt-5"><%= render "shared/empty_state", icon: "people", title: "Nothing to cast", body: "Coming dates with casting enabled show up here." %></div>
   <% else %>
     <% if @front.to_do.any? %>
       <%= list.call("To do", @front.to_do, count: pluralize(@front.to_do.size, "date")) %>

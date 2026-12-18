@@ -157,6 +157,29 @@ module CastingHelper
     tag.span(words, class: "inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-[13px] font-medium #{good ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-700'}")
   end
 
+  # A date's pill on Casting's lists and its own page: the words and the tone.
+  def front_pill(row)
+    case row.state
+    when :notify then [ (row.waiting.positive? && row.waiting < row.people.size ? "#{row.waiting} not notified" : "Not notified"), "bg-amber-100 text-amber-900" ]
+    when :done then [ row.pill, "bg-green-100 text-green-800" ]
+    else [ row.pill, row.full? ? "bg-green-100 text-green-800" : (row.filled.zero? ? "bg-gray-100 text-gray-700" : "bg-amber-100 text-amber-900") ]
+    end
+  end
+
+  # What a date wants, first in its dot menu. Someone to notify or replace
+  # is marked (alert: true), and the menu's button carries the same dot.
+  def front_first(row, production)
+    cast_path = manage_casting_show_cast_path(production, row.show)
+    case row.state
+    when :replace then { text: "Find a replacement", path: manage_casting_vacancy_path(production, row.vacancy), alert: true }
+    when :notify then { text: "Notify the cast", path: cast_path, alert: true }
+    when :cast then { text: "Cast this date", path: cast_path }
+    end
+  end
+
+  # "View show", "View rehearsal": the menu item that opens the date itself
+  def front_view_words(show) = "View #{show.event_type.to_s.humanize.downcase.presence || 'event'}"
+
   # A person's headshot or initials, or a guest's initials from their name.
   FACE_SIZES = { 7 => "h-7 w-7 text-[11px]", 9 => "h-9 w-9 text-xs", 10 => "h-10.5 w-10.5 text-sm", 14 => "h-14 w-14 text-lg" }.freeze
   def face_for(who, size: 9)

@@ -31,6 +31,6 @@
        ({ text: "Edit the #{@show.act_based? ? 'running order' : 'roles'}", path: manage_casting_show_order_path(@production, @show) } if @board == :cast),
        ({ text: "Message the cast", data: compose } if cast_people.any? && @board != :look),
        ({ text: "Casting settings for this date", data: { action: "click->casting-settings-modal#openModal" } } if @board == :cast),
-       { text: "Open this date’s own page", path: manage_show_path(@production, @show) } ].compact %>
+       { text: front_view_words(@show), path: manage_show_path(@production, @show) } ].compact %>
   <div class="flex-none"><%= render "shared/action_menu", id: "board-#{@show.id}", title: @show.date_and_time.strftime("%A, %B %-d"), label: "More for this date", items: menu %></div>
 </section>

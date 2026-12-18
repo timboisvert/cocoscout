@@ -24,12 +24,16 @@
     <div class="mt-4"><%= render "manage/casting/whole_run", run: WholeRun.new(@production), can_manage: current_user_can_manage?(@production) %></div>
   <% end %>
 
+  <% if current_user_can_manage?(@production) && @filter != "past" %>
+    <%= render "manage/casting/actions", rows: @front.rows, production: @production %>
+  <% end %>
+
   <div class="mt-4">
     <%= render "manage/casting/status", status: @casting_status, can_manage: current_user_can_manage?(@production) %>
   </div>
 
-  <%# The production's dates, as Casting's front page lists them: To do,
-      then Cast and notified. Past dates are one click away. %>
+  <%# The production's dates, a row each as on Casting's front page. Past
+      dates are one click away. %>
   <% can = current_user_can_manage?(@production) %>
   <div class="mt-4">
     <%= render "shared/filters/filter_bar", filter_groups: [
@@ -39,16 +43,8 @@
     ] %>
 
     <div>
-      <% if @filter == "past" %>
-        <%= render "manage/casting/front_list", title: "Past dates", rows: @front.rows, can: can, single: true if @front.rows.any? %>
-      <% elsif @front.rows.any? %>
-        <% if @front.to_do.any? %>
-          <%= render "manage/casting/front_list", title: "To do", rows: @front.to_do, can: can, single: true, count: pluralize(@front.to_do.size, "date") %>
-        <% else %>
-          <p class="mt-5 rounded-xl border border-gray-200 bg-white px-4 py-4 text-[15px] text-gray-600">Nothing to do. Every coming date listed here is cast and notified.</p>
-        <% end %>
-        <%= render "manage/casting/front_list", title: "Cast and notified", rows: @front.done, can: can, single: true if @front.done.any? %>
-      <% end %>
+      <%# One list of dates, with no heading: what wants doing is said above %>
+      <%= render "manage/casting/front_list", title: nil, rows: @front.rows, can: can, single: true if @front.rows.any? %>
       <% if @front.more? %>
         <div class="mt-4 text-center"><%= render "shared/button", text: "Show more dates", variant: "secondary", size: "small", path: manage_casting_production_path(@production, filter: @filter, all: 1) %></div>
       <% end %>

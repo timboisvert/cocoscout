@@ -58,6 +58,20 @@ RSpec.describe "Casting's front page", type: :request do
       expect(doc.css("[data-front-row='#{show.id}'] [data-front-face]").map { |face| face["data-tooltip-text"] }).to eq([ "Bo Player - Opener", "Ada Actor - Host" ])
     end
 
+    it "says what a production's casting wants at the top of its page, and nothing when it wants nothing" do
+      quiet = date(1)
+      get manage_casting_production_path(production)
+      expect(doc.at_css("[data-casting-actions]")).to be_nil
+      expect(doc.at_css("[data-casting-list='dates'] h2")).to be_nil
+      expect(states).to eq(quiet.id => "cast")
+
+      waiting = date(2).tap { |show| show.show_person_role_assignments.create!(role: host, assignable: ada) }
+      get manage_casting_production_path(production)
+      box = doc.at_css("[data-casting-actions]")
+      expect(box.text.squish).to include("To do", "The cast of #{waiting.date_and_time.strftime('%A, %B %-d')} has not been notified.", "Notify the cast")
+      expect(box.at_css("a[href='#{manage_casting_show_cast_path(production, waiting)}']")).to be_present
+    end
+
     it "keeps past dates one click away" do
       old = date(-1)
       get manage_casting_path(filter: "past")

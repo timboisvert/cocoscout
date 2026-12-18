@@ -42,14 +42,15 @@ RSpec.describe "Casting set-up", type: :request do
       expect(text_of(link)).to eq("Set it up")
     end
 
-    it "says Casting on with its counts once it's set up" do
+    it "shows what casting is made of, each a way in, once it's set up" do
       create(:role, production: production, name: "Host")
       create(:role, production: production, name: "Performer", quantity: 4)
       create(:show, production: production, date_and_time: 1.week.from_now)
       create(:show, production: production, event_type: "rehearsal", date_and_time: 2.days.from_now)
 
       line = board.at_css("[data-casting-status='on']")
-      expect(text_of(line)).to eq("Casting on 2 roles · Nobody in the talent pool yet · Casting is on for 1 of the 2 dates coming up")
+      expect(line.css("a").map { |tile| text_of(tile) }).to eq([ "Roles 2 roles", "Talent pool Nobody yet", "Dates Casting is enabled for 1 of the 2 dates coming up", "Availability Who can make which date" ])
+      expect(line.css("a").map { |tile| tile["href"] }).to include(manage_casting_order_path(production), manage_casting_talent_pool_path(production), manage_casting_settings_path(production, anchor: "dates"))
     end
 
     it "says Off, with the way to change it, when people aren't cast in the production" do
@@ -315,7 +316,7 @@ RSpec.describe "Casting set-up", type: :request do
       doc.at_css("[data-production-cast]")
     end
 
-    it "says Not set up, Casting on with counts, or Off on the Cast and talent pool card" do
+    it "says Not set up, Casting enabled with counts, or Off on the Cast and talent pool card" do
       create(:show, production: production, date_and_time: 1.week.from_now)
       card = cast_card
       expect(card["data-casting-state"]).to eq("not_set_up")
@@ -324,8 +325,8 @@ RSpec.describe "Casting set-up", type: :request do
 
       create(:role, production: production)
       card = cast_card
-      expect(text_of(card.at_css("[data-production-casting-badge]"))).to eq("Casting on")
-      expect(text_of(card.at_css("[data-production-pool]"))).to eq("Nobody in the talent pool · 1 role · Casting is on for the one date coming up")
+      expect(text_of(card.at_css("[data-production-casting-badge]"))).to eq("Casting enabled")
+      expect(text_of(card.at_css("[data-production-pool]"))).to eq("Nobody in the talent pool · 1 role · Casting is enabled for the one date coming up")
 
       production.update!(casts_people: false)
       card = cast_card
@@ -418,13 +419,15 @@ RSpec.describe "Casting set-up", type: :request do
       expect(note.at_css("a[href='#{manage_casting_show_cast_path(production, show)}']").text.squish).to eq("Manage Cast")
     end
 
-    it "draws the Casting box as before once there are roles" do
+    it "draws the Casting card once there are roles" do
       create(:role, production: production, name: "Host")
       show = create(:show, production: production, date_and_time: 1.week.from_now)
 
       page = date_page(show)
       expect(page.at_css("[data-show-casting-note]")).to be_nil
-      expect(response.body).to include("Casting Progress", "0/1")
+      card = page.at_css("[data-show-casting]")
+      expect(card["data-state"]).to eq("cast")
+      expect(card.text.squish).to include("Casting", "Not cast", "Nobody is cast yet.", "Cast this date")
     end
   end
 

@@ -140,7 +140,7 @@ class ProductionPage
     @roles_count ||= production.roles.where(show_id: nil).count
   end
 
-  # Not set up, Casting on, or Off, with its counts (CastingStatus), for a
+  # Not set up, Casting enabled, or Off, with its counts (CastingStatus), for a
   # production we run casting for.
   def casting_status
     @casting_status ||= CastingStatus.new(production, pool_count: pool_count) if cast?

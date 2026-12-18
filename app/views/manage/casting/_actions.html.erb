@@ -1,0 +1,30 @@
+<%# What a production's casting wants from you, at the top of its page,
+    and nothing at all when it wants nothing (Tim, 2026-12-19): a cast to
+    notify, someone to replace. Locals: rows (CastingFrontPage rows), production. %>
+<%
+  urgent = rows.select { |row| row.state.in?(%i[replace notify]) }
+  day = ->(row) { row.show.date_and_time.strftime("%A, %B %-d") }
+  line = ->(row) do
+    if row.state == :replace
+      who = row.outs.first&.first&.name
+      who ? "#{who} can’t make it on #{day.call(row)}." : "Someone is needed on #{day.call(row)}."
+    else
+      "The cast of #{day.call(row)} has not been notified."
+    end
+  end
+  button = ->(row, short) do
+    action = front_first(row, production)
+    { text: (short ? action[:text] : "#{row.show.date_and_time.strftime('%B %-d')}: #{action[:text].downcase}"), path: action[:path] }
+  end
+%>
+<% if urgent.any? %>
+  <div class="mt-4" data-casting-actions>
+    <% if urgent.size == 1 %>
+      <%= render "shared/alert_panel", eyebrow: "To do", headline: line.call(urgent.first), actions: [ button.call(urgent.first, true) ] %>
+    <% else %>
+      <%= render "shared/alert_panel", eyebrow: "To do", headline: "#{urgent.size} dates want something from you",
+            body: urgent.first(3).map { |row| line.call(row) }.join(" ") + (urgent.size > 3 ? " And #{pluralize(urgent.size - 3, 'more date')} below." : ""),
+            actions: urgent.first(3).map { |row| button.call(row, false) } %>
+    <% end %>
+  </div>
+<% end %>
