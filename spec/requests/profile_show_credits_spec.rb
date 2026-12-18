@@ -260,7 +260,7 @@ RSpec.describe "Credits for the shows a performer was in", type: :request do
   end
 
   describe "on their page" do
-    it "marks a confirmed credit, and says who they worked with" do
+    it "marks a confirmed credit, with the organization beside it" do
       shows.add!([ showcase.id ])
       person.performance_credits.create!(title: "Festival set", role: "Selected performer", year_start: 2023, location: "A festival")
       person.performance_credits.create!(title: "Open mic", role: "Comic", year_start: 2022)
@@ -274,7 +274,8 @@ RSpec.describe "Credits for the shows a performer was in", type: :request do
       expect(confirmed.css("td").map { |cell| cell.text.squish }).to eq([ "2024 to 2026", "The Friday Showcase", "Host and Performer", "Blue Room Theater" ])
       expect(confirmed.at_css("svg[data-confirmed]")["aria-label"]).to eq("Confirmed")
       expect(rows.find { |row| row.text.include?("Festival set") }.at_css("svg[data-confirmed]")).to be_nil
-      expect(credits.at_css("[data-worked-with]").text.squish).to eq("Worked with Blue Room Theater on CocoScout.")
+      # Tim, 2026-12-18: no line under the list repeating the organizations ("That's silly").
+      expect(credits.text).not_to include("Worked with")
     end
 
     it "says nothing about confirming when no credit is confirmed" do
@@ -283,7 +284,6 @@ RSpec.describe "Credits for the shows a performer was in", type: :request do
       get "/danamorris"
 
       expect(page.at_css("[data-confirmed-legend]")).to be_nil
-      expect(page.at_css("[data-worked-with]")).to be_nil
     end
   end
 end

@@ -149,18 +149,14 @@
     <section id="credits" class="bg-gray-50 scroll-mt-4">
       <div class="max-w-6xl mx-auto px-5 sm:px-8 py-12 sm:py-14 flex flex-col gap-6">
         <%# A credit for a show the performer was cast in on CocoScout is confirmed by the organization that cast them. %>
-        <% confirmed_with = credit_lists.flat_map(&:last).select(&:confirmed?).filter_map { |credit| credit.location.presence }.uniq %>
         <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
           <h2 class="coustard-regular text-3xl text-gray-900">Credits</h2>
-          <% if confirmed_with.any? %>
+          <% if credit_lists.flat_map(&:last).any?(&:confirmed?) %>
             <%= render "public_profiles/person/confirmed_legend" %>
           <% end %>
         </div>
         <% credit_lists.each do |heading, credits| %>
           <%= render "public_profiles/person/credits", heading: heading, credits: credits %>
-        <% end %>
-        <% if confirmed_with.any? %>
-          <p class="text-sm text-gray-600" data-worked-with>Worked with <%= confirmed_with.to_sentence %> on CocoScout.</p>
         <% end %>
       </div>
     </section>
