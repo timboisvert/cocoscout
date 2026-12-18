@@ -8,19 +8,26 @@
     the middle of the screen, with the skills under the words;
   - no headshot: the name very large, where the picture would be.
 
+  A headshot and one phone video (top_reel): the video is a third column,
+  the height of the headshot, and the page has no Reel section. On a
+  tablet it is under the words; on a phone, under the buttons.
+
   On a phone the headshot runs to the edges of the screen. It grows to fill a
   screen only when nothing is under it, or the dark band of dates; otherwise
   the next section follows, and any room left is at the foot of the page.
 
   Locals: person, main_image, bio, contact, links, resumes, page_url,
   share_title, others and small_photos (see _headshot), skills (only the ones
-  that stand here), short, after_top (what comes straight after this).
+  that stand here), short, after_top (what comes straight after this),
+  top_reel (the one video, or nil), reel_poster (the picture shown until it plays).
 %>
 <%
+  top_reel = local_assigns[:top_reel]
   tags = [ person.pronouns, person.union_status, (person.representation.present? ? "Represented by #{person.representation.strip}" : nil) ].compact_blank
   resume = resumes.first
   resume_path = profile_resume_download_path(person, resume)
-  grow = short || after_top == :shows
+  # With nothing under it, the band with the reel stands in the middle of the screen.
+  grow = short || after_top == :shows || (top_reel && after_top.nil?)
   close = after_top == :parts
 %>
 
@@ -33,18 +40,19 @@
 <% end %>
 
 <% actions = capture do %>
-  <%# On a phone Contact is the width of the screen, with the résumé and Share side by side under it. %>
-  <div class="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-3" data-controller="profile-share" data-profile-share-url-value="<%= page_url %>" data-profile-share-title-value="<%= share_title %>">
+  <%# On a phone Contact is the width of the screen, with the résumé and Share side by side under it; beside a
+      reel, where the words have less room, at every size. %>
+  <div class="grid grid-cols-2 gap-3 <%= top_reel ? "max-w-md" : "sm:flex sm:flex-wrap sm:items-center" %>" data-controller="profile-share" data-profile-share-url-value="<%= page_url %>" data-profile-share-title-value="<%= share_title %>">
     <% if contact %>
-      <%= render "shared/button", text: "Contact #{person.first_name}", variant: "primary", size: "large", classes: "min-h-11 max-sm:col-span-2", type: :button,
+      <%= render "shared/button", text: "Contact #{person.first_name}", variant: "primary", size: "large", classes: "min-h-11 #{top_reel ? "col-span-2" : "max-sm:col-span-2"}", type: :button,
                  data: { controller: "modal", action: "click->modal#open", modal_id: "contact-window" } %>
     <% end %>
     <% if resume_path %>
       <%= render "shared/button", text: "View résumé", variant: "secondary", size: "large", classes: "min-h-11 max-sm:px-2!", path: resume_path, target: "_blank", rel: "noopener",
                  data: { made_resume: resume.nil? }.merge(profile_resume_window(resume, "Résumé")) %>
     <% end %>
-    <%= render "shared/button", text: "Share", variant: "secondary", size: "large", classes: "min-h-11 #{"max-sm:col-span-2" unless resume_path}", type: :button, data: { action: "profile-share#share" } %>
-    <span class="text-sm text-gray-700 max-sm:col-span-2 empty:hidden" role="status" data-profile-share-target="status"></span>
+    <%= render "shared/button", text: "Share", variant: "secondary", size: "large", classes: "min-h-11 #{(top_reel ? "col-span-2" : "max-sm:col-span-2") unless resume_path}", type: :button, data: { action: "profile-share#share" } %>
+    <span class="text-sm text-gray-700 <%= top_reel ? "col-span-2" : "max-sm:col-span-2" %> empty:hidden" role="status" data-profile-share-target="status"></span>
   </div>
   <% if resumes.size > 1 %>
     <%# Someone with a second résumé (a commercial one, say) keeps both on the page. %>
@@ -66,7 +74,29 @@
   <% end %>
 <% end %>
 
-<% if main_image %>
+<% if main_image && top_reel %>
+  <section class="<%= "flex-1" if grow %> w-full max-w-6xl mx-auto sm:px-8 <%= close ? "pb-7 sm:pt-14 sm:pb-10" : "pb-10 sm:py-14" %> grid gap-7 md:grid-cols-[300px_minmax(0,1fr)] md:gap-x-12 md:gap-y-8 lg:grid-cols-[340px_minmax(0,1fr)_15rem] content-center items-center" data-top="reel">
+    <div class="w-full sm:max-w-sm md:max-w-none md:row-span-2 lg:row-span-1 self-start">
+      <%= render "public_profiles/person/headshot", person: person, main_image: main_image, short: false, others: others, small: small_photos %>
+    </div>
+    <div class="min-w-0 max-sm:px-5 flex flex-col gap-5 md:self-end lg:self-center">
+      <div class="flex flex-col gap-2">
+        <h1 class="coustard-regular leading-tight text-gray-900 break-words text-4xl sm:text-6xl"><%= person.name %></h1>
+        <% if person.headline_line %>
+          <p class="text-lg sm:text-xl text-gray-700" data-headline><%= person.headline_line %></p>
+        <% end %>
+      </div>
+      <%= chips %>
+      <% if bio %>
+        <%= render "public_profiles/person/bio", bio: bio, classes: "text-base sm:text-[17px] leading-relaxed text-gray-700 max-w-2xl" %>
+      <% end %>
+      <%= actions %>
+    </div>
+    <section id="reel" class="w-[236px] max-md:justify-self-center md:w-[200px] md:self-start lg:w-full scroll-mt-4" aria-label="Reel">
+      <%= render "public_profiles/person/reel", playable: [ top_reel ], linked_only: [], at_top: true, fallback_poster: local_assigns[:reel_poster], owner_name: person.name %>
+    </section>
+  </section>
+<% elsif main_image %>
   <section class="<%= "flex-1" if grow %> w-full max-w-6xl mx-auto sm:px-8 <%= close ? "pb-7 sm:pt-14 sm:pb-10" : "pb-10 sm:py-14" %> flex flex-col md:flex-row <%= bio && profile_bio_start(bio) ? "md:items-start" : "md:items-center" %> <%= short ? "md:justify-center gap-7 md:gap-12 lg:gap-16" : "gap-7 md:gap-12" %>" data-top="<%= short ? "short" : "headshot" %>">
     <div class="w-full sm:max-w-sm md:flex-none <%= short ? "md:w-[340px] #{small_photos.any? ? "lg:w-[400px] xl:w-[420px]" : "lg:w-[420px] xl:w-[500px]"} md:max-w-none" : "md:w-[380px]" %>">
       <%= render "public_profiles/person/headshot", person: person, main_image: main_image, short: short, others: others, small: small_photos %>

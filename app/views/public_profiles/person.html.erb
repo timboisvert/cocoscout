@@ -14,6 +14,12 @@
   playable = videos.select(&:playable?)
   linked_only = (videos - playable).select(&:safe_url)
   videos_shown = playable + linked_only
+  # A lone phone video (Instagram, TikTok, a YouTube Short) is about the shape of a headshot: it stands in
+  # the top band beside the words, and the page has no Reel section (Tim, 2026-12-18).
+  top_reel = main_image && playable.one? && playable.first.tall? && linked_only.empty? ? playable.first : nil
+  section_videos = top_reel ? [] : videos_shown
+  # A video whose site gives no picture shows the headshot, dimmed, until it plays.
+  reel_poster = main_image && url_for(main_image.picture(resize_to_limit: [ 480, 600 ]))
 
   # Credits and training are in the order their owner keeps them in the
   # editor. Credits with no section come last, under "Other credits" when
@@ -28,7 +34,7 @@
   credit_count = credit_lists.sum { |_, credits| credits.size }
   few_credits = credit_count.between?(1, 2)
   parts = { credit_lists: (few_credits ? credit_lists : []), training: training, skills: skills }
-  parts_beside_reel = playable.one? && credit_count <= 2 && parts.values.any?(&:any?)
+  parts_beside_reel = !top_reel && playable.one? && credit_count <= 2 && parts.values.any?(&:any?)
 
   # The headshot is at the top and not again under Photos. One or two others
   # are small under it there; three or more are the section.
@@ -38,12 +44,12 @@
 
   # Skills, when they are all there would be under the top, stand with the
   # words beside a headshot, so the whole profile is one screen.
-  sections = [ coming, videos_shown, photo_section, credit_lists, training ]
-  skills_at_top = main_image && skills.any? && sections.all?(&:empty?)
+  sections = [ coming, section_videos, photo_section, credit_lists, training ]
+  skills_at_top = main_image && !top_reel && skills.any? && sections.all?(&:empty?)
   parts[:skills] = [] if skills_at_top
-  short = sections.all?(&:empty?) && (skills.empty? || skills_at_top)
+  short = !top_reel && sections.all?(&:empty?) && (skills.empty? || skills_at_top)
   # What comes straight after the top, on the same white, follows it closely.
-  after_top = [ [ :shows, coming ], [ :reel, videos_shown ], [ :photos, photo_section ], [ :credits, few_credits ? [] : credit_lists ], [ :parts, parts.values.flatten(1) ] ].find { |_, shown| shown.any? }&.first
+  after_top = [ [ :shows, coming ], [ :reel, section_videos ], [ :photos, photo_section ], [ :credits, few_credits ? [] : credit_lists ], [ :parts, parts.values.flatten(1) ] ].find { |_, shown| shown.any? }&.first
 
   share_title = [ person.name, person.headline_line ].compact.join(" · ")
   share_description = (bio || person.headline_line || "#{person.name} on CocoScout").squish
@@ -86,7 +92,8 @@
       about the person. CocoScout can be linked at the very bottom"). %>
   <%= render "public_profiles/person/top", person: person, main_image: main_image, bio: bio, contact: contact,
              links: links, resumes: resumes, page_url: page_url, share_title: share_title,
-             others: others, small_photos: small_photos, skills: (skills_at_top ? skills : []), short: short, after_top: after_top %>
+             others: others, small_photos: small_photos, skills: (skills_at_top ? skills : []), short: short, after_top: after_top,
+             top_reel: top_reel, reel_poster: reel_poster %>
 
   <%# The dates this person is cast in, read from the casting
       (ProfileComingDates has the rule for which ones). %>
@@ -118,11 +125,12 @@
     </section>
   <% end %>
 
-  <% if videos_shown.any? %>
-    <div class="w-full max-w-6xl mx-auto px-5 sm:px-8 py-12 sm:py-14 <%= "grid gap-10 lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-16" if parts_beside_reel %>">
+  <% if section_videos.any? %>
+    <%# Straight under the top, the reel follows it closely. %>
+    <div class="w-full max-w-6xl mx-auto px-5 sm:px-8 <%= after_top == :reel ? "pb-12 sm:pb-14" : "py-12 sm:py-14" %> <%= "grid gap-10 lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-16" if parts_beside_reel %>">
       <section id="reel" class="min-w-0 flex flex-col gap-6 scroll-mt-4">
         <h2 class="coustard-regular text-3xl text-gray-900">Reel</h2>
-        <%= render "public_profiles/person/reel", playable: playable, linked_only: linked_only %>
+        <%= render "public_profiles/person/reel", playable: playable, linked_only: linked_only, fallback_poster: reel_poster, owner_name: person.name %>
       </section>
       <%= render "public_profiles/person/parts", **parts, beside: true if parts_beside_reel %>
     </div>
@@ -130,7 +138,7 @@
 
   <% if photo_section.any? %>
     <%# Under the reel, or straight under the top, the photos follow closely; under the dates they are a section of their own. %>
-    <section id="photos" class="w-full max-w-6xl mx-auto px-5 sm:px-8 <%= "pt-12 sm:pt-14" unless videos_shown.any? || after_top == :photos %> pb-12 sm:pb-14 flex flex-col gap-6 scroll-mt-4" data-controller="profile-gallery">
+    <section id="photos" class="w-full max-w-6xl mx-auto px-5 sm:px-8 <%= "pt-12 sm:pt-14" unless section_videos.any? || after_top == :photos %> pb-12 sm:pb-14 flex flex-col gap-6 scroll-mt-4" data-controller="profile-gallery">
       <h2 class="coustard-regular text-3xl text-gray-900">Photos</h2>
       <div class="grid grid-cols-6 gap-3 <%= profile_photo_columns(photo_section.size) %>">
         <% photo_section.each_with_index do |photo, index| %>

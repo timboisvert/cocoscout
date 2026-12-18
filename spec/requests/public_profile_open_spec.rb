@@ -207,6 +207,41 @@ RSpec.describe "A public profile with little on it", type: :request do
       expect(page.css("[data-parts] h2").map(&:text)).to eq(%w[Training Skills])
       expect(top["data-top"]).to eq("headshot")
     end
+
+    # Tim, 2026-12-18: a profile with a headshot and one Instagram reel was a small card in an empty page,
+    # then a blank dark box far below it.
+    it "has a lone phone video beside the words, showing the headshot until it plays, with no Reel section" do
+      person.update!(name: "Dan McGuinness", headline: "Entertainer")
+      headshot!
+      person.profile_videos.create!(title: "Dan McGuinness", url: "https://www.instagram.com/reel/C7QaOrLOCgN/")
+
+      get public_profile_path("jreed1002")
+
+      expect(top["data-top"]).to eq("reel")
+      expect(top.at_css("#reel [data-profile-reel-target='stage'] img.blur-md")).to be_present
+      expect(top.at_css("#reel p").text.squish).to eq("Reel · Instagram")
+      expect(page.css("h2").map(&:text)).not_to include("Reel")
+      expect(page.css("#reel").size).to eq(1)
+    end
+
+    it "keeps a wide video, or a phone video with no headshot, in a Reel section, captioned by its site when it is named for the person" do
+      person.update!(name: "Dan McGuinness", headline: "Entertainer")
+      headshot!
+      video = person.profile_videos.create!(title: "Hosting", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+
+      get public_profile_path("jreed1002")
+      expect(top["data-top"]).to eq("headshot")
+      expect(page.at_css("#reel h2").text).to eq("Reel")
+      expect(page.at_css("#reel p").text.squish).to start_with("Hosting · YouTube")
+
+      person.profile_headshots.destroy_all
+      video.update!(title: "Dan McGuinness", url: "https://www.instagram.com/reel/C7QaOrLOCgN/")
+      get public_profile_path("jreed1002")
+      expect(top["data-top"]).to eq("name")
+      expect(page.at_css("#reel h2").text).to eq("Reel")
+      expect(page.at_css("#reel p").text.squish).to eq("Instagram")
+      expect(page.at_css("#reel [data-profile-reel-target='stage'] img")).to be_nil
+    end
   end
 
   describe "the size of a name" do

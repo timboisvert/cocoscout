@@ -4,12 +4,19 @@
       screen while there are three or fewer, and under it otherwise. "under" (the editor's picture of it,
       and anywhere narrow): always under it, three across. As the screens drew them: each clip is its
       picture with its name under it and its length on the picture, and the one in the player is not in the list.
-      "line" (a panel with little room, as at an audition): put away, behind "2 more clips" on the line under the player. %>
+      "line" (a panel with little room, as at an audition): put away, behind "2 more clips" on the line under the player.
+    at_top: the one video in the top band of a public profile, as wide as its column, captioned "Reel".
+    fallback_poster: a picture (the headshot) shown dimmed until it plays, when the video's site gives none.
+    owner_name: whose videos; a video named only that is captioned by its site alone. %>
 <% if playable.any? %>
   <% first = playable.first %>
   <% placing = local_assigns.fetch(:clips, "beside") %>
   <% beside = placing == "beside" && playable.size.between?(2, 4) %>
   <% put_away = placing == "line" %>
+  <% at_top = local_assigns[:at_top] %>
+  <% fallback_poster = local_assigns[:fallback_poster] %>
+  <%# Instagram names a reel after the person who posted it: the same name again under the player says nothing. %>
+  <% named_for_owner = playable.one? && local_assigns[:owner_name].present? && first.display_title.squish.casecmp?(local_assigns[:owner_name].squish) %>
   <div class="grid <%= put_away ? "gap-3" : "gap-5" %> <%= "lg:grid-cols-[minmax(0,1fr)_16.25rem]" if beside %>" data-controller="profile-reel" data-clips="<%= beside ? "beside" : (put_away ? "line" : "under") %>"
        data-profile-reel-src-value="<%= first.embed_src(autoplay: true) %>"
        data-profile-reel-name-value="<%= first.display_title %>"
@@ -17,19 +24,27 @@
        data-profile-reel-allow-value="<%= ProfileVideo::PLAYER_ALLOW %>">
     <div class="flex flex-col gap-3 min-w-0 <%= "max-w-4xl" if playable.size == 1 %>">
     <%# A phone video (Instagram, TikTok, a YouTube Short) gets a tall player; everything else a wide one. %>
-    <div class="relative w-full aspect-video data-[tall=true]:aspect-[9/16] data-[tall=true]:max-w-[22rem] data-[tall=true]:mx-auto rounded-lg overflow-hidden bg-gray-900" data-profile-reel-target="stage" data-tall="<%= first.tall? %>">
+    <div class="relative w-full aspect-video data-[tall=true]:aspect-[9/16] <%= "data-[tall=true]:max-w-[22rem]" unless at_top %> rounded-lg overflow-hidden bg-gray-900" data-profile-reel-target="stage" data-tall="<%= first.tall? %>">
       <button type="button" data-action="profile-reel#play" aria-label="Play" class="group absolute inset-0 w-full h-full flex items-center justify-center cursor-pointer">
         <% if first.poster_url %>
           <%= image_tag first.poster_url, alt: "", class: "absolute inset-0 w-full h-full object-cover" %>
+        <% elsif fallback_poster %>
+          <%= image_tag fallback_poster, alt: "", class: "absolute -inset-4 w-[calc(100%+2rem)] h-[calc(100%+2rem)] max-w-none object-cover blur-md brightness-[0.45]" %>
         <% end %>
         <span class="relative w-20 h-20 rounded-full bg-pink-500 group-hover:bg-pink-600 flex items-center justify-center">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 30" class="w-8 h-8" aria-hidden="true"><path d="M10 6l15 9-15 9z" fill="#ffffff"/></svg>
         </span>
       </button>
     </div>
-    <p class="text-base font-semibold text-gray-900">
-      <span data-profile-reel-target="title"><%= first.display_title %></span>
-      <span class="font-normal text-gray-600">· <span data-profile-reel-target="site"><%= first.site_and_length %></span></span>
+    <p class="<%= at_top ? "text-[15px] max-md:text-center" : "text-base" %> font-semibold text-gray-900">
+      <% if at_top %>
+        Reel <span class="font-normal text-gray-600">· <span data-profile-reel-target="site"><%= first.site_and_length %></span></span>
+      <% elsif named_for_owner %>
+        <span class="font-normal text-gray-600" data-profile-reel-target="site"><%= first.site_and_length %></span>
+      <% else %>
+        <span data-profile-reel-target="title"><%= first.display_title %></span>
+        <span class="font-normal text-gray-600">· <span data-profile-reel-target="site"><%= first.site_and_length %></span></span>
+      <% end %>
       <% if put_away && playable.size > 1 %>
         <span class="font-normal text-gray-600">·</span>
         <button type="button" class="font-normal text-gray-700 underline decoration-gray-400 hover:text-gray-900 cursor-pointer" aria-expanded="false"
