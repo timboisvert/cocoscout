@@ -1605,6 +1605,7 @@ Rails.application.routes.draw do
     post "/casting/:production_id/:show_id/notify", to: "casting#notify_cast", as: "casting_show_notify"
     patch "/casting/:production_id/:show_id/reopen", to: "casting#reopen_casting", as: "casting_show_reopen"
     post "/casting/:production_id/:show_id/call_time", to: "casting#set_call_time", as: "casting_show_call_time"
+    get  "/casting/:production_id/:show_id/show_choices", to: "casting#show_choices", as: "casting_show_show_choices"
     post "/casting/:production_id/:show_id/copy_cast_to_linked", to: "casting#copy_cast_to_linked", as: "casting_show_copy_to_linked"
 
     # Casting > Choosing someone for one spot

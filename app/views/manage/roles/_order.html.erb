@@ -43,7 +43,7 @@
     <form data-controller="reorderable" data-reorderable-handle-value=".role-grip" data-action="submit->role-editor#reorder" class="border-t border-gray-200 sm:first-of-type:border-t-0">
       <div data-reorderable-target="list" class="divide-y divide-gray-200">
         <% rows.each_with_index do |role, i| %>
-          <% label = role_display_name(role, numbers) %>
+          <% label = role_display_name(role, numbers, show: @show) %>
           <div data-position="<%= i %>" data-row-key="role-<%= role.id %>" data-role-id="<%= role.id %>" data-role-name="<%= role.name %>" data-url="<%= order_url_for(:update, role) %>"
                class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 px-3 py-2 <%= 'bg-gray-50' if role.break? %>">
             <%# A chosen show goes on at its own time, so it is never moved here. %>

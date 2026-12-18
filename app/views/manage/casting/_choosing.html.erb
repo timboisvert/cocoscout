@@ -9,9 +9,11 @@
     <div class="flex items-start justify-between gap-3">
       <div class="min-w-0">
         <h2 class="text-lg font-semibold text-gray-900" tabindex="-1"><%= label %></h2>
+        <% if @replacing || @role.narrowed? %>
         <p class="text-[15px] text-gray-600">
-          <% if @replacing %>Whoever you choose takes <%= @replacing.assignable&.name || @replacing.guest_name %>’s spot.<% elsif @role.narrowed? %><%= role_fill_words(@role) %><%= " can fill this" if @role.fill_rule == RoleFill::DOES %>.<% else %>Press a name to learn more and cast them.<% end %>
+          <% if @replacing %>Whoever you choose takes <%= @replacing.assignable&.name || @replacing.guest_name %>’s spot.<% elsif @role.narrowed? %><%= role_fill_words(@role) %><%= " can fill this" if @role.fill_rule == RoleFill::DOES %>.<% end %>
         </p>
+        <% end %>
       </div>
       <button type="button" data-action="click->casting-board#stop" aria-label="Stop choosing" title="Stop choosing" class="-mr-2 -mt-1 flex h-11 w-11 lg:h-9 lg:w-9 flex-none cursor-pointer items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100 hover:text-gray-900">
         <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>

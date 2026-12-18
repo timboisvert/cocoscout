@@ -48,8 +48,8 @@
               <span class="block text-sm text-gray-600"><%= theirs.any? ? "In it: #{theirs.first(6).join(', ')}#{", and #{theirs.size - 6} more" if theirs.size > 6}." : "Its cast is set on the show itself." %></span>
             <% elsif casting %>
               <%# The same box an empty spot has, for a show instead of a person. %>
-              <%= link_to "Choose a show", manage_casting_show_order_path(@production, @show, choose: role.id), data: { choose_show: true },
-                    class: "block w-full text-left text-[15px] font-semibold lg:font-medium text-pink-600 lg:rounded-lg lg:border lg:border-dashed lg:border-gray-400 lg:px-3.5 lg:py-2 lg:hover:border-pink-500 lg:hover:bg-pink-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500" %>
+              <button type="button" data-action="click->casting-board#chooseShow" data-casting-board-slot-param="<%= role.id %>" data-choose-show
+                      class="block w-full cursor-pointer text-left text-[15px] font-semibold lg:font-medium text-pink-600 lg:rounded-lg lg:border lg:border-dashed lg:border-gray-400 lg:px-3.5 lg:py-2 lg:hover:border-pink-500 lg:hover:bg-pink-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500">Choose a show</button>
             <% else %>
               <span class="text-gray-600">No show is chosen</span>
             <% end %>
@@ -98,8 +98,9 @@
             ({ text: "See who can replace them", path: manage_casting_vacancy_path(@production, vacancy) } if vacancy),
             { text: "Take them out", data: { action: "click->casting-board#remove" } } ]
         else
-          [ { text: "Choose someone", data: opens }, { text: "Add a guest", data: { action: "click->casting-board#chooseGuest" } },
-            ({ text: "See who can replace #{vacancy.vacated_by.name}", path: manage_casting_vacancy_path(@production, vacancy) } if vacancy&.vacated_by) ]
+          # An empty spot is its own button, and a guest is added from the
+          # list it opens. A menu only when someone is to be replaced.
+          [ ({ text: "See who can replace #{vacancy.vacated_by.name}", path: manage_casting_vacancy_path(@production, vacancy) } if vacancy&.vacated_by) ]
         end
       %>
       <div data-spot <%= "data-role-heading=#{role.id}" if spot == 1 %> data-role-id="<%= role.id %>" data-label="<%= label %>" data-assignment-id="<%= cast&.id %>" data-name="<%= name %>" data-person-id="<%= person&.id %>"

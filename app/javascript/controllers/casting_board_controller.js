@@ -7,7 +7,7 @@ import { confirmDialog } from "controllers/lib/confirm_dialog"
 // it's made, and the server's answer is the board drawn again.
 export default class extends Controller {
   static targets = ["bar", "rows", "foot", "notify", "failed", "left", "card", "picker", "choosing", "filters", "people", "idle", "idleOpen", "idleDone", "start", "note", "moves", "task"]
-  static values = { chooseUrl: String, personUrl: String, assignUrl: String, guestUrl: String, replaceUrl: String, moveUrl: String, removeUrl: String }
+  static values = { chooseUrl: String, personUrl: String, showsUrl: String, assignUrl: String, guestUrl: String, replaceUrl: String, moveUrl: String, removeUrl: String }
 
   disconnect() { this.untip() }
 
@@ -106,6 +106,20 @@ export default class extends Controller {
   // --- one person's card ---
 
   // From the list, or from someone already cast
+  // A spot kept for a show: the shows that can go in it, where a person's
+  // box is drawn.
+  async chooseShow(event) {
+    const slot = event.params.slot
+    if (this.spot) this.stop()
+    const html = await this.load("card", `${this.showsUrlValue}?slot=${slot}`)
+    if (html === null) return
+    this.cardTarget.innerHTML = html
+    this.cardTarget.hidden = false
+    if (this.wide) this.leftTarget.hidden = true
+    this.cardTarget.querySelector("h2").focus({ preventScroll: true })
+    if (this.wide && this.cardTarget.getBoundingClientRect().top < 0) this.cardTarget.scrollIntoView({ block: "start" })
+  }
+
   // From a row's menu: their box, opened at the call time.
   async setCall(event) {
     await this.read(event)

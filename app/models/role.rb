@@ -228,6 +228,8 @@ class Role < ApplicationRecord
   def display_name(number: nil, show: nil)
     return name unless act?(show: show)
     return name if break?
+    # A date that goes by times names a spot by its time, never its number
+    return (starts_minute ? "#{SpotTimes.clock(starts_minute)} · #{name}" : name) if show&.order_by_times?
 
     n = number || lineup_number(show: show)
     n ? "Act #{n} · #{name}" : name

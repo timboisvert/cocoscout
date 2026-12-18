@@ -35,7 +35,9 @@ module Manage
         named = Role::SHOW_SPOT_NAMES.value?(slot.name) ? (guest.display_name.presence || guest.production.name) : slot.name
         slot.update!(guest_show: guest, name: named, starts_minute: nil, ends_minute: nil)
         keep_time_order
-        return redirect_to(order_path, notice: "#{slot.name} is in this #{helpers.front_kind(@show)} at #{guest.date_and_time.strftime('%-l:%M %p')}.", status: :see_other)
+        # Chosen from the cast page, it goes back there
+        back = params[:return_to] == "cast" ? manage_casting_show_cast_path(@production, @show) : order_path
+        return redirect_to(back, notice: "#{slot.name} is in this #{helpers.front_kind(@show)} at #{guest.date_and_time.strftime('%-l:%M %p')}.", status: :see_other)
       end
 
       @role = new_role(name: guest ? (guest.display_name.presence || guest.production.name) : Role::SHOW_SPOT_NAMES[kind],
@@ -118,15 +120,7 @@ module Manage
 
     # The shows that can go inside this one: the organization's other
     # shows on during its hours, not already in its order.
-    def guest_show_choices
-      @guest_show_choices ||= begin
-        from = @show.date_and_time
-        upto = @show.ends_at || from + 3.hours
-        placed = @show.available_roles.filter_map(&:guest_show_id)
-        Show.joins(:production).where(productions: { organization_id: Current.organization.id }).where(canceled: false)
-            .where(date_and_time: (from - 30.minutes)..upto).where.not(id: [ @show.id, *placed ]).includes(:production, space_rental: :contract).order(:date_and_time).to_a
-      end
-    end
+    def guest_show_choices = @guest_show_choices ||= @show.shows_on_during
 
     def order_acts? = @show.act_based?
     def order_path = manage_casting_show_order_path(@production, @show)

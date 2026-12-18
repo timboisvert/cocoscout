@@ -86,11 +86,17 @@ RSpec.describe "A show inside a show, and times", type: :request do
     get manage_casting_show_cast_path(production, show)
     expect(page.at_css("[data-guest-show='to-choose']").text.squish).to include("Show", "Choose a show")
 
+    # Beside the cast, where the people who can fill a spot are drawn
+    get manage_casting_show_show_choices_path(production, show, slot: spot.id), xhr: true
+    expect(page.at_css("[data-show-choices]").text.squish).to include("Choose a show", "8:15 to 8:45 PM", "What A Year!")
+    expect(page.css("[data-show-choice]").size).to eq(1)
+
     get manage_casting_show_order_path(production, show, choose: spot.id)
     expect(page.at_css("#guest-show-sheet").text.squish).to include("Choose the show", "What A Year!")
     expect(page.at_css("#guest-show-sheet [data-show-to-choose]")).to be_nil
 
-    post manage_casting_show_order_add_show_path(production, show), params: { guest_show_id: guest.id, slot: spot.id }
+    post manage_casting_show_order_add_show_path(production, show), params: { guest_show_id: guest.id, slot: spot.id, return_to: "cast" }
+    expect(response).to redirect_to(manage_casting_show_cast_path(production, show))
     expect([ spot.reload.guest_show_id, spot.show_to_choose?, spot.name, spot.starts_minute ]).to eq([ guest.id, false, guest.display_name.presence || "What A Year!", nil ])
   end
 

@@ -8,7 +8,7 @@ module Manage
     before_action :check_production_access, except: [ :org_index ]
     before_action :check_not_third_party, except: [ :org_index ]
     before_action :set_show,
-                  only: %i[show_cast assign_person_to_role assign_guest_to_role remove_person_from_role replace_assignment move_assignment create_vacancy notify_cast reopen_casting copy_cast_to_linked set_call_time]
+                  only: %i[show_cast assign_person_to_role assign_guest_to_role remove_person_from_role replace_assignment move_assignment create_vacancy notify_cast reopen_casting copy_cast_to_linked set_call_time show_choices]
     # Production team viewers look; managers change things (Tim, 2026-10-17).
     before_action :ensure_user_is_manager, except: %i[index org_index show_cast]
 
@@ -343,6 +343,16 @@ module Manage
         redirect_to manage_casting_show_cast_path(@production, @show),
                     notice: "Casting reopened. You can now make changes."
       end
+    end
+
+    # The shows that can go in a spot kept for one, drawn beside the cast
+    # the way the people who can fill a spot are.
+    def show_choices
+      @role = @show.available_roles.find_by(id: params[:slot])
+      return head(:not_found) unless @role&.show_to_choose?
+
+      @choices = @show.shows_on_during
+      render partial: "manage/casting/show_choices"
     end
 
     # One person's own call for this date: the earliest they are needed.

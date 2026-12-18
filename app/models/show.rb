@@ -157,6 +157,17 @@ class Show < ApplicationRecord
     casting_mode.presence || production&.casting_mode || "role_based"
   end
 
+  # The organization's other shows on during this one, contracted or a
+  # production's own, that are not already in its order: what can go in a
+  # spot kept for a show.
+  def shows_on_during
+    from = date_and_time
+    upto = ends_at || from + 3.hours
+    placed = available_roles.filter_map(&:guest_show_id)
+    Show.joins(:production).where(productions: { organization_id: production.organization_id }).where(canceled: false)
+        .where(date_and_time: (from - 30.minutes)..upto).where.not(id: [ id, *placed ]).includes(:production, space_rental: :contract).order(:date_and_time).to_a
+  end
+
   # A running order goes in order, or by times: this date's own answer, or
   # the production's. Only a date cast by acts has a running order.
   def order_by_times?
