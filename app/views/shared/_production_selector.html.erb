@@ -1,77 +1,85 @@
-<%# Searchable production picker for wizard "which production?" steps.
-    The point is NOT to face a wall of productions: long lists open with just
-    the search box and the user's recently used productions (stored on
-    users.recent_production_ids, so they follow the user across devices).
-    The full list stays behind a "Show all productions" button — typing in
-    the search also reveals it, filtered on every keystroke. Clicking a
-    production submits the surrounding form immediately. Short lists (5 or
-    fewer) skip the collapsing and just render.
+<%#
+  The one way to choose a production (its look set 2026-12-16): a search box,
+  the ones used recently, and the rest behind "Show all". Long lists never
+  open as a wall of productions; typing finds any of them, and a list of five
+  or fewer just shows.
 
-    Locals:
-    - productions: array of productions to offer
-    - url:         where the form posts (expects a production_id param)
-    - cancel_path: where the Cancel link goes
-    - badges:      optional hash of production_id => { text:, highlight: }
-                   rendered on the right of each row %>
-<%
-  badges ||= {}
-  productions_by_id = productions.index_by(&:id)
-  recent_ids = Array(Current.user.recent_production_ids).map(&:to_i)
-  recent_productions = recent_ids.filter_map { |id| productions_by_id[id] }.first(5)
-  long_list = productions.size > 5
-  show_recents = recent_productions.any? && long_list
+  Pressing a row either goes on with it (a page: the row submits the form and
+  ends in an arrow), opens a link (hrefs), or hands it back to the window
+  underneath (pick: the row ends in a plus, and "Added" once it's chosen).
+
+  Locals:
+    productions  the productions to offer
+    url          a page: where the form posts, with production_id
+    cancel_path  a page: where Cancel goes
+    hrefs        links instead: { production_id => path }
+    pick         true hands the choice back: a production-selector:pick event
+                 on window, { id, name }. Render it in a sheet
+                 (shared/production_selector_sheet).
+    badges       { production_id => { text:, highlight: } }, words on the right
+    next_dates   { production_id => time }, worked out here when left out
+    show_recent  false leaves out "Recently used", for a list with an order of
+                 its own
 %>
-<%= form_with url: url, method: :post, data: { turbo: false, controller: "production-selector" } do |form| %>
-  <div class="mb-4">
-    <input type="text"
-           placeholder="Search productions…"
-           autocomplete="off"
-           autofocus
-           data-production-selector-target="search"
-           data-action="input->production-selector#filter"
-           class="block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg text-gray-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500">
-  </div>
-
-  <% if show_recents %>
-    <div data-production-selector-target="recents">
-      <div class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Recently used</div>
-      <div class="space-y-2">
-        <% recent_productions.each do |production| %>
-          <%= render "shared/production_selector_row", production: production, badge: badges[production.id] %>
-        <% end %>
-      </div>
+<%
+  badges = local_assigns[:badges] || {}
+  hrefs = local_assigns[:hrefs]
+  pick = local_assigns[:pick]
+  next_dates = local_assigns[:next_dates] || next_dates_for(productions)
+  productions_by_id = productions.index_by(&:id)
+  recent = local_assigns[:show_recent] == false ? [] : Array(Current.user.recent_production_ids).map(&:to_i).filter_map { |id| productions_by_id[id] }.first(6)
+  long_list = productions.size > 5
+  collapsed = long_list && local_assigns[:show_recent] != false
+  row = ->(production, filterable) {
+    render("shared/production_selector_row", production: production, badge: badges[production.id], filterable: filterable,
+           next_on: next_dates[production.id], pick: pick, href: hrefs && hrefs[production.id])
+  }
+  body = capture do
+%>
+  <% if long_list %>
+    <div class="relative">
+      <input type="search" placeholder="Search productions" aria-label="Search productions" autocomplete="off" <%= "autofocus" unless pick || hrefs %>
+             data-production-selector-target="search"
+             data-action="input->production-selector#filter keydown.enter->production-selector#stop"
+             class="block w-full min-h-[44px] pl-10 pr-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-base sm:text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500">
+      <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z"/></svg>
     </div>
   <% end %>
 
-  <% if long_list %>
-    <div class="mt-5" data-production-selector-target="showAll">
-      <%= render "shared/button", text: "Show all #{productions.size} productions", variant: "secondary", size: "medium", type: :button,
+  <% if collapsed %>
+    <% if recent.any? %>
+      <div class="mt-4" data-production-selector-target="recents">
+        <div class="text-sm font-semibold text-gray-600 mb-2">Recently used</div>
+        <div class="rounded-xl border border-gray-200 bg-white overflow-hidden divide-y divide-gray-200">
+          <% recent.each do |production| %><%= row.call(production, false) %><% end %>
+        </div>
+      </div>
+    <% end %>
+    <div class="mt-4 [&>button]:w-full" data-production-selector-target="showAll">
+      <%= render "shared/button", text: "Show all #{productions.size} productions", variant: "secondary", size: "small", type: :button,
             data: { action: "click->production-selector#showAll" } %>
     </div>
   <% end %>
 
-  <div <% if long_list %>style="display: none" data-production-selector-target="allList"<% end %>>
-    <% if long_list %>
-      <div class="text-xs font-semibold text-gray-500 uppercase tracking-wide mt-5 mb-2">All productions</div>
-    <% end %>
-    <div class="space-y-2">
-      <% productions.each do |production| %>
-        <%= render "shared/production_selector_row", production: production, badge: badges[production.id], filterable: true %>
-      <% end %>
+  <% if productions.any? %>
+    <div class="<%= 'mt-4' if long_list %>" <% if collapsed %>style="display: none"<% end %> data-production-selector-target="allList">
+      <% if collapsed %><div class="text-sm font-semibold text-gray-600 mb-2">All productions</div><% end %>
+      <div class="rounded-xl border border-gray-200 bg-white overflow-hidden divide-y divide-gray-200" data-production-selector-target="box">
+        <% productions.each do |production| %><%= row.call(production, true) %><% end %>
+      </div>
+      <p style="display: none" data-production-selector-target="empty"
+         class="rounded-lg border border-dashed border-gray-300 bg-gray-50 px-4 py-6 text-center text-sm text-gray-500">No production matches that search.</p>
     </div>
-    <div data-production-selector-target="empty" style="display: none" class="bg-gray-50 rounded-lg border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500">
-      No productions match your search.
-    </div>
-  </div>
-
-  <% if productions.empty? %>
-    <div class="bg-gray-50 rounded-lg border border-dashed border-gray-300 p-8 text-center">
-      <p class="text-gray-600">No productions found. Create a production first.</p>
-      <%= link_to "Create Production", manage_productions_wizard_path, class: "mt-2 inline-block text-pink-600 hover:text-pink-700" %>
-    </div>
+  <% else %>
+    <%= render "shared/empty_state", icon: "calendar", title: "No productions yet", body: "Create a production first.",
+          actions: [ { text: "Create a production", path: manage_productions_wizard_path } ] %>
   <% end %>
-
-  <div class="mt-8">
-    <%= link_to "Cancel", cancel_path, class: "text-gray-500 hover:text-gray-700 text-sm py-2" %>
-  </div>
+<% end %>
+<% if local_assigns[:url] %>
+  <%= form_with url: url, method: :post, data: { turbo: false, controller: "production-selector" } do %>
+    <%= body %>
+    <div class="mt-6"><%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", path: cancel_path %></div>
+  <% end %>
+<% else %>
+  <div data-controller="production-selector"><%= body %></div>
 <% end %>

@@ -24,6 +24,7 @@
             text = q[:text] || q["text"]
             qtype = q[:question_type] || q["question_type"]
             required = q[:required] || q["required"]
+            casting = q[:show_when_casting] || q["show_when_casting"]
             options = q[:options] || q["options"] || []
             type_class = QuestionTypes::Base.find(qtype)
             type_label = type_class&.label || qtype.to_s.titleize
@@ -32,7 +33,7 @@
             <div class="flex-1 min-w-0">
               <p class="font-medium text-gray-900"><%= text %></p>
               <p class="text-sm text-gray-500">
-                Type: <%= type_label %><%= " · Required" if required %>
+                Type: <%= type_label %><%= " · Required" if required %><%= " · Shown when casting" if casting %>
                 <% if options.any? %>
                   <span class="ml-1 text-gray-500">(Options: <%= options.join(", ") %>)</span>
                 <% end %>
@@ -46,6 +47,7 @@
                       data-question-text="<%= text %>"
                       data-question-type="<%= qtype %>"
                       data-question-required="<%= required ? 'true' : 'false' %>"
+                      data-question-casting="<%= casting ? 'true' : 'false' %>"
                       data-question-options="<%= options.to_json %>">
                 Edit
               </button>
@@ -129,6 +131,11 @@
                        class="sr-only peer">
                 <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-pink-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-pink-500"></div>
                 <span class="ml-3 text-sm text-gray-700">Required</span>
+              </label>
+              <label class="mt-4 flex cursor-pointer items-start gap-2.5">
+                <input type="checkbox" name="show_when_casting" value="1" data-wizard-question-target="castingCheckbox" class="mt-0.5 h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500">
+                <span><span class="block text-sm font-medium text-gray-900">Show when casting</span>
+                <span class="block text-sm text-gray-600">Each person’s answer shows under their name while you choose who to cast.</span></span>
               </label>
             </div>
             <div class="mt-6 flex justify-end gap-2">

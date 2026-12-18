@@ -78,7 +78,6 @@ module Manage
 
     def update
       process_event_visibility_params
-      process_cast_talent_pool_ids_params
       process_show_upcoming_event_types_params
 
       if @production.update(production_params)
@@ -471,12 +470,12 @@ module Manage
     end
 
     # Only allow a list of trusted parameters through.
-    # Note: cast_talent_pool_ids and show_upcoming_event_types are processed
+    # Note: show_upcoming_event_types is processed
     # before this method is called to convert arrays to JSON strings
     def production_params
       permitted = %i[name tagline logo description notes contact_email public_key public_profile_enabled content_note_text
                      show_cast_members show_upcoming_events show_upcoming_events_mode
-                     show_upcoming_event_types cast_talent_pool_ids
+                     show_upcoming_event_types
                      auto_create_event_pages auto_create_event_pages_mode event_visibility_overrides]
       # Performer agreements are Pro: the settings that turn them on (and the
       # auto-send that fires on every talent-pool add) only get through on Pro,
@@ -504,39 +503,6 @@ module Manage
       end
 
       params[:production][:event_visibility_overrides] = visibility_overrides.to_json
-    end
-
-    # Convert cast_talent_pool_ids array to JSON
-    # When "all" is selected, clear any specific pool selections
-    # When switching to "specific" mode for first time, initialize with all talent pool ids
-    def process_cast_talent_pool_ids_params
-      if params[:cast_pool_selection] == "all"
-        params[:production][:cast_talent_pool_ids] = nil
-        return
-      end
-
-      # When switching to "specific" mode, check if we need to initialize defaults
-      if params[:cast_pool_selection] == "specific"
-        # If checkboxes section was NOT rendered (first time switching to specific mode),
-        # the key won't exist. If it exists (even as empty array with just ""), the section was rendered.
-        checkboxes_were_rendered = params[:production].key?(:cast_talent_pool_ids)
-
-        if !checkboxes_were_rendered && @production.parsed_cast_talent_pool_ids.empty?
-          # First time switching to specific mode - initialize with talent pool id
-          talent_pool = @production.talent_pool
-          if talent_pool
-            params[:production][:cast_talent_pool_ids] = [ talent_pool.id ].to_json
-          end
-          return
-        end
-      end
-
-      return unless params[:production].key?(:cast_talent_pool_ids)
-
-      pool_ids = params[:production][:cast_talent_pool_ids]
-      # Filter out empty strings and convert to integers
-      pool_ids = pool_ids.reject(&:blank?).map(&:to_i) if pool_ids.is_a?(Array)
-      params[:production][:cast_talent_pool_ids] = pool_ids.present? ? pool_ids.to_json : "[]"
     end
 
     # Convert show_upcoming_event_types array to JSON

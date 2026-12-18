@@ -20,7 +20,8 @@ module QuestionTypes
 
     def self.parse_answer_value(value)
       parsed_value = JSON.parse(value.gsub("=>", ":"))
-      parsed_value.keys
+      # A plain answer that happens to read as a number or a list ("2026") is the answer itself
+      parsed_value.is_a?(Hash) ? parsed_value.keys : [ value ]
     rescue JSON::ParserError
       [] # If parsing fails, return an empty array
     end

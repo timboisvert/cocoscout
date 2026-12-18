@@ -1,0 +1,153 @@
+<%# @show: one date's own order (Manage::DateOrdersController); otherwise the production's %>
+<% acts = order_acts? %>
+<% content_for :title, casting_structure_label(@show || @production) %>
+<%
+  links = []
+  if @change
+    opens = ->(id) { { controller: "modal", action: "click->modal#open", modal_id: id } }
+    links << { text: acts ? "Use a saved lineup" : "Use saved roles", variant: "secondary", type: :button, data: opens.call("use-lineup") } if @saved_lineups.any?
+    links << { text: acts ? "Save as a lineup to reuse" : "Save these roles to reuse", variant: "secondary", type: :button, data: opens.call("save-lineup") } if @roles.any? && !@show
+  end
+  crumbs = [ [ "Casting", manage_casting_path ], [ @production.name, manage_casting_production_path(@production) ] ]
+%>
+<%= render layout: "shared/settings_layout", locals: {
+  title: (@show ? "Casting settings for this date" : "Casting Settings"),
+  breadcrumbs: (@show ? casting_date_breadcrumbs(@production, @show) : crumbs),
+  sections: (@show ? casting_date_settings_sections(@production, @show) : casting_settings_sections(@production)), current: "roles",
+  banner: (@show ? casting_date_settings_banner(@production, @show) : nil), width: "max-w-none"
+} do %>
+<div class="w-full" data-controller="role-editor" data-role-editor-order-url-value="<%= order_url_for(:reorder) %>"
+     data-role-editor-new-url-value="<%= order_url_for(:new) %>" data-role-editor-create-url-value="<%= order_url_for(:create) %>">
+  <% if links.any? %>
+    <div class="mb-4 flex flex-wrap gap-2" data-order-actions>
+      <% links.each do |link| %><%= render "shared/button", text: link[:text], variant: "secondary", size: "small", type: :button, data: link[:data] %><% end %>
+    </div>
+  <% end %>
+
+  <div data-role-editor-target="order"><%= render "manage/roles/order", production: @production %></div>
+
+  <% if @change %>
+    <%= render layout: "shared/sheet", locals: { id: "role-sheet", title: "", footer: safe_join([
+          render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }),
+          render("shared/button", text: "Save", variant: "primary", size: "medium", type: :submit, form_id: "role-form") ]), size: "lg" } do %>
+      <div data-role-editor-target="window" class="min-h-[12rem]"></div>
+    <% end %>
+    <%# Which buttons show follows the screen the window is on. %>
+    <%= render layout: "shared/sheet", locals: { id: "add-role-sheet", title: "", footer: safe_join([
+          tag.div(render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, classes: "w-full", data: { action: "click->modal#close" }), data: { add_for: "kind" }),
+          (tag.div(render("shared/button", text: "Back", variant: "secondary", size: "medium", type: :button, classes: "w-full", data: { action: "click->role-editor#backToKind" }), data: { add_for: "details" }, class: "sm:mr-auto", hidden: true) if acts),
+          tag.div(render("shared/button", text: "Save and add another", variant: "secondary", size: "medium", type: :button, classes: "w-full", data: { action: "click->role-editor#addAnother" }), data: { add_for: "details" }, hidden: true),
+          tag.div(render("shared/button", text: "Save", variant: "primary", size: "medium", type: :submit, form_id: "add-role-form", classes: "w-full"), data: { add_for: "details" }, hidden: true) ].compact), size: "lg" } do %>
+      <div data-role-editor-target="addWindow" class="min-h-[12rem]"></div>
+    <% end %>
+    <%= render "manage/casting_labels/sheets" if can_change_shared_pools? %>
+
+    <% if @show && @change %>
+      <%# A show in this one's order: one that is on during its hours,
+          contracted or a production's own, or a spot kept for one that is
+          not chosen yet. With choose=, the show for a spot already kept. %>
+      <% spots = @roles.reject(&:standing?) %>
+      <% choices = guest_show_choices %>
+      <% slot = params[:choose].presence && @roles.find { |role| role.id == params[:choose].to_i && role.show_to_choose? } %>
+      <%= render layout: "shared/sheet", locals: { id: "guest-show-sheet", title: slot ? "Choose the show" : "Add a show", open: slot.present?, footer: (slot && choices.empty? ? nil : safe_join([
+            render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }),
+            render("shared/button", text: slot ? "Use this show" : "Add it", variant: "primary", size: "medium", type: :submit, form_id: "guest-show-form") ])) } do %>
+        <%= form_with url: manage_casting_show_order_add_show_path(@production, @show), method: :post, id: "guest-show-form", data: { turbo: false } do %>
+          <% if slot %><%= hidden_field_tag :slot, slot.id %><% end %>
+          <% if choices.any? %>
+            <fieldset>
+              <legend class="text-sm font-semibold text-gray-900">Shows on during this <%= front_kind(@show) %></legend>
+              <div class="mt-2 max-h-64 overflow-y-auto rounded-xl border border-gray-200 divide-y divide-gray-200" data-guest-show-choices>
+                <% choices.each do |guest| %>
+                  <label class="flex cursor-pointer items-start gap-3 px-4 py-3 hover:bg-gray-50">
+                    <%= radio_button_tag :guest_show_id, guest.id, false, required: true, class: "mt-1 h-4 w-4 border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500" %>
+                    <span class="min-w-0 flex-1">
+                      <span class="block text-[15px] font-medium text-gray-900"><%= guest.display_name.presence || guest.production.name %></span>
+                      <span class="block text-sm text-gray-600"><%= guest.date_and_time.strftime("%-l:%M %p") %><%= " to #{guest.ends_at.strftime('%-l:%M %p')}" if guest.ends_at %> · <%= guest_show_words(guest) %></span>
+                    </span>
+                  </label>
+                <% end %>
+              </div>
+            </fieldset>
+          <% else %>
+            <p class="rounded-lg bg-gray-50 px-3.5 py-3 text-[15px] text-gray-700">No other show is on between <%= @show.date_and_time.strftime("%-l:%M %p") %> and <%= (@show.ends_at || @show.date_and_time).strftime("%-l:%M %p") %> on <%= @show.date_and_time.strftime("%A, %B %-d") %>.<%= " Make its contract or its show first, at a time inside this one, then choose it here." if slot %></p>
+          <% end %>
+          <% unless slot %>
+            <fieldset class="mt-5" data-show-to-choose>
+              <legend class="text-sm font-semibold text-gray-900"><%= choices.any? ? "Or keep" : "Keep" %> the spot for now</legend>
+              <div class="mt-2 rounded-xl border border-gray-200">
+                <label class="flex cursor-pointer items-start gap-3 px-4 py-3 hover:bg-gray-50">
+                  <%= radio_button_tag :guest_show_id, "later", choices.empty?, required: true, class: "mt-1 h-4 w-4 border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500" %>
+                  <span class="min-w-0 flex-1"><span class="block text-[15px] font-medium text-gray-900">A show I will choose later</span><span class="block text-sm text-gray-600">When you choose, you see every contracted show and every show of your productions that is on then.</span></span>
+                </label>
+              </div>
+              <div class="mt-3 flex flex-wrap items-end gap-3">
+                <div class="w-40"><label for="guest_starts_at" class="block text-sm text-gray-600 mb-1">From about</label><%= time_field_tag :starts_at, nil, id: "guest_starts_at", class: "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" %></div>
+                <div class="w-40"><label for="guest_ends_at" class="block text-sm text-gray-600 mb-1">To about</label><%= time_field_tag :ends_at, nil, id: "guest_ends_at", class: "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" %></div>
+              </div>
+              <p class="mt-1.5 text-sm text-gray-600">The time holds the spot until the show is chosen. A chosen show uses its own time.</p>
+            </fieldset>
+            <% if !@show.order_by_times? && spots.any? %>
+              <div class="mt-5">
+                <label for="guest-show-after" class="block text-sm font-semibold text-gray-900">Where it goes in the <%= acts ? "running order" : "roles" %></label>
+                <%= select_tag :after, options_for_select([ [ "First", "first" ] ] + spots.map { |spot| [ "After #{role_display_name(spot, lineup_numbers(@roles, show: @show), show: @show)}", spot.id ] }, spots.last.id),
+                      id: "guest-show-after", class: "mt-2 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-[15px] text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" %>
+              </div>
+            <% elsif @show.order_by_times? %>
+              <p class="mt-4 text-sm text-gray-700">It goes into the running order at its time.</p>
+            <% end %>
+          <% end %>
+          <p class="mt-4 text-sm text-gray-600">A show's cast, its times, and its pay are set on the show itself. Nobody is cast in it from here.</p>
+        <% end %>
+      <% end %>
+    <% end %>
+
+    <% if @show && !@show.running_order_matches_default? %>
+      <% out = RunningOrderReset.new(@show).preview[:wiped].map { |one| "#{one[:name]} (#{one[:from]})" } %>
+      <%= render "shared/confirm_modal", id: "reset-order", title: "Use the production’s #{acts ? 'running order' : 'roles'} again?",
+            message: [ "What was changed for this date goes away.", (out.any? ? "#{out.to_sentence} #{out.one? ? 'comes' : 'come'} out of the cast, because the production has no match for #{out.one? ? 'it' : 'them'}. Everyone else keeps their spot." : "Everyone who is cast keeps their spot.") ].join(" "),
+            confirm_text: "Use it again", url: manage_reset_casting_show_order_path(@production, @show), method: :post %>
+    <% end %>
+
+    <% unless @show %>
+    <%= render layout: "shared/sheet", locals: { id: "save-lineup", title: acts ? "Save as a lineup to reuse" : "Save these roles to reuse", footer: safe_join([
+          render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }),
+          render("shared/button", text: "Save", variant: "primary", size: "medium", type: :submit, form_id: "save-lineup-form") ]) } do %>
+      <%= form_with url: manage_casting_saved_lineups_path(@production), method: :post, id: "save-lineup-form" do %>
+        <p class="mb-4 text-[15px] text-gray-700">You can use it on any production cast by <%= acts ? "acts" : "roles" %>. It keeps every name, the order, and who can fill each one. It does not keep who is cast.</p>
+        <label for="lineup_name" class="block text-sm font-medium text-gray-700 mb-1.5">Name</label>
+        <%= text_field_tag :name, @production.name.truncate(80), id: "lineup_name", required: true, maxlength: 80,
+              class: "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" %>
+        <% if @saved_lineups.any? %><p class="mt-2 text-sm text-gray-600">A name you have used before replaces the one saved under it.</p><% end %>
+      <% end %>
+    <% end %>
+
+    <% if @saved_lineups.any? %>
+      <%= render layout: "shared/sheet", locals: { id: "use-lineup", title: acts ? "Use a saved lineup" : "Use saved roles" } do %>
+        <% if @roles.any? %><p class="mb-4 text-[15px] text-gray-700">It is added after what is here now. Nothing here changes.</p><% end %>
+        <div class="rounded-xl border border-gray-200 divide-y divide-gray-200">
+          <% @saved_lineups.each do |lineup| %>
+            <div class="flex items-center gap-2 pr-3">
+              <%= button_to manage_use_casting_saved_lineup_path(@production, lineup), form_class: "min-w-0 flex-1",
+                    class: "flex w-full items-center gap-3 px-4 py-3 text-left cursor-pointer hover:bg-gray-50 rounded-xl" do %>
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate text-[15px] font-medium text-gray-900"><%= lineup.name %></span>
+                  <span class="block text-sm text-gray-600"><%= names_in_short(lineup.acts.map { |item| item["name"] }) %></span>
+                </span>
+                <svg class="h-5 w-5 flex-none text-gray-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m7-7H5"/></svg>
+              <% end %>
+              <%= render "shared/row_actions", id: "lineup-#{lineup.id}", title: lineup.name,
+                    remove: { text: "Delete", data: { controller: "modal", action: "click->modal#open", modal_id: "delete-lineup-#{lineup.id}", modal_close_id: "use-lineup" } } %>
+            </div>
+          <% end %>
+        </div>
+      <% end %>
+      <% @saved_lineups.each do |lineup| %>
+        <%= render "shared/confirm_modal", id: "delete-lineup-#{lineup.id}", title: "Delete #{lineup.name}?", message: "The productions that used it do not change.",
+              confirm_text: "Delete", url: manage_casting_saved_lineup_path(@production, lineup), method: :delete %>
+      <% end %>
+    <% end %>
+    <% end %>
+  <% end %>
+</div>
+<% end %>

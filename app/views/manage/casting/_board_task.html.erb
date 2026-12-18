@@ -1,0 +1,23 @@
+<%# What this date wants from you, at the top of the right column on a
+    computer, and gone when it wants nothing (Tim, 2026-12-18: "it's a
+    task that needs to be done and it can go away"): the people cast and
+    not notified. On a phone the bar pinned at the bottom has it. %>
+<% to_notify = cast_to_notify(@show) %>
+<% if to_notify.positive? && @board == :cast %>
+  <section class="max-lg:hidden mb-5 flex items-center justify-between gap-4 rounded-xl border border-pink-200 bg-pink-50 px-4.5 py-3.5" data-board-task>
+    <div class="min-w-0">
+      <h2 class="text-[15px] font-semibold text-gray-900"><%= to_notify == 1 ? "1 person has" : "#{to_notify} people have" %> not been notified</h2>
+      <p class="text-sm text-gray-700">You choose who hears about it, and read the message first.</p>
+    </div>
+    <div class="flex-none"><%= render "shared/button", text: "Notify #{pluralize(to_notify, 'person')}", variant: "primary", size: "medium", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "notify-modal-#{@show.id}" } %></div>
+  </section>
+<% elsif @board != :look && (contracts = GuestShowNotice.pending(@show)).any? %>
+  <%# Everyone cast has heard; a contracted show's contract has not. %>
+  <section class="max-lg:hidden mb-5 flex items-center justify-between gap-4 rounded-xl border border-pink-200 bg-pink-50 px-4.5 py-3.5" data-board-task="contract">
+    <div class="min-w-0">
+      <h2 class="text-[15px] font-semibold text-gray-900"><%= contracts.one? ? "#{contracts.first.first.name}’s contract has" : "#{contracts.size} contracts have" %> not been notified</h2>
+      <p class="text-sm text-gray-700">The people on the contract hear that their show is part of this one.</p>
+    </div>
+    <div class="flex-none"><%= render "shared/button", text: "Notify", variant: "primary", size: "medium", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "notify-modal-#{@show.id}" } %></div>
+  </section>
+<% end %>

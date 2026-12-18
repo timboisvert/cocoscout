@@ -170,15 +170,14 @@ RSpec.describe "Cross-org isolation (manage)", type: :request do
     end
   end
 
-  describe "talent pools via people controller (M-2)" do
+  describe "talent pools (M-2)" do
     let!(:victim_pool) { create(:talent_pool, production: victim_production) }
     let!(:my_person) { create(:person).tap { |p| org.people << p } }
 
-    it "404s pushing my person into a foreign org's pool" do
-      post add_to_cast_manage_person_path(my_person),
-           params: { talent_pool_id: victim_pool.id, person_id: my_person.id }
+    it "refuses to put my person in a foreign org's pool" do
+      post manage_casting_pool_people_path(victim_pool), params: { person_id: my_person.id }
 
-      expect(response).to have_http_status(:not_found)
+      expect(response).to redirect_to(manage_casting_talent_pools_path)
       expect(victim_pool.people).not_to include(my_person)
     end
   end

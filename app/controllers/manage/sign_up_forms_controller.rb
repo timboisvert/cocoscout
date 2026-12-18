@@ -766,7 +766,7 @@ module Manage
 
     def question_params
       params.require(:question).permit(
-        :text, :question_type, :required,
+        :text, :question_type, :required, :show_when_casting,
         question_options_attributes: %i[id text position _destroy]
       )
     end

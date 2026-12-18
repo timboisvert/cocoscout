@@ -98,7 +98,7 @@
     </div>
 
     <% if links.count > 0 || extra_buttons.present? %>
-      <div class="flex gap-2 flex-wrap flex-shrink-0 <%= local_assigns[:links_class] %>">
+      <div class="flex gap-2 flex-wrap content-start flex-shrink-0 <%= local_assigns[:links_class] %>">
         <%= extra_buttons %>
         <% links.each do |link| %>
           <%

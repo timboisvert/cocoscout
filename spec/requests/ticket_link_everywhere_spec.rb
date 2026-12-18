@@ -38,7 +38,7 @@ RSpec.describe "The ticket link everywhere", type: :request do
     sell!
     performer = create(:user, password: password)
     person = create(:person, user: performer).tap { |p| performer.update!(default_person: p) }
-    TalentPoolMembership.create!(talent_pool: production.effective_talent_pool, member: person)
+    TalentPoolMembership.create!(talent_pool: production.talent_pool, member: person)
     post handle_signin_path, params: { email_address: performer.email_address, password: password }
 
     get my_shows_path(filter: "all")

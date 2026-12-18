@@ -1,0 +1,45 @@
+<%# One date on Casting's front page and on a production's casting page.
+    From md up the row is one grid, so faces and pills line up down the
+    list. The row has no button of its own (Tim, 2026-12-19): pressing it
+    opens the date's cast, and what it wants is first in its dot menu,
+    which carries a dot when someone is to be notified or replaced; the
+    item wears the same dot. The faces and the menu are positioned with no
+    z-index, so they sit over the row's link without trapping an open menu
+    under the rows below it. Locals: row (CastingFrontPage::Row), can, single (the
+    list is one production's: the row is titled by its date). %>
+<%
+  show = row.show
+  single = local_assigns[:single]
+  time = show.date_and_time.strftime("%-l:%M %p")
+  # The date's own name, unless it only repeats the production's
+  own = show.secondary_name.presence
+  own = nil if own && own.downcase.start_with?(show.production.name.downcase)
+  # One production's list has the date at the left already: the time leads
+  title = single ? time : show.production.name
+  under = single ? own : [ time, own ].compact.join(" · ")
+  production = show.production
+  cast_path = manage_casting_show_cast_path(production, show)
+  pill, tone = front_pill(row)
+  first = front_first(row, production)
+  first = nil unless can
+  urgent = first && first[:alert]
+%>
+<div class="relative grid grid-cols-[3.75rem_minmax(0,1fr)_2.75rem] items-center gap-x-3 gap-y-1 border-b border-gray-200 px-4 py-3 last:border-b-0 hover:bg-gray-50 md:gap-x-4 md:grid-cols-[4rem_minmax(0,1fr)_minmax(0,1.2fr)_8.5rem_2.75rem]" data-front-row="<%= show.id %>" data-state="<%= row.state %>">
+  <div class="flex items-center gap-1.5 max-md:row-span-2 max-md:self-start">
+    <span class="text-2xl font-bold tabular-nums text-gray-900"><%= show.date_and_time.day %></span>
+    <span class="leading-none"><span class="block text-xs font-bold uppercase text-pink-600"><%= show.date_and_time.strftime("%b") %></span><span class="block text-xs font-semibold uppercase text-gray-600"><%= show.date_and_time.strftime("%a") %></span></span>
+  </div>
+  <div class="min-w-0">
+    <%= link_to title, cast_path, class: "block truncate text-[15px] font-semibold text-gray-900 after:absolute after:inset-0" %>
+    <% if under.present? %><p class="text-sm text-gray-600"><%= under %></p><% end %>
+  </div>
+  <div class="min-w-0 max-md:hidden"><%= render "manage/casting/face_stack", row: row %></div>
+  <div class="flex max-md:col-start-2 max-md:row-start-2 md:justify-end"><span class="inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-[13px] font-medium <%= tone %>"><%= pill %></span></div>
+  <div class="relative max-md:col-start-3 max-md:row-start-1 max-md:row-span-2">
+    <%= render "shared/action_menu", id: "front-row-#{show.id}", title: "#{production.name}, #{show.date_and_time.strftime('%B %-d')}", label: "Actions for #{production.name}, #{show.date_and_time.strftime('%B %-d')}", fixed: true, alert: urgent, items: [
+          first,
+          ({ text: "View cast", path: cast_path } unless first && first[:path] == cast_path),
+          { text: front_view_words(show), path: manage_show_path(production, show) },
+          (single ? nil : { text: "All of #{production.name}’s casting", path: manage_casting_production_path(production) }) ].compact %>
+  </div>
+</div>

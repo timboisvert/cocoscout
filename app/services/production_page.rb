@@ -140,7 +140,7 @@ class ProductionPage
     @roles_count ||= production.roles.where(show_id: nil).count
   end
 
-  # Not set up, Casting on, or Off, with its counts (CastingStatus), for a
+  # Not set up, Casting enabled, or Off, with its counts (CastingStatus), for a
   # production we run casting for.
   def casting_status
     @casting_status ||= CastingStatus.new(production, pool_count: pool_count) if cast?
@@ -310,8 +310,7 @@ class ProductionPage
 
   def pool_ids
     @pool_ids ||= if cast?
-      Person.joins(:talent_pool_memberships).where(talent_pool_memberships: { talent_pool_id: production.effective_talent_pool_ids })
-            .distinct.order(:name, :id).pluck(:name, :id).map(&:last)
+      production.cast_from_people.order(:name, :id).pluck(:id)
     else
       []
     end

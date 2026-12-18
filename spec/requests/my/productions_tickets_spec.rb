@@ -18,7 +18,7 @@ RSpec.describe "My production page: Tickets", type: :request do
 
   before do
     profile.update!(enabled: true)
-    TalentPoolMembership.create!(talent_pool: production.effective_talent_pool, member: person)
+    TalentPoolMembership.create!(talent_pool: production.talent_pool, member: person)
     post handle_signin_path, params: { email_address: performer.email_address, password: password }
   end
 

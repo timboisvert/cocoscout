@@ -1,0 +1,21 @@
+<%# One of the two lists as pills: the chosen ones show, Add brings out the
+    rest, and Done puts away the ones that weren't chosen (Tim, 2026-12-17:
+    "Done's good"). They follow the lists when those are changed from the form
+    (label_pills_controller). Locals: kind, title (or nil), chosen (names), prefix %>
+<%
+  pill = ->(name, on, id) {
+    tag.label(style: ("display: none" unless on), data: { label_pills_target: "pill" },
+              class: "inline-flex min-h-[28px] items-center rounded-full border border-gray-300 bg-white px-2.5 py-0.5 text-[13px] font-medium text-gray-700 cursor-pointer has-[:checked]:border-pink-100 has-[:checked]:bg-pink-100 has-[:checked]:text-pink-700 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-pink-500") do
+      check_box_tag("#{kind}[]", name, on, id: id, class: "sr-only accent-pink-500", data: { action: "change->pool-form#count" }) + tag.span(name)
+    end
+  }
+%>
+<div data-controller="label-pills" data-label-pills-kind-value="<%= kind %>" data-label-pills-prefix-value="<%= prefix %>" data-action="labels-sheet:changed@window->label-pills#changed" class="mt-3">
+  <% if title %><div class="text-sm font-medium text-gray-700"><%= title %></div><% end %>
+  <div class="mt-1.5 flex flex-wrap items-center gap-2">
+    <% CastingLabel.choices(Current.organization, kind).each_with_index do |name, i| %><%= pill.call(name, chosen.include?(name), "#{prefix}_#{kind}_#{i}") %><% end %>
+    <span data-label-pills-target="add"><%= render "shared/button", text: "Add", variant: "secondary", size: "small", icon: "plus", type: :button, data: { action: "click->label-pills#open" } %></span>
+    <span data-label-pills-target="done" class="hidden"><%= render "shared/button", text: "Done", variant: "secondary", size: "small", type: :button, data: { action: "click->label-pills#close" } %></span>
+  </div>
+  <template data-label-pills-target="blank"><%= pill.call("", false, nil) %></template>
+</div>

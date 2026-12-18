@@ -1216,22 +1216,8 @@ Rails.application.routes.draw do
 
     # Productions > Wizard
     get    "/productions/new",                to: "production_wizard#name",          as: "productions_wizard"
-    post   "/productions/wizard/name",        to: "production_wizard#save_name",     as: "productions_wizard_save_name"
-    get    "/productions/wizard/casting",     to: "production_wizard#casting",       as: "productions_wizard_casting"
-    post   "/productions/wizard/casting",     to: "production_wizard#save_casting",  as: "productions_wizard_save_casting"
-    get    "/productions/wizard/casting_style", to: "production_wizard#casting_style",      as: "productions_wizard_casting_style"
-    post   "/productions/wizard/casting_style", to: "production_wizard#save_casting_style", as: "productions_wizard_save_casting_style"
-    get    "/productions/wizard/roles",       to: "production_wizard#roles",         as: "productions_wizard_roles"
-    post   "/productions/wizard/roles",       to: "production_wizard#save_roles",    as: "productions_wizard_save_roles"
-    get    "/productions/wizard/pay",         to: "production_wizard#pay",           as: "productions_wizard_pay"
-    post   "/productions/wizard/pay",         to: "production_wizard#save_pay",      as: "productions_wizard_save_pay"
-    get    "/productions/wizard/schedule",    to: "production_wizard#schedule",      as: "productions_wizard_schedule"
-    post   "/productions/wizard/schedule",    to: "production_wizard#save_schedule", as: "productions_wizard_save_schedule"
-    get    "/productions/wizard/tickets",     to: "production_wizard#tickets",       as: "productions_wizard_tickets"
-    post   "/productions/wizard/tickets",     to: "production_wizard#save_tickets",  as: "productions_wizard_save_tickets"
-    get    "/productions/wizard/review",      to: "production_wizard#review",        as: "productions_wizard_review"
     post   "/productions/wizard/create",      to: "production_wizard#create_production", as: "productions_wizard_create"
-    delete "/productions/wizard/cancel",      to: "production_wizard#cancel",        as: "productions_wizard_cancel"
+    patch  "/productions/:production_id/next-steps/:step/skip", to: "production_wizard#skip_step", as: "production_skip_step"
 
     # Shows & Events - org-level (aggregates all productions)
     get  "/shows",              to: "shows#org_index", as: "shows"
@@ -1306,22 +1292,6 @@ Rails.application.routes.draw do
     patch "/shows/:production_id/:id/transfer", to: "shows#transfer", as: "transfer_show"
     get  "/shows/:production_id/:id/transfer", to: "shows#transfer_select", as: "transfer_show_select"
     get  "/shows/:production_id/:id/transfer/preview", to: "shows#transfer_preview", as: "transfer_show_preview"
-
-    # Shows > Show Roles (custom roles per show)
-    get  "/shows/:production_id/:show_id/roles", to: "show_roles#index", as: "show_roles"
-    post "/shows/:production_id/:show_id/roles", to: "show_roles#create", as: "create_show_role"
-    patch "/shows/:production_id/:show_id/roles/:id", to: "show_roles#update", as: "update_show_role"
-    delete "/shows/:production_id/:show_id/roles/:id", to: "show_roles#destroy", as: "destroy_show_role"
-    post "/shows/:production_id/:show_id/roles/reorder", to: "show_roles#reorder", as: "reorder_show_roles"
-    post "/shows/:production_id/:show_id/roles/copy_from_production", to: "show_roles#copy_from_production", as: "copy_from_production_show_roles"
-    get  "/shows/:production_id/:show_id/roles/talent_pool_members", to: "show_roles#talent_pool_members", as: "talent_pool_members_show_roles"
-    get  "/shows/:production_id/:show_id/roles/check_assignments", to: "show_roles#check_assignments", as: "check_assignments_show_roles"
-    post "/shows/:production_id/:show_id/roles/clear_assignments", to: "show_roles#clear_assignments", as: "clear_assignments_show_roles"
-    post "/shows/:production_id/:show_id/roles/toggle_custom_roles", to: "show_roles#toggle_custom_roles", as: "toggle_custom_roles_show_roles"
-    get  "/shows/:production_id/:show_id/roles/migration_preview", to: "show_roles#migration_preview", as: "migration_preview_show_roles"
-    post "/shows/:production_id/:show_id/roles/execute_migration", to: "show_roles#execute_migration", as: "execute_migration_show_roles"
-    get  "/shows/:production_id/:show_id/roles/:id/slot_change_preview", to: "show_roles#slot_change_preview", as: "slot_change_preview_show_role"
-    post "/shows/:production_id/:show_id/roles/:id/execute_slot_change", to: "show_roles#execute_slot_change", as: "execute_slot_change_show_role"
 
     # Visual Assets (production-level)
     delete "/shows/:production_id/visual_assets/:id/destroy_poster", to: "visual_assets#destroy_poster", as: "destroy_poster_production_visual_asset"
@@ -1498,29 +1468,39 @@ Rails.application.routes.draw do
 
     # Casting - org-level (aggregates all productions)
     get  "/casting",            to: "casting#org_index", as: "casting"
-    get  "/casting/roles",      to: "roles#org_index", as: "casting_roles"
-    get  "/casting/talent-pools", to: "talent_pools#org_index", as: "casting_talent_pools"
-    get  "/casting/talent-pools/switch-to-single", to: "talent_pools#org_switch_to_single_confirm", as: "casting_talent_pools_switch_to_single_confirm"
-    post "/casting/talent-pools/switch-to-single", to: "talent_pools#org_switch_to_single", as: "casting_talent_pools_switch_to_single"
-    get  "/casting/talent-pools/switch-to-per-production", to: "talent_pools#org_switch_to_per_production_confirm", as: "casting_talent_pools_switch_to_per_production_confirm"
-    post "/casting/talent-pools/switch-to-per-production", to: "talent_pools#org_switch_to_per_production", as: "casting_talent_pools_switch_to_per_production"
+    # Lineups: the running orders and lists of roles an organization keeps
+    # to use again. /casting/roles was a list of productions (to 2026-12-18).
+    get    "/casting/lineups",     to: "lineups#index",   as: "casting_lineups"
+    delete "/casting/lineups/:id", to: "lineups#destroy", as: "casting_lineup"
+    get    "/casting/roles",       to: redirect("/manage/casting/lineups")
+    # Talent pools, every one in one list; "match" counts who a new pool would hold.
+    get    "/casting/talent-pools",                  to: "talent_pools#index",         as: "casting_talent_pools"
+    post   "/casting/talent-pools",                  to: "talent_pools#create"
+    get    "/casting/talent-pools/match",            to: "talent_pools#match",         as: "casting_pool_match"
+    get    "/casting/talent-pools/:id",              to: "talent_pools#show",          as: "casting_pool"
+    patch  "/casting/talent-pools/:id",              to: "talent_pools#update"
+    delete "/casting/talent-pools/:id",              to: "talent_pools#destroy"
+    post   "/casting/talent-pools/:id/people",       to: "talent_pools#add_people",    as: "casting_pool_people"
+    post   "/casting/talent-pools/:id/remove",       to: "talent_pools#remove_people", as: "casting_pool_remove"
+    post   "/casting/talent-pools/:id/copy",         to: "talent_pools#copy_people",   as: "casting_pool_copy"
+    post   "/casting/talent-pools/:id/put-back",     to: "talent_pools#put_back",      as: "casting_pool_put_back"
+    delete "/casting/talent-pools/:id/invitations/:invitation_id", to: "talent_pools#take_back_invitation", as: "casting_pool_invitation"
+    # What they do, and Good for
+    get    "/casting/lists",                         to: "casting_labels#edit",          as: "casting_labels"
+    patch  "/casting/lists",                         to: "casting_labels#update"
+    post   "/casting/lists/people",                  to: "casting_labels#add_to_people", as: "casting_labels_people"
+    get    "/casting/lists/people/:person_id",       to: "casting_labels#person",        as: "casting_labels_person"
+    patch  "/casting/lists/people/:person_id",       to: "casting_labels#update_person"
 
     # Casting Tables (org-level)
     get  "/casting/tables",              to: "casting_tables#index", as: "casting_tables"
-    get  "/casting/tables/new",          to: "casting_table_wizard#productions", as: "casting_tables_new"
-    post "/casting/tables/new",          to: "casting_table_wizard#save_productions", as: "casting_tables_save_productions"
-    get  "/casting/tables/new/events",   to: "casting_table_wizard#events", as: "casting_tables_events"
-    post "/casting/tables/new/events",   to: "casting_table_wizard#save_events", as: "casting_tables_save_events"
-    get  "/casting/tables/new/members",  to: "casting_table_wizard#members", as: "casting_tables_members"
-    post "/casting/tables/new/members",  to: "casting_table_wizard#save_members", as: "casting_tables_save_members"
-    get  "/casting/tables/new/review",   to: "casting_table_wizard#review", as: "casting_tables_review"
-    post "/casting/tables/new/create",   to: "casting_table_wizard#create_table", as: "casting_tables_create"
-
-    # Casting Table (individual)
+    post "/casting/tables",              to: "casting_tables#create", as: "create_casting_table"
+    get  "/casting/tables/options",      to: "casting_tables#options", as: "casting_table_options"
     get "/casting/tables/:id",           to: "casting_tables#show", as: "casting_table"
     delete "/casting/tables/:id",          to: "casting_tables#destroy"
-    get   "/casting/tables/:id/edit",      to: "casting_tables#edit_events", as: "edit_casting_table"
     patch "/casting/tables/:id",           to: "casting_tables#update", as: "update_casting_table"
+    patch "/casting/tables/:id/contents",  to: "casting_tables#contents", as: "casting_table_contents"
+    get   "/casting/tables/:id/spot",      to: "casting_tables#spot", as: "casting_table_spot"
     get   "/casting/tables/:id/cell",      to: "casting_tables#cell", as: "casting_table_cell"
     post  "/casting/tables/:id/assign",    to: "casting_tables#assign", as: "casting_table_assign"
     delete "/casting/tables/:id/unassign", to: "casting_tables#unassign", as: "casting_table_unassign"
@@ -1529,11 +1509,7 @@ Rails.application.routes.draw do
     post  "/casting/tables/:id/resend_notifications", to: "casting_tables#resend_notifications", as: "casting_table_resend_notifications"
 
     # Casting Table - Edit Members (separate tab)
-    get   "/casting/tables/:id/edit/members", to: "casting_tables#edit_members", as: "casting_table_edit_members"
-    post  "/casting/tables/:id/add_event",    to: "casting_tables#add_event", as: "casting_table_add_event"
-    delete "/casting/tables/:id/remove_event/:show_id", to: "casting_tables#remove_event", as: "casting_table_remove_event"
     post "/casting/tables/:id/add_member",   to: "casting_tables#add_member", as: "casting_table_add_member"
-    delete "/casting/tables/:id/remove_member/:memberable_type/:memberable_id", to: "casting_tables#remove_member", as: "casting_table_remove_member"
 
     # Organization-wide Availability (must be before :production_id routes)
     get  "/casting/availability", to: "casting_availability#org_index", as: "org_availability"
@@ -1566,11 +1542,15 @@ Rails.application.routes.draw do
     get  "/contacts/questionnaires/:id/responses/:response_id", to: "questionnaires#show_response", as: "response_contacts_questionnaire"
 
     # Casting - production-level (new URL pattern: /manage/casting/:production_id)
+    patch "/casting/staffing-offers/:id", to: "staffing_offers#update", as: "staffing_offer"
+    patch "/casting/:production_id/run/roles/:role_id", to: "run_casts#update", as: "casting_run_role"
+    post  "/casting/:production_id/run/roles/:role_id/step-in", to: "run_casts#step_in", as: "casting_run_step_in"
+    post  "/casting/:production_id/run/roles/:role_id/step-out", to: "run_casts#step_out", as: "casting_run_step_out"
+    post  "/casting/:production_id/run/notify", to: "run_casts#notify", as: "casting_run_notify"
     get  "/casting/:production_id", to: "casting#index", as: "casting_production"
     get  "/casting/:production_id/settings", to: "casting_settings#show", as: "casting_settings"
     patch "/casting/:production_id/settings", to: "casting_settings#update", as: "update_casting_settings"
     get  "/casting/:production_id/settings/:section", to: "casting_settings#show", as: "casting_settings_section"
-    get  "/casting/:production_id/search_people", to: "casting#search_people", as: "casting_search_people"
     # The shared People Picker's search (V1.1 plan §5), for every picker sheet.
     get  "/people-picker/search", to: "people_picker#search", as: "people_picker_search"
     # The person selector (shared/person_select): one source's people, A to Z.
@@ -1583,64 +1563,70 @@ Rails.application.routes.draw do
 
     # Casting > Set up casting, step by step (the first time; later changes
     # happen in Casting Settings)
-    get    "/casting/:production_id/setup",        to: "casting_setup#who",        as: "casting_setup"
-    post   "/casting/:production_id/setup/who",    to: "casting_setup#save_who",   as: "casting_setup_save_who"
-    get    "/casting/:production_id/setup/style",  to: "casting_setup#style",      as: "casting_setup_style"
-    post   "/casting/:production_id/setup/style",  to: "casting_setup#save_style", as: "casting_setup_save_style"
-    get    "/casting/:production_id/setup/roles",  to: "casting_setup#roles",      as: "casting_setup_roles"
-    post   "/casting/:production_id/setup/roles",  to: "casting_setup#save_roles", as: "casting_setup_save_roles"
-    get    "/casting/:production_id/setup/dates",  to: "casting_setup#dates",      as: "casting_setup_dates"
-    post   "/casting/:production_id/setup/dates",  to: "casting_setup#save_dates", as: "casting_setup_save_dates"
-    get    "/casting/:production_id/setup/review", to: "casting_setup#review",     as: "casting_setup_review"
-    post   "/casting/:production_id/setup/finish", to: "casting_setup#finish",     as: "casting_setup_finish"
-    delete "/casting/:production_id/setup/cancel", to: "casting_setup#cancel",     as: "casting_setup_cancel"
+    get    "/casting/:production_id/setup",        to: "casting_setup#how",        as: "casting_setup"
+    post   "/casting/:production_id/setup",        to: "casting_setup#save_how",   as: "casting_setup_save"
 
     # Casting > Availability (new URL pattern: /manage/casting/:production_id/availability)
     get  "/casting/:production_id/availability", to: "casting_availability#index", as: "casting_availability"
+    post "/casting/:production_id/availability/request", to: "casting_availability#request_availability", as: "casting_availability_request"
+    post "/casting/:production_id/availability/requests/:id/remind", to: "casting_availability#remind", as: "casting_availability_remind"
     get  "/casting/:production_id/availability/:id/show_modal", to: "casting_availability#show_modal", as: "show_modal_casting_availability"
 
     # Casting > Roles
+    get "/casting/:production_id/roles", to: "roles#index", as: "casting_order"
+    get "/casting/:production_id/roles/new", to: "roles#new", as: "new_casting_role"
+    get "/casting/:production_id/roles/:id/edit", to: "roles#edit", as: "edit_casting_role"
     post "/casting/:production_id/roles", to: "roles#create", as: "create_casting_role"
     patch "/casting/:production_id/roles/:id", to: "roles#update", as: "update_casting_role"
     delete "/casting/:production_id/roles/:id", to: "roles#destroy", as: "destroy_casting_role"
     post "/casting/:production_id/roles/reorder", to: "roles#reorder", as: "reorder_casting_roles"
+    post "/casting/:production_id/saved_lineups", to: "saved_lineups#create", as: "casting_saved_lineups"
+    post "/casting/:production_id/saved_lineups/:id/use", to: "saved_lineups#use", as: "use_casting_saved_lineup"
+    delete "/casting/:production_id/saved_lineups/:id", to: "saved_lineups#destroy", as: "casting_saved_lineup"
 
     # Casting > Talent Pools
-    get  "/casting/:production_id/talent-pools", to: "talent_pools#show", as: "casting_talent_pool"
-    get  "/casting/:production_id/talent-pools/search_people", to: "talent_pools#search_people", as: "casting_talent_pool_search_people"
-    post "/casting/:production_id/talent-pools/add_person", to: "talent_pools#add_person", as: "casting_talent_pool_add_person"
-    post "/casting/:production_id/talent-pools/add_global_person", to: "talent_pools#add_global_person", as: "casting_talent_pool_add_global_person"
-    post "/casting/:production_id/talent-pools/invite_to_pool", to: "talent_pools#invite_to_pool", as: "casting_talent_pool_invite_to_pool"
-    post "/casting/:production_id/talent-pools/revoke_invitation", to: "talent_pools#revoke_invitation", as: "casting_talent_pool_revoke_invitation"
-    post "/casting/:production_id/talent-pools/remove_person", to: "talent_pools#remove_person", as: "casting_talent_pool_remove_person"
-    get  "/casting/:production_id/talent-pools/upcoming_assignments/:id", to: "talent_pools#upcoming_assignments", as: "casting_talent_pool_upcoming_assignments"
-    patch "/casting/:production_id/talent-pools/update_shares", to: "talent_pools#update_shares", as: "casting_talent_pool_update_shares"
-    get  "/casting/:production_id/talent-pools/leave_shared_pool_confirm", to: "talent_pools#leave_shared_pool_confirm", as: "casting_talent_pool_leave_shared_pool_confirm"
-    post "/casting/:production_id/talent-pools/leave_shared_pool", to: "talent_pools#leave_shared_pool", as: "casting_talent_pool_leave_shared_pool"
-    post "/casting/:production_id/talent-pools/join_shared_pool", to: "talent_pools#join_shared_pool", as: "casting_talent_pool_join_shared_pool"
+    # Who a production casts from (the address is in emails sent before 1.5.2)
+    get    "/casting/:production_id/talent-pools",          to: "cast_from#show",            as: "casting_talent_pool"
+    patch  "/casting/:production_id/talent-pools/use",      to: "cast_from#use_pool",        as: "casting_talent_pool_use"
+    patch  "/casting/:production_id/talent-pools/good-for", to: "cast_from#update_good_for", as: "casting_talent_pool_good_for"
+    post   "/casting/:production_id/talent-pools/put-back", to: "cast_from#put_back",        as: "casting_talent_pool_put_back"
 
     # Casting > Shows (new URL pattern: /manage/casting/:production_id/:show_id)
-    get  "/casting/:production_id/:show_id/cast", to: "casting#show_cast", as: "casting_show_cast"
+    get "/casting/:production_id/:show_id/cast", to: "casting#show_cast", as: "casting_show_cast"
+    # One date's casting settings: what it does its own way
+    get   "/casting/:production_id/:show_id/settings", to: "date_casting_settings#show", as: "casting_show_settings"
+    patch "/casting/:production_id/:show_id/settings", to: "date_casting_settings#update"
     post "/casting/:production_id/:show_id/assign_person_to_role", to: "casting#assign_person_to_role", as: "casting_show_assign_person"
     post "/casting/:production_id/:show_id/assign_guest_to_role", to: "casting#assign_guest_to_role", as: "casting_show_assign_guest"
     post "/casting/:production_id/:show_id/remove_person_from_role", to: "casting#remove_person_from_role", as: "casting_show_remove_person"
     post "/casting/:production_id/:show_id/replace_assignment", to: "casting#replace_assignment", as: "casting_show_replace_assignment"
+    post "/casting/:production_id/:show_id/move_assignment", to: "casting#move_assignment", as: "casting_show_move_assignment"
     post "/casting/:production_id/:show_id/create_vacancy", to: "casting#create_vacancy", as: "casting_show_create_vacancy"
     post "/casting/:production_id/:show_id/notify", to: "casting#notify_cast", as: "casting_show_notify"
     patch "/casting/:production_id/:show_id/reopen", to: "casting#reopen_casting", as: "casting_show_reopen"
+    post "/casting/:production_id/:show_id/call_time", to: "casting#set_call_time", as: "casting_show_call_time"
+    get  "/casting/:production_id/:show_id/show_choices", to: "casting#show_choices", as: "casting_show_show_choices"
     post "/casting/:production_id/:show_id/copy_cast_to_linked", to: "casting#copy_cast_to_linked", as: "casting_show_copy_to_linked"
 
-    # Casting > Running order (act-based shows edit their lineup on the board)
-    post   "/casting/:production_id/:show_id/running_order/reorder", to: "casting#reorder_running_order", as: "casting_show_running_order_reorder"
-    post   "/casting/:production_id/:show_id/running_order/acts", to: "casting#create_running_order_act", as: "casting_show_running_order_acts"
-    delete "/casting/:production_id/:show_id/running_order/acts/:id", to: "casting#destroy_running_order_act", as: "casting_show_running_order_act"
-    get    "/casting/:production_id/:show_id/running_order/act_options", to: "casting#running_order_act_options", as: "casting_show_running_order_act_options"
-    patch  "/casting/:production_id/:show_id/running_order/acts/:id", to: "casting#update_running_order_act"
-    get    "/casting/:production_id/:show_id/running_order/reset_preview", to: "casting#running_order_reset_preview", as: "casting_show_running_order_reset_preview"
-    post   "/casting/:production_id/:show_id/running_order/reset", to: "casting#reset_running_order", as: "casting_show_running_order_reset"
+    # Casting > Choosing someone for one spot
+    get   "/casting/:production_id/:show_id/choose", to: "casting_choices#index", as: "casting_show_choose"
+    get   "/casting/:production_id/:show_id/people/:person_id", to: "casting_choices#person", as: "casting_show_person"
+    patch "/casting/:production_id/:show_id/people/:person_id/note", to: "casting_choices#note", as: "casting_show_person_note"
+
+    # Casting > One date's own running order, or its own roles
+    get    "/casting/:production_id/:show_id/order", to: "date_orders#index", as: "casting_show_order"
+    get    "/casting/:production_id/:show_id/order/new", to: "date_orders#new", as: "new_casting_show_role"
+    post   "/casting/:production_id/:show_id/order/reorder", to: "date_orders#reorder", as: "reorder_casting_show_roles"
+    post   "/casting/:production_id/:show_id/order/reset", to: "date_orders#reset", as: "reset_casting_show_order"
+    post   "/casting/:production_id/:show_id/order/show", to: "date_orders#add_show", as: "casting_show_order_add_show"
+    post   "/casting/:production_id/:show_id/order", to: "date_orders#create", as: "create_casting_show_role"
+    get    "/casting/:production_id/:show_id/order/:id/edit", to: "date_orders#edit", as: "edit_casting_show_role"
+    patch  "/casting/:production_id/:show_id/order/:id", to: "date_orders#update", as: "update_casting_show_role"
+    delete "/casting/:production_id/:show_id/order/:id", to: "date_orders#destroy", as: "destroy_casting_show_role"
 
     # Casting > Vacancies
     get  "/casting/:production_id/vacancies/:id", to: "vacancies#show", as: "casting_vacancy"
+    get  "/casting/:production_id/vacancies/:id/people", to: "vacancies#people", as: "people_casting_vacancy"
     post "/casting/:production_id/vacancies/:id/send_invitations", to: "vacancies#send_invitations", as: "send_invitations_casting_vacancy"
     post "/casting/:production_id/vacancies/:id/cancel", to: "vacancies#cancel", as: "cancel_casting_vacancy"
     post "/casting/:production_id/vacancies/:id/reclaim", to: "vacancies#reclaim", as: "reclaim_casting_vacancy"
@@ -1784,8 +1770,6 @@ Rails.application.routes.draw do
       end
       member do
         # Used when adding a person to a cast from a person (or person-like) page
-        post :add_to_cast
-        post :remove_from_cast
         post :remove_from_organization
         patch :update_availability
         get :availability_modal

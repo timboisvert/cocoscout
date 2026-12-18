@@ -28,11 +28,8 @@ class DirectoryQueryService
   def base_people_query
     scope = organization.people
     if accessible_production_ids
-      # Include people from talent pools owned by or shared with accessible productions
-      owned_ids = TalentPool.where(production_id: accessible_production_ids).pluck(:id)
-      shared_ids = TalentPoolShare.where(production_id: accessible_production_ids).pluck(:talent_pool_id)
-      pool_ids = (owned_ids + shared_ids).uniq
-      scope.where(id: TalentPoolMembership.where(talent_pool_id: pool_ids, member_type: "Person").select(:member_id))
+      # Everyone the productions they can open cast from
+      scope.where(id: CastFrom.person_ids(accessible_production_ids))
     else
       scope
     end
@@ -43,12 +40,10 @@ class DirectoryQueryService
     when "talent_pools"
       if params[:talent_pool_id].present?
         # Filter to a specific talent pool
-        people = people.joins(:talent_pools)
-                       .where(talent_pools: { id: params[:talent_pool_id] })
-                       .distinct
+        people = people.where(id: TalentPoolMembership.where(member_type: "Person", talent_pool_id: params[:talent_pool_id]).select(:member_id))
       else
         # Show people in any talent pool
-        people = people.joins(:talent_pools).distinct
+        people = people.where(id: TalentPoolMembership.where(member_type: "Person", talent_pool_id: organization.talent_pools.in_use.select(:id)).select(:member_id))
       end
     when "everyone"
       # No additional filtering

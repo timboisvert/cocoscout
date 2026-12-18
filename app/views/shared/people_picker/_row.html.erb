@@ -1,7 +1,7 @@
 <%# One person the People Picker found. Locals: member, query,
     connected (the organization's own: their email shows), taken (a label
     when they can't be picked), badges (labels), eligible (false when a
-    restricted role hasn't approved them), extra (more for the pick),
+    role's list of who can fill it doesn't have them), extra (more for the pick),
     detail (words under the name in place of the email). %>
 <%
   headshot = member.respond_to?(:safe_headshot_variant) ? member.safe_headshot_variant(:thumb) : nil

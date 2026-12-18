@@ -1,7 +1,7 @@
 import { Controller } from "@hotwired/stimulus"
 
 export default class extends Controller {
-    static targets = ["modal", "form", "title", "textInput", "typeSelect", "requiredSelect", "methodInput", "submitButton", "optionsSection", "description", "optionsContainer"]
+    static targets = ["modal", "form", "title", "textInput", "typeSelect", "requiredSelect", "castingCheckbox", "methodInput", "submitButton", "optionsSection", "description", "optionsContainer"]
 
     connect() {
         // If there are errors, show the modal
@@ -40,6 +40,7 @@ export default class extends Controller {
         this.textInputTarget.value = button.dataset.questionText
         this.typeSelectTarget.value = button.dataset.questionType
         this.requiredSelectTarget.value = button.dataset.questionRequired
+        if (this.hasCastingCheckboxTarget) this.castingCheckboxTarget.checked = button.dataset.questionCasting === "true"
         this.formTarget.action = button.dataset.updatePath
         this.methodInputTarget.value = "patch"
         this.submitButtonTarget.querySelector('span').textContent = "Update Question"

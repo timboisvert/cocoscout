@@ -91,7 +91,7 @@ RSpec.describe "Messaging a production", type: :request do
       cast(gone, late, at: 10.days.ago)
       pool_member = create(:person, name: "In The Pool")
       org.people << pool_member
-      pool = late.effective_talent_pool || TalentPool.create!(production: late, name: "Late Night Laughs Talent Pool")
+      pool = late.talent_pool || TalentPool.create!(production: late, name: "Late Night Laughs Talent Pool")
       TalentPoolMembership.create!(talent_pool: pool, member: pool_member)
 
       get production_data_manage_messages_path(late.id), headers: { "Accept" => "application/json" }

@@ -1,0 +1,133 @@
+<% content_for :title, "Who you cast from" %>
+<%
+  change = current_user_can_manage?(@production)
+  card = "overflow-hidden rounded-xl border border-gray-200 bg-white"
+  heading = "text-lg font-semibold text-gray-900"
+  line = "text-[15px] text-gray-600"
+%>
+<%= render layout: "shared/settings_layout", locals: {
+  title: "Casting Settings",
+  breadcrumbs: [ [ "Casting", manage_casting_path ], [ @production.name, manage_casting_production_path(@production) ] ],
+  sections: casting_settings_sections(@production), current: "cast_from", width: "max-w-none"
+} do %>
+  <%= render "manage/cast_from/source", production: @production if change %>
+
+  <div class="grid gap-5 lg:grid-cols-2 lg:items-start" data-controller="talent-pool" data-talent-pool-add-url-value="<%= manage_casting_pool_people_path(@own_pool) %>">
+    <div class="space-y-5 min-w-0">
+      <section class="<%= card %> px-4.5 py-4 flex flex-wrap 2xl:flex-nowrap items-center justify-between gap-3">
+        <div class="min-w-0">
+          <h2 class="<%= heading %>">This production’s own pool</h2>
+          <p class="<%= line %>">
+            <% if @own_count.zero? %>
+              Nobody yet. Use it for people who only do this production, or leave it empty.
+            <% else %>
+              <%= pluralize(@own_count, "person") %>. Only this production casts from them.
+            <% end %>
+          </p>
+        </div>
+        <div class="flex flex-none gap-2">
+          <%= render "shared/button", text: "See them", variant: "secondary", size: "small", path: manage_casting_pool_path(@own_pool) if @own_count.positive? %>
+          <%= render "shared/button", text: "Add people", variant: "secondary", size: "small", icon: "plus", type: :button, data: { action: "click->talent-pool#openPicker" } if change %>
+        </div>
+      </section>
+
+      <section class="<%= card %>">
+        <div class="border-b border-gray-200 px-4.5 py-3.5">
+          <h2 class="<%= heading %>">Pools this production can use</h2>
+          <p class="<%= line %>"><%= @pools.any? ? "Choose as many as you like." : "There are none yet. A pool can be for any production, or only for the ones you choose." %></p>
+        </div>
+        <% @pools.each do |pool| %>
+          <%= form_with url: manage_casting_talent_pool_use_path(@production), method: :patch, data: { turbo_action: "replace" } do %>
+            <%= hidden_field_tag :pool_id, pool.id, id: nil %>
+            <label class="flex items-center gap-3 border-b border-gray-200 px-4.5 py-3 <%= 'cursor-pointer hover:bg-gray-50' if change %>">
+              <%= hidden_field_tag :use, "0", id: nil %>
+              <%= check_box_tag :use, "1", @used_ids.include?(pool.id), id: "use_pool_#{pool.id}", disabled: !change, onchange: "this.form.requestSubmit()",
+                    class: "h-4.5 w-4.5 flex-none text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %>
+              <span class="min-w-0 flex-1">
+                <span class="block text-[15px] font-medium text-gray-900"><%= pool.name %></span>
+                <span class="block text-sm text-gray-600"><%= pool_kind(pool) %></span>
+              </span>
+              <span class="flex-none text-sm text-gray-600"><%= pluralize(@counts[pool.id].to_i, "person") %></span>
+            </label>
+          <% end %>
+        <% end %>
+        <% if change %>
+          <div class="px-4.5 py-3"><%= render "shared/button", text: "New pool", variant: "secondary", size: "small", icon: "plus", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "new-pool" } %></div>
+        <% end %>
+      </section>
+    </div>
+
+    <div class="space-y-5 min-w-0">
+      <section class="<%= card %> px-4.5 py-4">
+        <h2 class="<%= heading %>">Only people who are good for</h2>
+        <p class="<%= line %>">
+          <% if @good_for.empty? %>
+            Anyone in these pools can be suggested here. Choose what they have to be good for, and the others never are.
+          <% else %>
+            <%= @fit %> of the <%= pluralize(@in_pools, "person") %> in these pools <%= @fit == 1 ? "is" : "are" %> good for it. The others are never suggested here.
+          <% end %>
+        </p>
+        <div class="mt-3 flex flex-wrap items-center gap-2">
+          <% @good_for.each do |name| %><%= casting_pill(name) %><% end %>
+          <%= render "shared/button", text: @good_for.empty? ? "Choose" : "Change", variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "good-for" } if change %>
+        </div>
+      </section>
+
+      <% if @left_outs.any? %>
+        <section class="<%= card %>">
+          <div class="border-b border-gray-200 px-4.5 py-3.5">
+            <h2 class="<%= heading %>">Left out of this production</h2>
+            <p class="<%= line %>">Still in their pools, and never suggested here.</p>
+          </div>
+          <% @left_outs.each do |row| %>
+            <%= render "manage/talent_pools/person_row", person: row.person, words: ("Left the production themselves" if row.left_themselves?),
+                  items: (change ? [ { text: "Put back in this production", path: manage_casting_talent_pool_put_back_path(@production, person_id: row.person_id), method: :post } ] : []) %>
+          <% end %>
+        </section>
+      <% end %>
+
+      <% if @next_show %>
+        <section class="<%= card %> px-4.5 py-4 flex flex-wrap 2xl:flex-nowrap items-center justify-between gap-3">
+          <div class="min-w-0">
+            <h2 class="<%= heading %>">Availability</h2>
+            <p class="<%= line %>">
+              <%= pluralize(@can_be_cast, "person") %> can be cast on <%= @next_show.date_and_time.strftime("%A, %B %-d") %>.
+              <%= @answered.zero? ? "Nobody has answered yet." : "#{pluralize(@answered, 'person')} #{@answered == 1 ? 'has' : 'have'} answered." %>
+            </p>
+          </div>
+          <%= render "shared/button", text: "Request availability", variant: "primary", size: "small", path: manage_casting_availability_path(@production) if change && @can_be_cast.positive? %>
+        </section>
+      <% end %>
+
+      <section class="<%= card %> px-4.5 py-4">
+        <h2 class="<%= heading %>">Everyone else</h2>
+        <p class="<%= line %>">You can cast anyone in Contacts, or a guest, on any date. Casting someone never adds them to a pool.</p>
+      </section>
+    </div>
+
+    <% if change %>
+      <%= render "shared/people_picker", id: "pool-picker", title: "Add people to #{@production.name}", scope: "members", talent_pool_id: @own_pool.id,
+            outside: true, invite: true, invite_name: true, multi: true, hint: "Someone in Contacts, anyone on CocoScout by name or exact email, or an email address to invite",
+            pick_action: "people-picker:pick->talent-pool#picked" %>
+    <% end %>
+  </div>
+</div>
+
+<% if change %>
+  <%= render "manage/talent_pools/form_sheet", id: "new-pool", pool: nil, production: @production %>
+  <%= render layout: "shared/sheet", locals: { id: "good-for", title: "Only people who are good for", footer: safe_join([
+        render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }),
+        render("shared/button", text: "Save", variant: "primary", size: "medium", type: :submit, form_id: "good-for-form") ]) } do %>
+    <%= form_with url: manage_casting_talent_pool_good_for_path(@production), method: :patch, id: "good-for-form", data: { turbo: false } do %>
+      <p class="mb-4 text-[15px] text-gray-700">Someone in a pool this production uses has to be good for everything you choose here. People in the production’s own pool are always included.</p>
+      <div class="flex flex-wrap gap-x-5 gap-y-3.5">
+        <% CastingLabel.choices(Current.organization, "good_for").each_with_index do |name, i| %>
+          <label class="inline-flex items-center gap-2 text-[15px] text-gray-900 cursor-pointer">
+            <%= check_box_tag "good_for[]", name, @good_for.include?(name), id: "good_for_#{i}", class: "h-4.5 w-4.5 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %>
+            <%= name %>
+          </label>
+        <% end %>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>

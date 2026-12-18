@@ -416,6 +416,22 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_100000) do
     t.index ["auditionable_type", "auditionable_id"], name: "index_auditions_on_auditionable"
   end
 
+  create_table "availability_requests", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "production_id", null: false
+    t.bigint "requested_by_id"
+    t.date "reply_by", null: false
+    t.text "note"
+    t.jsonb "show_ids", default: [], null: false
+    t.jsonb "person_ids", default: [], null: false
+    t.datetime "reminded_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_id"], name: "index_availability_requests_on_organization_id"
+    t.index ["production_id"], name: "index_availability_requests_on_production_id"
+    t.index ["requested_by_id"], name: "index_availability_requests_on_requested_by_id"
+  end
+
   create_table "balance_top_ups", force: :cascade do |t|
     t.bigint "organization_id", null: false
     t.bigint "requested_by_id"
@@ -695,6 +711,39 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_100000) do
     t.index ["audition_cycle_id", "talent_pool_id", "assignable_type", "assignable_id"], name: "index_cast_assignment_stages_unique", unique: true
     t.index ["audition_cycle_id"], name: "index_cast_assignment_stages_on_audition_cycle_id"
     t.index ["talent_pool_id"], name: "index_cast_assignment_stages_on_talent_pool_id"
+  end
+
+  create_table "cast_call_times", force: :cascade do |t|
+    t.bigint "show_id", null: false
+    t.bigint "person_id", null: false
+    t.integer "minute", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["person_id"], name: "index_cast_call_times_on_person_id"
+    t.index ["show_id", "person_id"], name: "index_cast_call_times_on_show_id_and_person_id", unique: true
+    t.index ["show_id"], name: "index_cast_call_times_on_show_id"
+  end
+
+  create_table "casting_labels", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.string "kind", null: false
+    t.string "name", limit: 60, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index "organization_id, kind, lower((name)::text)", name: "index_casting_labels_on_organization_kind_and_name", unique: true
+    t.index ["organization_id"], name: "index_casting_labels_on_organization_id"
+  end
+
+  create_table "casting_notes", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "person_id", null: false
+    t.bigint "updated_by_id"
+    t.text "body", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_id", "person_id"], name: "index_casting_notes_on_organization_id_and_person_id", unique: true
+    t.index ["person_id"], name: "index_casting_notes_on_person_id"
+    t.index ["updated_by_id"], name: "index_casting_notes_on_updated_by_id"
   end
 
   create_table "casting_table_draft_assignments", force: :cascade do |t|
@@ -2916,31 +2965,31 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_100000) do
     t.date "sales_tax_set_aside_since", default: -> { "CURRENT_DATE" }
     t.string "stripe_terminal_location_id"
     t.boolean "staff_see_ticket_counts", default: true, null: false
+    t.datetime "balance_pooled_at"
     t.string "email_accent_color"
     t.string "email_footer_line"
     t.string "email_website_url"
     t.string "email_instagram"
     t.string "email_mailing_address"
-    t.datetime "balance_pooled_at"
+    t.datetime "pro_monthly_from"
+    t.datetime "pro_monthly_until"
+    t.jsonb "comp_reminders", default: {}, null: false
+    t.string "time_zone", default: "Central Time (US & Canada)", null: false
     t.string "settlement_day_mode", default: "smart", null: false
     t.integer "settlement_day_starts_at", default: 6, null: false
     t.date "books_locked_through"
     t.datetime "books_locked_at"
     t.bigint "books_locked_by_id"
     t.boolean "books_nonprofit", default: false, null: false
+    t.date "settle_up_starts_on"
     t.jsonb "books_profile", default: {}, null: false
-    t.jsonb "books_check", default: {}, null: false
     t.jsonb "money_categories_hidden", default: [], null: false
     t.datetime "books_categories_set_up_at"
     t.bigint "books_categories_set_up_by_id"
-    t.date "settle_up_starts_on"
-    t.datetime "pro_monthly_from"
-    t.datetime "pro_monthly_until"
-    t.jsonb "comp_reminders", default: {}, null: false
-    t.string "time_zone", default: "Central Time (US & Canada)", null: false
+    t.jsonb "books_check", default: {}, null: false
     t.jsonb "payout_pay_order", default: ["staffing", "contractor", "performer"], null: false
-    t.integer "payout_bank_after_days", default: 3, null: false
     t.boolean "payout_waits_on_balance", default: true, null: false
+    t.integer "payout_bank_after_days", default: 3, null: false
     t.datetime "renewal_reminded_for"
     t.boolean "contracts_require_tickets", default: true, null: false
     t.datetime "made_for_contractor_at"
@@ -2974,6 +3023,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_100000) do
     t.boolean "course_approval_required", default: false, null: false
     t.boolean "stipends_enabled", default: false, null: false
     t.jsonb "stipend_rules", default: {}, null: false
+    t.string "staffing_offers_kept", default: [], null: false, array: true
     t.index ["books_categories_set_up_by_id"], name: "index_organizations_on_books_categories_set_up_by_id"
     t.index ["books_locked_by_id"], name: "index_organizations_on_books_locked_by_id"
     t.index ["invite_token"], name: "index_organizations_on_invite_token", unique: true
@@ -3305,6 +3355,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_100000) do
     t.index ["show_id"], name: "index_person_advances_on_show_id_partial", where: "(show_id IS NOT NULL)"
   end
 
+  create_table "person_casting_labels", force: :cascade do |t|
+    t.bigint "casting_label_id", null: false
+    t.bigint "person_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["casting_label_id", "person_id"], name: "index_person_casting_labels_on_casting_label_id_and_person_id", unique: true
+    t.index ["casting_label_id"], name: "index_person_casting_labels_on_casting_label_id"
+    t.index ["person_id"], name: "index_person_casting_labels_on_person_id"
+  end
+
   create_table "person_invitations", force: :cascade do |t|
     t.bigint "organization_id"
     t.string "email", null: false
@@ -3440,6 +3500,27 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_100000) do
     t.datetime "updated_at", null: false
     t.index ["production_id", "active"], name: "index_production_expenses_on_production_id_and_active"
     t.index ["production_id"], name: "index_production_expenses_on_production_id"
+  end
+
+  create_table "production_good_fors", force: :cascade do |t|
+    t.bigint "production_id", null: false
+    t.bigint "casting_label_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["casting_label_id"], name: "index_production_good_fors_on_casting_label_id"
+    t.index ["production_id", "casting_label_id"], name: "idx_on_production_id_casting_label_id_0f35ebd52f", unique: true
+    t.index ["production_id"], name: "index_production_good_fors_on_production_id"
+  end
+
+  create_table "production_left_outs", force: :cascade do |t|
+    t.bigint "production_id", null: false
+    t.bigint "person_id", null: false
+    t.boolean "left_themselves", default: false, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["person_id"], name: "index_production_left_outs_on_person_id"
+    t.index ["production_id", "person_id"], name: "index_production_left_outs_on_production_id_and_person_id", unique: true
+    t.index ["production_id"], name: "index_production_left_outs_on_production_id"
   end
 
   create_table "production_notification_settings", force: :cascade do |t|
@@ -3583,7 +3664,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_100000) do
   create_table "productions", force: :cascade do |t|
     t.string "name"
     t.datetime "created_at", null: false
-    t.boolean "no_revenue", default: false, null: false
     t.datetime "updated_at", null: false
     t.integer "organization_id", null: false
     t.string "contact_email"
@@ -3601,9 +3681,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_100000) do
     t.text "show_upcoming_event_types"
     t.string "casting_source", default: "talent_pool", null: false
     t.boolean "casting_setup_completed", default: false, null: false
-    t.boolean "casts_people", default: true, null: false
-    t.string "casting_event_matching", default: "all", null: false
-    t.jsonb "casting_event_type_filter", default: [], null: false
     t.boolean "default_signup_based_casting", default: false, null: false
     t.boolean "default_attendance_enabled", default: false, null: false
     t.string "production_type", default: "in_house", null: false
@@ -3614,14 +3691,23 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_100000) do
     t.string "genre"
     t.string "casting_mode", default: "role_based", null: false
     t.boolean "pays_performers", default: true, null: false
-    t.string "payout_calculation_mode", default: "production", null: false
     t.string "tickets_mode", default: "unset", null: false
     t.string "tickets_url"
+    t.string "payout_calculation_mode", default: "production", null: false
+    t.boolean "no_revenue", default: false, null: false
+    t.boolean "casts_people", default: true, null: false
+    t.string "casting_event_matching", default: "all", null: false
+    t.jsonb "casting_event_type_filter", default: [], null: false
     t.string "documents_link_url"
     t.string "documents_link_name"
     t.string "tagline"
     t.jsonb "content_note_keys", default: [], null: false
     t.text "content_note_text"
+    t.boolean "next_steps", default: false, null: false
+    t.string "cast_for", default: "date", null: false
+    t.boolean "sync_linked_casting", default: true, null: false
+    t.boolean "order_by_times", default: false, null: false
+    t.boolean "own_call_times", default: false, null: false
     t.index ["agreement_template_id"], name: "index_productions_on_agreement_template_id"
     t.index ["archived_at"], name: "index_productions_on_archived_at"
     t.index ["casting_mode"], name: "index_productions_on_casting_mode"
@@ -3790,6 +3876,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_100000) do
     t.datetime "updated_at", null: false
     t.integer "position"
     t.boolean "required", default: false, null: false
+    t.boolean "show_when_casting", default: false, null: false
     t.index ["questionable_type", "questionable_id", "position"], name: "idx_qstnbl_type_id_pos"
     t.index ["questionable_type", "questionable_id"], name: "index_questions_on_questionable"
   end
@@ -3834,6 +3921,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_100000) do
     t.index ["integration_id"], name: "index_register_pulls_on_integration_id"
   end
 
+  create_table "role_casting_labels", force: :cascade do |t|
+    t.bigint "role_id", null: false
+    t.bigint "casting_label_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["casting_label_id"], name: "index_role_casting_labels_on_casting_label_id"
+    t.index ["role_id", "casting_label_id"], name: "index_role_casting_labels_on_role_id_and_casting_label_id", unique: true
+  end
+
   create_table "role_eligibilities", force: :cascade do |t|
     t.bigint "role_id", null: false
     t.bigint "member_id", null: false
@@ -3860,6 +3956,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_100000) do
     t.datetime "updated_at", null: false
     t.string "vacated_by_type"
     t.boolean "taken_together", default: false, null: false
+    t.string "take_rule"
+    t.bigint "take_label_ids", default: [], null: false, array: true
     t.index ["role_id"], name: "index_role_vacancies_on_role_id"
     t.index ["show_id", "role_id", "status"], name: "index_role_vacancies_on_show_id_and_role_id_and_status"
     t.index ["show_id"], name: "index_role_vacancies_on_show_id"
@@ -3907,7 +4005,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_100000) do
     t.boolean "system_managed", default: false, null: false
     t.string "system_role_type"
     t.boolean "standing", default: false, null: false
+    t.bigint "guest_show_id"
+    t.integer "starts_minute"
+    t.integer "ends_minute"
+    t.datetime "guest_notified_at"
+    t.string "show_spot"
     t.index ["category"], name: "index_roles_on_category"
+    t.index ["guest_show_id"], name: "index_roles_on_guest_show_id"
     t.index ["production_id", "show_id", "name"], name: "index_roles_on_production_show_name"
     t.index ["show_id"], name: "index_roles_on_show_id"
   end
@@ -3993,6 +4097,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_100000) do
     t.boolean "dry_run", default: false, null: false
     t.boolean "sound_is_json", default: false
     t.index ["delivered", "failed", "processing", "deliver_after", "created_at"], name: "index_rpush_notifications_multi", where: "((NOT delivered) AND (NOT failed))"
+  end
+
+  create_table "run_casts", force: :cascade do |t|
+    t.bigint "production_id", null: false
+    t.bigint "role_id", null: false
+    t.bigint "person_id", null: false
+    t.boolean "cover", default: false, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["person_id"], name: "index_run_casts_on_person_id"
+    t.index ["production_id"], name: "index_run_casts_on_production_id"
+    t.index ["role_id", "person_id"], name: "index_run_casts_on_role_id_and_person_id", unique: true
+    t.index ["role_id"], name: "index_run_casts_on_role_id"
   end
 
   create_table "sales_assignments", force: :cascade do |t|
@@ -4124,6 +4241,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_100000) do
     t.datetime "updated_at", null: false
     t.index ["content_template_id"], name: "index_sales_text_versions_on_content_template_id"
     t.index ["user_id"], name: "index_sales_text_versions_on_user_id"
+  end
+
+  create_table "saved_lineups", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.string "name", null: false
+    t.boolean "act_based", default: false, null: false
+    t.jsonb "items", default: [], null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index "organization_id, act_based, lower((name)::text)", name: "index_saved_lineups_on_organization_and_name", unique: true
   end
 
   create_table "seat_chart_labels", force: :cascade do |t|
@@ -4703,6 +4830,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_100000) do
     t.jsonb "content_note_keys", default: [], null: false
     t.text "content_note_text"
     t.boolean "place_to_be_announced", default: false, null: false
+    t.boolean "sync_linked_casting"
+    t.boolean "order_by_times"
+    t.boolean "own_call_times"
     t.index ["casting_mode"], name: "index_shows_on_casting_mode"
     t.index ["casting_source"], name: "index_shows_on_casting_source"
     t.index ["course_offering_id"], name: "index_shows_on_course_offering_id"
@@ -5276,6 +5406,26 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_100000) do
     t.index ["key"], name: "index_system_settings_on_key", unique: true
   end
 
+  create_table "talent_pool_labels", force: :cascade do |t|
+    t.bigint "talent_pool_id", null: false
+    t.bigint "casting_label_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["casting_label_id"], name: "index_talent_pool_labels_on_casting_label_id"
+    t.index ["talent_pool_id", "casting_label_id"], name: "idx_on_talent_pool_id_casting_label_id_656cc12fe0", unique: true
+    t.index ["talent_pool_id"], name: "index_talent_pool_labels_on_talent_pool_id"
+  end
+
+  create_table "talent_pool_left_outs", force: :cascade do |t|
+    t.bigint "talent_pool_id", null: false
+    t.bigint "person_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["person_id"], name: "index_talent_pool_left_outs_on_person_id"
+    t.index ["talent_pool_id", "person_id"], name: "index_talent_pool_left_outs_on_talent_pool_id_and_person_id", unique: true
+    t.index ["talent_pool_id"], name: "index_talent_pool_left_outs_on_talent_pool_id"
+  end
+
   create_table "talent_pool_memberships", force: :cascade do |t|
     t.bigint "talent_pool_id", null: false
     t.string "member_type", null: false
@@ -5286,6 +5436,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_100000) do
     t.index ["member_type", "member_id"], name: "index_talent_pool_memberships_on_member_type_and_member_id"
     t.index ["talent_pool_id", "member_type", "member_id"], name: "index_talent_pool_memberships_unique", unique: true
     t.index ["talent_pool_id"], name: "index_talent_pool_memberships_on_talent_pool_id"
+  end
+
+  create_table "talent_pool_productions", force: :cascade do |t|
+    t.bigint "talent_pool_id", null: false
+    t.bigint "production_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["production_id"], name: "index_talent_pool_productions_on_production_id"
+    t.index ["talent_pool_id", "production_id"], name: "idx_on_talent_pool_id_production_id_55fd5865be", unique: true
+    t.index ["talent_pool_id"], name: "index_talent_pool_productions_on_talent_pool_id"
   end
 
   create_table "talent_pool_shares", force: :cascade do |t|
@@ -5299,10 +5459,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_100000) do
   end
 
   create_table "talent_pools", force: :cascade do |t|
-    t.integer "production_id", null: false
+    t.integer "production_id"
     t.string "name"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.bigint "organization_id"
+    t.boolean "fills_itself", default: false, null: false
+    t.boolean "any_production", default: false, null: false
+    t.boolean "starts_new_productions", default: false, null: false
+    t.datetime "set_aside_at"
+    t.index ["organization_id"], name: "index_talent_pools_on_organization_id"
     t.index ["production_id"], name: "index_talent_pools_on_production_id"
   end
 
@@ -6914,6 +7080,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_100000) do
   add_foreign_key "audition_wizard_states", "users"
   add_foreign_key "auditions", "audition_requests"
   add_foreign_key "auditions", "audition_sessions"
+  add_foreign_key "availability_requests", "organizations"
+  add_foreign_key "availability_requests", "productions"
+  add_foreign_key "availability_requests", "users", column: "requested_by_id"
   add_foreign_key "balance_top_ups", "organizations"
   add_foreign_key "balance_top_ups", "users", column: "requested_by_id", on_delete: :nullify
   add_foreign_key "balance_withdrawals", "organizations"
@@ -6949,6 +7118,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_100000) do
   add_foreign_key "books_rollups", "organizations"
   add_foreign_key "calendar_sync_events", "integrations"
   add_foreign_key "cast_assignment_stages", "talent_pools"
+  add_foreign_key "cast_call_times", "people"
+  add_foreign_key "cast_call_times", "shows"
+  add_foreign_key "casting_labels", "organizations"
+  add_foreign_key "casting_notes", "organizations"
+  add_foreign_key "casting_notes", "people"
+  add_foreign_key "casting_notes", "users", column: "updated_by_id", on_delete: :nullify
   add_foreign_key "casting_table_draft_assignments", "casting_tables"
   add_foreign_key "casting_table_draft_assignments", "roles"
   add_foreign_key "casting_table_draft_assignments", "shows"
@@ -7230,6 +7405,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_100000) do
   add_foreign_key "person_advances", "shows"
   add_foreign_key "person_advances", "users", column: "issued_by_id"
   add_foreign_key "person_advances", "users", column: "paid_by_id"
+  add_foreign_key "person_casting_labels", "casting_labels"
+  add_foreign_key "person_casting_labels", "people"
   add_foreign_key "person_invitations", "organizations"
   add_foreign_key "person_invitations", "talent_pools"
   add_foreign_key "personal_calendar_events", "personal_calendars"
@@ -7243,6 +7420,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_100000) do
   add_foreign_key "production_expense_allocations", "production_expenses"
   add_foreign_key "production_expense_allocations", "shows"
   add_foreign_key "production_expenses", "productions"
+  add_foreign_key "production_good_fors", "casting_labels"
+  add_foreign_key "production_good_fors", "productions"
+  add_foreign_key "production_left_outs", "people"
+  add_foreign_key "production_left_outs", "productions"
   add_foreign_key "production_notification_settings", "productions"
   add_foreign_key "production_notification_settings", "users"
   add_foreign_key "production_permissions", "productions"
@@ -7277,6 +7458,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_100000) do
   add_foreign_key "register_days", "locations"
   add_foreign_key "register_days", "organizations"
   add_foreign_key "register_pulls", "integrations"
+  add_foreign_key "role_casting_labels", "casting_labels", on_delete: :cascade
+  add_foreign_key "role_casting_labels", "roles", on_delete: :cascade
   add_foreign_key "role_eligibilities", "roles"
   add_foreign_key "role_vacancies", "roles"
   add_foreign_key "role_vacancies", "shows"
@@ -7286,8 +7469,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_100000) do
   add_foreign_key "role_vacancy_shows", "shows"
   add_foreign_key "roles", "productions"
   add_foreign_key "roles", "shows", on_delete: :cascade
+  add_foreign_key "roles", "shows", column: "guest_show_id", on_delete: :nullify
   add_foreign_key "room_ticketing_settings", "location_spaces"
   add_foreign_key "room_ticketing_settings", "organizations"
+  add_foreign_key "run_casts", "people"
+  add_foreign_key "run_casts", "productions"
+  add_foreign_key "run_casts", "roles"
   add_foreign_key "sales_assignments", "leads", on_delete: :nullify
   add_foreign_key "sales_assignments", "organizations", on_delete: :cascade
   add_foreign_key "sales_assignments", "sales_reps"
@@ -7302,6 +7489,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_100000) do
   add_foreign_key "sales_tax_schedules", "organizations"
   add_foreign_key "sales_text_versions", "content_templates", on_delete: :cascade
   add_foreign_key "sales_text_versions", "users", on_delete: :nullify
+  add_foreign_key "saved_lineups", "organizations"
   add_foreign_key "seat_chart_labels", "seat_charts"
   add_foreign_key "seat_charts", "location_spaces"
   add_foreign_key "seat_charts", "organizations"
@@ -7431,9 +7619,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_100000) do
   add_foreign_key "stipends", "users", column: "created_by_id", on_delete: :nullify
   add_foreign_key "stripe_balance_transactions", "organizations"
   add_foreign_key "stripe_balance_transactions", "users", column: "explained_by_id"
+  add_foreign_key "talent_pool_labels", "casting_labels"
+  add_foreign_key "talent_pool_labels", "talent_pools"
+  add_foreign_key "talent_pool_left_outs", "people"
+  add_foreign_key "talent_pool_left_outs", "talent_pools"
   add_foreign_key "talent_pool_memberships", "talent_pools"
+  add_foreign_key "talent_pool_productions", "productions"
+  add_foreign_key "talent_pool_productions", "talent_pools"
   add_foreign_key "talent_pool_shares", "productions"
   add_foreign_key "talent_pool_shares", "talent_pools"
+  add_foreign_key "talent_pools", "organizations"
   add_foreign_key "talent_pools", "productions"
   add_foreign_key "tax_document_accesses", "organizations"
   add_foreign_key "tax_document_accesses", "users", on_delete: :nullify

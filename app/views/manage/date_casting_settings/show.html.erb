@@ -1,0 +1,120 @@
+<%# One date's casting settings: whether it is cast, and what it does its
+    own way. Each thing a date can override has the one override switch a
+    date's ticket settings use (manage/ticketing/own_switch): off, it uses
+    the production's. One card a question, each with its own Save. %>
+<%
+  kind = @show.event_type.to_s.humanize.downcase.presence || "event"
+  day = @show.date_and_time.strftime("%A, %B %-d")
+  save = manage_casting_show_settings_path(@production, @show)
+  own_source = @show.uses_custom_casting_source?
+  source = @show.effective_casting_source.to_s
+  own_mode = @show.uses_custom_casting_mode?
+  acts = @show.act_based?
+%>
+<% content_for :title, "#{day} · Casting settings" %>
+
+<%= render layout: "shared/settings_layout", locals: {
+  title: "Casting settings for this date",
+  breadcrumbs: casting_date_breadcrumbs(@production, @show),
+  sections: casting_date_settings_sections(@production, @show),
+  current: "casting",
+  banner: casting_date_settings_banner(@production, @show)
+} do %>
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="enabled">
+    <div class="px-6 py-4 border-b border-gray-200">
+      <h2 class="text-lg font-semibold text-gray-900">Casting</h2>
+      <p class="text-sm text-gray-600 mt-1"><%= @production.casts_people? ? @production.casting_dates_words : "We don’t cast people in #{@production.name}." %> You can change it for this <%= kind %> alone.</p>
+    </div>
+    <%= form_with url: save, method: :patch, data: { turbo_action: "replace" } do %>
+      <div class="px-6 py-4 flex items-start gap-3">
+        <%= render "shared/toggle_switch", name: "show[casting_enabled]", checked: @show.casting_enabled?, hidden_false: true, aria_label: "Cast this #{kind}" %>
+        <div class="text-sm min-w-0">
+          <p class="font-semibold text-gray-900">Cast this <%= kind %></p>
+          <p class="text-gray-600 mt-0.5">When this is off, nobody is cast on <%= day %>, and it stays off Casting’s lists. Anyone already cast stays in place if you enable it again.</p>
+        </div>
+      </div>
+      <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+        <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+      </div>
+    <% end %>
+  </div>
+
+  <%= form_with url: save, method: :patch, data: { turbo_action: "replace" } do %>
+    <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-controller="fieldset-toggle" data-settings-card="source">
+      <%= render "manage/ticketing/own_switch", title: "Who you cast", what: "choice of who you cast", follows: @production.name,
+            settings_path: manage_casting_talent_pool_path(@production),
+            intro: "Where the people you assign to this #{kind} come from.",
+            only: "this date", name: "show[own_casting_source]", id: "show_own_casting_source", checked: own_source %>
+      <fieldset <%= "disabled" unless own_source %> data-fieldset-toggle-target="fields" class="px-6 py-5 grid grid-cols-1 lg:grid-cols-2 gap-3 disabled:opacity-50">
+        <%= render "manage/casting_settings/choice", name: "show[casting_source]", value: "talent_pool", checked: source != "manual",
+              title: "Talent Pool", help: "Cast the people in the talent pools #{@production.name} uses." %>
+        <%= render "manage/casting_settings/choice", name: "show[casting_source]", value: "manual", checked: source == "manual",
+              title: "Manual Entry", help: "Add anyone by name or email as you need them. Good for guests and one-off events." %>
+      </fieldset>
+      <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+        <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+      </div>
+    </div>
+  <% end %>
+
+  <%= form_with url: save, method: :patch, data: { turbo_action: "replace" } do %>
+    <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-controller="fieldset-toggle" data-settings-card="style">
+      <%= render "manage/ticketing/own_switch", title: "Roles or acts", what: "choice of #{@production.act_based? ? 'acts' : 'roles'}", follows: @production.name,
+            settings_path: manage_casting_settings_path(@production),
+            intro: "How this #{kind} is put together.",
+            only: "this date", name: "show[own_casting_mode]", id: "show_own_casting_mode", checked: own_mode %>
+      <div class="px-6 py-5">
+        <fieldset <%= "disabled" unless own_mode %> data-fieldset-toggle-target="fields" class="grid grid-cols-1 lg:grid-cols-2 gap-3 disabled:opacity-50">
+          <%= render "manage/casting_settings/choice", name: "show[casting_mode]", value: "role_based", checked: !acts,
+                title: "Roles", help: "Fill named positions: Host, Performer ×6." %>
+          <%= render "manage/casting_settings/choice", name: "show[casting_mode]", value: "act_based", checked: acts,
+                title: "Acts", help: "Build a running order and cast each act." %>
+        </fieldset>
+        <p class="text-sm text-gray-600 mt-4">Switching keeps everyone who is cast on this date. Going to acts turns a role with several people into one act per person. Going back to roles merges acts of the same name in a row into one role, and drops intermissions.</p>
+      </div>
+      <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+        <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+      </div>
+    </div>
+  <% end %>
+<% if @show.act_based? %>
+  <%= form_with url: save, method: :patch, data: { turbo_action: "replace" } do %>
+    <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-controller="fieldset-toggle" data-settings-card="order-times">
+      <%= render "manage/ticketing/own_switch", title: "Running order", what: "running order setting", follows: @production.name,
+            settings_path: manage_casting_settings_path(@production),
+            intro: "Whether the acts go in order, or each has a time.",
+            only: "this date", name: "show[own_order_times]", id: "show_own_order_times", checked: !@show[:order_by_times].nil? %>
+      <div class="px-6 py-5">
+        <fieldset <%= "disabled" unless !@show[:order_by_times].nil? %> data-fieldset-toggle-target="fields" class="grid grid-cols-1 lg:grid-cols-2 gap-3 disabled:opacity-50">
+          <%= render "manage/casting_settings/choice", name: "show[order_by_times]", value: "0", checked: !@show.order_by_times?,
+                title: "In order", help: "Acts are numbered 1, 2, 3 in the order you put them." %>
+          <%= render "manage/casting_settings/choice", name: "show[order_by_times]", value: "1", checked: @show.order_by_times?,
+                title: "By times", help: "Each act has the time it goes on, and the running order sorts by those times. Whoever is cast sees their time." %>
+        </fieldset>
+      </div>
+      <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+        <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+      </div>
+    </div>
+  <% end %>
+<% end %>
+  <%= form_with url: save, method: :patch, data: { turbo_action: "replace" } do %>
+    <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-controller="fieldset-toggle" data-settings-card="call-times">
+      <%= render "manage/ticketing/own_switch", title: "Call times", what: "call time setting", follows: @production.name,
+            settings_path: manage_casting_settings_path(@production),
+            intro: "When the people you cast need to be there.",
+            only: "this date", name: "show[own_call_setting]", id: "show_own_call_setting", checked: !@show[:own_call_times].nil? %>
+      <div class="px-6 py-5">
+        <fieldset <%= "disabled" unless !@show[:own_call_times].nil? %> data-fieldset-toggle-target="fields" class="grid grid-cols-1 lg:grid-cols-2 gap-3 disabled:opacity-50">
+          <%= render "manage/casting_settings/choice", name: "show[own_call_times]", value: "0", checked: !@show.own_call_times?,
+                title: "Everyone has the show’s call time", help: "One call time for the whole cast, set on the show." %>
+          <%= render "manage/casting_settings/choice", name: "show[own_call_times]", value: "1", checked: @show.own_call_times?,
+                title: "Each person has their own call time", help: "Set a call for anyone on the cast page: the earliest they are needed, whatever they are in. Anyone without one has the show’s." %>
+        </fieldset>
+      </div>
+      <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+        <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+      </div>
+    </div>
+  <% end %>
+<% end %>

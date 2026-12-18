@@ -73,7 +73,7 @@ module NotificationGroups
   # ContentTemplateService.deliver(notification:) themselves aren't listed.
   TEMPLATES = {
     # Casting and vacancies
-    "casting_table_notification" => "casting", "show_canceled" => "casting", "show_moved" => "casting",
+    "casting_table_notification" => "casting", "availability_requested" => "casting", "availability_reminder" => "casting", "guest_show_placed" => "casting", "show_canceled" => "casting", "show_moved" => "casting",
     "show_back_on" => "casting", "show_new_place" => "casting", "date_change_role_opened" => "casting", "date_change_cover_not_needed" => "casting",
     "vacancy_created" => "casting", "vacancy_created_several" => "casting",
     "vacancy_filled" => "casting", "vacancy_filled_several" => "casting", "vacancy_reclaimed" => "casting",

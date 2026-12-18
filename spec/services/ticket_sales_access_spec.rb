@@ -28,7 +28,7 @@ RSpec.describe TicketSalesAccess do
     user = create(:user)
     person = create(:person, user: user)
     user.update!(default_person: person)
-    TalentPoolMembership.create!(talent_pool: production.effective_talent_pool, member: person) if in_pool
+    TalentPoolMembership.create!(talent_pool: production.talent_pool, member: person) if in_pool
     if cast_in
       create(:show_person_role_assignment, show: cast_in, assignable: person, role: create(:role, production: cast_in.production))
       cast_in.update!(casting_finalized_at: Time.current)

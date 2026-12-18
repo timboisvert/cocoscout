@@ -25,7 +25,7 @@ RSpec.describe "The module header", type: :request do
     expect(header.text).not_to include("Sections")
     tiles = header.at_css("[data-section-tiles]")
     expect(tiles["data-controller"]).to eq("scroll-row")
-    expect(tiles.css("a").map { |a| a.text.squish }).to include("Casting Tables", "Availability", "Talent Pool")
+    expect(tiles.css("a").map { |a| a.text.squish }).to include("Casting Tables", "Availability", "Talent Pools")
     expect(tiles.css("[data-scroll-row-target='left'], [data-scroll-row-target='right']").size).to eq(2)
     expect(tiles.at_css("[data-scroll-row-target='track']")["class"]).to include("overflow-x-auto", "[scrollbar-width:none]")
     expect(header.at_css("[data-module-buttons]")).to be_nil

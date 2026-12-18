@@ -1,4 +1,4 @@
-<%# Where casting stands (Not set up, Casting on, or Off: CastingStatus),
+<%# Where casting stands (Not set up, Casting enabled, or Off: CastingStatus),
     the talent pool's faces and how many roles it casts, then where the
     next date's availability stands and, when the production asks for one,
     who's signed its agreement (the organization's managers). Locals: page. %>
@@ -33,7 +33,7 @@
     <% elsif status.state == :not_set_up && page.manager? %>
       <%= link_to "Set up casting", manage_casting_setup_path(production), class: ProductionPageHelper::ROW_LINK %>
     <% else %>
-      <%= link_to "Talent pool", manage_casting_talent_pool_path(production), class: ProductionPageHelper::ROW_LINK %>
+      <%= link_to "Who you cast from", manage_casting_talent_pool_path(production), class: ProductionPageHelper::ROW_LINK %>
     <% end %>
   </div>
   <% if availability %>

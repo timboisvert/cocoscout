@@ -21,7 +21,6 @@ class MessagesController < ApplicationController
     if @production_mode
       @accessible_productions = Current.user.accessible_productions
         .where(organization: Current.organization)
-        .includes(:talent_pools, talent_pool_shares: :talent_pool)
         .order(:name)
     else
       @contactable_productions = productions_user_can_contact.to_a

@@ -1,0 +1,48 @@
+<%# The windows that act on the people chosen: remove, add to another pool,
+    and what they do. talent-pool fills in who. Locals: change, labels %>
+<% cancel = ->(id) { render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }) } %>
+<% if change %>
+  <% production_choice = !@pool.own? && @used_by.any? %>
+  <%= render layout: "shared/sheet", locals: { id: "remove-people", title: "Remove", footer: safe_join([ cancel.call("remove-people"),
+        render("shared/button", text: "Remove", variant: "primary", size: "medium", type: :submit, form_id: "remove-people-form") ]) } do %>
+    <%= form_with url: manage_casting_pool_remove_path(@pool), method: :post, id: "remove-people-form", data: { turbo: false, controller: "radio-card", action: "change->talent-pool#nameRemove" }, class: "space-y-2.5" do %>
+      <span data-talent-pool-target="ids"></span>
+      <p class="mb-4 text-[15px] text-gray-700"><span data-talent-pool-target="names"></span>Dates they are already cast in do not change, and they stay in Contacts.</p>
+      <% if production_choice %>
+        <%= render layout: "shared/choice_card", locals: { name: "how", value: "pool", selected: "pool", title: "Remove them from #{@pool.name}",
+              hint: "#{names_in_short(@used_by.map(&:name))} #{@used_by.one? ? 'stops' : 'stop'} casting from them through this pool. Any other pool they are in stays as it is." } do %><% end %>
+        <%= render layout: "shared/choice_card", locals: { name: "how", value: "production", selected: "pool", title: "Leave them out of one production",
+              hint: "They stay in the pool, and the other productions can still cast them." } do %>
+          <label for="leave_out_production" class="block text-sm font-medium text-gray-700">Production</label>
+          <%= select_tag :production_id, options_for_select(@used_by.map { |production| [ production.name, production.id ] }), id: "leave_out_production",
+                class: "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" %>
+        <% end %>
+      <% end %>
+    <% end %>
+  <% end %>
+  <% if @copy_to.any? && !@pool.fills_itself? %>
+    <%= render layout: "shared/sheet", locals: { id: "copy-people", title: "Add to another pool", footer: safe_join([ cancel.call("copy-people"),
+          render("shared/button", text: "Add", variant: "primary", size: "medium", type: :submit, form_id: "copy-people-form") ]) } do %>
+      <%= form_with url: manage_casting_pool_copy_path(@pool), method: :post, id: "copy-people-form", data: { turbo: false } do %>
+        <span data-talent-pool-target="ids"></span>
+        <p class="mb-4 text-[15px] text-gray-700"><span data-talent-pool-target="names"></span>They stay in this pool as well.</p>
+        <label for="copy_to_pool" class="block text-sm font-medium text-gray-700 mb-1.5">Talent pool</label>
+        <%= select_tag :to_pool_id, options_for_select(@copy_to.map { |pool| [ pool.display_name, pool.id ] }), id: "copy_to_pool",
+              class: "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" %>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>
+<% if labels %>
+  <%= render "manage/casting_labels/sheets" %>
+  <% unless @pool.fills_itself? %>
+    <%= render layout: "shared/sheet", locals: { id: "labels-for-several", title: "Set what they do", footer: safe_join([ cancel.call("labels-for-several"),
+          render("shared/button", text: "Save", variant: "primary", size: "medium", type: :submit, form_id: "labels-for-several-form") ]) } do %>
+      <%= form_with url: manage_casting_labels_people_path, method: :post, id: "labels-for-several-form", data: { turbo: false } do %>
+        <span data-talent-pool-target="ids"></span>
+        <p class="mb-4 text-[15px] text-gray-700"><span data-talent-pool-target="names"></span>What you choose is added to what each of them already has.</p>
+        <%= render "manage/casting_labels/boxes", prefix: "several", does: [], good_for: [], first_name: nil %>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>

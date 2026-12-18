@@ -39,15 +39,8 @@ class MyCalendar
   # Every active profile the person has, oldest first.
   def people = @people ||= user.people.active.order(:created_at).to_a
 
-  # The productions whose talent pool they're in, their own or a shared one.
-  def productions
-    @productions ||= begin
-      ids = people.map(&:id)
-      own = Production.joins(talent_pools: :people).where(people: { id: ids }).pluck(:id)
-      shared = Production.joins(talent_pool_shares: { talent_pool: :people }).where(people: { id: ids }).pluck(:id)
-      Production.where(id: (own + shared).uniq)
-    end
-  end
+  # The productions that cast from them.
+  def productions = @productions ||= Production.where(id: CastFrom.production_ids(people.map(&:id)))
 
   def default_entities = people.map { |p| "person_#{p.id}" }
   def entities = @entities || default_entities

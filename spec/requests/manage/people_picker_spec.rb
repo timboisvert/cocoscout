@@ -151,7 +151,7 @@ RSpec.describe "Manage::PeoplePicker for casting", type: :request do
     doc = search(list: "pool", production_id: production.id, show_id: show.id, role_id: show_role.id)
     expect(doc.at_css("[data-people-picker-row='Person_#{abby.id}']").text).not_to include("Not approved")
     ned_row = doc.at_css("[data-people-picker-row='Person_#{ned.id}']")
-    expect(ned_row.text).to include("Not approved for this role")
+    expect(ned_row.text).to include("Not on the list for this role")
     expect(JSON.parse(ned_row["data-pick"])["eligible"]).to be(false)
     expect(JSON.parse(doc.at_css("[data-people-picker-row='Person_#{abby.id}']")["data-pick"])["eligible"]).to be(true)
   end

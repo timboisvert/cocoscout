@@ -127,17 +127,16 @@ RSpec.describe "Cross-org isolation: indirect lookups (manage)", type: :request 
     end
   end
 
-  describe "casting table wizard, members chosen by hand" do
+  describe "a casting table's dates and people" do
     before { my_show.update!(casting_enabled: true) }
 
     it "drops people who aren't in my organization" do
-      post manage_casting_tables_save_productions_path, params: { production_ids: [ production.id ] }
-      post manage_casting_tables_save_events_path, params: { show_ids: [ my_show.id ] }
-      post manage_casting_tables_save_members_path,
-           params: { member_source: "manual", person_ids: [ victim_person.id, my_person.id ] }
-      post manage_casting_tables_create_path, params: { name: "Fall" }
+      table = CastingTable.create!(organization: production.organization, name: "Fall", status: "draft", created_by: attacker)
+      table.casting_table_productions.create!(production: production)
+      table.casting_table_events.create!(show: my_show)
+      patch manage_casting_table_contents_path(table), params: { show_ids: [ my_show.id ], person_ids: [ victim_person.id, my_person.id ] }
 
-      members = CastingTableMember.where(memberable_type: "Person").pluck(:memberable_id)
+      members = table.casting_table_members.where(memberable_type: "Person").pluck(:memberable_id)
       expect(members).to include(my_person.id)
       expect(members).not_to include(victim_person.id)
     end

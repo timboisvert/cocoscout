@@ -1,0 +1,49 @@
+<%# Who to choose for one spot (CastingChoices). The list alone is drawn again
+    as it's searched and filtered. %>
+<%
+  label = role_display_name(@role, lineup_numbers(@show.available_roles.to_a, show: @show), show: @show)
+  field = "block w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-[15px] text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+%>
+<section class="flex w-full flex-col overflow-hidden border border-gray-200 bg-white max-lg:max-h-[88dvh] max-lg:rounded-t-2xl lg:max-h-[calc(100dvh-2rem)] lg:rounded-xl" data-choosing role="region" aria-label="Choosing for <%= label %>">
+  <form data-action="submit->casting-board#search:prevent input->casting-board#filter change->casting-board#filter" data-casting-board-target="filters" class="flex-none border-b border-gray-200 px-4 pb-3.5 pt-3.5" autocomplete="off">
+    <div class="flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <h2 class="text-lg font-semibold text-gray-900" tabindex="-1"><%= label %></h2>
+        <% if @replacing || @role.narrowed? %>
+        <p class="text-[15px] text-gray-600">
+          <% if @replacing %>Whoever you choose takes <%= @replacing.assignable&.name || @replacing.guest_name %>’s spot.<% elsif @role.narrowed? %><%= role_fill_words(@role) %><%= " can fill this" if @role.fill_rule == RoleFill::DOES %>.<% end %>
+        </p>
+        <% end %>
+      </div>
+      <button type="button" data-action="click->casting-board#stop" aria-label="Stop choosing" title="Stop choosing" class="-mr-2 -mt-1 flex h-11 w-11 lg:h-9 lg:w-9 flex-none cursor-pointer items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100 hover:text-gray-900">
+        <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="mt-3 grid grid-cols-2 gap-2.5">
+      <label class="min-w-0"><span class="mb-1 block text-sm font-medium text-gray-700">Choose from</span>
+        <select name="from" class="<%= field %> truncate">
+          <% @choices.sources.each do |heading, list| %>
+            <% if heading %><optgroup label="<%= heading %>"><%= options_for_select(list, @choices.from) %></optgroup><% else %><%= options_for_select(list, @choices.from) %><% end %>
+          <% end %>
+        </select></label>
+      <label class="min-w-0"><span class="mb-1 block text-sm font-medium text-gray-700">What they do</span>
+        <select name="does" class="<%= field %> truncate"><%= options_for_select(@choices.doings, @choices.does) %></select></label>
+    </div>
+    <div class="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2">
+      <label class="relative min-w-40 flex-1"><span class="sr-only">Search by name</span>
+        <svg class="pointer-events-none absolute left-3 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-gray-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path stroke-linecap="round" d="m20 20-3.5-3.5"/></svg>
+        <input type="search" name="q" placeholder="Search by name" class="<%= field %> pl-9.5"></label>
+      <label class="relative flex flex-none cursor-pointer items-center gap-1.5 text-[13px] text-gray-700">
+        <input type="hidden" name="available" value="0">
+        <input type="checkbox" name="available" value="1" class="peer sr-only" <%= "checked" if @choices.only_available? %>>
+        <span class="h-4 w-7 flex-none rounded-full bg-gray-300 transition-colors peer-checked:bg-pink-500 peer-focus-visible:ring-2 peer-focus-visible:ring-pink-500 peer-focus-visible:ring-offset-2 after:absolute after:left-0.5 after:top-1/2 after:h-3 after:w-3 after:-translate-y-1/2 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-3" aria-hidden="true"></span>
+        Only show available
+      </label>
+    </div>
+  </form>
+  <div data-casting-board-target="people" class="min-h-0 flex-1 overflow-y-auto overscroll-contain" aria-live="polite"><%= render "manage/casting/choices" %></div>
+  <div class="flex flex-none gap-2.5 border-t border-gray-200 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+12px)] lg:pb-3">
+    <div class="lg:hidden"><%= render "shared/button", text: "Everyone in Contacts", variant: "secondary", size: "medium", type: :button, data: { action: "click->casting-board#everyone" } %></div>
+    <%= render "shared/button", text: "Add a guest", icon: "plus", variant: "secondary", size: "medium", type: :button, data: { action: "click->casting-board#openGuest" } %>
+  </div>
+</section>

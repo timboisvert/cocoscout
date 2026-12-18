@@ -1,0 +1,49 @@
+<%# Request availability, in one window: the dates, who it goes to, the day
+    to answer by, and a note. Performers answer on My Tasks. %>
+<% missing = @not_answered.to_a %>
+<% input = "w-full rounded-lg border border-gray-300 px-3 py-2 text-[15px] text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-transparent" %>
+<%= render layout: "shared/sheet", locals: { id: "request-availability", title: "Request availability", open: params[:request].present?, footer: safe_join([
+      render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }),
+      render("shared/button", text: "Send the request", variant: "primary", size: "medium", type: :submit, form_id: "request-availability-form") ]) } do %>
+  <%= form_with url: manage_casting_availability_request_path(@production), method: :post, id: "request-availability-form", class: "space-y-5" do %>
+    <p class="text-[15px] text-gray-700">Each person gets a notification and an email, and answers date by date on My Tasks.</p>
+
+    <fieldset>
+      <legend class="text-sm font-semibold text-gray-900">Dates</legend>
+      <div class="mt-2 max-h-56 overflow-y-auto rounded-xl border border-gray-200 divide-y divide-gray-200">
+        <% @shows.each do |show| %>
+          <label class="flex cursor-pointer items-center gap-3 px-4 py-2.5 hover:bg-gray-50">
+            <%= check_box_tag "show_ids[]", show.id, true, id: "request-date-#{show.id}", class: "h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %>
+            <span class="min-w-0 flex-1 text-[15px] text-gray-900"><%= show.date_and_time.strftime("%A, %B %-d") %> <span class="text-gray-600">at <%= show.date_and_time.strftime("%-l:%M %p") %></span></span>
+          </label>
+        <% end %>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend class="text-sm font-semibold text-gray-900">Who it goes to</legend>
+      <div class="mt-2 space-y-2">
+        <label class="flex cursor-pointer items-start gap-3">
+          <%= radio_button_tag :people, "missing", missing.any?, disabled: missing.empty?, class: "mt-1 h-4 w-4 border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500" %>
+          <span class="text-[15px] text-gray-900">People who have not answered every date
+            <span class="block text-sm text-gray-600"><%= missing.any? ? "#{missing.size} #{'person'.pluralize(missing.size)}: #{missing.size > 5 ? "#{missing.first(5).map(&:name).join(', ')}, and #{missing.size - 5} more" : missing.map(&:name).to_sentence}." : "Everyone has answered every date." %></span></span>
+        </label>
+        <label class="flex cursor-pointer items-start gap-3">
+          <%= radio_button_tag :people, "everyone", missing.empty?, class: "mt-1 h-4 w-4 border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500" %>
+          <span class="text-[15px] text-gray-900">Everyone this production casts from
+            <span class="block text-sm text-gray-600"><%= pluralize(@with_accounts, "person") %> with a CocoScout account.</span></span>
+        </label>
+      </div>
+    </fieldset>
+
+    <div>
+      <label for="request-reply-by" class="block text-sm font-semibold text-gray-900">Answer by</label>
+      <%= date_field_tag :reply_by, 1.week.from_now.to_date, id: "request-reply-by", required: true, min: Date.current, class: "#{input} mt-2 sm:w-56" %>
+    </div>
+
+    <div>
+      <label for="request-note" class="block text-sm font-semibold text-gray-900">A note <span class="font-normal text-gray-600">(optional)</span></label>
+      <%= text_area_tag :note, nil, id: "request-note", rows: 3, maxlength: 600, class: "#{input} mt-2" %>
+    </div>
+  <% end %>
+<% end %>

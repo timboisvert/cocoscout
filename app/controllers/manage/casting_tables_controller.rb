@@ -3,84 +3,60 @@
 module Manage
   class CastingTablesController < Manage::ManageController
     before_action :ensure_user_is_manager, except: [ :index, :show ]
-    before_action :set_casting_table, only: [ :show, :update, :cell, :assign, :unassign, :summary, :finalize, :resend_notifications, :edit_events, :edit_members, :add_event, :remove_event, :add_member, :remove_member, :destroy ]
+    before_action :set_casting_table, only: [ :show, :update, :cell, :spot, :assign, :unassign, :summary, :finalize, :resend_notifications, :contents, :add_member, :destroy ]
 
     def index
-      @casting_tables = Current.organization.casting_tables
-                                .includes(:productions, :shows, :created_by)
-                                .order(created_at: :desc)
-
-      @draft_tables = @casting_tables.draft
-      @finalized_tables = @casting_tables.finalized
+      @casting_tables = Current.organization.casting_tables.includes(:productions, :shows, :casting_table_members).order(created_at: :desc).to_a
+      @productions = Current.user.accessible_productions.castable.order(:name).to_a
     end
 
+    # The table, full screen on the seat chart designer's frame: people down
+    # the side and dates across the top, or the other way round.
     def show
-      # Main casting grid view
-      @shows = @casting_table.shows.order(:date_and_time)
-      @productions = @casting_table.productions
+      @board = CastingTableBoard.new(@casting_table)
+      session[:casting_table_by] = params[:by] if %w[people dates].include?(params[:by])
+      @by_dates = session[:casting_table_by] == "dates"
+      @can_change = @casting_table.draft? && helpers.current_user_can_manage?
+      load_contents if @can_change
+      render layout: "designer"
+    end
 
-      # Get members
-      person_ids = @casting_table.casting_table_members.where(memberable_type: "Person").pluck(:memberable_id)
+    # A new table from the window on the list: a name, a production's dates,
+    # and the people in the pools chosen. More dates and people are added on
+    # the table.
+    def create
+      production = Current.user.accessible_productions.castable.find_by(id: params[:production_id])
+      shows = production ? addable_shows([ production ]).where(id: Array(params[:show_ids])).to_a : []
+      return redirect_to(manage_casting_tables_path, alert: "Choose at least one date for the table.") if shows.empty?
 
-      @people = Person.where(id: person_ids)
-                      .includes(profile_headshots: { image_attachment: :blob })
-                      .order(:name)
-
-      @members = @people.to_a
-
-      # Load availability data
-      @availability = load_availability_data
-
-      # Draft and already-cast assignments, grouped per cell. The FULL array per
-      # key, not the first: one person legitimately holds several acts on an
-      # act-based night, and taking `.first` made the rest invisible.
-      @draft_assignments = @casting_table.casting_table_draft_assignments
-                                          .includes(:role, :assignable)
-                                          .group_by { |da| [ da.show_id, da.assignable_type, da.assignable_id ] }
-
-      @existing_assignments = ShowPersonRoleAssignment.where(show_id: @shows.pluck(:id))
-                                                       .includes(:role, :assignable)
-                                                       .group_by { |a| [ a.show_id, a.assignable_type, a.assignable_id ] }
-
-      # Load roles by show (using show.available_roles which handles custom roles)
-      @roles_by_show = {}
-      @lineup_numbers = {}
-      @shows.each do |show|
-        roles = show.available_roles.order(:position).to_a
-        @roles_by_show[show.id] = roles
-        @lineup_numbers[show.id] = Role.lineup_numbers_for(roles)
+      pools = TalentPool.where(id: pools_for(production).map(&:id) & Array(params[:pool_ids]).map(&:to_i))
+      person_ids = TalentPoolMembership.where(talent_pool: pools, member_type: "Person").pluck(:member_id) & CastFrom.person_ids([ production.id ])
+      name = params[:name].to_s.squish.presence || "#{production.name}, #{shows.first.date_and_time.strftime('%B %-d')} to #{shows.last.date_and_time.strftime('%B %-d')}"
+      table = nil
+      CastingTable.transaction do
+        table = Current.organization.casting_tables.create!(name: name, status: "draft", created_by: Current.user)
+        table.casting_table_productions.create!(production: production)
+        shows.each { |show| table.casting_table_events.create!(show: show) }
+        person_ids.uniq.each { |id| table.casting_table_members.create!(memberable_type: "Person", memberable_id: id) }
       end
+      redirect_to manage_casting_table_path(table)
+    end
 
-      # Double-bookings across the org, batched — three queries however many
-      # members are on the board, so the whole grid can be marked at once.
-      @conflicts_by_show = {}
-      @shows.each do |show|
-        @conflicts_by_show[show.id] = CastingConflicts.busy_map(show: show, members: @members)
-      end
+    # The dates and pools of one production, for the new table window
+    def options
+      @production = Current.user.accessible_productions.castable.find_by(id: params[:production_id])
+      return head(:not_found) unless @production
 
-      # Count assignments per member and per show
-      @assignment_counts = count_assignments_per_member
-      @show_assignment_counts = count_show_assignments
-
-      # Count assignments per role per show (for capacity checking)
-      @role_counts_by_show = count_role_assignments_by_show
-
-      # Castable slots per show. Role#total_slots is 0 for an intermission, so
-      # this agrees with Show#fully_cast? — summing `quantity` counted every
-      # break as a slot nobody could ever fill, which is why the board's x/y and
-      # the fully-cast tick disagreed with what finalize! actually does.
-      @show_total_slots = {}
-      @shows.each do |show|
-        roles = @roles_by_show[show.id] || []
-        @show_total_slots[show.id] = roles.sum(&:total_slots)
-      end
+      @shows = addable_shows([ @production ]).to_a
+      @pools = pools_for(@production)
+      render partial: "manage/casting_tables/options"
     end
 
     def update
       if @casting_table.update(casting_table_params)
-        redirect_back fallback_location: manage_casting_table_path(@casting_table), notice: "Casting table updated"
+        redirect_to manage_casting_table_path(@casting_table)
       else
-        redirect_back fallback_location: manage_edit_casting_table_path(@casting_table), alert: @casting_table.errors.full_messages.join(", ")
+        redirect_back fallback_location: manage_casting_table_path(@casting_table), alert: @casting_table.errors.full_messages.join(", ")
       end
     end
 
@@ -93,14 +69,14 @@ module Manage
     def destroy
       unless @casting_table.draft?
         redirect_to manage_casting_table_path(@casting_table),
-                    alert: "Only draft casting tables can be deleted. Unfinalize this one first to remove its assignments, then delete it."
+                    alert: "Only a draft casting table can be deleted. This one is finalized, and its cast is real."
         return
       end
 
       name = @casting_table.name
       @casting_table.destroy!
       redirect_to manage_casting_tables_path,
-                  notice: "Casting table “#{name}” deleted. Its suggested assignments were discarded."
+                  notice: "Casting table “#{name}” was deleted, with what was chosen on it."
     end
 
     # AJAX: the panel behind a cell — the lineup in order, who's in each slot,
@@ -223,34 +199,34 @@ module Manage
 
     def finalize
       unless @casting_table.draft?
-        redirect_to manage_casting_table_path(@casting_table), alert: "Already finalized"
+        redirect_to manage_casting_table_path(@casting_table), alert: "This table is already finalized."
         return
       end
 
       if @casting_table.casting_table_draft_assignments.empty?
-        redirect_to manage_casting_table_path(@casting_table), alert: "No assignments to finalize"
+        redirect_to manage_casting_table_path(@casting_table), alert: "Nobody is chosen on this table yet."
         return
       end
 
       notify = params[:notify] == "1"
 
-      if @casting_table.finalize!
+      if @casting_table.finalize!.then { |done| done && @casting_table.update(finalized_by: Current.user) }
         if notify
           # Queue notification emails and record that we sent them
           send_casting_notifications
           @casting_table.record_notifications!
-          redirect_to manage_casting_table_path(@casting_table), notice: "Casting finalized and notifications sent!"
+          redirect_to manage_casting_table_path(@casting_table), notice: "The cast is finalized, and everyone was notified."
         else
-          redirect_to manage_casting_table_path(@casting_table), notice: "Casting finalized successfully!"
+          redirect_to manage_casting_table_path(@casting_table), notice: "The cast is finalized."
         end
       else
-        redirect_to manage_casting_table_summary_path(@casting_table), alert: "Error finalizing casting table"
+        redirect_to manage_casting_table_summary_path(@casting_table), alert: "The cast could not be finalized. Try again."
       end
     end
 
     def resend_notifications
       unless @casting_table.finalized?
-        redirect_to manage_casting_table_path(@casting_table), alert: "This casting table is not finalized"
+        redirect_to manage_casting_table_path(@casting_table), alert: "This table is not finalized yet."
         return
       end
 
@@ -258,112 +234,54 @@ module Manage
       send_casting_notifications
       @casting_table.record_notifications!
 
-      redirect_to manage_casting_table_summary_path(@casting_table), notice: "Notifications resent to all cast members!"
+      redirect_to manage_casting_table_summary_path(@casting_table), notice: "Everyone in the cast was notified again."
     end
 
     # Edit events page
-    def edit_events
-      @shows = @casting_table.shows.order(:date_and_time).includes(:production)
-      @productions = @casting_table.productions
+    # Dates and people, from the window on the table: what is checked is on
+    # the table. Taking a date or a person off discards what was chosen for
+    # them here; what is already cast is real and stays.
+    def contents
+      return redirect_to(manage_casting_table_path(@casting_table), alert: "A finalized casting table keeps its dates and people.") unless @casting_table.draft?
 
-      # For adding events (only if draft)
-      if @casting_table.draft?
-        # Get shows from the same productions that aren't in ANY casting table
-        existing_show_ids = CastingTableEvent.pluck(:show_id)
-        @available_shows = Show.where(production_id: @productions.pluck(:id))
-                               .where.not(id: existing_show_ids)
-                               .where("date_and_time > ?", 1.day.ago)
-                               .order(:date_and_time)
-                               .includes(:production)
+      load_contents
+      show_ids = (@candidate_shows.map(&:id) & Array(params[:show_ids]).map(&:to_i))
+      return redirect_to(manage_casting_table_path(@casting_table), alert: "A casting table needs at least one date.") if show_ids.empty?
+
+      person_ids = Current.organization.people.where(id: Array(params[:person_ids])).pluck(:id)
+      dropped = 0
+      CastingTable.transaction do
+        gone = @casting_table.casting_table_events.where.not(show_id: show_ids)
+        dropped += @casting_table.casting_table_draft_assignments.where(show_id: gone.select(:show_id)).delete_all
+        gone.destroy_all
+        (show_ids - @casting_table.casting_table_events.pluck(:show_id)).each { |id| @casting_table.casting_table_events.create!(show_id: id) }
+        Show.where(id: show_ids).distinct.pluck(:production_id).each { |id| @casting_table.casting_table_productions.find_or_create_by!(production_id: id) }
+
+        left = @casting_table.casting_table_members.where(memberable_type: "Person").where.not(memberable_id: person_ids)
+        dropped += @casting_table.casting_table_draft_assignments.where(assignable_type: "Person", assignable_id: left.select(:memberable_id)).delete_all
+        left.destroy_all
+        (person_ids - @casting_table.casting_table_members.where(memberable_type: "Person").pluck(:memberable_id)).each do |id|
+          @casting_table.casting_table_members.create!(memberable_type: "Person", memberable_id: id)
+        end
       end
-
-      # For each show, count draft assignments (needed for removal confirmation)
-      @draft_counts = @casting_table.casting_table_draft_assignments
-                                     .group(:show_id)
-                                     .count
+      redirect_to manage_casting_table_path(@casting_table),
+                  notice: dropped.zero? ? nil : "#{dropped} #{dropped == 1 ? 'choice was' : 'choices were'} discarded with what you took off the table."
     end
 
-    # Edit members/talent pool page
-    def edit_members
-      person_ids = @casting_table.casting_table_members.where(memberable_type: "Person").pluck(:memberable_id)
+    # One spot on one date, for a phone: the people on the table, available
+    # first, to choose from.
+    def spot
+      show = @casting_table.shows.find_by(id: params[:show_id])
+      role = show && show.available_roles.find_by(id: params[:role_id])
+      return render(json: { error: "That date or spot is no longer on this table." }, status: :unprocessable_content) unless role && !role.break?
 
-      @people = Person.where(id: person_ids)
-                      .includes(profile_headshots: { image_attachment: :blob })
-                      .order(:name)
-
-      @productions = @casting_table.productions
-
-      # Adding members (only while a draft) goes through the People Picker.
-
-      # For each member, count draft assignments (needed for removal confirmation)
-      @draft_counts_by_member = {}
-      @casting_table.casting_table_draft_assignments.each do |da|
-        key = [ da.assignable_type, da.assignable_id ]
-        @draft_counts_by_member[key] ||= 0
-        @draft_counts_by_member[key] += 1
-      end
+      board = CastingTableBoard.new(@casting_table)
+      render json: { picker_html: render_to_string(partial: "manage/casting_tables/spot_picker", locals: { board: board, show: show, role: role }, formats: [ :html ]) }
     end
 
-    # Add an event to the casting table
-    def add_event
-      unless @casting_table.draft?
-        redirect_to manage_edit_casting_table_path(@casting_table), alert: "Cannot add events to a finalized casting table"
-        return
-      end
-
-      show = Show.joins(:production)
-                 .where(productions: { organization_id: Current.organization.id })
-                 .find_by(id: params[:show_id])
-
-      unless show
-        redirect_to manage_edit_casting_table_path(@casting_table), alert: "Event not found"
-        return
-      end
-
-      # Check if show is already in another casting table
-      if CastingTableEvent.exists?(show_id: show.id)
-        redirect_to manage_edit_casting_table_path(@casting_table), alert: "This event is already in a casting table"
-        return
-      end
-
-      # Add to casting table
-      @casting_table.casting_table_events.create!(show: show)
-
-      # Also ensure the production is linked
-      unless @casting_table.productions.include?(show.production)
-        @casting_table.casting_table_productions.create!(production: show.production)
-      end
-
-      redirect_to manage_edit_casting_table_path(@casting_table), notice: "Event added to casting table"
-    end
-
-    # Remove an event from the casting table
-    def remove_event
-      event = @casting_table.casting_table_events.find_by(show_id: params[:show_id])
-
-      unless event
-        redirect_to manage_edit_casting_table_path(@casting_table), alert: "Event not found in casting table"
-        return
-      end
-
-      # If draft, delete any draft assignments for this show
-      if @casting_table.draft?
-        deleted_count = @casting_table.casting_table_draft_assignments.where(show_id: params[:show_id]).delete_all
-        event.destroy
-        notice = deleted_count > 0 ? "Event removed along with #{deleted_count} draft assignment(s)" : "Event removed from casting table"
-      else
-        # If finalized, just unlink the event (real assignments stay)
-        event.destroy
-        notice = "Event removed from casting table (existing assignments preserved)"
-      end
-
-      redirect_to manage_edit_casting_table_path(@casting_table), notice: notice
-    end
-
-    # Add a member to the talent pool
     def add_member
       unless @casting_table.draft?
-        redirect_to manage_casting_table_edit_members_path(@casting_table), alert: "Cannot add members to a finalized casting table"
+        redirect_to manage_casting_table_path(@casting_table), alert: "A finalized casting table keeps its dates and people."
         return
       end
 
@@ -371,7 +289,7 @@ module Manage
       memberable_id = params[:memberable_id]
 
       unless memberable_type == "Person"
-        redirect_to manage_casting_table_edit_members_path(@casting_table), alert: "Invalid member type"
+        redirect_to manage_casting_table_path(@casting_table), alert: "That person could not be added."
         return
       end
 
@@ -379,47 +297,19 @@ module Manage
       memberable = Current.organization.people.find_by(id: memberable_id)
 
       unless memberable
-        redirect_to manage_casting_table_edit_members_path(@casting_table), alert: "Member not found"
+        redirect_to manage_casting_table_path(@casting_table), alert: "That person could not be found."
         return
       end
 
       # Check if already in this casting table
       if @casting_table.casting_table_members.exists?(memberable_type: memberable_type, memberable_id: memberable_id)
-        redirect_to manage_casting_table_edit_members_path(@casting_table), alert: "Member already in casting table"
+        redirect_to manage_casting_table_path(@casting_table), alert: "They are already on this table."
         return
       end
 
       @casting_table.casting_table_members.create!(memberable: memberable)
 
-      redirect_to manage_casting_table_edit_members_path(@casting_table), notice: "#{memberable.name} added to talent pool"
-    end
-
-    # Remove a member from the talent pool
-    def remove_member
-      member = @casting_table.casting_table_members.find_by(
-        memberable_type: params[:memberable_type],
-        memberable_id: params[:memberable_id]
-      )
-
-      unless member
-        redirect_to manage_casting_table_edit_members_path(@casting_table), alert: "Member not found in casting table"
-        return
-      end
-
-      # If draft, delete any draft assignments for this member
-      if @casting_table.draft?
-        deleted_count = @casting_table.casting_table_draft_assignments
-                                       .where(assignable_type: params[:memberable_type], assignable_id: params[:memberable_id])
-                                       .delete_all
-        member.destroy
-        notice = deleted_count > 0 ? "Member removed along with #{deleted_count} draft assignment(s)" : "Member removed from talent pool"
-      else
-        # If finalized, just unlink the member (real assignments stay)
-        member.destroy
-        notice = "Member removed from talent pool (existing assignments preserved)"
-      end
-
-      redirect_to manage_casting_table_edit_members_path(@casting_table), notice: notice
+      redirect_to manage_casting_table_path(@casting_table), notice: "#{memberable.name} is on the table."
     end
 
     private
@@ -499,199 +389,47 @@ module Manage
     # patched up in JavaScript — the old client-side surgery guessed at role
     # identity by name and could not show a second act at all.
     def cell_refresh(show, member)
-      drafts = @casting_table.casting_table_draft_assignments
-                             .where(show_id: show.id, assignable_type: member.class.name, assignable_id: member.id)
-                             .includes(:role).to_a
-      existing = ShowPersonRoleAssignment
-                 .where(show_id: show.id, assignable_type: member.class.name, assignable_id: member.id)
-                 .includes(:role).to_a
-      roles = show.available_roles.order(:position).to_a
-      total_slots = roles.sum(&:total_slots)
-      show_count = @casting_table.casting_table_draft_assignments.where(show_id: show.id).count +
-                   ShowPersonRoleAssignment.where(show_id: show.id).count
-
+      board = CastingTableBoard.new(@casting_table)
+      checks = board.checks
       {
-        cell_html: render_to_string(
-          partial: "manage/casting_tables/cell_content",
-          locals: { drafts: drafts, existing: existing, show: show,
-                    numbers: Role.lineup_numbers_for(roles),
-                    availability: availability_for(show, member),
-                    conflicted: CastingConflicts.for_member(show: show, assignable: member).any?,
-                    clickable: @casting_table.draft? },
-          formats: [ :html ]
-        ),
+        show_id: show.id, person_id: member.id,
+        square_html: render_to_string(partial: "manage/casting_tables/square", locals: { board: board, show: show, person: member, can_change: @casting_table.draft? }, formats: [ :html ]),
         picker_html: render_picker(show, member),
-        show_id: show.id,
-        show_count: show_count,
-        show_total_slots: total_slots,
-        show_fully_cast: total_slots.positive? && show_count >= total_slots,
-        member_key: "#{member.class.name}_#{member.id}",
-        member_count: member_draft_count(member),
-        total_count: @casting_table.casting_table_draft_assignments.count
+        date_html: render_to_string(partial: "manage/casting_tables/date", locals: { board: board, show: show, can_change: @casting_table.draft? }, formats: [ :html ]),
+        head: "#{board.filled(show)} of #{board.spots(show)}", full: board.full?(show),
+        times: board.times(board.people.find { |one| one.id == member.id } || member),
+        tally: helpers.casting_table_tally(board),
+        checks: checks.size,
+        checks_html: render_to_string(partial: "manage/casting_tables/checks", locals: { checks: checks }, formats: [ :html ])
       }
     end
 
-    def member_draft_count(member)
-      @casting_table.casting_table_draft_assignments
-                    .where(assignable_type: member.class.name, assignable_id: member.id).count
+    # Every date that could be on a table: upcoming, cast here, and not held
+    # by a finalized table
+    def addable_shows(productions)
+      Show.where(production: productions, canceled: false, casting_enabled: true).where("date_and_time > ?", Time.current)
+          .where.not(id: CastingTableEvent.joins(:casting_table).where(casting_tables: { status: "finalized" }).select(:show_id))
+          .order(:date_and_time)
     end
 
-    def availability_for(show, member)
-      ShowAvailability.find_by(show_id: show.id, available_entity_type: member.class.name,
-                               available_entity_id: member.id)&.status || "unset"
-    end
+    def pools_for(production) = [ production.talent_pool, *production.used_pools.order(:name) ].compact.uniq
 
-    def load_availability_data
-      show_ids = @casting_table.shows.pluck(:id)
-      person_ids = @casting_table.casting_table_members.where(memberable_type: "Person").pluck(:memberable_id)
-
-      # ShowAvailability: polymorphic available_entity (Person), show_id, status (enum)
-      availabilities = ShowAvailability.where(show_id: show_ids)
-                                        .where(available_entity_type: "Person", available_entity_id: person_ids)
-
-      # Build hash: [show_id, entity_type, entity_id] => status
-      result = {}
-      availabilities.each do |sa|
-        result[[ sa.show_id, sa.available_entity_type, sa.available_entity_id ]] = sa.status
-      end
-      result
-    end
-
-    def count_assignments_per_member
-      counts = Hash.new(0)
-
-      # Count draft assignments
-      @casting_table.casting_table_draft_assignments.each do |da|
-        key = [ da.assignable_type, da.assignable_id ]
-        counts[key] += 1
-      end
-
-      # Count existing (finalized) assignments
-      @existing_assignments.each_value do |assignments|
-        assignments.each do |a|
-          key = [ a.assignable_type, a.assignable_id ]
-          counts[key] += 1
-        end
-      end
-
-      counts
-    end
-
-    def count_show_assignments
-      counts = Hash.new(0)
-
-      # Count draft assignments per show
-      @casting_table.casting_table_draft_assignments.each do |da|
-        counts[da.show_id] += 1
-      end
-
-      # Count existing assignments per show
-      @existing_assignments.each do |(show_id, _, _), assignments|
-        counts[show_id] += assignments.size
-      end
-
-      counts
-    end
-
-    # [show_id, role_id] => how many of that slot are taken.
-    #
-    # Assignments are matched to the show's lineup by Role#match_key — the name
-    # plus its ordinal among same-named siblings — because an assignment may
-    # still point at a production-level role the show has since copied. Matching
-    # on the bare NAME (as this did) folded the two "Magic" acts of an act-based
-    # lineup onto one slot, so one read 2/1 and refused further casting while the
-    # other sat empty.
-    def count_role_assignments_by_show
-      counts = Hash.new(0)
-      keys_by_show = @roles_by_show.transform_values { |roles| Role.match_keys_for(roles) }
-
-      resolve = lambda do |show_id, role|
-        by_key = keys_by_show[show_id] or return role.id
-        return role.id if by_key.value?(role)
-
-        by_key[Role.match_key_for(role, role.siblings.to_a)]&.id || role.id
-      end
-
-      @casting_table.casting_table_draft_assignments.includes(:role).each do |da|
-        counts[[ da.show_id, resolve.call(da.show_id, da.role) ]] += 1
-      end
-
-      @existing_assignments.each_value do |assignments|
-        assignments.each { |a| counts[[ a.show_id, resolve.call(a.show_id, a.role) ]] += 1 }
-      end
-
-      counts
+    # For the Dates and people window: the dates the table could hold, by
+    # production, and everyone its productions cast from
+    def load_contents
+      @castable_productions = Current.user.accessible_productions.castable.order(:name).to_a
+      on_table = @casting_table.shows.to_a
+      @candidate_shows = (on_table + addable_shows(@castable_productions).includes(:production).to_a).uniq.sort_by(&:date_and_time)
+      member_ids = @casting_table.casting_table_members.where(memberable_type: "Person").pluck(:memberable_id)
+      @candidate_people = Current.organization.people.where(id: member_ids + CastFrom.person_ids(@casting_table.productions.map(&:id))).order(:name).to_a
+      @member_ids = member_ids.to_set
     end
 
     def send_casting_notifications
-      # Group assignments by person
-      assignments_by_assignable = @casting_table.casting_table_draft_assignments
-                                                 .includes(:show, :role)
-                                                 .group_by { |da| [ da.assignable_type, da.assignable_id ] }
-
-      assignments_by_assignable.each do |(type, id), assignments|
-        if type == "Person"
-          person = Person.find(id)
-          next unless person.user.present?
-
-          # Group assignments by production for display
-          assignments_by_production = assignments.group_by { |a| a.show.production }
-
-          # Build production names for subject
-          production_names = assignments_by_production.keys.map(&:name)
-          formatted_names = format_production_names_for_notification(production_names)
-
-          # Build shows list HTML grouped by production
-          shows_by_production = build_shows_by_production_html(assignments_by_production)
-
-          rendered = ContentTemplateService.render("casting_table_notification", {
-            person_name: person.first_name || "there",
-            production_names: formatted_names,
-            shows_by_production: shows_by_production
-          })
-
-          MessageService.send_direct(
-            template_key: "casting_table_notification", push_body: rendered[:push_body],
-            sender: nil,
-            recipient_person: person,
-            subject: rendered[:subject],
-            body: rendered[:body],
-            production: assignments_by_production.keys.first,
-            organization: @casting_table.organization,
-            system_generated: true
-          )
-        end
+      @casting_table.casting_table_draft_assignments.includes(:role, show: :production).where(assignable_type: "Person").group_by(&:assignable_id).each do |id, assignments|
+        person = Person.find_by(id: id)
+        CastDatesNotice.send!(person, assignments, organization: @casting_table.organization) if person
       end
-    end
-
-    def format_production_names_for_notification(names)
-      case names.length
-      when 0
-        ""
-      when 1
-        names.first
-      when 2
-        names.join(" and ")
-      else
-        "#{names[0..-2].join(', ')}, and #{names.last}"
-      end
-    end
-
-    # Each night lists what the person was given there, labelled the way the
-    # cast page labels it: "Magic (Act 3)", or "2 acts as Magic (Acts 1 and 3)"
-    # on an act-based show; plain role names otherwise.
-    def build_shows_by_production_html(assignments_by_production)
-      html = +""
-      assignments_by_production.each do |production, prod_assignments|
-        html << "<h3>#{ERB::Util.h(production.name)}</h3>\n<ul>\n"
-        prod_assignments.group_by(&:show).sort_by { |show, _| show.date_and_time }.each do |show, show_assignments|
-          roles = ActAssignmentLabeler.labels(show_assignments.map(&:role), show: show).join(", ")
-          date_str = show.date_and_time.strftime("%-m/%-d/%Y %-l %p")
-          html << "<li>#{date_str} (#{ERB::Util.h(show.display_name)}): #{ERB::Util.h(roles)}</li>\n"
-        end
-        html << "</ul>\n"
-      end
-      html
     end
   end
 end

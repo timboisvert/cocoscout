@@ -1,442 +1,135 @@
 # frozen_string_literal: true
 
 module Manage
+  # Casting → Talent Pools: every pool in one list, each with its people.
+  # Which pools a production casts from is its own page (CastFromController).
   class TalentPoolsController < Manage::ManageController
     include CrossOrgPersonLookup
-    before_action :set_production, except: [ :org_index, :org_switch_to_single_confirm, :org_switch_to_single, :org_switch_to_per_production_confirm, :org_switch_to_per_production ]
-    before_action :check_production_access, except: [ :org_index, :org_switch_to_single_confirm, :org_switch_to_single, :org_switch_to_per_production_confirm, :org_switch_to_per_production ]
-    before_action :set_talent_pool, except: [ :org_index, :org_switch_to_single_confirm, :org_switch_to_single, :org_switch_to_per_production_confirm, :org_switch_to_per_production ]
-    before_action :ensure_user_is_manager, except: %i[org_index show]
-    before_action :ensure_organization, only: [ :org_index, :org_switch_to_single_confirm, :org_switch_to_single, :org_switch_to_per_production_confirm, :org_switch_to_per_production ]
+    include TalentPoolAccess
 
-    # GET /casting/talent-pools (org-wide)
-    def org_index
-      @organization = Current.organization
-      @is_single_mode = @organization.talent_pool_single?
+    before_action :ensure_organization
+    before_action :set_pool, except: %i[index create match]
+    before_action :ensure_can_change_pool, except: %i[index show create match]
 
-      if @is_single_mode
-        # Single mode: show the one org-level talent pool
-        @org_talent_pool = @organization.organization_talent_pool
-        @memberships = @org_talent_pool&.talent_pool_memberships
-                                        &.includes(member: { headshot_attachment: :blob }) || []
-      else
-        # Per-production mode: show grouped talent pools
-        load_per_production_pools
-      end
-
-      # For the switch modal previews (filtered by user access)
-      @productions = Current.user.accessible_productions.castable.order(:name)
+    def index
+      load_pools
+      @pool = (@for_any + @for_chosen).first
+      load_people if @pool
+      render :show
     end
-
-    # Show confirmation modal for switching to single mode
-    def org_switch_to_single_confirm
-      @organization = Current.organization
-      @productions = @organization.productions.active.castable.order(:name)
-      @all_members = @organization.all_talent_pool_members
-
-      render :org_switch_to_single_confirm
-    end
-
-    # Execute switch to single talent pool mode
-    def org_switch_to_single
-      @organization = Current.organization
-      strategy = params[:strategy] # 'merge_all', 'from_production', 'fresh'
-      source_production_id = params[:source_production_id]
-
-      ActiveRecord::Base.transaction do
-        # Create or get the org-level talent pool
-        org_pool = @organization.find_or_create_talent_pool!
-
-        case strategy
-        when "merge_all"
-          # Merge all members from all production pools
-          @organization.productions.castable.each do |prod|
-            prod.talent_pool.people.each do |person|
-              org_pool.people << person unless org_pool.people.exists?(person.id)
-            end
-          end
-
-        when "from_production"
-          # Copy members from one production's pool
-          source_prod = @organization.productions.find(source_production_id)
-          source_prod.talent_pool.people.each do |person|
-            org_pool.people << person unless org_pool.people.exists?(person.id)
-          end
-
-        when "fresh"
-          # Start with empty pool - nothing to do
-        end
-
-        # Switch the mode
-        @organization.update!(talent_pool_mode: :single)
-
-        # Link all productions to the org pool via TalentPoolShare
-        # so existing queries find members for all productions' shows.
-        # Single mode supersedes ANY existing share — clear them first, or a
-        # stale share (e.g. to a legacy org-wide pool) silently takes over the
-        # moment the org switches back to per-production mode. That's the
-        # S&G everyone-in-one-pool incident (2026-08-25).
-        @organization.productions.castable.each do |prod|
-          next if prod.id == org_pool.production_id
-          prod.talent_pool_shares.where.not(talent_pool: org_pool).destroy_all
-          TalentPoolShare.find_or_create_by!(production: prod, talent_pool: org_pool)
-        end
-      end
-
-      redirect_to manage_casting_talent_pools_path, notice: "Switched to single talent pool mode."
-    end
-
-    # Show confirmation modal for switching to per-production mode
-    def org_switch_to_per_production_confirm
-      @organization = Current.organization
-      @productions = @organization.productions.active.castable.order(:name)
-      @org_pool = @organization.organization_talent_pool
-
-      # Calculate what each production's pool currently has
-      @production_pool_stats = @productions.map do |prod|
-        pool = prod.talent_pool
-        {
-          production: prod,
-          people_count: pool.people.count
-        }
-      end
-
-      render :org_switch_to_per_production_confirm
-    end
-
-    # Execute switch to per-production mode
-    def org_switch_to_per_production
-      @organization = Current.organization
-      strategy = params[:strategy] # 'restore', 'copy_all', 'copy_to_one'
-      target_production_id = params[:target_production_id]
-
-      ActiveRecord::Base.transaction do
-        org_pool = @organization.organization_talent_pool
-
-        case strategy
-        when "restore"
-          # Just switch mode - each production keeps its existing pool
-          # Members in org pool become orphaned (harmless)
-
-        when "copy_all"
-          # Copy org pool members to all production pools
-          if org_pool
-            @organization.productions.castable.each do |prod|
-              pool = prod.talent_pool
-              org_pool.people.each do |person|
-                pool.people << person unless pool.people.exists?(person.id)
-              end
-            end
-          end
-
-        when "copy_to_one"
-          # Copy org pool to one production, leave others as-is
-          if org_pool && target_production_id.present?
-            target_prod = @organization.productions.find(target_production_id)
-            pool = target_prod.talent_pool
-            org_pool.people.each do |person|
-              pool.people << person unless pool.people.exists?(person.id)
-            end
-          end
-        end
-
-        # Switch the mode
-        @organization.update!(talent_pool_mode: :per_production)
-
-        # Remove org pool shares since we're back to per-production mode
-        if org_pool
-          TalentPoolShare.where(talent_pool: org_pool).destroy_all
-        end
-      end
-
-      redirect_to manage_casting_talent_pools_path, notice: "Switched to per-production talent pools."
-    end
-
-    # Each production has exactly one talent pool
-    # This controller manages membership in that pool (no index view - managed via casting settings tab)
 
     def show
-      # XHR is the inline controller refreshing the member list.
-      if request.xhr?
-        render partial: "manage/casting_settings/talent_pool_members", locals: { talent_pool: @talent_pool }
-      else
-        # The pool is managed as a casting-settings section; there's no separate page.
-        redirect_to manage_casting_settings_section_path(production_id: @production, section: "talent_pool")
-      end
+      load_pools
+      load_people
+      @on_a_pool = true
     end
 
-    def add_person
-      person = Current.organization.people.find(params[:person_id])
-      @talent_pool.people << person unless @talent_pool.people.exists?(person.id)
+    def create
+      pool = Current.organization.talent_pools.new(name: params[:name], fills_itself: params[:who] == "match", any_production: params[:productions] == "any")
+      chosen = chosen_productions
+      return no_pool_access unless may_create?(pool, chosen)
 
-      if request.xhr?
-        render partial: "manage/casting_settings/talent_pool_members", locals: { talent_pool: @talent_pool }
-      else
-        render partial: "manage/talent_pools/talent_pool_members_list", locals: { talent_pool: @talent_pool }
+      labels = wanted_labels
+      return back_with("Choose at least one thing they do, or one thing they are good for.") if pool.fills_itself? && labels.empty?
+      return back_with("Choose at least one production.") if !pool.any_production? && chosen.empty?
+      return back_with("Enter a name for the pool.") unless pool.valid?
+
+      TalentPool.transaction do
+        pool.save!
+        pool.casting_labels = labels
+        pool.keep_for!(chosen) unless pool.any_production?
+        # Made from a production's own page: it casts from it.
+        starting = params[:use_in].present? && Current.organization.productions.find_by(id: params[:use_in])
+        pool.talent_pool_shares.create_or_find_by!(production: starting) if starting && pool.any_production?
       end
+      TalentPoolFill.new(pool).call
+      redirect_to(starting_path || manage_casting_pool_path(pool), notice: "#{pool.name} was created.")
     end
 
-    # Add a person from CocoScout who's not in our org yet
-    def add_global_person
+    def update
+      return redirect_to(manage_casting_pool_path(@pool)) if @pool.own?
+
+      any = params[:productions] == "any"
+      chosen = chosen_productions
+      return no_pool_access unless may_create?(@pool.dup.tap { |copy| copy.any_production = any }, chosen)
+      return back_with("Choose at least one production.") if !any && chosen.empty?
+
+      labels = wanted_labels
+      return back_with("Choose at least one thing they do, or one thing they are good for.") if @pool.fills_itself? && labels.empty?
+
+      @pool.assign_attributes(name: params[:name], any_production: any, starts_new_productions: any && params[:starts_new_productions] == "1")
+      return back_with("Enter a name for the pool.") unless @pool.valid?
+
+      TalentPool.transaction do
+        @pool.save!
+        @pool.casting_labels = labels if @pool.fills_itself?
+        any ? @pool.talent_pool_productions.destroy_all : @pool.keep_for!(chosen)
+      end
+      TalentPoolFill.new(@pool).call
+      redirect_to manage_casting_pool_path(@pool), notice: "#{@pool.name} was updated."
+    end
+
+    def destroy
+      name = @pool.display_name
+      anyone = @pool.talent_pool_memberships.exists?
+      @pool.retire!
+      redirect_to manage_casting_talent_pools_path, notice: "The #{name} talent pool was deleted.#{" The people who were in it are still in Contacts." if anyone}"
+    end
+
+    # How many people a new pool would hold, as its form is filled in.
+    def match
+      count = TalentPoolFill.matching(Current.organization, wanted_labels(write: false)).count
+      render json: { count: count, words: "#{count} #{count == 1 ? 'person matches' : 'people match'} today" }
+    end
+
+    # A pick from the people picker: someone in Contacts, someone on CocoScout
+    # outside the organization, or an email address to invite.
+    def add_people
+      return render(json: { error: "This pool fills itself." }, status: :unprocessable_content) if @pool.fills_itself?
+      return invite if params[:invite].present?
+
       person = find_person_for_attach(params[:person_id])
       return head :not_found unless person
 
-      # Add person to organization if not already
-      unless person.organizations.include?(Current.organization)
-        person.organizations << Current.organization
-      end
+      attach(person)
+      render json: { message: "#{person.name} was added." }
+    end
 
-      # Add to talent pool
-      @talent_pool.people << person unless @talent_pool.people.exists?(person.id)
+    def remove_people
+      people = chosen_people
+      return back_with("Choose at least one person.") if people.empty?
 
-      if request.xhr?
-        render json: { success: true, message: "#{person.name} added to organization and talent pool" }
+      names = people.size > 3 ? "#{people.size} people" : people.map(&:name).to_sentence
+      if params[:how] == "production" && (production = @pool.all_productions.find_by(id: params[:production_id]))
+        people.each { |person| production.production_left_outs.create_or_find_by!(person: person) }
+        redirect_to manage_casting_pool_path(@pool), notice: "#{names} #{people.one? ? 'is' : 'are'} left out of #{production.name}."
       else
-        redirect_to manage_casting_talent_pool_path(@production),
-                    notice: "#{person.name} added to organization and talent pool"
+        TalentPool.transaction { people.each { |person| @pool.remove!(person) } }
+        redirect_to manage_casting_pool_path(@pool), notice: "#{names} #{people.one? ? 'was' : 'were'} removed from #{@pool.display_name}."
       end
     end
 
-    # Invite a new person (not on CocoScout) directly to the talent pool
-    def invite_to_pool
-      email = params[:email]&.strip&.downcase
-      name = params[:name]&.strip
-
-      if email.blank? || name.blank?
-        render json: { success: false, error: "Name and email are required" }, status: :unprocessable_content
-        return
-      end
-
-      # Check if person with this email already exists
-      existing_person = Person.find_by(email: email)
-
-      if existing_person
-        # Person exists - add them to org and pool
-        unless existing_person.organizations.include?(Current.organization)
-          existing_person.organizations << Current.organization
-        end
-        @talent_pool.people << existing_person unless @talent_pool.people.exists?(existing_person.id)
-
-        render json: { success: true, message: "#{existing_person.name} added to talent pool" }
-      else
-        # Create new person and send invitation
-        person = Person.create!(name: name, email: email)
-        person.organizations << Current.organization
-
-        # Create user account
-        user = User.create_unclaimed!(email_address: email)
-        person.update!(user: user)
-
-        # Create invitation linked to talent pool
-        invitation = PersonInvitation.create!(
-          email: email,
-          organization: Current.organization,
-          talent_pool: @talent_pool
-        )
-
-        # Send invitation email using the standard invitation template
-        Manage::PersonMailer.person_invitation(invitation).deliver_later
-
-        render json: {
-          success: true,
-          message: "Invitation sent to #{name}. They'll be added to the talent pool when they accept.",
-          pending: true
-        }
-      end
+    # Someone taken out of a pool that fills itself, back in.
+    def put_back
+      person = @pool.left_out_people.find(params[:person_id])
+      @pool.add!(person)
+      redirect_to manage_casting_pool_path(@pool), notice: "#{person.name} is back in #{@pool.name}."
     end
 
-    def revoke_invitation
-      invitation = @talent_pool.person_invitations.pending.find(params[:invitation_id])
-      email = invitation.email
+    def copy_people
+      to = visible_pools.where(fills_itself: false).find_by(id: params[:to_pool_id])
+      return back_with("Choose a pool to add them to.") unless to
+      return no_pool_access unless can_change_pool?(to)
 
+      people = chosen_people
+      people.each { |person| to.add!(person) }
+      redirect_to manage_casting_pool_path(@pool), notice: "#{people.one? ? people.first.name : "#{people.size} people"} #{people.one? ? 'was' : 'were'} added to #{to.display_name}."
+    end
+
+    def take_back_invitation
+      invitation = @pool.person_invitations.pending.find(params[:invitation_id])
       invitation.destroy!
-
-      if request.xhr?
-        render json: { success: true, message: "Invitation to #{email} revoked" }
-      else
-        redirect_to manage_casting_talent_pool_path(@production),
-                    notice: "Invitation to #{email} revoked"
-      end
-    end
-
-    def remove_person
-      # Resolve the person globally rather than through Current.organization.people:
-      # a pooled member may not carry the org HABTM link (e.g. merged into a
-      # single-mode org pool, or their org membership was later removed), and the
-      # org-scoped find would 404 → the UI shows "Failed to remove member". The
-      # actual removal is still scoped to @talent_pool below, so this is safe.
-      person = Person.find_by(id: params[:person_id]) # rubocop:disable CocoScout/UnscopedFind -- removal is scoped to @talent_pool below; global find only for display
-      unless person
-        return render json: { success: false, error: "Person not found" }, status: :not_found if request.xhr?
-
-        redirect_to(manage_casting_talent_pool_path(@production), alert: "Person not found") and return
-      end
-
-      # Delete upcoming show assignments for this person in this production
-      ShowPersonRoleAssignment.joins(:show)
-                              .where(shows: { production_id: @production.id })
-                              .where(assignable_type: "Person", assignable_id: person.id)
-                              .where("shows.date_and_time >= ?", Time.current)
-                              .destroy_all
-
-      @talent_pool.people.delete(person)
-
-      if request.xhr?
-        render json: { success: true, message: "#{person.name} removed from talent pool" }
-      else
-        redirect_to manage_casting_talent_pool_path(@production),
-                    notice: "#{person.name} removed from talent pool"
-      end
-    end
-
-    def search_people
-      q = (params[:q] || params[:query]).to_s.strip
-
-      if q.blank? || q.length < 2
-        render partial: "manage/talent_pools/search_results_enhanced",
-               locals: {
-                 org_members: [],
-                 global_people: [],
-                 query: q,
-                 talent_pool_id: @talent_pool.id,
-                 show_invite: false
-               }
-        return
-      end
-
-      # Search within organization
-      org_people = Current.organization.people.where(
-        "LOWER(name) LIKE LOWER(:q) OR LOWER(email) LIKE LOWER(:q) OR LOWER(public_key) LIKE LOWER(:q)",
-        q: "%#{q}%"
-      )
-
-      # Exclude people already in the talent pool
-      org_people = org_people.where.not(id: @talent_pool.people.pluck(:id))
-
-      org_members = org_people.to_a.sort_by { |m| m.name.downcase }
-
-      # Search globally in CocoScout (people not in this org): by name, profile
-      # key or exact email, never part of an email (PersonSearch).
-      org_person_ids = Current.organization.people.pluck(:id)
-      global_people = PersonSearch.outside(q).where.not(id: org_person_ids).limit(10).to_a
-
-      # Determine if we should show invite option
-      # Show invite if query looks like an email and we didn't find exact matches
-      show_invite = q.include?("@") && org_members.none? { |m| m.try(:email)&.downcase == q.downcase } &&
-                   global_people.none? { |p| p.email&.downcase == q.downcase }
-
-      render partial: "manage/talent_pools/search_results_enhanced",
-             locals: {
-               org_members: org_members,
-               global_people: global_people,
-               query: q,
-               talent_pool_id: @talent_pool.id,
-               show_invite: show_invite
-             }
-    end
-
-    def upcoming_assignments
-      member_id = params[:id]
-
-      assignments = ShowPersonRoleAssignment.joins(:show)
-                                             .includes(:show, :role)
-                                             .where(shows: { production_id: @production.id })
-                                             .where(assignable_type: "Person", assignable_id: member_id)
-                                             .where("shows.date_and_time >= ?", Time.current)
-                                             .order("shows.date_and_time ASC")
-
-      render json: {
-        assignments: assignments.map do |a|
-          {
-            id: a.id,
-            show_name: a.show.display_name,
-            role_name: a.role&.name,
-            date: a.show.date_and_time
-          }
-        end
-      }
-    end
-
-    # Update sharing settings - add/remove productions from the shared pool
-    def update_shares
-      shared_production_ids = (params[:shared_production_ids] || []).reject(&:blank?).map(&:to_i)
-      current_shared_ids = @production.talent_pool.shared_productions.pluck(:id)
-
-      # Productions being added to the share
-      productions_to_add = shared_production_ids - current_shared_ids
-      # Productions being removed from the share
-      productions_to_remove = current_shared_ids - shared_production_ids
-
-      # If this is a confirmed submission from the merge modal, just do the update
-      if params[:confirmed] == "1"
-        merge_production_ids = (params[:merge_production_ids] || []).map(&:to_i)
-        perform_share_update(productions_to_add, productions_to_remove, merge_production_ids: merge_production_ids)
-        return
-      end
-
-      # Check if any productions being added have members that need to be merged
-      members_to_merge = []
-      productions_to_add.each do |prod_id|
-        prod = Current.organization.productions.find(prod_id)
-        next if prod.uses_shared_pool? || prod.shares_talent_pool? # Already in another shared pool
-
-        prod_pool = prod.talent_pool
-        member_count = prod_pool.cached_member_counts[:total]
-        if member_count > 0
-          members_to_merge << {
-            production: prod,
-            people: prod_pool.people.to_a
-          }
-        end
-      end
-
-      # If there are members to merge, show the confirmation modal
-      if members_to_merge.any?
-        @members_to_merge = members_to_merge
-        @shared_production_ids = shared_production_ids
-        @productions_to_remove = productions_to_remove
-        render :merge_members_confirm
-        return
-      end
-
-      # No merge needed, just update the shares
-      perform_share_update(productions_to_add, productions_to_remove)
-    end
-
-    # Use a pool other productions already share, in place of this
-    # production's own. The production's own people come along only when asked.
-    def join_shared_pool
-      pool = @production.joinable_shared_pools.find_by(id: params[:talent_pool_id])
-      tab = manage_casting_settings_section_path(production_id: @production, section: "talent_pool")
-      unless pool
-        redirect_to tab, alert: "#{@production.name} can't use that talent pool.", status: :see_other
-        return
-      end
-
-      own_pool = @production.talent_pool
-      ActiveRecord::Base.transaction do
-        if params[:bring_members] == "1"
-          own_pool.people.each { |person| pool.people << person unless pool.people.exists?(person.id) }
-        end
-        TalentPoolShare.create!(talent_pool: pool, production: @production)
-      end
-
-      others = pool.all_productions.where.not(id: @production.id).order(:name).pluck(:name)
-      redirect_to tab, status: :see_other,
-                       notice: "#{@production.name} now uses the talent pool shared by #{others.to_sentence}."
-    end
-
-    # Confirm leaving the shared pool
-    def leave_shared_pool_confirm
-      render :leave_shared_pool_confirm
-    end
-
-    # Leave the shared pool and use own pool again
-    def leave_shared_pool
-      TalentPoolShare.find_by(production: @production)&.destroy
-
-      redirect_to manage_casting_talent_pools_path,
-                  notice: "You are now using a separate talent pool for this production."
+      redirect_to manage_casting_pool_path(@pool), notice: "The invitation to #{invitation.email} was taken back."
     end
 
     private
@@ -445,74 +138,92 @@ module Manage
       redirect_to select_organization_path, alert: "Please select an organization first." unless Current.organization
     end
 
-    def load_per_production_pools
-      productions = Current.user.accessible_productions.castable
-                           .includes(:talent_pools)
-                           .order(:name)
-
-      pools_seen = Set.new
-      @talent_pool_groups = []
-
-      productions.each do |production|
-        pool = production.effective_talent_pool
-        next if pool.nil? || pools_seen.include?(pool.id)
-
-        pools_seen.add(pool.id)
-
-        pool_productions = pool.all_productions.includes(:talent_pools).order(:name).to_a
-        memberships = pool.talent_pool_memberships
-                          .includes(member: { headshot_attachment: :blob })
-
-        @talent_pool_groups << {
-          pool: pool,
-          productions: pool_productions,
-          memberships: memberships
-        }
-      end
+    def set_pool
+      @pool = visible_pools.find_by(id: params[:id])
+      redirect_to manage_casting_talent_pools_path, alert: "That talent pool isn’t here any more." unless @pool
     end
 
-    def perform_share_update(productions_to_add, productions_to_remove, merge_all: false, merge_production_ids: [])
-      ActiveRecord::Base.transaction do
-        # Remove shares
-        TalentPoolShare.where(
-          talent_pool: @production.talent_pool,
-          production_id: productions_to_remove
-        ).destroy_all
+    def ensure_can_change_pool
+      return if can_change_pool?(@pool)
 
-        # Add shares
-        productions_to_add.each do |prod_id|
-          prod = Current.organization.productions.find(prod_id)
-          next if prod.uses_shared_pool? || prod.shares_talent_pool? # Already in another shared pool
+      request.format.json? ? head(:forbidden) : no_pool_access
+    end
 
-          # Merge members if requested
-          if merge_all || merge_production_ids.include?(prod_id)
-            prod.talent_pool.people.each do |person|
-              @production.talent_pool.people << person unless @production.talent_pool.people.exists?(person.id)
-            end
-          end
+    # Someone who runs one production makes pools for that one alone.
+    def may_create?(pool, chosen)
+      return true if can_change_shared_pools?
 
-          TalentPoolShare.create!(
-            talent_pool: @production.talent_pool,
-            production: prod
-          )
+      !pool.any_production? && chosen.one? && managed_production_ids.include?(chosen.first.id)
+    end
+
+    def starting_path
+      production = params[:use_in].present? && Current.organization.productions.find_by(id: params[:use_in])
+      manage_casting_talent_pool_path(production) if production
+    end
+
+    def chosen_productions = Current.organization.productions.where(id: Array(params[:production_ids])).to_a
+
+    def wanted_labels(write: true)
+      [ [ CastingLabel::DOES, params[:does] ], [ CastingLabel::GOOD_FOR, params[:good_for] ] ].flat_map do |kind, names|
+        if write
+          CastingLabel.named(Current.organization, kind, names).to_a
+        else
+          # Before the starter list is written down, nobody has any of it.
+          wanted = Array(names).map { |name| name.to_s.squish.downcase }
+          found = Current.organization.casting_labels.where(kind: kind).where("lower(name) IN (?)", wanted).to_a
+          found.size < wanted.uniq.size ? found + [ CastingLabel.new(kind: kind) ] : found
         end
       end
-
-      flash[:notice] = "Sharing settings updated."
-      redirect_to manage_casting_talent_pools_path, status: :see_other
     end
 
-    def set_production
-      unless Current.organization
-        redirect_to select_organization_path, alert: "Please select an organization first."
-        return
+    # Only people in the pool; a person in it may no longer be in Contacts.
+    def chosen_people = @pool.people.where(id: Array(params[:person_ids])).order(:name).to_a
+
+    def back_with(words)
+      redirect_back_or_to(manage_casting_talent_pools_path, alert: words)
+    end
+
+    def attach(person)
+      person.organizations << Current.organization unless person.organizations.exists?(Current.organization.id)
+      @pool.add!(person)
+    end
+
+    def invite
+      email = params[:email].to_s.strip.downcase
+      name = params[:name].to_s.squish
+      return render(json: { error: "Enter a name and an email address." }, status: :unprocessable_content) if email.blank? || name.blank?
+
+      if (person = Person.find_by(email: email))
+        attach(person)
+        return render(json: { message: "#{person.name} was added." })
       end
-      @production = Current.organization.productions.find(params.require(:production_id))
-      sync_current_production(@production)
+
+      person = Person.create!(name: name, email: email, user: User.create_unclaimed!(email_address: email))
+      person.organizations << Current.organization
+      invitation = PersonInvitation.create!(email: email, organization: Current.organization, talent_pool: @pool)
+      Manage::PersonMailer.person_invitation(invitation).deliver_later
+      render json: { message: "#{name} was sent an invitation, and joins the pool when they accept it." }
     end
 
-    def set_talent_pool
-      @talent_pool = @production.effective_talent_pool
+    # The list on the left. A production's own pool is listed once it has
+    # people, by the production's name.
+    def load_pools
+      pools = visible_pools.includes(:production).to_a
+      @counts = TalentPoolMembership.where(talent_pool_id: pools.map(&:id), member_type: "Person").group(:talent_pool_id).count
+      across, own = pools.partition { |pool| !pool.own? }
+      own.select! { |pool| @counts[pool.id].to_i.positive? && pool.production.type_in_house? && pool.production.archived_at.nil? }
+      @for_any, chosen = across.partition(&:any_production?)
+      @chosen_counts = TalentPoolProduction.where(talent_pool_id: chosen.map(&:id)).group(:talent_pool_id).count
+      by_name = ->(list) { list.sort_by { |pool| pool.display_name.downcase } }
+      @for_any = by_name.call(@for_any)
+      @for_chosen = by_name.call(chosen + own)
+    end
+
+    def load_people
+      @roster = TalentPoolRoster.new(@pool)
+      @invitations = @pool.pending_invitations.order(:email).to_a
+      @used_by = @pool.all_productions.order(:name).to_a
+      @copy_to = (@for_any + @for_chosen).reject { |pool| pool == @pool || pool.fills_itself? || !can_change_pool?(pool) }
     end
   end
 end

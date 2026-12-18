@@ -53,20 +53,17 @@ module My
       prods.find { |p| managed_prod_ids.include?(p.id) || managed_org_ids.include?(p.organization_id) }
     end
 
-    # Productions with a shared folder that the user is in: one whose effective
-    # talent pool holds any of their profiles, or whose team
-    # they're on. Same rule as reaching the production on My.
+    # Productions with a shared folder that the user is in: one that casts
+    # from any of their profiles, or whose team they're on. Same rule as reaching the production on My.
     def linked_folder_productions
       contexts = Current.user.people.active.map(&:document_audience_context)
-      pool_ids = contexts.flat_map { |c| c[:pool_ids] }.uniq
       team_ids = contexts.flat_map { |c| c[:team_production_ids] }.uniq
-      org_ids = Production.where(id: TalentPool.where(id: pool_ids).select(:production_id)).pluck(:organization_id) +
-                Production.where(id: team_ids).pluck(:organization_id)
-      return [] if org_ids.empty?
+      ids = (team_ids + CastFrom.production_ids(Current.user.people.active.ids)).uniq
+      return [] if ids.empty?
 
-      Production.active.where(organization_id: org_ids.uniq).where.not(documents_link_url: [ nil, "" ])
-                .includes(:organization, :talent_pools, talent_pool_shares: :talent_pool).order(:name)
-                .select { |p| p.documents_link? && (team_ids.include?(p.id) || pool_ids.include?(p.effective_talent_pool&.id)) }
+      Production.active.where(id: ids).where.not(documents_link_url: [ nil, "" ])
+                .includes(:organization).order(:name)
+                .select(&:documents_link?)
     end
 
     # Union of documents visible to any of the user's active profiles.

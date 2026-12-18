@@ -80,10 +80,6 @@
     <% end %>
   </div>
 
-  <%
-    # In single pool mode, don't show the pool selector dropdown (but still show Everyone vs Talent Pool)
-    single_pool_mode = Current.organization.talent_pool_single?
-  %>
   <%= render "shared/filters/filter_bar",
       toggle_label: "Filters & View Options",
       wrapper_data_controller: "filter-select",
@@ -112,13 +108,13 @@
             }
           }
         },
-        # Only show pool selector when filtering by talent pools AND NOT in single pool mode AND there are multiple pools
-        (@filter == "talent_pools" && !single_pool_mode && @talent_pools.count > 1 ? {
+        # Only show pool selector when filtering by talent pools AND there are multiple pools
+        (@filter == "talent_pools" && @talent_pools.count > 1 ? {
           partial: "shared/filters/dropdown_filter",
           locals: {
             label: "Pool",
             name: "talent_pool_id",
-            options: [{ value: "", text: "All Talent Pools" }] + @talent_pools.map { |tp| { value: tp.id.to_s, text: tp.production_names } },
+            options: [{ value: "", text: "All Talent Pools" }] + @talent_pools.map { |tp| { value: tp.id.to_s, text: tp.display_name } },
             selected: @talent_pool_id.to_s,
             data_attributes: {
               action: "change->filter-select#update",

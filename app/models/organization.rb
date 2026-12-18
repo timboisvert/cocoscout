@@ -20,8 +20,15 @@ class Organization < ApplicationRecord
   has_many :org_statements, dependent: :destroy
   has_many :cocoscout_ledger_entries, class_name: "CocoScoutLedgerEntry", dependent: :nullify
   has_many :stripe_balance_transactions, dependent: :nullify
-  belongs_to :organization_talent_pool, class_name: "TalentPool", optional: true
+  # "What they do" and "Good for", as this organization's team words them.
+  has_many :casting_labels, dependent: :destroy
+  has_many :saved_lineups, dependent: :destroy
+  # One pool for every production, or one each, until 1.5.2 gave every pool
+  # both questions (TalentPool). The columns go in a later release.
+  self.ignored_columns += %w[talent_pool_mode organization_talent_pool_id]
   has_many :productions, dependent: :destroy
+  # After the productions, whose auditions name them.
+  has_many :talent_pools, dependent: :destroy
   has_many :contracts, dependent: :destroy
   has_many :contractors, dependent: :destroy
   has_many :follower_email_blocks, dependent: :destroy
@@ -135,15 +142,6 @@ class Organization < ApplicationRecord
   # A wide picture across the top of every newsletter, in place of the logo
   # (Newsletters settings, Email look).
   has_one_attached :email_banner
-
-  # Talent pool mode determines how talent pools are organized
-  # per_production: Each production has its own talent pool (can share between specific productions)
-  # single: One unified talent pool across all productions
-  enum :talent_pool_mode, {
-    per_production: "per_production",
-    single: "single"
-  }, default: :per_production, prefix: :talent_pool
-
 
   # Subscription tiers. "free" is the Producer plan (default, for solo producers
   # and small teams); "paid" is the Pro plan. See #on_paid_plan?
@@ -574,41 +572,12 @@ class Organization < ApplicationRecord
     people.count
   end
 
-  # Returns the org-level talent pool (creates if needed when switching to single mode)
-  def talent_pool
-    organization_talent_pool
-  end
-
-  # Create or get the organization-level talent pool
-  def find_or_create_talent_pool!
-    return organization_talent_pool if organization_talent_pool.present?
-
-    # Create a new talent pool that belongs to the first production
-    # (TalentPool requires a production, so we use the first one as the "owner")
-    first_production = productions.type_in_house.order(:created_at).first
-    return nil unless first_production
-
-    pool = TalentPool.create!(
-      production: first_production,
-      name: "#{name} Talent Pool"
-    )
-    update!(organization_talent_pool: pool)
-    pool
-  end
-
-  # Get all members across all production talent pools (for merge preview)
-  def all_talent_pool_members
-    person_ids = Set.new
-
-    productions.type_in_house.each do |prod|
-      pool = prod.talent_pool
-      person_ids.merge(pool.people.pluck(:id))
-    end
-
-    {
-      people: Person.where(id: person_ids.to_a),
-      people_count: person_ids.size
-    }
+  # Its one talent pool, when every production casts from the same one and
+  # there is no other: a message to "the talent pool" needn't choose a
+  # production first.
+  def everyones_pool
+    pools = talent_pools.in_use.where(id: TalentPoolMembership.select(:talent_pool_id)).limit(2).to_a
+    pools.first if pools.one? && pools.first.starts_new_productions?
   end
 
   # The rooms a calendar colors by: every room worth naming (the rooms of a

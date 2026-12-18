@@ -2,6 +2,8 @@
 
 module Manage
   class PeopleController < Manage::ManageController
+    include TalentPoolAccess
+
     before_action :set_person, only: %i[show update update_availability availability_modal history card]
     before_action :ensure_user_is_global_manager, except: %i[show availability_modal history card]
 
@@ -13,8 +15,8 @@ module Manage
       @performance_sections = @person.performance_sections.includes(:performance_credits).order(:position)
       @training_credits = @person.training_credits.order(:position)
       @socials = @person.socials
-      @talent_pools = @person.talent_pools.includes(:production)
       @recent_history_entry = PersonHistoryFeed.new(@person, organization: Current.organization).most_recent
+      load_casting_labels if can_set_labels? && Current.organization.people.exists?(@person.id)
     end
 
     # The profile card: this person at a glance, for whoever can open their
@@ -137,14 +139,19 @@ module Manage
 
     private
 
+    # What the team says they do and are good for (CastingLabels).
+    def load_casting_labels
+      labels = CastingLabels.new(Current.organization)
+      @casting_labels = { "What they do" => CastingLabel::DOES, "Good for" => CastingLabel::GOOD_FOR }
+                        .transform_values { |kind| labels.names_by_person([ @person.id ], kind)[@person.id] || [] }
+    end
+
     def selected_talent_pool
       return nil if params[:invite_to_pool] == "no"
       return nil if params[:talent_pool_id].blank?
 
       # Verify the talent pool belongs to this organization
-      TalentPool.joins(:production)
-                .where(productions: { organization_id: Current.organization.id })
-                .find_by(id: params[:talent_pool_id])
+      Current.organization.talent_pools.in_use.where(fills_itself: false).find_by(id: params[:talent_pool_id])
     end
 
     def invite_selected_profiles(profile_ids)
@@ -319,18 +326,8 @@ module Manage
 
     # Returns HTML for member availability modal
     def availability_modal
-      # Get all future shows for productions this person is a member of
-      # via direct talent pools or shared talent pools
-      direct_production_ids = TalentPool.joins(:talent_pool_memberships)
-                                        .where(talent_pool_memberships: { member: @person })
-                                        .pluck(:production_id)
-
-      # Also get productions that share a talent pool this person is in
-      shared_production_ids = TalentPoolShare.joins(talent_pool: :talent_pool_memberships)
-                                             .where(talent_pool_memberships: { member: @person })
-                                             .pluck(:production_id)
-
-      production_ids = (direct_production_ids + shared_production_ids).uniq
+      # Every coming show of the productions here that cast from them
+      production_ids = Current.organization.productions.where(id: CastFrom.production_ids([ @person.id ])).ids
 
       @shows = Show.where(production_id: production_ids, canceled: false)
                    .where("date_and_time >= ?", Time.current)
@@ -351,30 +348,6 @@ module Manage
       }
     end
 
-    def add_to_cast
-      # Scoped through the org's productions — a bare find let a manager push
-      # people into (or pull them out of) another org's casting pool.
-      @talent_pool = TalentPool.joins(:production)
-                               .where(productions: { organization_id: Current.organization.id })
-                               .find(params[:talent_pool_id])
-      @person = Current.organization.people.find(params[:person_id])
-      @talent_pool.people << @person unless @talent_pool.people.include?(@person)
-      render partial: "manage/talent_pools/talent_pool_membership_card",
-             locals: { person: @person, production: @talent_pool.production }
-    end
-
-    def remove_from_cast
-      # Scoped through the org's productions — a bare find let a manager push
-      # people into (or pull them out of) another org's casting pool.
-      @talent_pool = TalentPool.joins(:production)
-                               .where(productions: { organization_id: Current.organization.id })
-                               .find(params[:talent_pool_id])
-      @person = Current.organization.people.find(params[:person_id])
-      @talent_pool.people.delete(@person) if @talent_pool.people.include?(@person)
-      render partial: "manage/talent_pools/talent_pool_membership_card",
-             locals: { person: @person, production: @talent_pool.production }
-    end
-
     def remove_from_organization
       @person = Current.organization.people.find(params[:id])
       org = Current.organization
@@ -387,9 +360,8 @@ module Manage
         # org membership and pool membership are separate tables, so without this
         # the person is stranded in the pools with no org link (an orphaned member
         # that then breaks org-scoped lookups like their profile and pool removal).
-        org_pool_ids = TalentPool.joins(:production)
-                                 .where(productions: { organization_id: org.id }).pluck(:id)
-        TalentPoolMembership.where(member: @person, talent_pool_id: org_pool_ids).destroy_all
+        TalentPoolMembership.where(member: @person, talent_pool_id: org.talent_pools.select(:id)).destroy_all
+        CastingLabels.new(org).forget!(@person)
 
         ShowPersonRoleAssignment.joins(:show)
                                 .where(shows: { production_id: org.productions.select(:id) })
@@ -421,8 +393,7 @@ module Manage
     end
 
     def org_pooled_person(id)
-      Person.joins(talent_pools: :production)
-            .where(productions: { organization_id: Current.organization.id })
+      Person.where(id: TalentPoolMembership.where(member_type: "Person", talent_pool_id: Current.organization.talent_pools.select(:id)).select(:member_id))
             .find_by(id: id)
     end
 
@@ -434,48 +405,14 @@ module Manage
       )
     end
 
-    # Load all talent pools available for invitations
+    # The pools someone can be invited into: the ones put together by hand,
+    # the organization's first, then each production's own with people in it.
     def load_talent_pools
-      # In single mode, only show the org pool — no dropdown needed
-      if Current.organization.talent_pool_single? && Current.organization.organization_talent_pool
-        @talent_pools = [ Current.organization.organization_talent_pool ]
-        @talent_pool_options = [ {
-          pool: Current.organization.organization_talent_pool,
-          display_name: Current.organization.name
-        } ]
-        return
-      end
-
-      # Get productions in this org that have received a share from another pool (they don't use their own)
-      org_production_ids = Current.organization.productions.pluck(:id)
-      productions_receiving_shares = TalentPoolShare.where(production_id: org_production_ids).pluck(:production_id)
-
-      # Find pools that actually have members, excluding those whose productions receive shares from elsewhere
-      pool_ids_with_members = TalentPool.joins(:production)
-                                        .left_joins(:talent_pool_memberships)
-                                        .where(productions: { organization_id: Current.organization.id })
-                                        .where.not(production_id: productions_receiving_shares)
-                                        .group("talent_pools.id")
-                                        .having("COUNT(talent_pool_memberships.id) > 0")
-                                        .pluck(:id)
-
-      all_pools = TalentPool.includes(:production, :shared_productions)
-                            .where(id: pool_ids_with_members)
-                            .order(:name)
-
-      # Deduplicate by production - keep the pool that has shares, or the first one if none have shares
-      pools_by_production = all_pools.group_by(&:production_id)
-      pools = pools_by_production.values.map do |production_pools|
-        # Prefer pool with shares, otherwise take the first one
-        production_pools.find { |p| p.shared_productions.any? } || production_pools.first
-      end.compact.sort_by { |p| p.production_names.downcase }
-
-      # Build display options
-      @talent_pool_options = pools.map do |pool|
-        { pool: pool, display_name: pool.production_names }
-      end
-
-      @talent_pools = pools
+      across = Current.organization.talent_pools.across_productions.where(fills_itself: false).order(Arel.sql("lower(talent_pools.name)")).to_a
+      own = Current.organization.talent_pools.in_use.where.not(production_id: nil).where(id: TalentPoolMembership.select(:talent_pool_id))
+                   .includes(:production).to_a.sort_by { |pool| pool.display_name.downcase }
+      @talent_pools = across + own
+      @talent_pool_options = @talent_pools.map { |pool| { pool: pool, display_name: pool.display_name } }
     end
   end
 end

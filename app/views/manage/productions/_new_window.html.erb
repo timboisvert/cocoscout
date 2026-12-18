@@ -1,0 +1,46 @@
+<%# New production: a name, and who puts it on. Everything else comes next,
+    from the Next steps list on the production's page. Opens by itself when
+    the page was reached from an "Add a production" link. Locals: open. %>
+<% visiting = Current.organization.feature_available?(:contracts) %>
+<% card = "flex cursor-pointer items-start gap-3 rounded-lg border border-gray-200 px-4 py-3 has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50" %>
+<div <%= tag.attributes(data: { controller: ("open-sheet" if local_assigns[:open]) }) %>>
+  <%= render layout: "shared/sheet", locals: { id: "new-production", title: "New production", size: "lg", footer: safe_join([
+        render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }),
+        render("shared/button", text: "Create", variant: "primary", size: "medium", type: :submit, form_id: "new-production-form") ]) } do %>
+    <%# A show of theirs that another organization has under contract can
+        start from that contract, dates and all (ContractConnections). %>
+    <% ContractConnections.offers_for(Current.user, Current.organization, put_away: true).each do |contract| %>
+      <% show_name = contract.production&.name.presence || contract.production_name %>
+      <div class="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-pink-200 bg-pink-50 px-4 py-3" data-start-from-contract="<%= contract.id %>">
+        <p class="min-w-0 flex-1 text-sm text-gray-700">
+          Is this the show that <%= contract.organization.name %> has under contract<%= ", #{show_name}" if show_name.present? %>? You can start from that contract instead,
+          and its dates will come with the new production.
+        </p>
+        <%= render "shared/button", text: "Start from the contract", variant: "secondary", size: "small", classes: "flex-shrink-0",
+              path: my_connect_contract_production_path(contract, organization_id: Current.organization.id) %>
+      </div>
+    <% end %>
+    <%= form_with url: manage_productions_wizard_create_path, method: :post, id: "new-production-form", data: { turbo: false } do %>
+      <%= hidden_field_tag :next, params[:next], id: nil if params[:next].present? %>
+      <label for="new-production-name" class="mb-1 block text-sm font-medium text-gray-700">Name</label>
+      <%= text_field_tag :name, nil, id: "new-production-name", required: true, maxlength: 120, autocomplete: "off",
+            class: "block w-full rounded-lg border border-gray-300 px-3 py-2 text-[15px] text-gray-900 focus:border-pink-500 focus:ring-pink-500" %>
+      <% if visiting %>
+        <fieldset class="mt-5">
+          <legend class="mb-2 text-[15px] font-semibold text-gray-900">Who puts it on?</legend>
+          <div class="space-y-2.5">
+            <label class="<%= card %>">
+              <%= radio_button_tag :who, "ours", true, class: "mt-1 h-4 w-4 border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500" %>
+              <span><span class="block text-[15px] font-semibold text-gray-900">We do</span><span class="block text-sm text-gray-600">Your organization produces it.</span></span>
+            </label>
+            <label class="<%= card %>">
+              <%= radio_button_tag :who, "visiting", false, class: "mt-1 h-4 w-4 border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500" %>
+              <span><span class="block text-[15px] font-semibold text-gray-900">Someone else does</span><span class="block text-sm text-gray-600">A visiting production, with a contract. You write the contract next.</span></span>
+            </label>
+          </div>
+        </fieldset>
+      <% end %>
+      <p class="mt-5 text-[15px] text-gray-600">That’s all we need. Dates, casting, tickets, and pay come next, in any order.</p>
+    <% end %>
+  <% end %>
+</div>

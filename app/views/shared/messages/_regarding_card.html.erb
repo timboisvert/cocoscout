@@ -68,7 +68,7 @@
     people_ids = Current.user&.people&.active&.pluck(:id) || []
     has_cast_access = people_ids.present? && (
       ShowPersonRoleAssignment.where(show: regardable, assignable_type: "Person", assignable_id: people_ids).exists? ||
-      (production.effective_talent_pool && TalentPoolMembership.where(talent_pool: production.effective_talent_pool, member_type: "Person", member_id: people_ids).exists?)
+      production.casts_from?(people_ids)
     )
 
     has_access = has_manager_access || has_cast_access

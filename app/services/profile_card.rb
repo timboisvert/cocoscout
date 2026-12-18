@@ -59,7 +59,7 @@ class ProfileCard
   # The productions whose talent pool they are in, by name.
   def pool_productions
     @pool_productions ||= Production.where(organization_id: organization.id)
-                                    .where(id: person.talent_pools.select(:production_id))
+                                    .where(id: CastFrom.production_ids([ person.id ]))
                                     .order(:name).pluck(:name)
   end
 

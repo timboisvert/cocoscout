@@ -6,7 +6,6 @@
 <%
   row = "flex items-center gap-3 w-full px-4 py-3 rounded-lg border-2 border-gray-200 bg-gray-50 hover:border-pink-400 hover:bg-pink-50 transition-colors text-left"
   chevron = '<svg class="w-5 h-5 text-gray-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>'.html_safe
-  when_words = ->(at) { "#{at.strftime('%A, %B %-d')} at #{at.strftime('%-l:%M %p')}" }
 %>
 <%= turbo_frame_tag "group-new-date" do %>
   <% if @by_production.empty? %>
@@ -17,27 +16,11 @@
 
   <% elsif @production.nil? %>
     <%# Which production: soonest next date first, searchable when there are many. %>
-    <div class="px-6 pt-5 pb-6" data-controller="production-selector" data-group-new-step="production">
-      <p class="text-sm font-medium text-gray-900">Which production is the group coming to?</p>
-      <% if @by_production.size > 5 %>
-        <input type="text" placeholder="Search productions" autocomplete="off" aria-label="Search productions"
-               data-production-selector-target="search" data-action="input->production-selector#filter"
-               class="mt-3 block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500">
-      <% end %>
-      <div class="mt-3 space-y-2">
-        <% @by_production.each do |production, dates| %>
-          <%= link_to manage_ticket_group_sales_choose_date_path(production_id: production.id), class: row,
-                data: { production_selector_target: "row", name: production.name.downcase } do %>
-            <%= render "shared/wide_thumb", image: production.safe_wide_image_variant(:small), name: production.name, width: "w-16" %>
-            <span class="flex-1 min-w-0">
-              <span class="block text-sm font-medium text-gray-900 truncate"><%= production.name %></span>
-              <span class="block text-xs text-gray-500 truncate">Next on <%= when_words.call(dates.first.show.date_and_time) %></span>
-            </span>
-            <%= chevron %>
-          <% end %>
-        <% end %>
-      </div>
-      <p class="mt-3 rounded-lg border border-dashed border-gray-300 bg-gray-50 px-4 py-6 text-center text-sm text-gray-500" style="display: none" data-production-selector-target="empty">No production matches that search.</p>
+    <div class="px-6 pt-5 pb-6" data-group-new-step="production">
+      <p class="text-sm font-medium text-gray-900 mb-3">Which production is the group coming to?</p>
+      <%= render "shared/production_selector", productions: @by_production.keys, show_recent: false,
+            hrefs: @by_production.keys.to_h { |production| [ production.id, manage_ticket_group_sales_choose_date_path(production_id: production.id) ] },
+            next_dates: @by_production.to_h { |production, dates| [ production.id, dates.first.show.date_and_time ] } %>
     </div>
 
   <% else %>

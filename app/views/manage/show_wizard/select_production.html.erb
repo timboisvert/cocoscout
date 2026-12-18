@@ -48,7 +48,7 @@
                               .group(:production_id).count
         badges = @productions.index_by(&:id).transform_values do |p|
           count = upcoming_counts[p.id].to_i
-          { text: pluralize(count, "upcoming"), highlight: count.positive? }
+          { text: "#{count} upcoming", highlight: count.positive? }
         end
       %>
       <%= render "shared/production_selector",

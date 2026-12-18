@@ -119,8 +119,15 @@
       <!-- Role Card -->
       <div class="bg-white shadow rounded-lg overflow-hidden mb-6">
         <div class="p-4 bg-pink-50">
-          <div class="text-xs text-pink-600 uppercase tracking-wide font-semibold mb-1">Role</div>
-          <div class="text-xl font-bold text-gray-900"><%= @role.name %></div>
+          <%# A spot another kind of act can take says what is wanted, not what dropped out %>
+          <% taking = Replacement.new(@vacancy) %>
+          <% if @vacancy.take_rule.present? && taking.renames? %>
+            <div class="text-xs text-pink-600 uppercase tracking-wide font-semibold mb-1">The spot</div>
+            <div class="text-xl font-bold text-gray-900"><%= taking.rule == Replacement::DOES ? taking.spot_words : "An act of your own" %></div>
+          <% else %>
+            <div class="text-xs text-pink-600 uppercase tracking-wide font-semibold mb-1">Role</div>
+            <div class="text-xl font-bold text-gray-900"><%= @role.name %></div>
+          <% end %>
         </div>
       </div>
       <% end %>

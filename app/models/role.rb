@@ -1,6 +1,9 @@
 # frozen_string_literal: true
 
 class Role < ApplicationRecord
+  # Who can fill it: anyone, people who do one of these, or only people chosen.
+  include RoleFill
+
   # Role categories. performing is every ordinary role. break is a
   # running-order marker such as an intermission in an act-based lineup:
   # never cast, never counted. There used to be a third, technical
@@ -15,11 +18,16 @@ class Role < ApplicationRecord
 
   belongs_to :production
   belongs_to :show, optional: true  # nil for production-level roles, set for show-specific roles
+  # A spot that holds another show (a contracted show inside this one, the
+  # start of festivals; Tim, 2026-12-18). Nobody is cast in it here: it is
+  # kept as a break, so everything that leaves a break out of casting leaves
+  # it out too, and its people and pay stay with the show it points at.
+  belongs_to :guest_show, class_name: "Show", optional: true
 
   has_many :show_person_role_assignments, dependent: :destroy
+  has_many :run_casts, dependent: :destroy
   has_many :shows, through: :show_person_role_assignments
 
-  has_many :role_eligibilities, dependent: :destroy
   has_many :vacancies, class_name: "RoleVacancy", dependent: :destroy
   # Nullify, never destroy: a cast notification is the evidence someone was
   # told about their spot — it must survive the act being cut so the removal
@@ -68,54 +76,8 @@ class Role < ApplicationRecord
   validates :quantity, presence: true, numericality: { greater_than: 0, less_than_or_equal_to: 100 }
   validates :category, presence: true, inclusion: { in: CATEGORIES }
   validates :system_role_type, inclusion: { in: SYSTEM_ROLE_TYPES, allow_nil: true }
-  validate :restricted_role_has_eligible_members
 
   default_scope { order(position: :asc, created_at: :asc) }
-
-  # Attribute to temporarily store eligible member IDs for validation
-  attr_accessor :pending_eligible_member_ids
-
-  # Returns all eligible members (people) for this role
-  def eligible_members
-    return [] unless restricted?
-
-    person_ids = role_eligibilities.where(member_type: "Person").pluck(:member_id)
-
-    people = Person.where(id: person_ids).includes(profile_headshots: { image_attachment: :blob })
-
-    people.to_a.sort_by(&:name)
-  end
-
-  # Returns just the eligible people (for backward compatibility)
-  def eligible_people
-    Person.where(id: role_eligibilities.where(member_type: "Person").select(:member_id))
-  end
-
-  # Check if a specific member (a person) is eligible
-  def eligible?(member)
-    return true unless restricted?
-    role_eligibilities.exists?(member: member)
-  end
-
-  # Returns members who can be assigned to this role for a given set of talent pools.
-  # If the role is unrestricted, returns all members from the talent pools.
-  # If the role is restricted, returns only the eligible members who are also in the talent pools.
-  def eligible_assignees(talent_pool_ids)
-    # Get all people from talent pools
-    people = Person.joins(:talent_pool_memberships)
-                   .where(talent_pool_memberships: { talent_pool_id: talent_pool_ids })
-                   .distinct
-
-    if restricted?
-      eligible_person_ids = role_eligibilities.where(member_type: "Person").pluck(:member_id)
-
-      filtered_people = people.where(id: eligible_person_ids)
-
-      filtered_people.to_a.sort_by(&:name)
-    else
-      people.to_a.sort_by(&:name)
-    end
-  end
 
   # ---- Act-based lineup support -------------------------------------------
   #
@@ -127,6 +89,17 @@ class Role < ApplicationRecord
   def break?
     category == BREAK_CATEGORY
   end
+
+  def guest_show? = guest_show_id.present?
+
+  # A spot kept for a show: one that is chosen, or one still to be chosen
+  # ("later"). Which show, contracted or a production's, is decided then.
+  SHOW_SPOT_NAMES = { "later" => "Show" }.freeze
+  def show_spot? = guest_show? || self[:show_spot].present?
+  def show_to_choose? = self[:show_spot].present? && !guest_show?
+
+  # An intermission, as opposed to a spot that holds a show.
+  def intermission? = break? && !show_spot?
 
   def castable?
     !break?
@@ -152,6 +125,7 @@ class Role < ApplicationRecord
   # roles, a show's lineup, the production wizard) agrees. The flag is what
   # makes a role a show role; an act or break clears it.
   def lineup_kind
+    return "show" if show_spot?
     return "break" if break?
     return "show_role" if standing?
 
@@ -161,7 +135,7 @@ class Role < ApplicationRecord
   # What a role editor posted, made safe for the lineup it's editing. In an
   # act-based lineup the Type select posts `category` as performing (an act),
   # break (an intermission) or show_role — that becomes lineup_kind, acts and
-  # breaks are one slot, and breaks aren't restricted. A role-based lineup
+  # breaks are one slot. A role-based lineup
   # has no kinds at all: a role is its name and how many (Tim, 2026-11-18;
   # the Performing / Technical choice is gone, crew being Staffing's now).
   # Whatever is posted there is dropped: every role is a plain one.
@@ -176,7 +150,6 @@ class Role < ApplicationRecord
       end
       permitted[:lineup_kind] = kind
       permitted[:quantity] = 1 unless kind == "show_role"
-      permitted[:restricted] = false if kind == "break"
     else
       # An intermission left in a lineup that's now cast by roles becomes a
       # plain role when it's edited, as it always has.
@@ -186,6 +159,9 @@ class Role < ApplicationRecord
   end
 
   def lineup_kind=(kind)
+    # A spot that holds a show stays one whatever an editor posts.
+    return if show_spot?
+
     case kind.to_s
     when "break"
       self.category = BREAK_CATEGORY
@@ -252,6 +228,8 @@ class Role < ApplicationRecord
   def display_name(number: nil, show: nil)
     return name unless act?(show: show)
     return name if break?
+    # A date that goes by times names a spot by its time, never its number
+    return (starts_minute ? "#{SpotTimes.clock(starts_minute)} · #{name}" : name) if show&.order_by_times?
 
     n = number || lineup_number(show: show)
     n ? "Act #{n} · #{name}" : name
@@ -282,6 +260,7 @@ class Role < ApplicationRecord
 
   def break_only_in_act_based_production
     return unless break?
+    return if show_spot?
     return if act?
 
     errors.add(:category, "breaks belong to act-based lineups only")
@@ -291,25 +270,5 @@ class Role < ApplicationRecord
     return unless standing? && break?
 
     errors.add(:standing, "an intermission can't be a show role")
-  end
-
-  def restricted_role_has_eligible_members
-    return unless restricted?
-
-    # Check if pending_eligible_member_ids was explicitly set (even to nil or empty array)
-    if instance_variable_defined?(:@pending_eligible_member_ids)
-      non_blank_ids = Array(pending_eligible_member_ids).reject(&:blank?)
-      if non_blank_ids.empty?
-        errors.add(:base, "Restricted roles must have at least one eligible person")
-      end
-    elsif persisted?
-      # For existing roles without pending updates, check existing eligibilities
-      if role_eligibilities.empty?
-        errors.add(:base, "Restricted roles must have at least one eligible person")
-      end
-    else
-      # New restricted role without pending members
-      errors.add(:base, "Restricted roles must have at least one eligible person")
-    end
   end
 end

@@ -6,6 +6,8 @@ class Show < ApplicationRecord
   belongs_to :production
   belongs_to :location, optional: true
   belongs_to :event_linkage, optional: true
+  # The spots in other shows' orders that hold this show (Role#guest_show)
+  has_many :guest_spots, class_name: "Role", foreign_key: :guest_show_id, dependent: :destroy, inverse_of: :guest_show
   belongs_to :location_space, optional: true
   belongs_to :space_rental, optional: true
   # A date in a contractor's own production that follows one of another
@@ -155,6 +157,28 @@ class Show < ApplicationRecord
     casting_mode.presence || production&.casting_mode || "role_based"
   end
 
+  # The organization's other shows on during this one, contracted or a
+  # production's own, that are not already in its order: what can go in a
+  # spot kept for a show.
+  def shows_on_during
+    from = date_and_time
+    upto = ends_at || from + 3.hours
+    placed = available_roles.filter_map(&:guest_show_id)
+    Show.joins(:production).where(productions: { organization_id: production.organization_id }).where(canceled: false)
+        .where(date_and_time: (from - 30.minutes)..upto).where.not(id: [ id, *placed ]).includes(:production, space_rental: :contract).order(:date_and_time).to_a
+  end
+
+  # A running order goes in order, or by times: this date's own answer, or
+  # the production's. Only a date cast by acts has a running order.
+  def order_by_times?
+    act_based? && (self[:order_by_times].nil? ? production.order_by_times? : self[:order_by_times])
+  end
+
+  # Everyone has the show's call time, or each person has their own.
+  def own_call_times?
+    self[:own_call_times].nil? ? production.own_call_times? : self[:own_call_times]
+  end
+
   def act_based?
     effective_casting_mode == "act_based"
   end
@@ -290,6 +314,8 @@ class Show < ApplicationRecord
   # default lineup at creation, then diverge freely. Editing the default never
   # touches existing shows.
   after_create :materialize_running_order!, if: :should_materialize_running_order?
+  # A date added to a production cast for its whole run starts with that cast
+  after_create -> { WholeRun.new(production).join(self) }, if: -> { production&.cast_for_run? }
 
   # Set default attendance_enabled based on event type
   before_validation :set_attendance_enabled_default, on: :create
@@ -356,6 +382,12 @@ class Show < ApplicationRecord
   # Check if this show is linked to other shows
   def linked?
     event_linkage_id.present?
+  end
+
+  # Whether this date keeps one cast with the dates it is linked to
+  # (LinkedCastSync): its own answer, else its production's.
+  def syncs_linked_casting?
+    sync_linked_casting.nil? ? production.sync_linked_casting? : sync_linked_casting
   end
 
   # Get all other shows in the same linkage (excluding self)
@@ -1015,17 +1047,9 @@ class Show < ApplicationRecord
     copied_from = {}
     runs.each_with_index do |run, index|
       role = run.first
-      # For restricted roles, get the eligibilities to copy
-      eligibilities_to_copy = role.restricted? ? role.role_eligibilities.to_a : []
-
-      # Only mark as restricted if there are actual eligibilities
-      # (a restricted role without eligibilities is invalid)
-      should_be_restricted = role.restricted? && eligibilities_to_copy.any?
-
       new_role = custom_roles.new(
         name: act_based? ? role.name : CastingModeConverter.unique_name(role.name, taken_names),
         position: act_based? ? role.position : index,
-        restricted: should_be_restricted,
         production: production,
         # Multi-person and category fields
         quantity: run.sum(&:quantity),
@@ -1035,22 +1059,8 @@ class Show < ApplicationRecord
         standing: act_based? && role.standing?
       )
 
-      # Set pending eligible member IDs to pass validation for restricted roles
-      if should_be_restricted
-        new_role.pending_eligible_member_ids = eligibilities_to_copy.map { |e| "#{e.member_type}_#{e.member_id}" }
-      end
-
+      new_role.fill_like(role)
       new_role.save!
-
-      # Copy role eligibilities after save
-      if should_be_restricted
-        eligibilities_to_copy.each do |eligibility|
-          new_role.role_eligibilities.create!(
-            member_type: eligibility.member_type,
-            member_id: eligibility.member_id
-          )
-        end
-      end
 
       run.each { |source| copied_from[source.id] = new_role }
     end
@@ -1109,6 +1119,14 @@ class Show < ApplicationRecord
           # Their role vanished from the production lineup — nothing to remap onto.
           assignment.destroy!
         end
+      end
+      # Several acts of one name fold into one role with that many spots
+      # (a date cast by roles in a production cast by acts): each person
+      # takes a spot of their own.
+      show_person_role_assignments.reload.group_by(&:role_id).each_value do |together|
+        next if together.size < 2 || together.map(&:position).uniq.size == together.size
+
+        together.sort_by { |one| [ one.position.to_i, one.id ] }.each_with_index { |one, i| one.update_columns(position: i + 1) }
       end
       # Notification records ride along — they're matched per (person, role),
       # so they must point at the copies too.

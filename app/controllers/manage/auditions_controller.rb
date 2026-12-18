@@ -63,14 +63,14 @@ module Manage
     def settings
       redirect_to_archived_summary if @audition_cycle && !@audition_cycle.active
       @wizard_in_progress = session[:audition_wizard].present? && session[:audition_wizard][@production.id.to_s].present?
-      @talent_pool_people = @production.effective_talent_pool&.people&.order(:name) || []
+      @talent_pool_people = @production.cast_from_people.order(:name)
     end
 
     # GET /auditions/casting
     def casting
       redirect_to_archived_summary if @audition_cycle && !@audition_cycle.active
 
-      @talent_pool = @production.effective_talent_pool
+      @talent_pool = @production.joining_pool
 
       if @audition_cycle.decided_from_requests?
         # No sessions (video-only, or never set up): the requests are who auditioned
@@ -93,7 +93,7 @@ module Manage
     def casting_select
       redirect_to_archived_summary if @audition_cycle && !@audition_cycle.active
 
-      @talent_pool = @production.effective_talent_pool
+      @talent_pool = @production.joining_pool
       @auditionee_vote_counts = {}
 
       if @audition_cycle.decided_from_requests?
@@ -465,7 +465,7 @@ module Manage
 
     # POST /auditions/add_to_cast_assignment
     def add_to_cast_assignment
-      talent_pool = @production.effective_talent_pool
+      talent_pool = @production.joining_pool
       auditionee_type = params[:auditionee_type]
       auditionee_id = params[:auditionee_id]
       decision_type = params[:decision_type] || "cast"
@@ -520,10 +520,8 @@ module Manage
 
     # POST /auditions/remove_from_cast_assignment
     def remove_from_cast_assignment
-      talent_pool = @production.effective_talent_pool
       CastAssignmentStage.where(
         audition_cycle_id: @audition_cycle.id,
-        talent_pool_id: talent_pool.id,
         assignable_type: params[:auditionee_type] || "Person",
         assignable_id: params[:auditionee_id] || params[:person_id]
       ).destroy_all
@@ -543,9 +541,8 @@ module Manage
       # Get all cast assignment stages
       cast_assignment_stages = audition_cycle.cast_assignment_stages.includes(:talent_pool, :assignable)
 
-      # Get the effective talent pool for this production (may be shared)
-      talent_pool = @production.effective_talent_pool
-      talent_pools_by_id = talent_pool ? { talent_pool.id => talent_pool } : {}
+      # Where people join, for a decision staged into a pool that's since gone
+      joining_pool = @production.joining_pool
 
       # Get pending stages for recipient count
       pending_stages = cast_assignment_stages.where(status: :pending).includes(:assignable)
@@ -592,7 +589,7 @@ module Manage
         assignable = stage.assignable
         next unless assignable
 
-        talent_pool = talent_pools_by_id[stage.talent_pool_id]
+        talent_pool = stage.talent_pool&.set_aside_at.nil? ? stage.talent_pool : joining_pool
         email_result = generate_default_cast_email(assignable, talent_pool, @production)
         email_subject = cast_draft[:subject].presence || email_result[:subject]
         email_body = cast_draft[:body].presence || email_result[:body]

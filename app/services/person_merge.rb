@@ -40,6 +40,10 @@ class PersonMerge
     [ "shift_vacancy_invitations", "person_id", nil ],
     [ "shift_vacancies", "vacated_by_id", nil ],
     [ "shift_vacancies", "filled_by_id", nil ],
+    [ "person_casting_labels", "person_id", nil ],
+    [ "casting_notes", "person_id", nil ],
+    [ "talent_pool_left_outs", "person_id", nil ],
+    [ "production_left_outs", "person_id", nil ],
     [ "show_change_notices", "person_id", nil ],
     [ "people", "signed_up_from_person_id", nil ],
     [ "profile_inquiries", "person_id", nil ],
@@ -80,6 +84,8 @@ class PersonMerge
       refuse_if_anything_is_left
       @source.reload.destroy!
     end
+    # Both sets of "what they do" are one person's now.
+    @target.organizations.each { |organization| TalentPoolFill.refill_for(organization) }
     @target
   end
 
@@ -126,6 +132,12 @@ class PersonMerge
     end
     @source.role_eligibilities.each do |eligibility|
       eligibility.update!(member: @target) unless @target.role_eligibilities.exists?(role_id: eligibility.role_id)
+    end
+
+    # Two notes from one organization become one, with the words of both.
+    @source.casting_notes.each do |note|
+      kept = @target.casting_notes.find_by(organization_id: note.organization_id)
+      kept&.update!(body: [ kept.body, note.body ].uniq.join("\n\n").truncate(CastingNote::LONGEST))
     end
 
     @source.reload

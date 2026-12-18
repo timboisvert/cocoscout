@@ -1,18 +1,43 @@
-<%# One clickable production in the production selector. Clicking submits the
-    surrounding form with this production_id. Rows in the "all" list carry
-    filterable: true so the search box can hide them (recents rows stay put —
-    their whole section hides while searching).
-    Locals: production, badge ({ text:, highlight: } or nil), filterable %>
+<%# One production in the production selector. Pressing it submits the form
+    around it, opens its link (href), or hands it back (pick).
+    Locals: production, badge ({ text:, highlight: } or nil), filterable (the
+    search box hides it), next_on (its next date), pick, href %>
 <%
-  filterable = local_assigns.fetch(:filterable, false)
+  pick = local_assigns[:pick]
+  data = { production_id: production.id, production_name: production.name }
+  data.merge!(production_selector_target: "row", name: production.name.downcase) if local_assigns[:filterable]
+  data.merge!(action: "click->production-selector#pick click->modal#close") if pick
+  badge_color = (badge[:highlight] ? "font-medium text-pink-600" : "text-gray-500") if local_assigns[:badge]
+  classes = "flex w-full items-center gap-3 bg-white px-4 py-2.5 text-left transition-colors cursor-pointer hover:bg-pink-50 disabled:cursor-default disabled:hover:bg-white"
+  words = capture do
 %>
-<button type="submit" name="production_id" value="<%= production.id %>"
-        <% if filterable %>data-production-selector-target="row" data-name="<%= production.name.downcase %>"<% end %>
-        class="w-full flex items-center justify-between gap-4 cursor-pointer px-4 py-3 rounded-lg border-2 text-left transition-colors border-gray-200 bg-gray-50 hover:border-pink-400 hover:bg-pink-50">
-  <p class="font-medium text-gray-900 truncate min-w-0"><%= production.name %></p>
-  <% if badge %>
-    <span class="text-sm flex-shrink-0 whitespace-nowrap <%= badge[:highlight] ? 'text-pink-600 font-medium' : 'text-gray-400' %>">
-      <%= badge[:text] %>
-    </span>
+  <span class="h-10 w-10 flex-none overflow-hidden rounded-lg bg-pink-100 flex items-center justify-center" aria-hidden="true">
+    <% if (poster = production.safe_poster_variant(:small)) %>
+      <%= image_tag poster, alt: "", class: "h-full w-full object-cover", loading: "lazy" %>
+    <% else %>
+      <span class="text-sm font-bold text-pink-600"><%= production.initials %></span>
+    <% end %>
+  </span>
+  <span class="min-w-0 flex-1">
+    <span class="block truncate text-[15px] font-medium text-gray-900"><%= production.name %></span>
+    <span class="block truncate text-sm text-gray-600"><%= local_assigns[:next_on] ? "Next on #{next_on.strftime('%A, %B %-d')}" : "Nothing coming up" %></span>
+    <%# On a phone the words go underneath, so the name keeps its room. %>
+    <% if local_assigns[:badge] %><span class="block text-sm sm:hidden <%= badge_color %>"><%= badge[:text] %></span><% end %>
+  </span>
+  <% if local_assigns[:badge] %>
+    <span class="max-sm:hidden flex-none whitespace-nowrap text-sm <%= badge_color %>"><%= badge[:text] %></span>
   <% end %>
-</button>
+  <% if pick %>
+    <span data-added class="hidden flex-none rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-700">Added</span>
+    <svg data-add class="h-5 w-5 flex-none text-pink-500" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m7-7H5"/></svg>
+  <% else %>
+    <svg class="h-5 w-5 flex-none text-gray-400" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+  <% end %>
+<% end %>
+<% if local_assigns[:href] %>
+  <%= link_to words, href, class: classes, data: data %>
+<% elsif pick %>
+  <%= button_tag words, type: "button", class: classes, data: data %>
+<% else %>
+  <%= button_tag words, type: "submit", name: "production_id", value: production.id, class: classes, data: data %>
+<% end %>

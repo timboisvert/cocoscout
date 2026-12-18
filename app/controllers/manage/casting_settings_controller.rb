@@ -6,23 +6,18 @@ module Manage
   class CastingSettingsController < ManageController
     include CastingHelper
 
-    # Three tabs, in the order the questions come (Tim, 2026-11-18, after the
-    # first four read as a mess):
+    # The sections drawn here; Who you cast from (CastFromController) and
+    # the roles or running order (RolesController) are sections of the same
+    # list, drawn in the same frame (CastingHelper#casting_settings_sections).
     #
-    #   general      "Casting": are people cast in it, where they come from,
-    #                which dates are cast, attendance
-    #   roles        roles or acts, then the roles (the lineup, for acts)
-    #   talent_pool  the people it casts from
-    SECTIONS = %w[general roles talent_pool].freeze
-    SECTION_LABELS = {
-      "general" => "Casting",
-      "roles" => "Roles",
-      "talent_pool" => "Talent Pool"
-    }.freeze
-    DEFAULT_SECTION = "general"
-    # Addresses the older tabs had: each lands on the tab that holds it now
-    # ("dates" at its card).
-    MOVED_SECTIONS = { "source" => {}, "dates" => { anchor: "dates" } }.freeze
+    #   how         are people cast in it, roles or acts, each date or the
+    #               whole run; for a production not set up yet, set-up itself
+    #   dates       which dates are cast
+    #   attendance  whether attendance is taken
+    SECTIONS = %w[how dates attendance].freeze
+    DEFAULT_SECTION = "how"
+    # Addresses the older tabs had.
+    MOVED_SECTIONS = { "general" => "how", "source" => "cast_from" }.freeze
 
     before_action :set_production
     # Production team viewers look; managers change things (Tim, 2026-10-17).
@@ -43,9 +38,10 @@ module Manage
           CastingModeConverter.to_roles!(@production)
         end
 
-        # Back to the tab the card is on.
-        back = params[:section].to_s.in?(SECTIONS - [ DEFAULT_SECTION ]) ? manage_casting_settings_section_path(production_id: @production, section: params[:section]) : manage_casting_settings_path(@production)
-        redirect_to back, notice: "Casting settings updated."
+        # Acts are cast date by date; a run that starts keeps the cast it has.
+        @production.update!(cast_for: "date") if @production.act_based? && @production.cast_for == "run"
+        WholeRun.new(@production).adopt! if @production.cast_for_run? && @production.saved_change_to_cast_for?
+        redirect_to settings_return_path, notice: "Casting settings updated."
       else
         @section = DEFAULT_SECTION
         load_section_data
@@ -78,7 +74,7 @@ module Manage
       end
 
       CastingAnswer.choose_rule!(@production, matching: params[:matching], event_types: params[:event_types], show_ids: params[:show_ids])
-      redirect_to manage_casting_settings_path(@production, anchor: "dates"), notice: "The dates were updated."
+      redirect_to manage_casting_settings_section_path(production_id: @production, section: "dates"), notice: "The dates were updated."
     end
 
     private
@@ -93,40 +89,32 @@ module Manage
       end
     end
 
-    def sections
-      SECTIONS.map do |key|
-        { key: key, label: section_label(key),
-          path: manage_casting_settings_section_path(production_id: @production, section: key) }
+    # The section a card was saved from.
+    def settings_return_path
+      case params[:return_to].to_s
+      when "cast_from" then manage_casting_talent_pool_path(@production)
+      when "attendance" then manage_casting_settings_section_path(production_id: @production, section: "attendance")
+      else manage_casting_settings_path(@production)
       end
     end
-    helper_method :sections
-
-    # The roles section is the "Lineup" in an act-based production.
-    def section_label(key)
-      return casting_structure_label(@production) if key == "roles"
-
-      SECTION_LABELS[key]
-    end
-    helper_method :section_label
 
     def set_section
       @section = params[:section].presence || DEFAULT_SECTION
       return if @section.in?(SECTIONS)
+      return redirect_to(manage_casting_talent_pool_path(@production)) if @section.in?(%w[talent_pool cast_from]) || MOVED_SECTIONS[@section] == "cast_from"
+      return redirect_to(manage_casting_order_path(@production)) if @section == "roles"
 
-      redirect_to manage_casting_settings_path(@production, MOVED_SECTIONS.fetch(@section, {}))
+      redirect_to manage_casting_settings_path(@production)
     end
 
-    # Each tab loads only what it draws.
+    # Each section loads only what it draws.
     def load_section_data
       case @section
-      when "general"
+      when "dates"
         @dates = CastingAnswer.upcoming(@production).includes(:location, :location_space, linked_show: { production: :organization }).to_a
         @cast_ids = CastingAnswer.cast_show_ids(@production).to_set
-      when "roles"
-        load_roles_data
-        load_talent_pool_data
-      when "talent_pool"
-        load_talent_pool_data
+      when "how"
+        @lineups = Current.organization.saved_lineups.where(act_based: true).order(:name).to_a if @production.casting_not_set_up?
       end
     end
 
@@ -139,33 +127,8 @@ module Manage
       sync_current_production(@production)
     end
 
-    def load_roles_data
-      @roles = @production.roles.order(:position, :created_at)
-      @role = @production.roles.new
-      load_talent_pool_members_for_roles
-    end
-
-    def load_talent_pool_data
-      @talent_pool = @production.effective_talent_pool
-    end
-
-    def load_talent_pool_members_for_roles
-      talent_pool = @production.effective_talent_pool
-
-      if talent_pool
-        people = Person.joins(:talent_pool_memberships)
-                       .where(talent_pool_memberships: { talent_pool_id: talent_pool.id })
-                       .includes(profile_headshots: { image_attachment: :blob })
-                       .distinct
-
-        @talent_pool_members = people.to_a.sort_by(&:name)
-      else
-        @talent_pool_members = []
-      end
-    end
-
     def casting_settings_params
-      permitted = params.require(:production).permit(:casting_source, :casting_mode, :default_signup_based_casting, :default_attendance_enabled)
+      permitted = params.require(:production).permit(:casting_source, :casting_mode, :cast_for, :default_signup_based_casting, :default_attendance_enabled, :sync_linked_casting, :order_by_times, :own_call_times)
       # An unknown mode would raise out of the enum; drop it instead.
       if permitted.key?(:casting_mode) && !Production.casting_modes.key?(permitted[:casting_mode].to_s)
         permitted.delete(:casting_mode)

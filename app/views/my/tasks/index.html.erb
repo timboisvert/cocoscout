@@ -58,6 +58,9 @@
                 <span class="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 text-xs font-bold rounded-full bg-pink-100 text-pink-700"><%= @counts[:availability] %></span>
               </h3>
               <p class="text-sm text-gray-500 mt-0.5">Let your production managers know if you can make these shows.</p>
+              <% Array(@availability_requests).each do |made| %>
+                <p class="text-sm text-gray-900 mt-1.5" data-availability-requested><%= made.organization.name %> requested your availability for <%= made.production.name %> by <%= made.reply_by.strftime("%A, %B %-d") %>.<% if made.note.present? %> <span class="text-gray-600">“<%= made.note %>”</span><% end %></p>
+              <% end %>
             </div>
           </div>
           <div class="p-4 space-y-1">

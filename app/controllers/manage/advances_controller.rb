@@ -130,12 +130,9 @@ module Manage
       params.require(:person_advance).permit(:notes)
     end
 
-    # Whether the production's talent pool (its own or the one it shares)
+    # Whether the production's talent pool (whoever it casts from)
     # has anyone to choose; the person selector lists them.
-    def pool_has_people?
-      pool = @production.effective_talent_pool
-      pool.present? && pool.talent_pool_memberships.where(member_type: "Person").exists?
-    end
+    def pool_has_people? = @production.cast_from_ids.any?
 
     def load_production_advances
       base_scope = @production.person_advances
@@ -154,7 +151,7 @@ module Manage
 
       # For the new advance form
       @upcoming_shows = @production.shows.where("date_and_time >= ?", Time.current).order(:date_and_time).limit(20)
-      @people = @production.talent_pool&.talent_pool_memberships&.where(member_type: "Person")&.includes(:member)&.map(&:member) || []
+      @people = @production.cast_from_people.to_a
     end
 
     def load_org_advances

@@ -1249,7 +1249,7 @@ module Manage
       end
 
       @show.update!(casting_enabled: true)
-      redirect_to manage_show_path(@production, @show), notice: "Casting is on for this #{(EventTypes.labels[@show.event_type.to_s] || "date").downcase}."
+      redirect_to manage_show_path(@production, @show), notice: "Casting is enabled for this #{(EventTypes.labels[@show.event_type.to_s] || "date").downcase}."
     end
 
     def attendance
@@ -1634,12 +1634,7 @@ module Manage
         .pluck(:assignable_id)
         .uniq
 
-      target_talent_pool = target_production.effective_talent_pool
-      target_production_person_ids = target_talent_pool.talent_pool_memberships
-        .where(member_type: "Person")
-        .pluck(:member_id)
-
-      people_not_in_target = cast_person_ids - target_production_person_ids
+      people_not_in_target = cast_person_ids - target_production.cast_from_ids
       if people_not_in_target.any?
         summary[:warnings] << "#{people_not_in_target.count} cast member(s) are not in #{target_production.name}'s talent pool"
       end

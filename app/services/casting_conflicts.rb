@@ -75,7 +75,32 @@ class CastingConflicts
       next if exempt.include?(key)
 
       other = candidate_shows[a.show_id]
+      # When their spots have times, they are busy for those hours, not for
+      # the whole of either show (SpotTimes): Dan on at 8 here is free for
+      # an 11 o'clock elsewhere.
+      next if a.assignable_type == "Person" && apart?(a.assignable_id, other, target_start, target_end)
+
       map[key] << Conflict.new(kind: :overlap, show_id: other.id, message: overlap_message(other))
+    end
+  end
+
+  # Whether this person's own hours on the two shows miss each other.
+  def apart?(person_id, other, target_start, target_end)
+    theirs = own_hours(other, person_id)
+    here = own_hours(@show, person_id)
+    return false unless theirs || here
+
+    from, upto = here || [ target_start, target_end ]
+    other_from, other_upto = theirs || show_interval(other)
+    !overlap?(from, upto, other_from, other_upto)
+  end
+
+  def own_hours(show, person_id)
+    @own_hours ||= {}
+    @own_hours.fetch([ show.id, person_id ]) do |key|
+      roles = show.show_person_role_assignments.where(assignable_type: "Person", assignable_id: person_id).includes(:role).filter_map(&:role).uniq
+      night = roles.any? ? SpotTimes.night(show, Person.new(id: person_id), roles: roles) : nil
+      @own_hours[key] = night&.from && night.upto ? [ night.from, night.upto ] : nil
     end
   end
 
@@ -86,8 +111,8 @@ class CastingConflicts
         .each do |sa|
           key = "#{sa.available_entity_type}_#{sa.available_entity_id}"
           message = "They marked themselves unavailable for this show"
-          message += " — “#{sa.note}”" if sa.note.present?
-          map[key] << Conflict.new(kind: :unavailable, show_id: @show.id, message: message + ".")
+          message += sa.note.present? ? ": “#{sa.note}”" : "."
+          map[key] << Conflict.new(kind: :unavailable, show_id: @show.id, message: message)
         end
     end
   end
@@ -115,8 +140,17 @@ class CastingConflicts
   def show_interval(show)
     return [ nil, nil ] if show.date_and_time.blank?
 
-    starts = show.call_time_enabled? && show.call_time.present? ? show.call_time : show.date_and_time
-    starts = [ starts, show.date_and_time ].min
+    starts = show.date_and_time
+    if show.call_time_enabled? && show.call_time.present?
+      # Only the call time's clock counts. A date made from another one can
+      # carry that one's day in its call time, which would make it busy for
+      # weeks and overlap everything in between.
+      zone = show.date_and_time.time_zone
+      call = show.call_time.in_time_zone(zone)
+      call = show.date_and_time.change(hour: call.hour, min: call.min)
+      call -= 1.day if call > show.date_and_time
+      starts = call
+    end
     [ starts, show.ends_at ]
   end
 

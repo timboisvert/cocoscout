@@ -150,4 +150,5 @@
           actions: (module_change?(:productions) ? [ { text: "Create your first production", path: manage_productions_wizard_path } ] : []) %>
 <% end %>
 <%= render "shared/own_production_way_in" %>
+  <%= render "manage/productions/new_window", open: params[:new].present? if current_user_is_global_manager? %>
 </div>

@@ -29,81 +29,40 @@ RSpec.describe "Manage::Casting act-based board", type: :request do
       get manage_casting_show_cast_path(production, show)
       expect(response).to have_http_status(:ok)
 
-      expect(response.body).to include("Running Order")
-      # data-role-name carries the display label the JS uses in modals/toasts
-      expect(response.body).to include('data-role-name="Act 1 · Magic"')
-      expect(response.body).to include('data-role-name="Act 2 · Variety"')
-      expect(response.body).to include('data-role-name="Act 3 · Magic"')
-      expect(response.body).not_to include('data-role-name="Act 4')
+      expect(response.body).to include("Running order", "’s running order")
+      expect(response.body).to include('data-label="Act 1 · Magic"', 'data-label="Act 2 · Variety"', 'data-label="Act 3 · Magic"')
+      expect(response.body).not_to include('data-label="Act 4')
 
-      # The break is a divider, never a drop target
-      expect(response.body).to include('data-role-break="true"')
-      expect(response.body).not_to include(%(data-role-name="Intermission"))
-
-      # Act-mode copy
-      expect(response.body).to include("Cast this act")
-      expect(response.body).to include("Casting settings")
-      expect(response.body).to include("0 of 3 acts have been cast")
-      expect(response.body).to include('data-drop-role-unit-value="act"')
+      # The break is a divider, never a spot to cast
+      expect(response.body).to include("data-role-break")
+      expect(response.body).not_to include('data-label="Intermission"')
+      expect(response.body).to include("0 of 3 cast", "Casting settings")
     end
   end
 
-  describe "the talent pool on an act-based board" do
-    it "keeps a cast member full-strength and says what they're already doing" do
+  describe "someone who already has an act on the date" do
+    let(:magic_copies) { show.custom_roles.where(name: "Magic").order(:position) }
+    let!(:assignment) do
       create(:talent_pool_membership, talent_pool: production.talent_pool, member: performer)
-      magic_copies = show.custom_roles.where(name: "Magic").order(:position)
       create(:show_person_role_assignment, show: show, role: magic_copies.first, assignable: performer)
+    end
 
-      get manage_casting_show_cast_path(production, show)
+    it "can still be chosen for another act, and the list says what they already do" do
+      get manage_casting_show_choose_path(production, show, role_id: magic_copies.last.id)
+
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("In this show: Magic (Act 1)")
+      row = Nokogiri::HTML(response.body).at_css("[data-choice][data-person-id='#{performer.id}']")
+      expect(row.text.squish).to include(performer.name, "Also cast here as Magic (Act 1)")
     end
 
-    # V1.1 plan §4, Move to…: on a phone someone's chip offers Move, which
-    # lists the other acts in a sheet; desktop keeps the drag.
-    it "offers Move to another act on a phone" do
-      create(:talent_pool_membership, talent_pool: production.talent_pool, member: performer)
-      magic_copies = show.custom_roles.where(name: "Magic").order(:position)
-      assignment = create(:show_person_role_assignment, show: show, role: magic_copies.first, assignable: performer)
-
+    it "can be moved to another act from their spot's menu, on a computer and a phone alike" do
       get manage_casting_show_cast_path(production, show)
-      doc = Nokogiri::HTML(response.body)
-      move = doc.at_css("button[data-move-act]")
-      expect(move["data-action"]).to eq("click->drop-role#openMoveSheet")
-      expect(move["data-assignment-id"]).to eq(assignment.id.to_s)
-      expect(move["data-assignable-id"]).to eq(performer.id.to_s)
-      expect(move["data-role-name"]).to eq("Act 1 · Magic")
-      expect(move.parent["class"]).to include("md:hidden")
-      sheet = doc.at_css("#move-act-sheet")
-      expect(sheet.at_css("[data-move-act-sheet]")["data-drop-role-target"]).to eq("moveList")
-    end
 
-    it "keeps them pickable in the phone's picker, and pins the count and Notify to the bottom (V1.1 plan §4, §6)" do
-      create(:talent_pool_membership, talent_pool: production.talent_pool, member: performer)
-      magic_copies = show.custom_roles.where(name: "Magic").order(:position)
-      create(:show_person_role_assignment, show: show, role: magic_copies.first, assignable: performer)
-
-      get manage_casting_show_cast_path(production, show)
-      doc = Nokogiri::HTML(response.body)
-      # The phone assigns through the shared People Picker, listing the pool
-      # first; on an act-based night someone in the show stays pickable.
-      picker = doc.at_css("[data-people-picker='cast-picker']")
-      params = JSON.parse(picker["data-people-picker-params-value"])
-      expect(params).to include("list" => "pool", "show_id" => show.id, "in_show" => "badge", "guest" => "1", "scope" => "members")
-      expect(picker["data-action"]).to include("people-picker:pick->drop-role#picked")
-
-      get manage_people_picker_search_path(params), headers: { "X-Requested-With" => "XMLHttpRequest" }
-      row = Nokogiri::HTML(response.body).at_css("[data-people-picker-row='Person_#{performer.id}']")
-      expect(row["disabled"]).to be_nil
-      # The row names the act they already do (Tim, 2026-12-12).
-      expect(row.text).to include("Already doing Act 1")
-
-      get manage_casting_show_cast_path(production, show)
-      doc = Nokogiri::HTML(response.body)
-      bar = doc.at_css("[data-casting-phone-bar]")
-      expect(bar["class"]).to include("md:hidden", "fixed", "bottom-0")
-      expect(bar.at_css("#progress-fraction").text).to match(%r{\A1/\d+ \w+ cast\z})
-      expect(doc.at_css('[data-action="click->drop-role#openReplaceSheet"]')).to be_present
+      spot = Nokogiri::HTML(response.body).at_css("[data-spot][data-assignment-id='#{assignment.id}']")
+      expect(spot["data-label"]).to eq("Act 1 · Magic")
+      expect(spot["data-person-id"]).to eq(performer.id.to_s)
+      expect(spot.text).to include("Move to another act or role", "Choose someone else", "Take them out")
+      expect(response.body).to include("1 of 3 cast")
     end
   end
 
@@ -208,13 +167,11 @@ RSpec.describe "Manage::Casting act-based board", type: :request do
       create(:show_person_role_assignment, show: show, role: magic_copies.last, assignable: performer)
     end
 
-    it "labels the casting index cast card with numbered acts and no slot for the break" do
+    it "names a person's acts under the pointer on the production's list of dates" do
       get manage_casting_production_path(production)
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("Act 1 · Magic")
-      expect(response.body).to include("Act 3 · Magic")
-      expect(response.body).to include("Act 2 · Variety - Not Cast")
-      expect(response.body).not_to include("Intermission - Not Cast")
+      expect(response.body).to include("#{performer.name} - 2 acts as Magic (Acts 1 and 3)")
+      expect(response.body).not_to include("Intermission")
     end
 
     it "labels the shows list cast summary the same way" do
@@ -236,13 +193,10 @@ RSpec.describe "Manage::Casting act-based board", type: :request do
       show.finalize_casting!  # finalized shows are visible to performers
       get manage_casting_show_cast_path(production, show)
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("Running Order Finalized")
-      expect(response.body).to include("The running order for this show has been finalized")
-      # The finalized view reads as the running order: number badges carry the
-      # act numbers (no "Act 1 · Magic" labels), intermission divider in place
-      expect(response.body).not_to include("Act 1 · Magic")
-      expect(response.body).to include("Magic")
-      expect(response.body).to include("Intermission")
+      # The finalized board is the same running order, to read: nothing to
+      # choose, and reopening is the one way back to changing it
+      expect(response.body).to include("The cast is finalized", "Reopen casting", "Running order", "Intermission", 'data-label="Act 1 · Magic"')
+      expect(response.body).not_to include("casting-board#choose", "Edit the order", "Take them out")
 
       # The performer's page shows the night in order: numbered acts with
       # who's doing them, intermission as a divider
@@ -262,7 +216,7 @@ RSpec.describe "Manage::Casting act-based board", type: :request do
 
       get manage_casting_production_path(production)
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("#{performer.name} in 2 acts as Magic (Acts 1 and 3)")
+      expect(response.body).to include("#{performer.name} can’t make it - 2 acts as Magic (Acts 1 and 3)")
     end
 
     it "groups a person's same-named acts wherever their assignments are listed" do
@@ -273,7 +227,6 @@ RSpec.describe "Manage::Casting act-based board", type: :request do
       get manage_casting_show_cast_path(production, show)
       expect(response).to have_http_status(:ok)
       expect(response.body).to include("2 acts as Magic (Acts 1 and 3), Variety (Act 2)")
-      expect(response.body).to include("0 of 1 notified")
 
       # The performer's own list of shows
       show.finalize_casting!
@@ -294,33 +247,10 @@ RSpec.describe "Manage::Casting act-based board", type: :request do
       get manage_casting_show_cast_path(production, show)
       expect(response).to have_http_status(:ok)
 
-      expect(response.body).to include("Show roles")
-      expect(response.body).to include('data-role-name="Act 3 · Magic"')
-      expect(response.body).not_to include('data-role-name="Act 4')
-      expect(response.body).to include('data-role-name="MC"')
-      expect(response.body).to include('data-role-name="Stage Kitten"')
-      # Six castable slots, not all of them acts
-      expect(response.body).to include("0 of 6 spots have been cast")
-      expect(response.body).to include('data-drop-role-progress-unit-value="spots"')
-      # The config bar reports the relationship to the default lineup — the
-      # board below IS the running order, so no summary line
-      expect(response.body).to include("default lineup")
-      expect(response.body).to include("Add show role")
-    end
-
-    it "puts the show roles after the acts on the casting index cast card, behind a divider, whatever their position" do
-      show # the lazy let — the card is the show's
-      get manage_casting_production_path(production)
-      expect(response).to have_http_status(:ok)
-      body = response.body
-      expect(body).to include('data-tooltip-text="Show roles"')
-      expect(body.index("Act 3 · Magic - Not Cast")).to be < body.index("MC - Not Cast")
-      expect(body.index("MC - Not Cast")).to be < body.index("Stage Kitten - Not Cast")
-
-      # Even a show role created first (position 0) lists after the lineup
-      mc.update!(position: -1)
-      get manage_casting_production_path(production)
-      expect(response.body.index("Act 1 · Magic - Not Cast")).to be < response.body.index("MC - Not Cast")
+      expect(response.body).to include('data-label="Act 3 · Magic"', 'data-label="MC"', 'data-label="Stage Kitten"')
+      expect(response.body).not_to include('data-label="Act 4')
+      # Six spots to cast, not all of them acts
+      expect(response.body).to include("0 of 6 cast")
     end
 
     it "casts two people into the two-slot show role" do
@@ -336,8 +266,8 @@ RSpec.describe "Manage::Casting act-based board", type: :request do
 
     describe "the production role editor" do
       it "creates a show role from the Type select, keeping its slots" do
-        post manage_create_casting_role_path(production), params: { role: { name: "Usher", category: "show_role", quantity: "3", restricted: "0" } }
-        expect(response).to redirect_to(manage_casting_settings_section_path(production_id: production, section: "roles"))
+        post manage_create_casting_role_path(production), params: { role: { name: "Usher", category: "show_role", quantity: "3" } }
+        expect(response).to redirect_to(manage_casting_order_path(production))
         usher = production.roles.find_by(name: "Usher")
         expect(usher).to be_standing
         expect(usher.category).to eq("performing")
@@ -346,32 +276,28 @@ RSpec.describe "Manage::Casting act-based board", type: :request do
       end
 
       it "turns an act into a show role and back" do
-        patch manage_update_casting_role_path(production, variety), params: { role: { name: "Variety", category: "show_role", quantity: "2", restricted: "0" } }
+        patch manage_update_casting_role_path(production, variety), params: { role: { name: "Variety", category: "show_role", quantity: "2" } }
         expect(variety.reload).to be_standing
         expect(variety.quantity).to eq(2)
 
-        patch manage_update_casting_role_path(production, variety), params: { role: { name: "Variety", category: "performing", quantity: "2", restricted: "0" } }
+        patch manage_update_casting_role_path(production, variety), params: { role: { name: "Variety", category: "performing", quantity: "2" } }
         expect(variety.reload).not_to be_standing
         expect(variety.quantity).to eq(1)
       end
 
-      it "lists show roles after the lineup on the roles tab, with an Add show role button" do
-        get manage_casting_settings_section_path(production_id: production, section: "roles")
+      it "lists show roles ahead of the acts, with no number" do
+        get manage_casting_order_path(production)
         expect(response).to have_http_status(:ok)
-        expect(response.body).to include("Add show role")
-        expect(response.body).to include('data-role-standing="true"')
-        expect(response.body.index("Stage Kitten")).to be > response.body.index('data-role-name="Act 3 · Magic"').to_i
+        names = Nokogiri::HTML(response.body).css("[data-role-id]").map { |row| row["data-role-name"] }
+        expect(names.index("Stage Kitten")).to be < names.index("Magic")
       end
     end
 
     describe "a show's own lineup editor" do
-      it "creates a show role and says so in the JSON" do
+      it "creates a show role" do
         # Start from an empty custom lineup; copy-at-creation already filled it (MC included).
         show.custom_roles.destroy_all
-        post manage_show_roles_path(production, show),
-             params: { show_role: { name: "MC", category: "show_role", quantity: 1 } }, as: :json
-        expect(response).to have_http_status(:ok)
-        expect(response.parsed_body.dig("role", "standing")).to be(true)
+        post manage_create_casting_show_role_path(production, show), params: { role: { name: "MC", category: "show_role", quantity: 1 } }
         expect(show.custom_roles.reload.first).to be_standing
       end
     end
@@ -396,7 +322,7 @@ RSpec.describe "Manage::Casting act-based board", type: :request do
       end
     end
 
-    describe "copying the cast to a linked show" do
+    describe "bringing a linked date into line with this one" do
       it "carries the show-role flag onto the linked show's lineup" do
         linkage = EventLinkage.create!(production: production)
         show.update!(event_linkage: linkage, use_custom_roles: true)
@@ -447,9 +373,7 @@ RSpec.describe "Manage::Casting act-based board", type: :request do
     it "creates an intermission row for an act-based show" do
       # Copy-at-creation already filled the custom lineup; this spec wants it bare.
       show.custom_roles.destroy_all
-      post manage_show_roles_path(production, show),
-           params: { show_role: { name: "Intermission", category: "break", quantity: 1 } }, as: :json
-      expect(response).to have_http_status(:ok)
+      post manage_create_casting_show_role_path(production, show), params: { role: { name: "Intermission", category: "break", quantity: 1 } }
       expect(show.custom_roles.reload.map(&:category)).to eq([ "break" ])
     end
 
@@ -462,9 +386,7 @@ RSpec.describe "Manage::Casting act-based board", type: :request do
 
       it "quietly turns a break into a performing role" do
         show.update!(use_custom_roles: true)
-        post manage_show_roles_path(production, show),
-             params: { show_role: { name: "Intermission", category: "break", quantity: 1 } }, as: :json
-        expect(response).to have_http_status(:ok)
+        post manage_create_casting_show_role_path(production, show), params: { role: { name: "Intermission", category: "break", quantity: 1 } }
         expect(show.custom_roles.reload.map(&:category)).to eq([ "performing" ])
       end
     end
@@ -480,11 +402,8 @@ RSpec.describe "Manage::Casting act-based board", type: :request do
     it "keeps the role vocabulary and plain names" do
       get manage_casting_show_cast_path(production, show)
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include('data-role-name="Magic"')
-      expect(response.body).to include("0 of 2 roles have been cast")
-      expect(response.body).to include("Casting settings")
-      expect(response.body).not_to include("Cast this act")
-      expect(response.body).to include('data-drop-role-unit-value="role"')
+      expect(response.body).to include('data-label="Magic"', "0 of 2 cast", "’s roles", "Casting settings")
+      expect(response.body).not_to include("Running order")
     end
   end
 

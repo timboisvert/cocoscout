@@ -1,0 +1,41 @@
+<%# Lineups: what the organization keeps to use again. A row a lineup,
+    one dot menu at its end. %>
+<% content_for :title, "Lineups" %>
+<% change = module_change?(:casting) %>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice } %>
+  <%= render partial: "shared/top_menu", locals: { breadcrumbs: [ [ "Casting", manage_casting_path ] ], text: "Lineups", links: [] } %>
+
+  <% if @lineups.any? %>
+    <div class="rounded-xl border border-gray-200 bg-white divide-y divide-gray-200" data-lineups>
+      <% @lineups.each do |lineup| %>
+        <% names = lineup.acts.map { |item| item["name"] } %>
+        <div class="flex items-center gap-3 px-4 py-3" data-lineup="<%= lineup.id %>">
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="truncate text-[15px] font-medium text-gray-900"><%= lineup.name %></span>
+              <span class="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-700"><%= pluralize(names.size, lineup.act_based? ? "act" : "role") %></span>
+            </div>
+            <div class="truncate text-sm text-gray-600"><%= names_in_short(names) %></div>
+          </div>
+          <% if change %>
+            <%= render "shared/row_actions", id: "lineup-#{lineup.id}", title: lineup.name,
+                  remove: { text: "Delete", data: { controller: "modal", action: "click->modal#open", modal_id: "delete-lineup-#{lineup.id}" } } %>
+          <% end %>
+        </div>
+      <% end %>
+    </div>
+    <p class="mt-3 text-sm text-gray-600">To use a lineup, open a production’s casting settings and choose its roles or running order.</p>
+    <% if change %>
+      <% @lineups.each do |lineup| %>
+        <%= render "shared/confirm_modal", id: "delete-lineup-#{lineup.id}", title: "Delete #{lineup.name}?", message: "The productions that used it do not change.",
+              confirm_text: "Delete", url: manage_casting_lineup_path(lineup), method: :delete %>
+      <% end %>
+    <% end %>
+  <% else %>
+    <div class="rounded-xl border border-gray-200 bg-white px-6 py-8">
+      <h2 class="text-lg font-semibold text-gray-900">Keep a lineup to use again</h2>
+      <p class="mt-1 max-w-2xl text-[15px] text-gray-600">A lineup is a running order of acts, or a list of roles, with who can fill each one. Save one from a production’s casting settings, and add it to any other production from there.</p>
+    </div>
+  <% end %>
+</div>

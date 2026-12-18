@@ -122,9 +122,7 @@ class OrganizationConsolidationService
     end
 
     # Talent pool shares — since all productions move together, these stay valid
-    share_count = TalentPoolShare.joins(talent_pool: :production)
-                                 .where(productions: { organization_id: source_org.id })
-                                 .count
+    share_count = TalentPoolShare.joins(:talent_pool).where(talent_pools: { organization_id: source_org.id }).count
     if share_count > 0
       @analysis[:migrations] << {
         category: "Talent Pool Shares",
@@ -510,6 +508,38 @@ class OrganizationConsolidationService
 
     # TalentPoolShare same_organization validation won't run on update_all,
     # but since all productions move together, the constraint stays satisfied.
+    pools = source_org.talent_pools.update_all(organization_id: target_org.id)
+    @changes_made << "Moved #{pools} talent pools" if pools > 0
+    migrate_casting_labels
+  end
+
+  # "What they do" and "Good for": a name both organizations have becomes the
+  # target's one, on everyone and everything the source's was on.
+  def migrate_casting_labels
+    source_org.casting_labels.find_each do |label|
+      twin = target_org.casting_labels.where(kind: label.kind).find_by("lower(name) = ?", label.name.downcase)
+      next label.update!(organization: target_org) unless twin
+
+      [ [ PersonCastingLabel, :person_id ], [ TalentPoolLabel, :talent_pool_id ], [ ProductionGoodFor, :production_id ] ].each do |model, holder|
+        model.where(casting_label_id: label.id).find_each do |row|
+          model.exists?(casting_label_id: twin.id, holder => row[holder]) ? row.destroy! : row.update!(casting_label: twin)
+        end
+      end
+      label.reload.destroy!
+    end
+    TalentPoolFill.refill_for(target_org)
+    migrate_casting_notes
+  end
+
+  # A person both organizations noted keeps the words of both, in one note.
+  def migrate_casting_notes
+    CastingNote.where(organization: source_org).find_each do |note|
+      twin = CastingNote.find_by(organization: target_org, person_id: note.person_id)
+      next note.update!(organization: target_org) unless twin
+
+      twin.update!(body: [ twin.body, note.body ].uniq.join("\n\n").truncate(CastingNote::LONGEST))
+      note.destroy!
+    end
   end
 
   def update_message_references

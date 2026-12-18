@@ -1,0 +1,32 @@
+<%# The people to choose from, whoever can make it first. %>
+<% @choices.people.each do |choice| %>
+  <% person = choice.person %>
+  <div data-choice data-person-id="<%= person.id %>" class="relative flex items-center gap-3 border-b border-gray-200 px-3.5 py-3 last:border-b-0 hover:bg-gray-50 data-[chosen]:bg-pink-50">
+    <%= face_for(person, size: 10) %>
+    <div class="min-w-0 flex-1">
+      <p class="flex flex-wrap items-baseline gap-x-2">
+        <button type="button" data-action="click->casting-board#read" class="max-w-full truncate text-left text-[15px] font-semibold text-gray-900 cursor-pointer hover:text-pink-600 after:absolute after:inset-0 focus:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-pink-500"><%= person.name %></button>
+        <% if choice.does.any? %><span class="max-lg:hidden text-sm text-gray-600"><%= choice.does.first(3).join(", ") %></span><% end %>
+      </p>
+      <% if choice.already.present? %><p class="text-sm text-gray-600">Also cast here as <%= act_assignment_labels(choice.already, show: @show).to_sentence %></p><% end %>
+      <% choice.answers.first(3).each do |answer| %>
+        <p class="flex items-start gap-1.5 text-sm text-gray-900"><svg class="mt-0.5 h-4 w-4 flex-none text-pink-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 5h16v11h-8l-4 4v-4H4zM8 9h8M8 12h5"/></svg><span class="line-clamp-2"><%= answer %></span></p>
+      <% end %>
+      <% if choice.note %><p class="text-sm text-gray-600">Says about this date: “<%= choice.note %>”</p><% end %>
+      <% if choice.free_dates %><p class="text-sm text-amber-800">Can’t be counted on for every linked date yet</p><% end %>
+      <% if choice.busy %><p class="text-sm text-amber-800"><%= choice.busy.sub("They're already cast", "Already cast") %></p><% end %>
+    </div>
+    <div class="pointer-events-none flex-none">
+      <%= board_pill(choice.available? ? "Available" : (choice.unavailable? ? "Unavailable" : "No answer"), good: choice.available?) %>
+    </div>
+  </div>
+<% end %>
+<% if @choices.people.empty? %>
+  <div class="px-6 py-8 text-center">
+    <p class="text-[15px] text-gray-700"><%= @choices.query.present? ? "Nobody here is called “#{@choices.query}”." : "Nobody here to choose." %></p>
+    <% if @choices.hidden.positive? %><p class="mt-1 text-[15px] text-gray-600"><%= @choices.hidden == 1 ? "One person is" : "#{@choices.hidden} people are" %> hidden because only available people are shown.</p><% end %>
+    <% if @choices.narrowed_by_does? || @choices.from != "contacts" %><div class="mt-3 inline-block"><%= render "shared/button", text: "Look at everyone in Contacts", variant: "secondary", size: "small", type: :button, data: { action: "click->casting-board#everyone" } %></div><% end %>
+  </div>
+<% elsif @choices.more? %>
+  <p class="px-4 py-3.5 text-center text-sm text-gray-600">There are more people than this. Search for anyone you don’t see.</p>
+<% end %>

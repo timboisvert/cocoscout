@@ -20,6 +20,21 @@ class VacancyTemplates
   INVITE_SEVERAL = "vacancy_invitation_several"
   INVITE_TOGETHER = "vacancy_invitation_together"
   FILLED_SEVERAL = "vacancy_filled_several"
+  # A spot any act can take, and a spot for a kind of act other than the one
+  # that dropped out
+  INVITE_ANY = "vacancy_invitation_any"
+  INVITE_KIND = "vacancy_invitation_kind"
+
+  SPOT_VARIABLES = [
+    { "name" => "recipient_name", "description" => "The first name of whoever is invited" },
+    { "name" => "spot", "description" => "What is wanted, e.g. Juggling or Magic" },
+    { "name" => "production_name", "description" => "The production" },
+    { "name" => "spot_date", "description" => "The date in full, e.g. Saturday, January 16, at 12:00 PM" },
+    { "name" => "show_name", "description" => "The show's name" },
+    { "name" => "claim_url", "description" => "The page where they accept" }
+  ].freeze
+
+  SPOT_BUTTON = %(<p><a href="{{claim_url}}" style="#{EmailButton::STYLE}">Accept the Spot</a></p><p>Thank you,<br>{{production_name}}</p>).freeze
 
   INVITE_VARIABLES = [
     { "name" => "recipient_name", "description" => "The first name of whoever is invited" },
@@ -69,7 +84,17 @@ class VacancyTemplates
         { "name" => "production_name", "description" => "The production" },
         { "name" => "show_date", "description" => "The show's date and time, e.g. December 12 at 8:00 PM" },
         { "name" => "show_url", "description" => "The show's cast page" }
-      ] }
+      ] },
+    { key: INVITE_ANY, name: "Role Vacancy Invitation: any act can take the spot",
+      description: "Invites someone to take an act's spot with an act of their own. The subject and body are editable before sending.",
+      subject: "A spot is open in {{production_name}} on {{spot_date}}",
+      body: %(<p>We have a spot for <strong>an act</strong> in {{production_name}} on {{spot_date}}. Bring any act you like. The first person to accept gets it.</p>#{SPOT_BUTTON}),
+      variables: SPOT_VARIABLES },
+    { key: INVITE_KIND, name: "Role Vacancy Invitation: another kind of act can take the spot",
+      description: "Invites someone to take an act's spot with a kind of act the producer named. The subject and body are editable before sending.",
+      subject: "A spot is open in {{production_name}} on {{spot_date}}",
+      body: %(<p>We have a spot for an act in {{production_name}} on {{spot_date}}. We are looking for <strong>{{spot}}</strong>. The first person to accept gets it.</p>#{SPOT_BUTTON}),
+      variables: SPOT_VARIABLES }
   ].freeze
 
   def self.ensure!(keys: nil, overwrite: false)

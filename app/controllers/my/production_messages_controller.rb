@@ -48,21 +48,8 @@ class My::ProductionMessagesController < ApplicationController
     # their question goes to the organization's managers, who are among the recipients.
     production_ids.merge(Contract.for_people(people_ids).where.not(status: %w[draft cancelled]).where.not(production_id: nil).pluck(:production_id))
 
-    # Productions via person's direct talent pool memberships
-    person_production_ids = TalentPoolMembership
-      .where(member_type: "Person", member_id: people_ids)
-      .joins(:talent_pool)
-      .pluck("talent_pools.production_id")
-    production_ids.merge(person_production_ids)
-
-    # Productions via shared talent pools
-    if people_ids.any?
-      shared_person_production_ids = Production
-        .joins(talent_pool_shares: { talent_pool: :talent_pool_memberships })
-        .where(talent_pool_memberships: { member_type: "Person", member_id: people_ids })
-        .pluck(:id)
-      production_ids.merge(shared_person_production_ids)
-    end
+    # Productions that cast from them
+    production_ids.merge(CastFrom.production_ids(people_ids))
 
     # Productions where user is cast in shows
     if people_ids.any?

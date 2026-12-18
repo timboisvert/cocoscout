@@ -1,6 +1,6 @@
 <%# Where the production's casting stands, said once at the top of its
-    casting board: the "Not set up" panel with the way in, or one line
-    ("Casting on" with its counts, or "Off"). The same three states the
+    casting board: the "Not set up" panel with the way in, the section's
+    action cards when casting is enabled, or one line for "Off". The same three states the
     production's page shows (CastingStatus). Locals: status, can_manage. %>
 <% production = status.production %>
 <% if status.state == :not_set_up && can_manage %>
@@ -10,6 +10,25 @@
           headline: "Set up casting for #{production.name}",
           body: "Choose who you cast, add your roles, and pick which dates are cast. It takes a few minutes, and you can change any of it later.",
           actions: [ { text: "Set it up", path: manage_casting_setup_path(production) } ] %>
+  </div>
+<% elsif status.state == :on %>
+  <%# Casting is enabled: the ways in, on the action cards every section's
+      front page uses (shared/module_actions, and shared/section_tiles on
+      a phone), with Settings last. It was four boxes of its own until
+      2026-12-18 (Tim: "that is a brand new style"). %>
+  <%
+    pooled = status.pool?
+    actions = [
+      { icon: "queue-list", text: (production.act_based? ? "Lineup" : "Roles"), description: status.roles_words.upcase_first, path: manage_casting_order_path(production) },
+      { icon: "user-group", text: "Talent Pool", description: (pooled ? (status.pool_count.zero? ? "Nobody yet" : pluralize(status.pool_count, "person")) : "People are added by name"), path: manage_casting_talent_pool_path(production) },
+      { icon: "calendar", text: "Availability", description: "Who can make which date", path: manage_org_availability_path },
+      # Which dates are cast is a setting, so it is said on the way into settings
+      ({ icon: "cog", text: "Settings", description: status.dates_words, path: manage_casting_settings_path(production) } if can_manage)
+    ].compact
+  %>
+  <div data-casting-status="on">
+    <div class="sm:hidden"><%= render "shared/section_tiles", actions: actions %></div>
+    <div class="hidden sm:block"><%= render "shared/module_actions", actions: actions %></div>
   </div>
 <% else %>
   <div class="bg-white border border-gray-200 rounded-lg px-5 py-4 mb-6 flex flex-wrap items-center justify-between gap-3" data-casting-status="<%= status.state %>">

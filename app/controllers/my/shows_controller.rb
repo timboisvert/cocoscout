@@ -25,25 +25,11 @@ module My
       selected_person_ids = @people.select { |p| @entity_filter.include?("person_#{p.id}") }.map(&:id)
 
       # Step 1: Get ALL shows from talent pool membership (base set for All Shows / By Production)
-      # Must check both own pools AND shared pools via talent_pool_shares
       all_talent_pool_show_ids = Set.new
 
       if selected_person_ids.any?
-        # Shows where person is in production's own talent pool
-        tp_person_shows = Show.joins(production: { talent_pools: :people })
-                              .where(people: { id: selected_person_ids })
-                              .merge(range)
-                              .where.not(productions: { production_type: "course" })
-                              .pluck(:id)
-        all_talent_pool_show_ids.merge(tp_person_shows)
-
-        # Shows where person is in a shared talent pool (via talent_pool_shares)
-        shared_person_shows = Show.joins(production: { talent_pool_shares: { talent_pool: :people } })
-                                  .where(people: { id: selected_person_ids })
-                                  .merge(range)
-                                  .where.not(productions: { production_type: "course" })
-                                  .pluck(:id)
-        all_talent_pool_show_ids.merge(shared_person_shows)
+        all_talent_pool_show_ids.merge(CastFrom.shows(selected_person_ids).merge(range)
+                                               .where.not(productions: { production_type: "course" }).pluck(:id))
       end
 
       # Step 1b: Get shows where user has sign-up registrations (exclude archived forms)
@@ -363,14 +349,11 @@ module My
       end_date = 12.months.from_now.end_of_month
 
       # Get all shows from selected entities with entity tracking
-      # Must check both own pools AND shared pools via talent_pool_shares
       shows_with_entities = {}
 
-      # Add person shows if selected (both direct and shared talent pools)
+      # Add the shows of every production that casts from them, if selected
       if include_person
-        # Person's shows from direct talent pools
-        person_shows = Show.joins(production: { talent_pools: :people })
-                           .where(people: { id: @person.id })
+        person_shows = CastFrom.shows([ @person.id ])
                            .where("date_and_time >= ? AND date_and_time <= ?", start_date, end_date)
                            .where(canceled: false)
                            .where.not(productions: { production_type: "course" })
@@ -381,21 +364,6 @@ module My
         person_shows.each do |show|
           shows_with_entities[show.id] ||= { show: show, entities: [] }
           shows_with_entities[show.id][:entities] << "person"
-        end
-
-        # Person's shows from shared talent pools
-        shared_person_shows = Show.joins(production: { talent_pool_shares: { talent_pool: :people } })
-                                  .where(people: { id: @person.id })
-                                  .where("date_and_time >= ? AND date_and_time <= ?", start_date, end_date)
-                                  .where(canceled: false)
-                                  .where.not(productions: { production_type: "course" })
-                                  .includes(:production, :location)
-                                  .select("shows.*")
-                                  .distinct
-                                  .to_a
-        shared_person_shows.each do |show|
-          shows_with_entities[show.id] ||= { show: show, entities: [] }
-          shows_with_entities[show.id][:entities] << "person" unless shows_with_entities[show.id][:entities].include?("person")
         end
       end
 
@@ -560,10 +528,7 @@ module My
       return true if prod_permission&.role.in?(%w[manager viewer])
 
       # 3. Talent pool membership
-      effective_pool = production.effective_talent_pool
-      if effective_pool
-        return true if TalentPoolMembership.where(talent_pool: effective_pool, member_type: "Person", member_id: people_ids).exists?
-      end
+      return true if production.casts_from?(people_ids)
 
       # 4. Direct role assignment on this show
       return true if ShowPersonRoleAssignment.where(show: show, assignable_type: "Person", assignable_id: people_ids).exists?

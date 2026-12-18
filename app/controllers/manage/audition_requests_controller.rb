@@ -329,7 +329,7 @@ module Manage
 
       # Auto-reject undecided people being archived
       if has_undecided
-        talent_pool = @production.effective_talent_pool
+        talent_pool = @production.joining_pool
         requests.includes(:requestable).each do |req|
           type_set = decided_ids_by_type[req.requestable_type]
           next if type_set&.include?(req.requestable_id)
@@ -402,7 +402,7 @@ module Manage
       vars = { recipient_name: name, production_name: @production.name }
       @decision_drafts = {
         "cast" => ContentTemplateService.render("audition_added_to_cast",
-                                                vars.merge(talent_pool_name: @production.effective_talent_pool&.name)),
+                                                vars.merge(talent_pool_name: @production.joining_pool.name)),
         "rejected" => ContentTemplateService.render("audition_not_cast", vars)
       }
     end

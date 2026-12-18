@@ -1,0 +1,28 @@
+<%# The board's windows: a guest by name, moving someone, and someone who can't make it. %>
+<% input = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" %>
+<%= tag.div class: "relative z-[70]" do %>
+  <%= render layout: "shared/sheet", locals: { id: "guest-sheet", title: "Add a guest", footer: safe_join([
+        render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }),
+        render("shared/button", text: "Cast them", variant: "primary", size: "medium", type: :submit, form_id: "guest-form") ]) } do %>
+    <form id="guest-form" data-action="submit->casting-board#castGuest:prevent" autocomplete="off">
+      <p class="mb-4 text-[15px] text-gray-700">A guest is someone who isn’t in Contacts. They are listed in the cast, and CocoScout doesn’t notify them.</p>
+      <p class="mb-4 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-[15px] text-red-800 empty:hidden" data-failed role="alert"></p>
+      <label for="guest_name" class="block text-sm font-medium text-gray-700 mb-1.5">Name</label>
+      <input type="text" id="guest_name" name="guest_name" required maxlength="120" class="<%= input %>">
+      <label for="guest_email" class="mt-4 block text-sm font-medium text-gray-700 mb-1.5">Email (optional)</label>
+      <input type="email" id="guest_email" name="guest_email" class="<%= input %>">
+      <p class="mt-1.5 text-sm text-gray-600">If this is the email of someone in Contacts, they are cast instead.</p>
+    </form>
+  <% end %>
+  <%= render layout: "shared/sheet", locals: { id: "move-sheet", title: "Move to another #{@show.act_based? ? 'act or role' : 'role'}" } do %>
+    <div class="-my-1 divide-y divide-gray-200 rounded-xl border border-gray-200" data-casting-board-target="moves"></div>
+  <% end %>
+  <%= render layout: "shared/sheet", locals: { id: "cant-make-it-sheet", title: "Can’t make it", footer: safe_join([
+        (@board == :cast ? render("shared/button", text: "Just take them out", variant: "secondary", size: "medium", type: :button, data: { action: "click->casting-board#removeAbsent" }) : render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" })),
+        render("shared/button", text: "Find a replacement", variant: "primary", size: "medium", type: :submit, form_id: "cant-make-it-form") ]) } do %>
+    <%= form_with url: manage_casting_show_create_vacancy_path(@production, @show), method: :post, id: "cant-make-it-form" do %>
+      <%= hidden_field_tag :role_id, nil, id: nil %><%= hidden_field_tag :assignable_type, "Person", id: nil %><%= hidden_field_tag :assignable_id, nil, id: nil %>
+      <p class="text-[15px] text-gray-700"><span class="font-semibold text-gray-900" data-who></span> comes out of <span class="font-semibold text-gray-900" data-what></span> either way. Find a replacement opens a page where you invite people to take the spot.</p>
+    <% end %>
+  <% end %>
+<% end %>

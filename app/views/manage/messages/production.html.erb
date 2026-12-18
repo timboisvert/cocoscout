@@ -46,15 +46,7 @@
         # Prepare talent pool data
         talent_pool = @talent_pool
         if talent_pool
-          single_pool_mode = Current.organization.talent_pool_single?
-          pool_productions = [talent_pool.production] + talent_pool.shared_productions.to_a
-          if single_pool_mode
-            talent_pool_display_name = "#{Current.organization.name} Talent Pool"
-          elsif pool_productions.size > 1
-            talent_pool_display_name = "Shared Talent Pool"
-          else
-            talent_pool_display_name = "#{talent_pool.production.name} Talent Pool"
-          end
+          talent_pool_display_name = "#{@production.name} Talent Pool"
 
           talent_pool_members_data = @talent_pool_members.first(20).map do |p|
             {

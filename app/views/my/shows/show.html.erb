@@ -83,7 +83,25 @@
               <span class="text-gray-900 font-medium"><%= @show.date_and_time.strftime("%l:%M %p") %></span>
             </div>
 
-            <% if @show.call_time_enabled? && @show.call_time.present? %>
+            <%# Their own night: each thing they are cast in with its time,
+                and their call, when the production team gave them (SpotTimes). %>
+            <% nights = @people.filter_map { |one| night = SpotTimes.night(@show, one); night if night.parts.any? } %>
+            <% my_call = nights.filter_map(&:call).min %>
+            <% if my_call %>
+              <div class="flex items-start gap-2" data-my-call>
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-5 h-5 text-gray-400 flex-shrink-0 mt-0.5">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0" />
+                </svg>
+                <span class="text-gray-900 font-medium"><%= nights.any?(&:own_call) ? "Your call time" : "Call time" %> <%= my_call.strftime("%-l:%M %p") %></span>
+              </div>
+            <% end %>
+            <% nights.flat_map(&:parts).select { |part| part[:words] }.each do |part| %>
+              <div class="flex items-start gap-2" data-my-time>
+                <span class="w-5 flex-shrink-0" aria-hidden="true"></span>
+                <span class="text-gray-900"><span class="font-medium"><%= part[:label] %></span>, about <%= part[:words] %></span>
+              </div>
+            <% end %>
+            <% if nights.empty? && @show.call_time_enabled? && @show.call_time.present? %>
               <div class="flex items-start gap-2">
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-5 h-5 text-gray-400 flex-shrink-0 mt-0.5">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0" />

@@ -85,7 +85,7 @@
     <span class="min-w-0 flex-1">
       <span class="block text-sm font-semibold text-gray-900 truncate"><%= only.name %></span>
       <% upcoming = only.shows.upcoming.count %>
-      <% in_pool = only.talent_pools.sum { |pool| pool.talent_pool_memberships.count } %>
+      <% in_pool = only.cast_from_ids.size %>
       <span class="block text-xs text-gray-500"><%= pluralize(upcoming, "upcoming show") %> · <%= in_pool %> in the talent pool</span>
     </span>
     <svg class="w-4 h-4 text-gray-400 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>

@@ -1,0 +1,14 @@
+<%# A titled list of dates (To do, Cast and notified, Past dates).
+    Locals: title (nil for a list with no heading), rows, can, count (words
+    at the right), single. %>
+<section class="mt-5 overflow-hidden rounded-xl border border-gray-200 bg-white" data-casting-list="<%= title ? title.parameterize : 'dates' %>">
+  <% if title %>
+  <div class="flex items-center justify-between gap-3 border-b border-gray-200 px-4 py-3">
+    <h2 class="text-lg font-semibold text-gray-900"><%= title %></h2>
+    <% if local_assigns[:count] %><p class="text-sm text-gray-600"><%= count %></p><% end %>
+  </div>
+  <% end %>
+  <% rows.each do |row| %>
+    <%= render "manage/casting/front_row", row: row, can: can, single: local_assigns[:single] %>
+  <% end %>
+</section>

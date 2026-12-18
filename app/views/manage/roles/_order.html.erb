@@ -1,0 +1,151 @@
+<%# A production's running order or its roles, or one date's own (@show), edited where it stands. Every
+    change is saved as it's made and this is drawn again
+    (role_editor_controller, RolesController). Locals: production %>
+<%
+  acts = order_acts?
+  standing, lineup = acts ? @roles.partition(&:standing?) : [ [], @roles ]
+  numbers = acts ? Role.lineup_numbers_for(@roles) : {}
+  how_many = !acts || standing.any?
+  # A date's order is numbered, or it goes by times: the times take the
+  # numbers' place and the spots sort by when they start.
+  timed = @show&.order_by_times? || false
+  lead = "w-[6.25rem] sm:w-[11rem] flex-none"
+  field = "rounded-lg border border-gray-300 bg-white px-3 py-2 text-[15px] text-gray-900 shadow-xs focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+%>
+<section class="rounded-xl border border-gray-200 bg-white" data-role-order>
+  <div class="px-4.5 py-4">
+    <% if @show && @change && !@show.running_order_matches_default? %>
+      <%# Rarely wanted: going back to the production's. %>
+      <div class="float-right ml-3" data-order-menu>
+        <%= render "shared/action_menu", id: "order-of-#{@show.id}", title: acts ? "Running order" : "Roles", label: "More for this #{acts ? 'running order' : 'list of roles'}", items: [
+              { text: "Use the production’s #{acts ? 'running order' : 'roles'} again", data: { controller: "modal", action: "click->modal#open", modal_id: "reset-order" } } ] %>
+      </div>
+    <% end %>
+    <h2 class="text-lg font-semibold text-gray-900"><%= @show ? "Only for #{@show.date_and_time.strftime('%A, %B %-d')}" : "Every date starts from this" %></h2>
+    <p class="text-[15px] text-gray-600">
+      <% if @show %>What you change here stays with this date. <%= production.name %> and its other dates keep theirs.<% elsif acts %>A date copies it when the date is made, and can then change its own order without changing this one.<% else %>A date can have its own roles without changing these.<% end %>
+    </p>
+    <p class="mt-2 text-[15px] text-red-700 empty:hidden" data-role-editor-target="failed" role="alert"></p>
+  </div>
+
+  <% if @roles.any? %>
+    <div class="max-sm:hidden flex items-center gap-2.5 border-y border-gray-200 bg-gray-50 px-3 py-2 text-[13px] font-medium text-gray-600">
+      <% if @change %><span class="w-8 flex-none"></span><% end %>
+      <% if timed %><span class="w-[11rem] flex-none">Starts</span><% elsif acts %><span class="w-6 flex-none"></span><% end %>
+      <span class="w-80 flex-none">Name</span>
+      <% if how_many %><span class="w-20 flex-none">How many</span><% end %>
+    </div>
+  <% end %>
+
+  <% [ standing, lineup ].each do |rows| %>
+    <% next if rows.empty? %>
+    <%# Its own list, so nothing is dragged between the show roles and the order. %>
+    <form data-controller="reorderable" data-reorderable-handle-value=".role-grip" data-action="submit->role-editor#reorder" class="border-t border-gray-200 sm:first-of-type:border-t-0">
+      <div data-reorderable-target="list" class="divide-y divide-gray-200">
+        <% rows.each_with_index do |role, i| %>
+          <% label = role_display_name(role, numbers, show: @show) %>
+          <div data-position="<%= i %>" data-row-key="role-<%= role.id %>" data-role-id="<%= role.id %>" data-role-name="<%= role.name %>" data-url="<%= order_url_for(:update, role) %>"
+               class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 px-3 py-2 <%= 'bg-gray-50' if role.break? %>">
+            <%# A chosen show goes on at its own time, so it is never moved here. %>
+            <% sorted = timed && role.guest_show? %>
+            <% if @change %><span class="max-sm:hidden w-8 flex-none"><%= render "shared/row_grip", handle: "role-grip", name: label unless sorted %></span><% end %>
+            <% unless timed %><% if acts %><span class="w-6 flex-none text-center text-[15px] font-bold text-pink-600 tabular-nums"><%= numbers[role.id] %></span><% end %><% end %>
+            <%
+              # One small start time on the row. How long it runs is optional,
+              # and is set in the spot's window.
+              when_fields = ->(role) {
+                safe_join([
+                  tag.input(type: "time", name: "role[starts_at]", value: SpotTimes.field(role.starts_minute), id: "role-starts_at-#{role.id}", "aria-label": "Starts, #{role.name}",
+                            data: { action: "change->role-editor#changeTime keydown.enter->role-editor#leave:prevent" },
+                            class: "#{field} w-[6.25rem] px-2 py-1.5 tabular-nums [&::-webkit-calendar-picker-indicator]:hidden"),
+                  (tag.span("to #{SpotTimes.clock(role.ends_minute)}", class: "max-sm:hidden text-sm text-gray-600 tabular-nums whitespace-nowrap") if role.ends_minute)
+                ].compact)
+              }
+            %>
+            <% if timed %>
+              <span class="<%= lead %> flex items-center gap-1.5" data-row-times>
+                <% if role.standing? %>
+                <% elsif role.guest_show? %><span class="px-2 text-sm sm:text-[15px] font-medium text-gray-900 tabular-nums"><%= SpotTimes.words(role) %></span>
+                <% elsif @change %><%= when_fields.call(role) %>
+                <% else %><span class="px-2 text-[15px] text-gray-900 tabular-nums" data-spot-time><%= SpotTimes.words(role) %></span><% end %>
+              </span>
+            <% end %>
+            <% if role.show_spot? %>
+              <span class="min-w-0 flex-1 text-[15px] font-medium text-gray-900" data-guest-show="<%= role.guest_show_id || 'to-choose' %>"><%= role.name %><% if !timed && SpotTimes.words(role) %> <span class="font-normal text-gray-600">· <%= SpotTimes.words(role) %></span><% end %></span>
+              <span class="min-w-0 truncate rounded-full empty:hidden <%= role.guest_show? ? 'bg-pink-50 text-pink-800' : 'bg-amber-50 text-amber-800' %> px-2.5 py-0.5 text-[13px] font-medium"><%= role.guest_show? ? (role.guest_show.space_rental_id ? "Contracted show" : "Existing show") : "To be chosen" %></span>
+            <% elsif role.break? %>
+              <span class="min-w-0 flex-1 sm:w-80 sm:flex-none truncate text-sm font-medium text-gray-600"><%= role.name %></span>
+            <% else %>
+              <% if @change %>
+                <input type="text" id="role-name-<%= role.id %>" name="role[name]" value="<%= role.name %>" aria-label="Name of <%= label %>" maxlength="120" autocomplete="off"
+                       data-action="blur->role-editor#change keydown.enter->role-editor#leave:prevent" class="<%= field %> min-w-0 flex-1 sm:w-80 sm:flex-none">
+              <% else %>
+                <span class="min-w-0 flex-1 sm:w-80 sm:flex-none text-[15px] font-medium text-gray-900"><%= role.name %></span>
+              <% end %>
+              <% if how_many %>
+                <span class="flex flex-none items-center gap-2 max-sm:order-3 max-sm:w-full sm:w-20 <%= 'max-sm:hidden' if acts && !role.standing? %> <%= acts ? 'max-sm:pl-8.5' : '' %>">
+                  <% if !acts || role.standing? %>
+                    <% if @change %>
+                      <label for="role-quantity-<%= role.id %>" class="sm:sr-only text-sm text-gray-600">How many</label>
+                      <input type="number" id="role-quantity-<%= role.id %>" name="role[quantity]" value="<%= role.quantity %>" min="1" max="100" inputmode="numeric"
+                             data-action="change->role-editor#change blur->role-editor#change keydown.enter->role-editor#leave:prevent" class="<%= field %> w-18">
+                    <% else %>
+                      <span class="text-[15px] text-gray-900"><%= role.quantity %></span>
+                    <% end %>
+                  <% end %>
+                </span>
+              <% end %>
+              <%# Who can fill it is only said when it is not anyone: it is set
+                  in the act's or role's window, not on every row (Tim, 2026-12-18). %>
+              <% unless role.fill_rule == RoleFill::ANYONE %>
+                <% words = role_fill_words(role, @chosen_names[role.id]) %>
+                <% if @change %>
+                  <button type="button" data-action="click->role-editor#open" data-role-editor-url-param="<%= order_url_for(:edit, role) %>" data-role-editor-title-param="<%= role.name %>"
+                          title="Change who can fill it" data-fill-words class="max-sm:order-4 max-sm:w-full min-w-0 sm:flex-1 rounded-lg px-2 py-1 text-left text-sm text-gray-600 cursor-pointer hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500"><%= words %></button>
+                <% else %>
+                  <span data-fill-words class="max-sm:order-4 max-sm:w-full min-w-0 sm:flex-1 sm:px-2 text-sm text-gray-600"><%= words %></span>
+                <% end %>
+              <% end %>
+            <% end %>
+            <% if @change %>
+              <%
+                opens = { action: "click->role-editor#open", role_editor_url_param: order_url_for(:edit, role), role_editor_title_param: role.name }
+                items = [ { text: role.break? ? "Change the name" : "Who can fill it", data: opens } ]
+                items.unshift({ text: "Choose the show", path: manage_casting_show_order_path(production, @show, choose: role.id) }) if role.show_to_choose?
+                items << { text: "Move up", data: { action: "reorderable#moveUp" } } unless i.zero? || sorted
+                items << { text: "Move down", data: { action: "reorderable#moveDown" } } unless i == rows.size - 1 || sorted
+                items << { text: "Add another like it", data: { action: "click->role-editor#addLike" } } if acts && !role.standing? && !role.break?
+                items << { text: "Add another with the same cast", data: { action: "click->role-editor#addLike", role_editor_cast_param: "1" } } if acts && !role.standing? && !role.break? && @cast_names&.key?(role.id)
+                items << { text: role.standing? ? "Make it an act" : "Make it a show role", data: { action: "click->role-editor#changeKind", role_editor_kind_param: role.standing? ? "performing" : "show_role" } } if acts && !role.break?
+                items << { text: "Delete", data: { controller: "modal", action: "click->modal#open", modal_id: "delete-role-#{role.id}" } }
+              %>
+              <div class="ml-auto flex-none" data-row-actions><%= render "shared/action_menu", id: "role-#{role.id}", title: label, label: "Actions for #{label}", fixed: true, items: items %></div>
+            <% end %>
+          </div>
+        <% end %>
+      </div>
+    </form>
+  <% end %>
+
+  <% if @change %>
+    <div class="border-t border-gray-200 px-3 py-3">
+      <div class="flex flex-wrap items-center gap-2.5">
+        <%= render "shared/button", text: acts ? "Add an act or show role" : "Add a role", icon: "plus", variant: "primary", size: "medium", type: :button, data: { action: "click->role-editor#openAdd" } %>
+        <%= render "shared/button", text: "Add an intermission", variant: "secondary", size: "medium", type: :button, data: { action: "click->role-editor#addIntermission" } if acts %>
+        <%= render "shared/button", text: "Add a show", variant: "secondary", size: "medium", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "guest-show-sheet" } if @show %>
+        <%# Back to the cast page, without hunting for the breadcrumb. %>
+        <% if @show %><span class="sm:ml-auto" data-order-done><%= link_to manage_casting_show_cast_path(production, @show) do %><%= render "shared/button", text: "Done editing", variant: "secondary", size: "medium" %><% end %></span><% end %>
+      </div>
+    </div>
+  <% elsif @roles.empty? %>
+    <p class="border-t border-gray-200 px-4.5 py-4 text-[15px] text-gray-600">Nothing here yet.</p>
+  <% end %>
+
+  <% if @change %>
+    <% @roles.each do |role| %>
+      <%= render "shared/confirm_modal", id: "delete-role-#{role.id}", title: "Delete #{role_display_name(role, numbers)}?",
+            message: @show ? date_role_delete_words(role, @cast_names[role.id]) : role_delete_words(role, production, @cast_counts[role.id].to_i), confirm_text: "Delete",
+            url: order_url_for(:destroy, role), method: :delete, form_data: { turbo_action: "replace" } %>
+    <% end %>
+  <% end %>
+</section>

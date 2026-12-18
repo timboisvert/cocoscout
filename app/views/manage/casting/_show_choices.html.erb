@@ -1,0 +1,29 @@
+<%# The shows that can go in a spot kept for one, in the place the people who
+    can fill a spot are drawn. Press one and it is in the spot. %>
+<section class="flex w-full flex-col overflow-hidden border border-gray-200 bg-white max-lg:max-h-[88dvh] max-lg:rounded-t-2xl lg:max-h-[calc(100dvh-2rem)] lg:rounded-xl" data-show-choices role="region" aria-label="Choosing a show">
+  <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+    <div class="flex items-start gap-3.5 px-4.5 py-4">
+      <div class="min-w-0 flex-1">
+        <h2 class="text-lg font-semibold text-gray-900 outline-none" tabindex="-1">Choose a show</h2>
+        <p class="text-[15px] text-gray-600"><%= [ @role.name, SpotTimes.words(@role) ].compact.join(" · ") %></p>
+      </div>
+      <button type="button" data-action="click->casting-board#stop" aria-label="Close" class="flex h-11 w-11 lg:h-9 lg:w-9 flex-none cursor-pointer items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100 hover:text-gray-900"><svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg></button>
+    </div>
+    <% if @choices.any? %>
+      <ul class="border-t border-gray-200 divide-y divide-gray-200">
+        <% @choices.each do |guest| %>
+          <li>
+            <%= button_to manage_casting_show_order_add_show_path(@production, @show), method: :post, params: { slot: @role.id, guest_show_id: guest.id, return_to: "cast" },
+                  form: { data: { turbo: false } }, data: { show_choice: guest.id },
+                  class: "block w-full cursor-pointer px-4.5 py-3 text-left hover:bg-pink-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-pink-500" do %>
+              <span class="block text-[15px] font-medium text-gray-900"><%= guest.display_name.presence || guest.production.name %></span>
+              <span class="block text-sm text-gray-600"><%= guest.date_and_time.strftime("%-l:%M %p") %><%= " to #{guest.ends_at.strftime('%-l:%M %p')}" if guest.ends_at %> · <%= guest_show_words(guest) %></span>
+            <% end %>
+          </li>
+        <% end %>
+      </ul>
+    <% else %>
+      <p class="border-t border-gray-200 px-4.5 py-4 text-[15px] text-gray-700">No other show is on between <%= @show.date_and_time.strftime("%-l:%M %p") %> and <%= (@show.ends_at || @show.date_and_time).strftime("%-l:%M %p") %> on <%= @show.date_and_time.strftime("%A, %B %-d") %>. Make its contract or its show first, at a time inside this one.</p>
+    <% end %>
+  </div>
+</section>

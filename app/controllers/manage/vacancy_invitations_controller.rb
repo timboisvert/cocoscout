@@ -29,11 +29,12 @@ module Manage
     end
 
     def set_vacancy
-      @vacancy = @production.shows.joins(:role_vacancies).find_by!(role_vacancies: { id: params[:vacancy_id] }).role_vacancies.find(params[:vacancy_id])
+      @vacancy = @production.shows.joins(:role_vacancies).find_by!(role_vacancies: { id: params[:id] }).role_vacancies.find(params[:id])
     end
 
     def set_invitation
-      @invitation = @vacancy.invitations.find(params[:id])
+      # One person's invitation may sit on another act of the same set
+      @invitation = RoleVacancyInvitation.where(role_vacancy_id: [ @vacancy.id, *@vacancy.act_set.map(&:id), *@vacancy.filled_siblings.map(&:id) ]).find(params[:invitation_id])
     end
   end
 end

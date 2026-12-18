@@ -16,20 +16,19 @@ module Manage
                           .order(:date_and_time)
                           .to_a
 
-      # Get effective talent pool ID (shared or own)
-      effective_pool = @production.effective_talent_pool
-      talent_pool_id = effective_pool&.id
-
-      # Get all cast members with headshots eager loaded in a single query
-      @people = Person
-                .joins(:talent_pool_memberships)
-                .where(talent_pool_memberships: { talent_pool_id: talent_pool_id })
-                .includes(profile_headshots: { image_attachment: :blob })
-                .distinct
-                .order(:name)
-                .to_a
+      # Everyone it casts from, with headshots, in a single query
+      @people = @production.cast_from_people
+                           .includes(profile_headshots: { image_attachment: :blob })
+                           .order(:name)
+                           .to_a
 
       @cast_members = @people.sort_by(&:name)
+
+      # The request that is out, and who a new one would go to
+      @availability_request = AvailabilityRequest.current_for(@production)
+      @can_request = Current.user.manager_for_production?(@production)
+      @not_answered = AvailabilityRequests.people_for(@production, @shows) if @can_request
+      @with_accounts = @people.count { |person| person.user_id.present? } if @can_request
 
       # Fetch all availabilities for these shows in one query
       # Use .map(&:id) on already-loaded array instead of .pluck which triggers another query
@@ -60,18 +59,11 @@ module Manage
                          )
                          .find(params[:id])
 
-      # Get effective talent pool ID (shared or own)
-      effective_pool = @production.effective_talent_pool
-      talent_pool_id = effective_pool&.id
-
-      # Get all cast members with headshots eager loaded in a single query
-      @people = Person
-                .joins(:talent_pool_memberships)
-                .where(talent_pool_memberships: { talent_pool_id: talent_pool_id })
-                .includes(profile_headshots: { image_attachment: :blob })
-                .distinct
-                .order(:name)
-                .to_a
+      # Everyone it casts from, with headshots, in a single query
+      @people = @production.cast_from_people
+                           .includes(profile_headshots: { image_attachment: :blob })
+                           .order(:name)
+                           .to_a
 
       @cast_members = @people.sort_by(&:name)
 
@@ -92,6 +84,36 @@ module Manage
       }
     end
 
+    # Request availability: these dates, whoever has not answered them (or
+    # everyone), an answer by a day. It replaced sending a questionnaire.
+    def request_availability
+      return redirect_to(manage_casting_availability_path(@production), alert: "Only this production's managers can request availability.") unless Current.user.manager_for_production?(@production)
+
+      shows = @production.shows.where(canceled: false).where("date_and_time >= ?", Time.current).where(id: Array(params[:show_ids])).order(:date_and_time).to_a
+      reply_by = begin
+        Date.iso8601(params[:reply_by].to_s)
+      rescue ArgumentError
+        nil
+      end
+      made = AvailabilityRequests.create(production: @production, shows: shows, by: Current.user, reply_by: reply_by,
+                                         note: params[:note], everyone: params[:people] == "everyone")
+      if made.persisted?
+        count = made.person_ids.size
+        redirect_to manage_casting_availability_path(@production), notice: "Availability was requested from #{count} #{'person'.pluralize(count)}.", status: :see_other
+      else
+        redirect_to manage_casting_availability_path(@production, request: 1), alert: made.errors.full_messages.first || "Choose a day to answer by.", status: :see_other
+      end
+    end
+
+    def remind
+      return redirect_to(manage_casting_availability_path(@production), alert: "Only this production's managers can send a reminder.") unless Current.user.manager_for_production?(@production)
+
+      made = AvailabilityRequest.where(production: @production).find(params[:id])
+      count = AvailabilityRequests.remind(made)
+      redirect_to manage_casting_availability_path(@production), status: :see_other,
+                  notice: (count.positive? ? "A reminder was sent to #{count} #{'person'.pluralize(count)}." : "Everyone has answered.")
+    end
+
     def org_index
       # Time filter parameter (default 3 months)
       @months = params[:months]&.to_i || 3
@@ -101,7 +123,6 @@ module Manage
 
       # Production filter parameter (default all)
       @all_productions = Current.user.accessible_productions.castable
-                                 .includes(:talent_pools)
                                  .order(:name)
                                  .to_a
 
@@ -214,6 +235,7 @@ module Manage
         role: role,
         assignable: person
       )
+      LinkedCastSync.new(show).push!
 
       render json: { success: true, assignment_id: assignment.id }
     rescue ActiveRecord::RecordInvalid => e
@@ -444,19 +466,8 @@ module Manage
     end
 
     def collect_all_members
-      person_ids = Set.new
-
       # Use @productions which is already filtered by production selection
-      @productions.each do |production|
-        pool = production.effective_talent_pool
-        next unless pool
-
-        pool.talent_pool_memberships.each do |membership|
-          person_ids << membership.member_id if membership.member_type == "Person"
-        end
-      end
-
-      people = Person.where(id: person_ids.to_a)
+      people = Person.where(id: CastFrom.person_ids(@productions.map(&:id)))
                      .includes(profile_headshots: { image_attachment: :blob })
                      .order(:name)
 
@@ -522,13 +533,9 @@ module Manage
       all_shows = []
       @productions ||= Current.user.accessible_productions.castable.to_a
 
+      cast_from_by = CastFrom.production_ids([ member_id ]).to_set
       @productions.each do |production|
-        pool = production.effective_talent_pool
-        next unless pool
-
-        # Check if member is in this pool
-        in_pool = pool.talent_pool_memberships.exists?(member_type: member_type, member_id: member_id)
-        next unless in_pool
+        next unless cast_from_by.include?(production.id)
 
         shows = production.shows
                           .where(canceled: false)
@@ -586,12 +593,8 @@ module Manage
     end
 
     def build_show_members_data(show)
-      production = show.production
-      pool = production.effective_talent_pool
-      return [] unless pool
-
-      # Get all members from the talent pool
-      memberships = pool.talent_pool_memberships.includes(member: { profile_headshots: { image_attachment: :blob } })
+      # Everyone the production casts from
+      members = show.production.cast_from_people.includes(profile_headshots: { image_attachment: :blob }).to_a
 
       # Get availability for this show
       availabilities = ShowAvailability.where(show: show).index_by { |a| [ a.available_entity_type, a.available_entity_id ] }
@@ -618,8 +621,7 @@ module Manage
       end
 
       # Build data array
-      memberships.map do |membership|
-        member = membership.member
+      members.map do |member|
         member_key = [ member.class.name, member.id ]
         avail = availabilities[member_key]
         registration = sign_up_lookup[member_key]
@@ -665,15 +667,7 @@ module Manage
       # Returns: { [member_type, member_id] => Set of production_ids }
       result = Hash.new { |h, k| h[k] = Set.new }
 
-      @productions.each do |production|
-        pool = production.effective_talent_pool
-        next unless pool
-
-        pool.talent_pool_memberships.each do |membership|
-          key = [ membership.member_type, membership.member_id ]
-          result[key] << production.id
-        end
-      end
+      CastFrom.pairs(production_ids: @productions.map(&:id)).each { |production_id, person_id| result[[ "Person", person_id ]] << production_id }
 
       result
     end

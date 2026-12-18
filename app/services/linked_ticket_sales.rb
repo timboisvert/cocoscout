@@ -160,8 +160,7 @@ class LinkedTicketSales
     return level if in_this_date
     return nil if connection.cast_sales == "show_cast"
 
-    pool = production.effective_talent_pool
-    in_pool = pool.present? && TalentPoolMembership.where(talent_pool_id: pool.id, member_type: "Person", member_id: people_ids).exists?
+    in_pool = production.casts_from?(people_ids)
     in_any_date = ShowPersonRoleAssignment.visible_to_performers.joins(:show).where(shows: { production_id: production.id }).where(theirs).exists?
     level if in_pool || in_any_date
   end

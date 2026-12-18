@@ -64,11 +64,6 @@ RSpec.describe Role, type: :model do
       expect(role).to respond_to(:eligible_members)
     end
 
-    it 'responds to eligible_people' do
-      role = create(:role)
-      expect(role).to respond_to(:eligible_people)
-    end
-
     it 'defaults restricted to false' do
       role = create(:role)
       expect(role.restricted?).to be false
@@ -94,52 +89,6 @@ RSpec.describe Role, type: :model do
 
       it 'returns true for any member when role is not restricted' do
         expect(role.eligible?(person)).to be true
-      end
-    end
-
-    describe '#eligible_assignees' do
-      let(:organization) { create(:organization) }
-      let(:production) { create(:production, organization: organization) }
-      let(:talent_pool) { create(:talent_pool, production: production) }
-      let(:role) { create(:role, production: production) }
-
-      let(:person1) { create(:person, organizations: [ organization ]) }
-      let(:person2) { create(:person, organizations: [ organization ]) }
-      let(:person3) { create(:person, organizations: [ organization ]) }
-
-      before do
-        # Add all members to the talent pool
-        create(:talent_pool_membership, talent_pool: talent_pool, member: person1)
-        create(:talent_pool_membership, talent_pool: talent_pool, member: person2)
-        create(:talent_pool_membership, talent_pool: talent_pool, member: person3)
-      end
-
-      context 'when role is not restricted' do
-        it 'returns everyone in the talent pool' do
-          eligible = role.eligible_assignees([ talent_pool.id ])
-          expect(eligible).to include(person1, person2, person3)
-        end
-      end
-
-      context 'when role is restricted' do
-        it 'returns only eligible members who are also in the talent pool' do
-          create(:role_eligibility, role: role, member: person1)
-          role.update!(restricted: true)
-
-          eligible = role.eligible_assignees([ talent_pool.id ])
-          expect(eligible).to include(person1)
-          expect(eligible).not_to include(person2, person3)
-        end
-
-        it 'does not return eligible members who are not in the talent pool' do
-          person_not_in_pool = create(:person, organizations: [ organization ])
-          create(:role_eligibility, role: role, member: person1)  # Need at least one eligible
-          create(:role_eligibility, role: role, member: person_not_in_pool)
-          role.update!(restricted: true)
-
-          eligible = role.eligible_assignees([ talent_pool.id ])
-          expect(eligible).not_to include(person_not_in_pool)
-        end
       end
     end
   end
@@ -222,17 +171,16 @@ RSpec.describe Role, type: :model do
 
       describe '.editor_params' do
         it 'turns a posted show_role category into a standing role with its slots, in act mode' do
-          params = Role.editor_params({ 'name' => 'Stage Kitten', 'quantity' => '2', 'category' => 'show_role', 'restricted' => '0' }, act_based: true)
+          params = Role.editor_params({ 'name' => 'Stage Kitten', 'quantity' => '2', 'category' => 'show_role' }, act_based: true)
           expect(params[:lineup_kind]).to eq('show_role')
           expect(params[:quantity]).to eq('2')
           expect(params).not_to have_key(:category)
         end
 
-        it 'keeps an act to one slot and a break unrestricted' do
+        it 'keeps an act to one slot and a break to one' do
           expect(Role.editor_params({ 'category' => 'performing', 'quantity' => '3' }, act_based: true)[:quantity]).to eq(1)
-          brk = Role.editor_params({ 'category' => 'break', 'quantity' => '3', 'restricted' => '1' }, act_based: true)
+          brk = Role.editor_params({ 'category' => 'break', 'quantity' => '3' }, act_based: true)
           expect(brk[:lineup_kind]).to eq('break')
-          expect(brk[:restricted]).to be(false)
         end
 
         # A role is its name and how many (Tim, 2026-11-18): the Performing /

@@ -16,10 +16,12 @@
     ],
     text: "Availability",
     links: [
-      *([ { text: "Request Availability", path: manage_new_contacts_questionnaire_path, icon: "clipboard" } ] if module_change?(:contacts)),
-      { text: "Questionnaires", path: manage_contacts_questionnaires_path, icon: "clipboard-list" }
+      *([ { text: "Request Availability", path: "#", icon: "clipboard", data: { controller: "modal", action: "click->modal#open", modal_id: "request-availability" } } ] if @can_request && @shows.any? && @with_accounts.to_i.positive?)
     ]
   } %>
+
+  <%= render "manage/casting_availability/request_status" %>
+  <%= render "manage/casting_availability/request_window" if @can_request && @shows.any? && @with_accounts.to_i.positive? %>
 
   <% if @cast_members.empty? %>
     <div class="bg-white rounded-lg border border-gray-200 p-8 text-center">
@@ -28,7 +30,7 @@
       </svg>
       <p class="text-gray-500 text-sm">No cast members found. Add people to your talent pool to see their availability.</p>
       <% if current_user_can_manage?(@production) %>
-        <%= link_to "Manage Talent Pool", manage_casting_settings_section_path(production_id: @production, section: "talent_pool"), class: "inline-block mt-3 text-pink-600 hover:text-pink-700 text-sm font-medium" %>
+        <%= link_to "Who you cast from", manage_casting_talent_pool_path(@production), class: "inline-block mt-3 text-pink-600 hover:text-pink-700 text-sm font-medium" %>
       <% end %>
     </div>
   <% elsif @shows.empty? %>

@@ -135,22 +135,16 @@ RSpec.describe "Manage::Documents", type: :request do
       expect(response.body).not_to include("Talent Pool")
     end
 
-    it "offers the organization pool when the org runs a single shared pool" do
-      org.find_or_create_talent_pool!
-      org.update!(talent_pool_mode: :single)
-      org.talent_pool.talent_pool_memberships.create!(member: member)
-      get manage_production_document_path(production, document)
-      expect(response.body).to include("#{org.name} Talent Pool")
-    end
-
-    it "offers a Shared Talent Pool (listing productions) when borrowing another pool" do
-      other = create(:production, organization: org, name: "Mainstage")
-      other.talent_pool.talent_pool_memberships.create!(member: member)
-      TalentPoolShare.create!(production: production, talent_pool: other.talent_pool)
+    it "offers each pool the production uses, by its name" do
+      pool = create(:talent_pool, :for_any, organization: org, name: "Burlesque performers")
+      create(:talent_pool_share, talent_pool: pool, production: production)
+      pool.add!(member)
+      unused = create(:talent_pool, :for_any, organization: org, name: "Aerialists")
+      unused.add!(member)
 
       get manage_production_document_path(production, document)
-      expect(response.body).to include("Shared Talent Pool")
-      expect(response.body).to include("Mainstage")
+      expect(response.body).to include("Burlesque performers", "used by 1 production")
+      expect(response.body).not_to include("Aerialists")
     end
   end
 

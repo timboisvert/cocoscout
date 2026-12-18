@@ -1,0 +1,26 @@
+<%# What casting wants from you, at the top of Casting and of a production's
+    casting page, and nothing at all when it wants nothing: someone to
+    replace, a cast to notify. One line each in the shared Actions box, and
+    the line opens the date (Tim, 2026-12-18: "the actions box ... the
+    slimmer version that looks better on mobile", not the pink panel).
+    Locals: rows (CastingFrontPage rows), production (nil on Casting, where
+    each line names its production). %>
+<%
+  shown = 6
+  urgent = rows.select { |row| row.state.in?(%i[replace notify]) }.sort_by { |row| [ row.state == :replace ? 0 : 1, row.show.date_and_time ] }
+  items = urgent.first(shown).map do |row|
+    its = local_assigns[:production] || row.show.production
+    day = row.show.date_and_time.strftime("%A, %B %-d")
+    where = local_assigns[:production] ? day : "#{its.name}, #{day}"
+    if row.state == :replace
+      who = row.outs.map { |person, _part| person.name }.uniq
+      text = who.any? ? "#{who.to_sentence} can’t make it" : "Someone is needed"
+      { key: "replace-#{row.show.id}", topic: "Replace", tone: :red, text: text, detail: where, action: { path: front_first(row, its)[:path] } }
+    else
+      { key: "notify-#{row.show.id}", topic: "Notify", text: (row.waiting.positive? ? "#{pluralize(row.waiting, 'person')} cast and not notified" : "The cast has not been notified"), detail: where, action: { path: front_first(row, its)[:path] } }
+    end
+  end
+  left = urgent.size - shown
+  note = left.positive? ? tag.span("and #{pluralize(left, 'more date')} below", class: "text-xs font-normal text-gray-500") : nil
+%>
+<%= render "shared/actions_box", items: items, id: "casting-actions-title", classes: "mt-4 mb-4", note: note, data: { casting_actions: true } %>

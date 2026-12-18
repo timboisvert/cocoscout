@@ -1,0 +1,146 @@
+<%# One person, while casting: what they do, when they were last cast, what
+    they answered, and the team's note. @assignment: they have this spot. %>
+<%
+  label = role_display_name(@role, lineup_numbers(@show.available_roles.to_a, show: @show), show: @show)
+  about = @person.city.presence.to_s
+  section = "border-t border-gray-200 px-4.5 py-3.5"
+%>
+<section class="flex w-full flex-col border border-gray-200 bg-white shadow-xl max-lg:max-h-[88dvh] max-lg:overflow-hidden max-lg:rounded-t-2xl lg:rounded-xl" data-person-card data-person-id="<%= @person.id %>">
+  <div class="min-h-0 flex-1 max-lg:overflow-y-auto max-lg:overscroll-contain">
+    <div class="flex items-start gap-3.5 px-4.5 py-4">
+      <%= face_for(@person, size: 14) %>
+      <div class="min-w-0 flex-1">
+        <h2 class="text-lg font-semibold text-gray-900 outline-none" tabindex="-1"><%= link_to @person.name, manage_person_path(@person), target: "_blank", rel: "noopener", title: "Open #{@person.name} in Contacts, in a new tab", class: "hover:text-pink-600 hover:underline focus:outline-none focus-visible:underline" %></h2>
+        <% if about.present? %><p class="text-[15px] text-gray-600"><%= about %></p><% end %>
+      </div>
+      <div class="flex flex-none items-center gap-1">
+        <button type="button" data-action="click->casting-board#closeCard" aria-label="Close" class="flex h-11 w-11 lg:h-9 lg:w-9 cursor-pointer items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100 hover:text-gray-900"><svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg></button>
+      </div>
+    </div>
+
+    <%# Whether they can make this date: what they answered about it, and
+        anything else they are cast in at the same time. Its own section, so
+        a pill by the name is never read as something about the casting. %>
+    <% first = @person.first_name.presence || @person.name %>
+    <div class="<%= section %>" data-card-availability>
+      <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+        <h3 class="text-base font-semibold text-gray-900">Availability for this <%= front_kind(@show) %></h3>
+        <%= board_pill(@choice.available? ? "Available" : (@choice.unavailable? ? "Unavailable" : "No answer"), good: @choice.available?) %>
+      </div>
+      <% if @choice.note %><p class="mt-1.5 text-sm text-gray-600">Their note: “<%= @choice.note %>”</p><% end %>
+      <% if @choice.busy %>
+        <div class="mt-2.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5" data-card-conflict>
+          <p class="text-sm font-semibold text-amber-900">Conflict</p>
+          <p class="text-[15px] text-amber-900"><%= @choice.busy.sub("They're already cast", "#{first} is also cast") %></p>
+        </div>
+      <% end %>
+    </div>
+
+    <%# Their own call for this date, once they are cast in it: the earliest
+        they are needed. Without one, the date's call time is theirs. %>
+    <% if @assignment && @show.own_call_times? && current_user_can_manage?(@production) && !@show.casting_finalized? %>
+      <% own = CastCallTime.find_by(show_id: @show.id, person_id: @person.id)&.minute %>
+      <div class="<%= section %>" data-card-call>
+        <h3 class="text-base font-semibold text-gray-900">Call time for this <%= front_kind(@show) %></h3>
+        <%= form_with url: manage_casting_show_call_time_path(@production, @show), method: :post, class: "mt-1.5 flex flex-wrap items-end gap-2.5" do %>
+          <%= hidden_field_tag :person_id, @person.id, id: nil %>
+          <div>
+            <label for="call-at-<%= @person.id %>" class="sr-only">When <%= first %> is called</label>
+            <%= time_field_tag :call_at, SpotTimes.field(own), id: "call-at-#{@person.id}", class: "w-40 rounded-lg border border-gray-300 bg-white px-3 py-2 text-[15px] text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" %>
+          </div>
+          <%= render "shared/button", text: "Save", variant: "secondary", size: "small", type: :submit %>
+        <% end %>
+        <p class="mt-1.5 text-sm text-gray-600"><%= own ? "#{first} sees this on their schedule. Clear it to use the #{front_kind(@show)}’s own call time." : "Leave it empty and #{first} is called with everyone else." %></p>
+      </div>
+    <% end %>
+
+    <%# How much this organization has cast them lately, on one line of time. Pressing the line opens the dates under it. %>
+    <% moments = casting_moments(@history) %>
+    <div class="<%= section %> group/recent" data-recent>
+      <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <h3 class="text-base font-semibold text-gray-900">Recent performances</h3>
+        <% if moments.any? { |moment| moment[:production_id] != @production.id } %>
+          <label class="relative flex min-w-0 cursor-pointer items-center gap-1.5 text-[13px] text-gray-700" title="Only <%= @production.name %>">
+            <input type="checkbox" class="peer sr-only" data-action="change->casting-board#onlyThisProduction">
+            <span class="h-4 w-7 flex-none rounded-full bg-gray-300 transition-colors peer-checked:bg-pink-500 peer-focus-visible:ring-2 peer-focus-visible:ring-pink-500 peer-focus-visible:ring-offset-2 after:absolute after:left-0.5 after:top-1/2 after:h-3 after:w-3 after:-translate-y-1/2 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-3" aria-hidden="true"></span>
+            <span class="truncate">Only <%= truncate(@production.name, length: 24) %></span>
+          </label>
+        <% end %>
+      </div>
+      <% if @history.ever.zero? && @history.coming.zero? %>
+        <p class="mt-1 text-[15px] text-gray-700">You have not cast <%= @person.first_name.presence || @person.name %> before.</p>
+      <% else %>
+        <button type="button" data-action="click->casting-board#toggleRecent" aria-expanded="false" aria-controls="recent-dates" aria-label="Show the dates" class="mt-1 block w-full cursor-pointer rounded-lg hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500">
+          <%= casting_timeline(moments, @production) %>
+        </button>
+        <div id="recent-dates" hidden class="mt-2 rounded-lg bg-gray-50 px-3.5 py-1">
+          <ul class="divide-y divide-gray-200">
+            <% moments.reverse_each do |moment| %>
+              <li class="flex items-baseline gap-3 py-2 group-data-[only]/recent:data-[other]:hidden" <%= "data-other" if moment[:production_id] != @production.id %>>
+                <span class="w-24 flex-none text-sm font-medium text-gray-900"><%= moment[:at].strftime(moment[:at].year == Time.current.year ? "%a, %b %-d" : "%b %-d, %Y") %></span>
+                <span class="min-w-0 flex-1 text-sm text-gray-700">
+                  <span class="block"><%= [ moment[:production], moment[:as].presence ].compact.join(" · ") %></span>
+                  <% if moment[:kind] == :missed %><span class="block text-amber-800">Needed a replacement. <%= moment[:after] %></span><% end %>
+                </span>
+                <% if moment[:kind] == :coming %><span class="flex-none text-sm text-gray-600">To come</span><% end %>
+              </li>
+            <% end %>
+          </ul>
+          <% if moments.empty? %><p class="py-2 text-sm text-gray-600">No dates in the past six months, and none in the next three.</p><% end %>
+          <p class="py-2 text-sm text-gray-600" hidden data-none-here>No dates in <%= @production.name %> in this time.</p>
+        </div>
+      <% end %>
+    </div>
+
+    <%# The team's own two lists about them, set from here (the window saves without leaving the board) %>
+    <div class="<%= section %>">
+      <div class="mb-2 flex items-center justify-between gap-3">
+        <h3 class="text-base font-semibold text-gray-900">What they do</h3>
+        <% if can_set_labels? %>
+          <%= render "shared/button", text: @choice.does.any? || @good_for.any? ? "Change" : "Add", title: "Change what #{@person.name} does", variant: "secondary", size: "small", type: :button,
+                data: { controller: "labels-sheet", action: "click->labels-sheet#ask", labels_sheet_url_param: manage_casting_labels_person_path(@person), labels_sheet_title_param: @person.name } %>
+        <% end %>
+      </div>
+      <% chips = ->(list) { safe_join(list.map { |name| tag.span(name, class: "rounded-full bg-gray-100 px-2.5 py-0.5 text-sm font-medium text-gray-900") }, " ") } %>
+      <% if @choice.does.any? %>
+        <div class="flex flex-wrap gap-1.5"><%= chips.call(@choice.does) %></div>
+      <% else %>
+        <p class="text-[15px] text-gray-600">Nothing is chosen yet.</p>
+      <% end %>
+      <% if @good_for.any? %>
+        <div class="mt-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1.5"><span class="text-sm text-gray-600">Good for</span> <%= chips.call(@good_for) %></div>
+      <% end %>
+    </div>
+
+    <% if @application %>
+      <div class="<%= section %>">
+        <div class="mb-2 flex flex-wrap items-baseline justify-between gap-x-3">
+          <h3 class="text-base font-semibold text-gray-900">From their <%= @application.called %></h3>
+          <span class="text-sm text-gray-600"><%= @application.title %></span>
+        </div>
+        <dl class="space-y-3.5">
+          <% @application.pairs.first(6).each do |question, answer| %>
+            <div><dt class="text-sm font-semibold text-gray-900"><%= question %></dt><dd class="mt-1 border-l-2 border-pink-300 pl-3 text-[15px] text-gray-700 whitespace-pre-line line-clamp-5"><%= answer %></dd></div>
+          <% end %>
+        </dl>
+        <% if @application.pairs.empty? %><p class="text-[15px] text-gray-600">They answered no questions.</p><% end %>
+        <% whole = @application.request_id ? manage_signups_auditions_cycle_request_path(@application.production_id, @application.cycle_id, @application.request_id) : manage_signups_form_path(@application.production_id, @application.form_id) %>
+        <div class="mt-3.5"><%= render "shared/button", text: @application.request_id ? "See the whole #{@application.called}" : "Open the sign-up form", path: whole, variant: "secondary", size: "small", classes: "w-full" %></div>
+      </div>
+    <% end %>
+
+    <div class="<%= section %>" data-casting-board-target="note"><%= render "manage/casting/person_note" %></div>
+  </div>
+
+  <div class="flex flex-none gap-2.5 border-t border-gray-200 px-4.5 pt-3 pb-[calc(env(safe-area-inset-bottom)+12px)] max-lg:flex-col-reverse lg:pb-3.5">
+    <% if @show.casting_finalized? %>
+      <%= render "shared/button", text: "Close", variant: "secondary", size: "medium", type: :button, classes: "flex-1", data: { action: "click->casting-board#closeCard" } %>
+    <% elsif @assignment %>
+      <%= render "shared/button", text: "Take them out", variant: "secondary", size: "medium", type: :button, data: { action: "click->casting-board#removeFromCard", casting_board_assignment_param: @assignment.id } %>
+      <%= render "shared/button", text: "Choose someone else", variant: "primary", size: "medium", type: :button, classes: "flex-1", data: { action: "click->casting-board#replaceFromCard", casting_board_assignment_param: @assignment.id } %>
+    <% else %>
+      <%= render "shared/button", text: "Not this person", variant: "secondary", size: "medium", type: :button, data: { action: "click->casting-board#notThisPerson" } %>
+      <%= render "shared/button", text: "Cast as #{label}", variant: "primary", size: "medium", type: :button, classes: "flex-1", data: { action: "click->casting-board#cast", casting_board_person_param: @person.id } %>
+    <% end %>
+  </div>
+</section>

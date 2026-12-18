@@ -10,7 +10,7 @@ RSpec.describe "A production's page in My", type: :request do
   let(:production) { create(:production) }
 
   before do
-    TalentPoolMembership.create!(talent_pool: production.effective_talent_pool, member: person)
+    TalentPoolMembership.create!(talent_pool: production.talent_pool, member: person)
     post handle_signin_path, params: { email_address: user.email_address, password: password }
   end
 

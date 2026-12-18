@@ -39,6 +39,9 @@ class DuplicateProductionMerger
     casting_table_productions
     document_productions
     talent_pool_shares
+    talent_pool_productions
+    production_left_outs
+    production_good_fors
     posters
     payout_scheme_defaults
   ].freeze

@@ -1,0 +1,11 @@
+<%# What is worth a second look before finalizing; each opens its square %>
+<% if checks.empty? %>
+  <p class="text-[15px] text-gray-600">Nothing to check.</p>
+<% else %>
+  <ul class="-mx-4 -my-2 divide-y divide-gray-200">
+    <% checks.each do |check| %>
+      <li><button type="button" data-action="click->casting-table#goTo click->modal#close" data-show-id="<%= check.show.id %>" data-person-id="<%= check.person.id %>"
+                  class="block w-full cursor-pointer px-4 py-3 text-left text-[15px] text-gray-800 hover:bg-gray-50"><%= check.words %></button></li>
+    <% end %>
+  </ul>
+<% end %>

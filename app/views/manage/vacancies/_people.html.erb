@@ -1,0 +1,59 @@
+<%# Who to invite, for the choice of what can take the spot: available people
+    first. Drawn again by the page's script when the choice changes. %>
+<%
+  available = @people.count { |person| @availability[person.id] == "available" }
+  kinds = "the #{@people.size}"
+%>
+<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-5 pt-5">
+  <div class="min-w-0">
+    <h2 class="text-lg font-semibold text-gray-900">Who to invite</h2>
+    <p class="text-[15px] text-gray-600">
+      <% if @people.empty? %>
+        <%= @everyone ? "There is nobody left to invite." : "Nobody matches who isn’t already invited." %>
+      <% elsif @everyone %>
+        <%= available.zero? ? "Nobody has said they are available." : "#{available} #{available == 1 ? 'person has' : 'people have'} said they are available." %>
+      <% else %>
+        <%= available.zero? ? "None of #{kinds} has said they are available." : "#{available} of #{kinds} #{available == 1 ? 'is' : 'are'} available." %>
+      <% end %>
+    </p>
+  </div>
+  <% if available.positive? %>
+    <%= render "shared/button", text: "Select all #{available}", variant: "secondary", size: "small", type: :button, data: { action: "click->replacement#selectAvailable" } %>
+  <% end %>
+</div>
+
+<ul class="mt-3 divide-y divide-gray-200 border-t border-gray-200" data-vacancy-invitees>
+  <% @people.each do |person| %>
+    <%
+      does = @does.fetch(person.id, [])
+      last = @past.for(person).last_on
+      state = @availability[person.id]
+      kind = @replacement.kind_for(person, does) unless @several
+      about = [ ("In this cast" if @in_show.include?(person.id)), does.first(3).join(", ").presence,
+                last ? "Last cast #{last.strftime(last.year == Time.current.year ? '%B %-d' : '%B %-d, %Y')}" : "Never cast" ].compact.join(" · ")
+    %>
+    <li>
+      <label class="flex cursor-pointer items-center gap-3 px-5 py-2.5 hover:bg-gray-50 has-[:checked]:bg-pink-50">
+        <%= check_box_tag "member_ids[]", "Person_#{person.id}", false, id: "invite-#{person.id}", class: "h-4 w-4 flex-none rounded border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500",
+              data: { action: "change->replacement#count", replacement_target: "person", name: person.name.split.first, kind: kind, available: (state == "available" || nil) } %>
+        <%= face_for(person) %>
+        <span class="min-w-0 flex-1">
+          <span class="block truncate text-[15px] font-medium text-gray-900"><%= person.name %></span>
+          <span class="block truncate text-sm text-gray-600"><%= about %></span>
+        </span>
+        <%= board_pill({ "available" => "Available", "unavailable" => "Unavailable" }.fetch(state, "No answer"), good: state == "available") %>
+      </label>
+    </li>
+  <% end %>
+</ul>
+
+<% unless @everyone %>
+  <div class="border-t border-gray-200 px-5 py-3">
+    <button type="button" data-action="click->replacement#everyone" class="text-sm text-gray-600 underline hover:text-gray-900">Show everyone this production casts from</button>
+  </div>
+<% end %>
+
+<div class="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 px-5 py-4" data-sticky-actions>
+  <p data-replacement-target="becomes" class="min-w-0 flex-1 text-sm text-gray-600"></p>
+  <span data-replacement-target="submit"><%= render "shared/button", text: "Invite people", variant: "primary", size: "medium", type: :submit %></span>
+</div>

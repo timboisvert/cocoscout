@@ -2,7 +2,7 @@
 
 # Where a production's casting stands, for the status line on its casting
 # board and the "Cast and talent pool" card on its page (Tim, 2026-11-18:
-# "Not set up", "Casting on" with counts, or "Off").
+# "Not set up", "Casting enabled" with counts, or "Off").
 #
 # Every count is of something that exists right now, so no line here can be
 # only usually true:
@@ -25,7 +25,7 @@ class CastingStatus
   def state = production.casting_state
 
   def label
-    { on: "Casting on", off: "Off", not_set_up: "Not set up" }.fetch(state)
+    { on: "Casting enabled", off: "Off", not_set_up: "Not set up" }.fetch(state)
   end
 
   # Tailwind classes for the label's badge.
@@ -52,9 +52,7 @@ class CastingStatus
   end
 
   def pool_count
-    @pool_count ||= Person.joins(:talent_pool_memberships)
-                          .where(talent_pool_memberships: { talent_pool_id: production.effective_talent_pool_ids })
-                          .distinct.count
+    @pool_count ||= production.cast_from_ids.size
   end
 
   def pool_words
@@ -74,9 +72,9 @@ class CastingStatus
   def dates_words
     on, total = upcoming
     return "No dates coming up" if total.zero?
-    return "Casting is on for #{total == 1 ? 'the one date' : "all #{total} dates"} coming up" if on == total
+    return "Casting is enabled for #{total == 1 ? 'the one date' : "all #{total} dates"} coming up" if on == total
 
-    "Casting is on for #{on} of the #{total} dates coming up"
+    "Casting is enabled for #{on} of the #{total} dates coming up"
   end
 
   # The line after the label.

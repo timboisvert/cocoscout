@@ -275,7 +275,7 @@ module Manage
     def reviewers
       redirect_to(manage_signups_auditions_wizard_review_path(@production)) and return if open_signup_wizard?
 
-      @people = @production.effective_talent_pool&.people&.order(:name) || []
+      @people = @production.cast_from_people.order(:name)
       @selected_reviewer_ids = @wizard_state[:reviewer_person_ids] || []
 
       # Get managers (global + production team)
@@ -284,7 +284,7 @@ module Manage
       @managers = (global_managers + production_team).uniq { |t| t[:user].id }
 
       # Get talent pool people
-      @talent_pool_people = @production.effective_talent_pool&.people&.order(:name) || []
+      @talent_pool_people = @production.cast_from_people.order(:name)
     end
 
     def save_reviewers
@@ -349,6 +349,7 @@ module Manage
         text: text,
         question_type: qtype,
         required: params[:required] == "1",
+        show_when_casting: params[:show_when_casting] == "1",
         options: options
       }
       save_wizard_state
@@ -393,6 +394,7 @@ module Manage
         text: text,
         question_type: qtype,
         required: params[:required] == "1",
+        show_when_casting: params[:show_when_casting] == "1",
         options: options
       }
       @wizard_state[:form_starter_questions] = questions
@@ -486,6 +488,7 @@ module Manage
               text: q[:text] || q["text"],
               question_type: q[:question_type] || q["question_type"],
               required: q[:required] || q["required"] || false,
+              show_when_casting: q[:show_when_casting] || q["show_when_casting"] || false,
               position: idx
             )
             (q[:options] || q["options"] || []).each do |opt_text|

@@ -8,7 +8,7 @@ export default class extends Controller {
     static targets = [
         "modal", "form", "title", "submitButton", "methodInput",
         "typeSelect", "optionsSection", "optionsTextarea", "optionsError",
-        "textInput", "requiredCheckbox"
+        "textInput", "requiredCheckbox", "castingCheckbox"
     ]
     static values = {
         needsOptionsKeys: Array,
@@ -103,6 +103,7 @@ export default class extends Controller {
         if (this.hasTextInputTarget) this.textInputTarget.value = text
         if (this.hasTypeSelectTarget) this.typeSelectTarget.value = type
         if (this.hasRequiredCheckboxTarget) this.requiredCheckboxTarget.checked = required
+        if (this.hasCastingCheckboxTarget) this.castingCheckboxTarget.checked = btn.dataset.questionCasting === "true"
         if (this.hasOptionsTextareaTarget) this.optionsTextareaTarget.value = options.join("\n")
         this.clearOptionsError()
         this.update()
@@ -141,6 +142,7 @@ export default class extends Controller {
         if (this.hasTextInputTarget) this.textInputTarget.value = ""
         if (this.hasTypeSelectTarget) this.typeSelectTarget.value = "textarea"
         if (this.hasRequiredCheckboxTarget) this.requiredCheckboxTarget.checked = false
+        if (this.hasCastingCheckboxTarget) this.castingCheckboxTarget.checked = false
         if (this.hasOptionsTextareaTarget) this.optionsTextareaTarget.value = ""
         this.clearOptionsError()
         this.update()

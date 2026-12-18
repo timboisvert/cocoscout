@@ -51,7 +51,11 @@ class RunningOrderReset
     }
   end
 
+  # A date cast by roles goes back to the production's own, so it follows them
+  # from then on. Acts are always copied onto each date.
   def perform!
+    return unless @show.use_custom_roles?
+
     @show.transaction do
       snapshot = assignments.map do |a|
         {
@@ -70,8 +74,9 @@ class RunningOrderReset
       end
 
       @show.custom_roles.destroy_all
-      copied_from = @show.copy_roles_from_production!
-      @show.update_columns(use_custom_roles: true, updated_at: Time.current)
+      own = @show.act_based? || @production.act_based?
+      copied_from = own ? @show.copy_roles_from_production! : default_roles.index_by(&:id)
+      @show.update_columns(use_custom_roles: own, updated_at: Time.current)
 
       key_to_copy = Role.match_keys_for(default_roles).transform_values { |r| copied_from[r.id] }
       snapshot.each do |entry|

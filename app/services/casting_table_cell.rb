@@ -81,11 +81,9 @@ class CastingTableCell
     @conflicts ||= CastingConflicts.for_member(show: show, assignable: member)
   end
 
-  # Whether a restricted role will take this member. Advisory: the board warns
+  # Whether this member is on the list of who can fill the role. Advisory: the board warns
   # and lets you through, and so does this.
   def eligible_for?(role)
-    return true unless role.restricted?
-
     role.eligible?(member)
   end
 
@@ -102,10 +100,14 @@ class CastingTableCell
   def build_slots
     numbers = Role.lineup_numbers_for(roles)
     by_key = Role.match_keys_for(roles)
-    drafts = group_by_slot(@casting_table.casting_table_draft_assignments
-                                         .where(show_id: show.id).includes(:assignable, :role), by_key, draft: true)
-    live = group_by_slot(ShowPersonRoleAssignment.where(show_id: show.id).includes(:assignable, :role),
-                         by_key, draft: false)
+    real = ShowPersonRoleAssignment.where(show_id: show.id).includes(:assignable, :role).to_a
+    # A choice that is already real (a finalized table keeps its rows) is
+    # one person in one spot, not two
+    made = real.to_set { |one| [ one.role_id, one.assignable_type, one.assignable_id ] }
+    chosen = @casting_table.casting_table_draft_assignments.where(show_id: show.id).includes(:assignable, :role)
+                           .reject { |one| made.include?([ one.role_id, one.assignable_type, one.assignable_id ]) }
+    drafts = group_by_slot(chosen, by_key, draft: true)
+    live = group_by_slot(real, by_key, draft: false)
 
     roles.map do |role|
       occupants = (live[role.id].to_a + drafts[role.id].to_a)

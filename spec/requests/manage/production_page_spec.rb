@@ -85,7 +85,7 @@ RSpec.describe "A production's page", type: :request do
     end
 
     it "shows the talent pool, the roles and the money, and every way in under Go to" do
-      pool = production.effective_talent_pool || create(:talent_pool, production: production)
+      pool = production.talent_pool || create(:talent_pool, production: production)
       2.times { |i| TalentPoolMembership.create!(talent_pool: pool, member: create(:person, name: "Performer #{i}")) }
 
       # No money yet: no box of zeros, only the way in under Go to.
@@ -95,8 +95,8 @@ RSpec.describe "A production's page", type: :request do
 
       doc = page_for(production)
       cast = doc.at_css("[data-production-cast]")
-      expect(text_of(cast.at_css("[data-production-pool]"))).to eq("2 in the talent pool · 1 role · Casting is on for 1 of the 2 dates coming up")
-      expect(text_of(cast.at_css("[data-production-casting-badge]"))).to eq("Casting on")
+      expect(text_of(cast.at_css("[data-production-pool]"))).to eq("2 in the talent pool · 1 role · Casting is enabled for 1 of the 2 dates coming up")
+      expect(text_of(cast.at_css("[data-production-casting-badge]"))).to eq("Casting enabled")
       expect(cast.css("[data-faces] > *").size).to eq(2)
       expect(cast.at_css(%(a[href="#{manage_casting_production_path(production)}"]))).to be_present
 

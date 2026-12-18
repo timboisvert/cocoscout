@@ -1,0 +1,33 @@
+<%# Casting, on a date's own page: the same picture as its row on Casting
+    (Tim, 2026-12-19). Everyone cast as one stack in role or act order, a
+    pill for where it stands, and one dot menu whose dot and first item say
+    what the date wants. Pressing the cast opens the casting board.
+    Locals: show, production. %>
+<%
+  row = CastingFrontPage.for_show(show)
+  can = current_user_can_manage?(production)
+  cast_path = manage_casting_show_cast_path(production, show)
+  pill, tone = front_pill(row)
+  first = (front_first(row, production) if can)
+  people = show.people.distinct.to_a
+  members = people.map { |person| { name: person.name, headshot: (variant = person.safe_headshot_variant(:thumb)) ? url_for(variant) : nil } }
+%>
+<div class="border border-gray-200 rounded-lg overflow-hidden bg-white" data-show-casting data-state="<%= row.state %>"
+     data-controller="compose-message" data-compose-message-recipient-type-value="show_cast" data-compose-message-recipient-id-value="<%= show.id %>"
+     data-compose-message-recipient-name-value="<%= show.display_name %> Cast" data-compose-message-cast-members-value="<%= members.to_json %>">
+  <%= render "shared/section_heading", padding: "px-4 py-3", title: "Casting" do %>
+    <span class="inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-[13px] font-medium <%= tone %>"><%= pill %></span>
+    <%= render "shared/action_menu", id: "show-casting-#{show.id}", title: "Casting", label: "Casting actions", fixed: true, alert: first && first[:alert], items: [
+          first,
+          ({ text: (can ? "Manage cast" : "View cast"), path: cast_path } unless first && first[:path] == cast_path),
+          ({ text: "Message the cast", data: { action: "click->compose-message#open" } } if people.any?),
+          { text: "All of #{production.name}’s casting", path: manage_casting_production_path(production) } ] %>
+  <% end %>
+  <%= link_to cast_path, class: "block px-4 py-3.5 hover:bg-gray-50", aria: { label: (can ? "Manage cast" : "View cast") } do %>
+    <% if row.people.any? || row.outs.any? %>
+      <%= render "manage/casting/face_stack", row: row, size: 10 %>
+    <% else %>
+      <span class="text-[15px] text-gray-600">Nobody is cast yet.</span>
+    <% end %>
+  <% end %>
+</div>

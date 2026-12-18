@@ -1,200 +1,63 @@
 <%
-  # Get all productions that share this talent pool (owner first, then shared)
-  pool_productions = [@talent_pool.production] + @talent_pool.shared_productions.to_a
-  single_pool_mode = Current.organization.talent_pool_single?
-
-  # Determine display name for the talent pool
-  if single_pool_mode
-    pool_display_name = "#{Current.organization.name} Talent Pool"
-  elsif pool_productions.size > 1
-    pool_display_name = "Shared Talent Pool"
-  else
-    pool_display_name = "#{@talent_pool.production.name} Talent Pool"
+  # Casting → Talent Pools. On a computer the list of pools is on the left and
+  # the chosen one's people beside it; on a phone the list is the first page
+  # and each pool is a page of its own (@on_a_pool).
+  change = @pool && can_change_pool?(@pool)
+  new_pool = can_create_pool?
+  header_links = new_pool ? [ { text: "New pool", icon: "plus", variant: "secondary", any_manage_access: true, type: :button,
+                                data: { controller: "modal", action: "click->modal#open", modal_id: "new-pool" } } ] : []
+  if can_change_shared_pools?
+    header_links.unshift({ text: "What people do", variant: "secondary", any_manage_access: true, type: :button,
+                           data: { controller: "labels-sheet", action: "click->labels-sheet#ask", labels_sheet_url_param: manage_casting_labels_path, labels_sheet_title_param: "What people do" } })
   end
 %>
-<% content_for :title, "Talent Pool - #{pool_display_name}" %>
+<% content_for :title, (@on_a_pool ? @pool.display_name : "Talent Pools") %>
 
-<div class="w-full mb-10" data-controller="talent-pool-inline talent-pool-sharing"
-     data-talent-pool-inline-search-url-value="<%= manage_casting_talent_pool_search_people_path(@production) %>"
-     data-talent-pool-inline-add-person-url-value="<%= manage_casting_talent_pool_add_person_path(@production) %>"
-     data-talent-pool-inline-add-global-person-url-value="<%= manage_casting_talent_pool_add_global_person_path(@production) %>"
-     data-talent-pool-inline-invite-to-pool-url-value="<%= manage_casting_talent_pool_invite_to_pool_path(@production) %>"
-     data-talent-pool-inline-revoke-invitation-url-value="<%= manage_casting_talent_pool_revoke_invitation_path(@production) %>"
-     data-talent-pool-inline-remove-person-url-value="<%= manage_casting_talent_pool_remove_person_path(@production) %>"
-     data-talent-pool-inline-members-url-value="<%= manage_casting_talent_pool_path(@production) %>">
+<div class="w-full">
   <%= render partial: "shared/notice", locals: { notice: notice } %>
 
-  <%# Build Contact Talent Pool button for top_menu %>
-  <% talent_pool_members = @talent_pool.people.distinct %>
-  <% contact_button = nil %>
-  <% if talent_pool_members.any? %>
-    <% contact_button = capture do %>
-      <div data-controller="compose-message"
-           data-compose-message-recipient-type-value="talent_pool"
-           data-compose-message-recipient-id-value="<%= @talent_pool.id %>"
-           data-compose-message-recipient-name-value="<%= pool_display_name %>"
-           data-compose-message-production-id-value="<%= @production.id %>"
-           data-compose-message-cast-members-value="<%= talent_pool_members.map { |p| { name: p.name, headshot: p.safe_headshot_variant(:thumb) ? url_for(p.safe_headshot_variant(:thumb)) : '' } }.to_json %>">
-        <%= render "shared/button",
-            text: "Contact Talent Pool",
-            variant: "primary",
-            size: "small",
-            type: :button,
-            data: { action: "click->compose-message#open" } %>
-      </div>
-    <% end %>
+  <% if @on_a_pool %>
+    <div class="lg:hidden">
+      <%= render partial: "shared/top_menu", locals: { breadcrumbs: [ [ "Casting", manage_casting_path ], [ "Talent Pools", manage_casting_talent_pools_path ] ], text: @pool.display_name } %>
+    </div>
   <% end %>
-
-  <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: [
-      ["Casting", manage_casting_path],
-      ["Talent Pools", manage_casting_talent_pools_path]
-    ],
-    text: pool_display_name,
-    links: [],
-    extra_buttons: contact_button
-  } %>
-
-  <p class="text-sm text-gray-500 mb-4">The talent pool contains the people available for casting in this production.</p>
-
-  <div data-talent-pool-inline-target="membersList">
-    <%= render 'manage/casting_settings/talent_pool_members', talent_pool: @talent_pool %>
+  <div class="<%= 'hidden lg:block' if @on_a_pool %>">
+    <%= render partial: "shared/top_menu", locals: { breadcrumbs: [ [ "Casting", manage_casting_path ] ], text: "Talent Pools", links: header_links } %>
   </div>
 
-  <%# Sharing Section - only show in per-production mode %>
-  <% if current_user_can_manage?(@production) && !single_pool_mode %>
-    <%# Only in-house (castable) productions can share a talent pool — courses have
-        attendees, not cast, so they're never share targets. %>
-    <% sibling_productions = @production.sibling_productions.castable %>
-
-    <% if @production.uses_shared_pool? %>
-      <%# This production uses a shared pool from another production %>
-      <% all_sharing_productions = @production.shared_pool_productions %>
-      <div class="mt-8 bg-white border border-gray-200 rounded-lg overflow-hidden">
-        <%= render "shared/section_heading", padding: "px-4 py-3", title: "Shared Talent Pool" do %>
-          <%= link_to manage_casting_talent_pool_leave_shared_pool_confirm_path(@production),
-              data: { turbo_frame: "leave_pool_modal" } do %>
-            <%= render "shared/button", text: "Leave Shared Pool", variant: "secondary", size: "small", tag: :span %>
-          <% end %>
-        <% end %>
-        <div class="p-4">
-          <p class="text-sm text-gray-600">
-            This talent pool is shared with: <strong><%= all_sharing_productions.map(&:name).to_sentence %></strong>.
-          </p>
-          <p class="mt-2 text-sm text-gray-500">
-            Any changes to the talent pool will affect all productions sharing it.
-          </p>
-        </div>
-      </div>
-    <% elsif sibling_productions.any? %>
-      <%# This production owns its pool - show sharing options %>
-      <div class="mt-8 bg-white border border-gray-200 rounded-lg overflow-hidden">
-        <%= render "shared/section_heading", padding: "px-4 py-3", title: "Share Talent Pool", intro: "Share this talent pool with other productions in your organization." %>
-
-        <%= form_with url: manage_casting_talent_pool_update_shares_path(@production), method: :patch, data: { turbo: false, talent_pool_sharing_target: "form" } do |f| %>
-          <div class="divide-y divide-gray-100">
-            <% sibling_productions.each do |sibling| %>
-              <% is_shared = @production.talent_pool.shared_productions.include?(sibling) %>
-              <% sibling_uses_other_pool = sibling.uses_shared_pool? && sibling.effective_talent_pool != @production.talent_pool %>
-              <% sibling_shares_own_pool = sibling.shares_talent_pool? %>
-              <% sibling_unavailable = sibling_uses_other_pool || sibling_shares_own_pool %>
-              <% sibling_member_count = sibling.effective_talent_pool.cached_member_counts[:total] %>
-
-              <label class="flex items-center gap-3 px-4 py-3 hover:bg-gray-50 cursor-pointer <%= sibling_unavailable ? 'opacity-50 cursor-not-allowed' : '' %>">
-                <% if sibling_unavailable %>
-                  <div class="w-5 h-5 rounded border-2 border-gray-200 bg-gray-100 flex items-center justify-center flex-shrink-0">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-3 h-3 text-gray-400">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M18.364 18.364A9 9 0 0 0 5.636 5.636m12.728 12.728A9 9 0 0 1 5.636 5.636m12.728 12.728L5.636 5.636" />
-                    </svg>
-                  </div>
-                <% else %>
-                  <input type="checkbox"
-                         name="shared_production_ids[]"
-                         value="<%= sibling.id %>"
-                         <%= 'checked' if is_shared %>
-                         class="w-5 h-5 rounded border-gray-300 text-pink-600 accent-pink-600 focus:ring-pink-500 focus:ring-offset-0 cursor-pointer"
-                         data-action="change->talent-pool-sharing#markChanged"
-                         data-original-checked="<%= is_shared %>"
-                         data-production-id="<%= sibling.id %>"
-                         data-production-name="<%= sibling.name %>"
-                         data-member-count="<%= sibling_member_count %>">
-                <% end %>
-                <div class="flex-1 min-w-0">
-                  <span class="text-sm font-medium text-gray-900"><%= sibling.name %></span>
-                  <% if sibling_uses_other_pool %>
-                    <span class="text-xs text-gray-500 ml-2">(uses another shared pool)</span>
-                  <% elsif sibling_shares_own_pool %>
-                    <span class="text-xs text-gray-500 ml-2">(shares its own pool)</span>
-                  <% elsif !is_shared && sibling_member_count > 0 %>
-                    <span class="text-xs text-gray-500 ml-2">(<%= pluralize(sibling_member_count, "member") %> in their pool)</span>
-                  <% end %>
-                </div>
-              </label>
+  <% if @pool.nil? %>
+    <%= render "shared/empty_state", icon: "people", title: "No talent pools yet",
+          body: "A talent pool is a list of people you cast from. Put one together by hand, or let it fill itself with everyone who matches.",
+          actions: (new_pool ? [ { text: "New pool", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "new-pool" } } ] : []) %>
+  <% else %>
+    <div class="lg:grid lg:grid-cols-[232px_minmax(0,1fr)] lg:gap-5 lg:items-start">
+      <nav aria-label="Talent pools" class="<%= 'hidden lg:block' if @on_a_pool %>">
+        <% { "For any production" => @for_any, "For chosen productions" => @for_chosen }.each do |heading, pools| %>
+          <% next if pools.empty? %>
+          <h2 class="px-3 pb-1.5 text-sm font-semibold text-gray-600 <%= 'pt-5' if heading == 'For chosen productions' && @for_any.any? %>"><%= heading %></h2>
+          <div class="max-lg:rounded-xl max-lg:border max-lg:border-gray-200 max-lg:bg-white max-lg:divide-y max-lg:divide-gray-200 max-lg:overflow-hidden">
+            <% pools.each do |pool| %>
+              <% current = pool == @pool %>
+              <%= link_to manage_casting_pool_path(pool), aria: { current: ("page" if current && @on_a_pool) },
+                    class: "block px-3 max-lg:px-4 py-2 max-lg:py-3 lg:rounded-lg hover:bg-gray-100 #{'lg:bg-pink-100 lg:hover:bg-pink-100' if current}" do %>
+                <span class="flex items-baseline justify-between gap-2">
+                  <span class="min-w-0 text-[15px] font-medium text-gray-900"><%= pool.display_name %></span>
+                  <span class="flex-none text-[15px] font-medium text-gray-700"><%= @counts[pool.id].to_i %></span>
+                </span>
+                <span class="block text-sm text-gray-600"><%= pool_kind(pool, (pool.own? ? 1 : @chosen_counts[pool.id]) ) %></span>
+              <% end %>
             <% end %>
           </div>
-
-          <%# Hidden field to handle unchecking all boxes %>
-          <input type="hidden" name="shared_production_ids[]" value="">
-
-          <div class="px-4 py-3 bg-gray-50 border-t border-gray-200 flex justify-end" data-talent-pool-sharing-target="saveSection">
-            <%= render "shared/button", text: "Save Sharing Settings", variant: "primary", size: "small", type: :submit %>
-          </div>
         <% end %>
-      </div>
-    <% end %>
-  <% end %>
+      </nav>
 
-  <%# Turbo frames for modals %>
-  <%= turbo_frame_tag "leave_pool_modal" %>
-  <%= turbo_frame_tag "merge_members_modal" %>
-
-  <!-- Modal for adding members -->
-  <% if current_user_can_manage?(@production) %>
-    <div data-talent-pool-inline-target="addModal" class="hidden fixed inset-0 bg-black/50 backdrop-blur-sm overflow-y-auto h-full w-full z-50" data-action="click->talent-pool-inline#closeAddModal keydown.esc@window->talent-pool-inline#closeAddModal">
-      <div class="relative top-10 mx-auto p-5 border w-full max-w-xl shadow-lg rounded-lg bg-white max-h-[85vh] overflow-y-auto" data-action="click->talent-pool-inline#stopPropagation">
-        <div class="flex items-center justify-between pb-3 border-b border-gray-200">
-          <h3 class="text-lg font-semibold text-gray-900">Add Person to Talent Pool</h3>
-          <button type="button" class="text-gray-400 hover:text-gray-600 cursor-pointer" data-action="talent-pool-inline#closeAddModal">
-            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
-            </svg>
-          </button>
-        </div>
-        <div class="mt-4">
-          <input type="text"
-            data-talent-pool-inline-target="searchInput"
-            data-action="input->talent-pool-inline#search"
-            class="w-full px-3 py-2 border border-gray-200 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-pink-500"
-            placeholder="Search People">
-          <div class="mt-3 max-h-96 overflow-y-auto space-y-2" data-talent-pool-inline-target="searchResults"></div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Modal for confirming removal -->
-    <div data-talent-pool-inline-target="removeModal" class="hidden fixed inset-0 bg-black/50 backdrop-blur-sm overflow-y-auto h-full w-full z-50" data-action="click->talent-pool-inline#closeRemoveModal keydown.esc@window->talent-pool-inline#closeRemoveModal">
-      <div class="relative top-20 mx-auto border w-full max-w-md shadow-lg rounded-xl bg-white overflow-hidden" data-action="click->talent-pool-inline#stopPropagation">
-        <div class="flex items-center justify-between bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4">
-          <h3 class="text-lg font-semibold text-white">Remove from Talent Pool</h3>
-          <button type="button" class="rounded-full p-1 text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer" data-action="talent-pool-inline#closeRemoveModal">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
-            </svg>
-          </button>
-        </div>
-        <div class="px-6 py-5">
-          <p class="text-sm text-gray-600">
-            Are you sure you want to remove <strong data-talent-pool-inline-target="removePersonName"></strong> from the talent pool?
-          </p>
-          <div data-talent-pool-inline-target="removeWarning" class="mt-3"></div>
-        </div>
-        <div class="px-6 py-4 bg-gray-50 border-t border-gray-200 flex justify-end gap-2">
-          <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "talent-pool-inline#closeRemoveModal" } %>
-          <%= render "shared/button", text: "Remove", variant: "primary", size: "medium", type: :button, data: { action: "talent-pool-inline#confirmRemove" } %>
-        </div>
+      <div class="min-w-0 <%= 'max-lg:hidden' unless @on_a_pool %>">
+        <%= render "manage/talent_pools/pool", change: change %>
       </div>
     </div>
   <% end %>
 </div>
 
-<%= render "shared/compose_message_modal" %>
+<% if new_pool %>
+  <%= render "manage/talent_pools/form_sheet", id: "new-pool", pool: nil, production: nil %>
+<% end %>

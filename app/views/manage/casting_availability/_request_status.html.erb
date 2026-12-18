@@ -1,0 +1,22 @@
+<%# The request that is out, while someone has still to answer it: one line
+    in the shared Actions box, with the way to remind them. It goes away
+    once everyone has answered. %>
+<% made = @availability_request %>
+<% if made && made.waiting_people.any? %>
+  <% waiting = made.waiting_people.size %>
+  <% rid = "remind-availability-#{made.id}" %>
+  <% reminded = made.reminded_at ? " A reminder was sent #{made.reminded_at.strftime('%B %-d')}." : "" %>
+  <div data-availability-request="<%= made.id %>">
+    <%= render "shared/actions_box", items: [ {
+          key: "availability-request-#{made.id}", topic: "Waiting",
+          text: "#{waiting} #{waiting == 1 ? 'person has' : 'people have'} not answered every date",
+          detail: "#{made.answered_count} of #{made.people.size} have answered. Requested #{made.created_at.strftime('%B %-d')}, to answer by #{made.reply_by.strftime('%B %-d')}.#{reminded}",
+          action: (@can_request && !made.reminded_today? ? { modal: rid } : nil)
+        } ] %>
+  </div>
+  <% if @can_request && !made.reminded_today? %>
+    <%= render "shared/confirm_modal", id: rid, title: "Remind #{waiting} #{'person'.pluralize(waiting)}?",
+          message: "#{waiting > 6 ? "#{made.waiting_people.first(6).map(&:name).join(', ')}, and #{waiting - 6} more" : made.waiting_people.map(&:name).to_sentence} #{waiting == 1 ? 'has' : 'have'} not answered every date. Each gets a notification and an email.",
+          confirm_text: "Send the reminder", url: manage_casting_availability_remind_path(@production, made), method: :post %>
+  <% end %>
+<% end %>

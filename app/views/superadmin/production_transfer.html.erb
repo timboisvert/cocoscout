@@ -19,7 +19,7 @@
     <div class="text-sm text-gray-600 space-y-1">
       <div><span class="font-medium">Current Organization:</span> <%= @source_org.name %></div>
       <div><span class="font-medium">Shows:</span> <%= @production.shows.count %></div>
-      <div><span class="font-medium">Talent Pool Members:</span> <%= @production.talent_pool&.members&.count || 0 %></div>
+      <div><span class="font-medium">Talent Pool Members:</span> <%= @production.cast_from_ids.size %></div>
     </div>
   </div>
 

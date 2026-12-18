@@ -42,7 +42,7 @@
     cast_page = nil
   else
     text = "#{production.name} has no roles yet, so there is nothing to cast on this date."
-    button = { text: "Add roles", path: manage_casting_settings_section_path(production_id: production, section: "roles"), variant: "primary" } if manager
+    button = { text: "Add roles", path: manage_casting_order_path(production), variant: "primary" } if manager
   end
 %>
 <div class="border border-gray-200 rounded-lg bg-white px-4 py-3 flex flex-wrap items-center justify-between gap-3" data-show-casting-note="<%= kind %>">

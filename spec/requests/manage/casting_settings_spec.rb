@@ -7,41 +7,34 @@ RSpec.describe "Manage::CastingSettings", type: :request do
   let(:owner) { create(:user, password: password) }
   let!(:org) { create(:organization, :pro, owner: owner) }
   let!(:owner_role) { create(:organization_role, :manager, user: owner, organization: org) }
-  let!(:production) { create(:production, organization: org) }
+  let!(:production) { create(:production, organization: org, casting_setup_completed: true) }
 
   before { post handle_signin_path, params: { email_address: owner.email_address, password: password } }
 
-  it "opens on the Casting tab with a strip to the others" do
+  it "opens on How you cast, with the other sections down the side" do
     get manage_casting_settings_path(production)
 
     expect(response).to have_http_status(:ok)
-    expect(response.body).to include("Casting in this production", "Who you cast", "Where the people you assign to a date come from.")
-    expect(response.body).to include(manage_casting_settings_section_path(production_id: production, section: "roles"))
-    expect(response.body).to include(manage_casting_settings_section_path(production_id: production, section: "talent_pool"))
+    expect(response.body).to include("Casting in this production", "Who you cast from")
+    expect(response.body).to include(manage_casting_order_path(production))
+    expect(response.body).to include(manage_casting_talent_pool_path(production))
   end
 
-  it "renders the roles section" do
+  it "sends the old roles section to the page the roles are on now" do
     production.roles.create!(name: "Host")
-
     get manage_casting_settings_section_path(production_id: production, section: "roles")
+    expect(response).to redirect_to(manage_casting_order_path(production))
+
+    get manage_casting_order_path(production)
 
     expect(response).to have_http_status(:ok)
     expect(response.body).to include("Host")
   end
 
-  it "renders the talent pool section, which had no reachable home before" do
+  it "sends the old talent pool section to Who you cast from" do
     get manage_casting_settings_section_path(production_id: production, section: "talent_pool")
 
-    expect(response).to have_http_status(:ok)
-    expect(response.body).to include("available for casting in this production")
-  end
-
-  it "sends the standalone talent pool URL to its section" do
-    get manage_casting_talent_pool_path(production)
-
-    expect(response).to redirect_to(
-      manage_casting_settings_section_path(production_id: production, section: "talent_pool")
-    )
+    expect(response).to redirect_to(manage_casting_talent_pool_path(production))
   end
 
   it "sends an unknown section back to the default" do
@@ -51,8 +44,8 @@ RSpec.describe "Manage::CastingSettings", type: :request do
   end
 
   describe "casting style" do
-    it "offers the roles / acts choice at the top of the Roles tab" do
-      get manage_casting_settings_section_path(production_id: production, section: "roles")
+    it "offers the roles / acts choice in Casting Settings" do
+      get manage_casting_settings_path(production)
 
       expect(response.body).to include("Roles or acts")
       expect(response.body).to include('name="production[casting_mode]"')
@@ -95,12 +88,11 @@ RSpec.describe "Manage::CastingSettings", type: :request do
 
       it "then lists the numbered acts, by name, on the Lineup tab" do
         patch manage_casting_settings_path(production), params: { production: { casting_mode: "act_based" } }
-        get manage_casting_settings_section_path(production_id: production, section: "roles")
+        get manage_casting_order_path(production)
 
         expect(response).to have_http_status(:ok)
-        expect(response.body.scan(/tabular-nums">\s*(\d+)\s*</).flatten).to eq(%w[1 2 3 4])
+        expect(response.body.scan(/tabular-nums">(\d+)</).flatten).to eq(%w[1 2 3 4])
         expect(response.body.scan(/data-role-name="([^"]+)"/).flatten).to eq(%w[Dancer Dancer Dancer Host])
-        expect(response.body).not_to include("slots</span>")
       end
 
       it "switching back to roles folds the Dancer acts into Dancer ×3 again, everyone in a slot, and role edits work" do
@@ -119,9 +111,8 @@ RSpec.describe "Manage::CastingSettings", type: :request do
 
         # a role-based lineup holds one role per name, so renaming and reordering validate again
         patch manage_update_casting_role_path(production, dancer), params: { role: { name: "Dancer", quantity: 3, category: "performing" } }
-        expect(response).to redirect_to(manage_casting_settings_section_path(production_id: production, section: "roles"))
+        expect(response).to redirect_to(manage_casting_order_path(production))
         expect(flash[:alert]).to be_nil
-        expect(flash[:notice]).to eq("Role was successfully updated")
       end
 
       it "an act lineup whose repeated names aren't in a row gets suffixed names back in role mode" do
@@ -150,16 +141,17 @@ RSpec.describe "Manage::CastingSettings", type: :request do
       expect(production.reload).to be_role_based
     end
 
-    it "labels the roles section Default Lineup for an act-based production" do
+    it "calls the roles page Running order for an act-based production" do
       production.update!(casting_mode: "act_based")
 
-      get manage_casting_settings_section_path(production_id: production, section: "roles")
+      get manage_casting_order_path(production)
 
       expect(response).to have_http_status(:ok)
-      expect(response.body).to match(%r{>\s*Default Lineup\s*</span>\s*</a>})
-      expect(response.body).to include("Add intermission")
-      expect(response.body).to include("Add Act")
-      expect(response.body).not_to include("Add Role")
+      expect(response.body).to include("Running order", "Add an act or show role", "Add an intermission")
+      expect(response.body).not_to include("Add a role")
+
+      get manage_casting_settings_path(production)
+      expect(response.body).to match(%r{>\s*Running order\s*</span>\s*</a>})
     end
 
     it "numbers acts and shows intermissions as dividers" do
@@ -168,23 +160,23 @@ RSpec.describe "Manage::CastingSettings", type: :request do
       production.roles.create!(name: "Intermission", category: "break", position: 1)
       production.roles.create!(name: "Magic", position: 2)
 
-      get manage_casting_settings_section_path(production_id: production, section: "roles")
+      get manage_casting_order_path(production)
 
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("Remove intermission?")
-      expect(response.body.scan(/tabular-nums">\s*(\d+)\s*</).flatten).to eq(%w[1 2])
+      expect(response.body).to include("Delete Intermission?")
+      expect(response.body.scan(/tabular-nums">(\d+)</).flatten).to eq(%w[1 2])
     end
 
     it "creates an intermission as a break in an act-based production" do
       production.update!(casting_mode: "act_based")
 
       post manage_create_casting_role_path(production),
-           params: { role: { name: "Intermission", category: "break", quantity: "3", restricted: "1" } }
+           params: { role: { name: "Intermission", category: "break", quantity: "3" }, fill: "does", does: [ "Magic" ] }
 
       role = production.roles.find_by(name: "Intermission")
       expect(role.category).to eq("break")
       expect(role.quantity).to eq(1)
-      expect(role).not_to be_restricted
+      expect(role).not_to be_narrowed
     end
 
     it "turns a break into a performing role in a role-based production" do
@@ -196,12 +188,14 @@ RSpec.describe "Manage::CastingSettings", type: :request do
       expect(role.quantity).to eq(2)
     end
 
-    it "keeps the roles section labelled Roles for a role-based production" do
-      get manage_casting_settings_section_path(production_id: production, section: "roles")
+    it "calls the roles page Roles for a role-based production" do
+      get manage_casting_order_path(production)
 
+      expect(response.body).to include("Add a role")
+      expect(response.body).not_to include("Intermission", "Show role")
+
+      get manage_casting_settings_path(production)
       expect(response.body).to match(%r{>\s*Roles\s*</span>\s*</a>})
-      expect(response.body).to include("Add Role")
-      expect(response.body).not_to include("Add intermission")
     end
 
     # The line of prose above the tabs is gone (Tim, 2026-11-18: "Why is
@@ -216,44 +210,41 @@ RSpec.describe "Manage::CastingSettings", type: :request do
     let(:settings_path) { manage_casting_settings_path(production) }
     let!(:show) { create(:show, production: production) }
 
-    it "links from the production's casting board, the show board, and the per-show settings modal" do
+    it "links from the production's casting board, the date's board, and the date's own settings" do
       get manage_casting_production_path(production)
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("Casting Settings")
       expect(response.body).to include(settings_path)
 
       get manage_casting_show_cast_path(production, show)
       expect(response).to have_http_status(:ok)
-      # The way in from a show board is the per-show settings modal's footer
-      expect(response.body).to include("#{production.name}&#39;s casting settings")
-      expect(response.body).to include("Change how the whole production casts (roles or acts, source, lineup) in")
-      expect(response.body).to include(settings_path)
+      # The way in from a date's board is its own casting settings, which
+      # name the production's.
+      expect(response.body).to include(manage_casting_show_settings_path(production, show))
+      get manage_casting_show_settings_path(production, show)
+      expect(response.body).to include("Change them for every date", settings_path)
     end
 
-    it "lists productions as Roles & Acts on the org casting page, tagged by how each casts" do
-      act_production = create(:production, organization: org, name: "Variety Night", casting_mode: "act_based")
-      act_production.roles.create!(name: "Magic", position: 0)
-      act_production.roles.create!(name: "Intermission", category: "break", position: 1)
-      act_production.roles.create!(name: "Clown", position: 2)
-      production.roles.create!(name: "Host")
+    it "opens the lineups kept to use again from Lineups on the org casting page" do
+      org.saved_lineups.create!(name: "Burlesque night", act_based: true, items: [
+        { "name" => "Host", "kind" => "show_role", "quantity" => 1, "fill" => "anyone", "ids" => [] },
+        { "name" => "Fan dance", "kind" => "act", "quantity" => 1, "fill" => "anyone", "ids" => [] } ])
 
       get manage_casting_path
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("Roles &amp; Acts")
-      expect(response.body).not_to include("Roles &amp; Lineups")
-      expect(response.body).not_to include("Define roles or a lineup")
+      expect(response.body).to include("Lineups", "Roles and acts to reuse", manage_casting_lineups_path)
 
-      get manage_casting_roles_path
+      get manage_casting_lineups_path
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("Roles &amp; Acts")
-      expect(response.body).to include("Choose a production to manage its roles or lineup and casting settings")
-      expect(response.body).to include(manage_casting_settings_section_path(production_id: production, section: "roles"))
-      expect(response.body).to include(manage_casting_settings_section_path(production_id: act_production, section: "roles"))
-      expect(response.body).to match(%r{>\s*Acts\s*</span>})
-      expect(response.body).to match(%r{>\s*Roles\s*</span>})
-      # The lineup keeps its running order, the intermission as a divider
-      expect(response.body).to include("— Intermission —")
-      expect(response.body.index("Magic")).to be < response.body.index("— Intermission —")
+      expect(response.body).to include("Burlesque night", "2 acts", "Host and Fan dance")
+      expect(response.body).not_to include("Roles &amp; Acts")
+
+      # The address the list of productions had
+      get "/manage/casting/roles"
+      expect(response).to redirect_to("/manage/casting/lineups")
+
+      delete manage_casting_lineup_path(org.saved_lineups.first)
+      expect(response).to redirect_to(manage_casting_lineups_path)
+      expect(org.saved_lineups.count).to eq(0)
     end
   end
 end
