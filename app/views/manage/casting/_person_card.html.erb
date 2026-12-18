@@ -12,13 +12,33 @@
       <div class="min-w-0 flex-1">
         <h2 class="text-lg font-semibold text-gray-900 outline-none" tabindex="-1"><%= link_to @person.name, manage_person_path(@person), target: "_blank", rel: "noopener", title: "Open #{@person.name} in Contacts, in a new tab", class: "hover:text-pink-600 hover:underline focus:outline-none focus-visible:underline" %></h2>
         <% if about.present? %><p class="text-[15px] text-gray-600"><%= about %></p><% end %>
-        <div class="mt-1.5 flex flex-wrap gap-1.5"><%= board_pill(@choice.available? ? "Available" : (@choice.unavailable? ? "Unavailable" : "No answer"), good: @choice.available?) %></div>
-        <% if @choice.note %><p class="mt-1 text-sm text-gray-600">Says about this date: “<%= @choice.note %>”</p><% end %>
-        <% if @choice.busy %><p class="mt-1 text-sm text-amber-800"><%= @choice.busy.sub("They're already cast", "Already cast") %></p><% end %>
       </div>
       <div class="flex flex-none items-center gap-1">
         <button type="button" data-action="click->casting-board#closeCard" aria-label="Close" class="flex h-11 w-11 lg:h-9 lg:w-9 cursor-pointer items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100 hover:text-gray-900"><svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg></button>
       </div>
+    </div>
+
+    <%# Whether they can make this date: what they answered about it, and
+        anything else they are cast in at the same time. Its own section, so
+        a pill by the name is never read as something about the casting. %>
+    <% first = @person.first_name.presence || @person.name %>
+    <div class="<%= section %>" data-card-availability>
+      <h3 class="text-base font-semibold text-gray-900">Availability for this <%= front_kind(@show) %></h3>
+      <div class="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+        <% if @choice.available? || @choice.unavailable? %>
+          <%= board_pill(@choice.available? ? "Available" : "Unavailable", good: @choice.available?) %>
+          <span class="text-[15px] text-gray-700"><%= first %> answered <%= @choice.available? ? "available" : "unavailable" %> for <%= @show.date_and_time.strftime("%A, %B %-d") %>.</span>
+        <% else %>
+          <span class="text-[15px] text-gray-700"><%= first %> has not answered whether they can make <%= @show.date_and_time.strftime("%A, %B %-d") %>.</span>
+        <% end %>
+      </div>
+      <% if @choice.note %><p class="mt-1.5 text-sm text-gray-600">Their note: “<%= @choice.note %>”</p><% end %>
+      <% if @choice.busy %>
+        <div class="mt-2.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5" data-card-conflict>
+          <p class="text-sm font-semibold text-amber-900">Conflict</p>
+          <p class="text-[15px] text-amber-900"><%= @choice.busy.sub("They're already cast", "#{first} is also cast") %></p>
+        </div>
+      <% end %>
     </div>
 
     <%# How much this organization has cast them lately, on one line of time. Pressing the line opens the dates under it. %>
