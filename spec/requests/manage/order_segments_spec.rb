@@ -107,6 +107,22 @@ RSpec.describe "Running order segments", type: :request do
     expect(show.available_roles.map(&:name)).to eq(%w[Host Magic Song Clown])
   end
 
+  it "keeps a spot for a show in a production's order, and each date chooses its own show there" do
+    post manage_casting_order_add_show_path(production)
+    spot = production.roles.reload.last
+    expect([ spot.name, spot.show_to_choose?, spot.break? ]).to eq([ "Show", true, true ])
+
+    get manage_casting_order_path(production)
+    row = page.at_css("[data-role-order] [data-role-id='#{spot.id}']")
+    expect(row.text.squish).to include("Show", "Chosen on each date")
+    expect(row.text).not_to include("Choose the show")
+
+    theirs = show.available_roles.find_by!(name: "Show")
+    expect([ theirs.show_to_choose?, Role.lineup_numbers_for(show.available_roles.to_a)[theirs.id] ]).to eq([ true, 4 ])
+    get manage_casting_show_order_path(production, show)
+    expect(page.at_css("[data-role-order] [data-role-id='#{theirs.id}']").text).to include("To be chosen", "Choose the show")
+  end
+
   it "lets a production's order have segments by name, which a new date copies" do
     post manage_casting_order_segments_path(production), params: { segment: { name: "Second half", starts_at: "22:00" } }
     patch manage_update_casting_role_path(production, clown), params: { role: { order_segment_id: production.order_segments.last.id } }, xhr: true

@@ -62,6 +62,17 @@ module Manage
       show_order
     end
 
+    # A spot kept for a show (Tim, 2026-12-18: "when I click add, I should be
+    # able to add a show as well"). A production has no date to choose one
+    # for, so each date copies the spot and chooses its own show there.
+    def add_show
+      @role = new_role(name: Role::SHOW_SPOT_NAMES.values.first, category: Role::BREAK_CATEGORY, quantity: 1, show_spot: Role::SHOW_SPOT_NAMES.keys.first)
+      return refuse unless @role.save
+
+      put_in_order
+      redirect_to order_path, notice: "There is a spot for a show. Each date chooses which show goes there.", status: :see_other
+    end
+
     # A second stretch of the order (OrderSegment). The first time, what is
     # there becomes the first segment. A production's segments have names
     # only; a date's have hours too (Manage::DateOrdersController).

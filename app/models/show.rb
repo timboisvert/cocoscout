@@ -1070,6 +1070,8 @@ class Show < ApplicationRecord
         # A show role stays a show role on an act-based night; a role-based
         # night has no lineup for it to sit outside of, so the flag drops.
         standing: act_based? && role.standing?,
+        # A spot the production keeps for a show: this date chooses which
+        show_spot: (role[:show_spot] if act_based?),
         order_segment: (segments[role.order_segment_id] unless role.standing?)
       )
 

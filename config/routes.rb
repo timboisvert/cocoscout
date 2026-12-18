@@ -1580,6 +1580,7 @@ Rails.application.routes.draw do
     patch "/casting/:production_id/roles/:id", to: "roles#update", as: "update_casting_role"
     delete "/casting/:production_id/roles/:id", to: "roles#destroy", as: "destroy_casting_role"
     post "/casting/:production_id/roles/reorder", to: "roles#reorder", as: "reorder_casting_roles"
+    post   "/casting/:production_id/roles/show", to: "roles#add_show", as: "casting_order_add_show"
     post   "/casting/:production_id/roles/segments", to: "roles#add_segment", as: "casting_order_segments"
     patch  "/casting/:production_id/roles/segments/:segment_id", to: "roles#update_segment", as: "casting_order_segment"
     delete "/casting/:production_id/roles/segments/:segment_id", to: "roles#remove_segment"

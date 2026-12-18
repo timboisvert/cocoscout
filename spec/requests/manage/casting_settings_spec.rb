@@ -151,7 +151,7 @@ RSpec.describe "Manage::CastingSettings", type: :request do
       # One Add button, with a menu of what can be added
       added = Nokogiri::HTML(response.body).at_css("[data-order-add]")
       expect(added.at_css("button").text.squish).to eq("Add")
-      expect(added.css("[role='menu'] [role='menuitem']").map { |item| item.text.squish }).to eq([ "An act", "A show role", "An intermission", "A segment" ])
+      expect(added.css("[role='menu'] [role='menuitem']").map { |item| item.text.squish }).to eq([ "An act", "A show role", "A show", "An intermission", "A segment" ])
       expect(response.body).not_to include("Add a role")
 
       get manage_casting_settings_path(production)
