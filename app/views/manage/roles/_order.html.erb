@@ -32,9 +32,8 @@
     <div class="max-sm:hidden flex items-center gap-2.5 border-y border-gray-200 bg-gray-50 px-3 py-2 text-[13px] font-medium text-gray-600">
       <% if @change %><span class="w-8 flex-none"></span><% end %>
       <% if timed %><span class="w-[16.5rem] flex-none">When it goes on</span><% elsif acts %><span class="w-6 flex-none"></span><% end %>
-      <span class="w-56 flex-none">Name</span>
+      <span class="w-80 flex-none">Name</span>
       <% if how_many %><span class="w-20 flex-none">How many</span><% end %>
-      <span class="pl-2">Who can fill it</span>
     </div>
   <% end %>
 
@@ -70,13 +69,13 @@
               <span class="min-w-0 flex-1 text-[15px] font-medium text-gray-900" data-guest-show="<%= role.guest_show_id || 'to-choose' %>"><%= role.name %><% if !timed && SpotTimes.words(role) %> <span class="font-normal text-gray-600">· <%= SpotTimes.words(role) %></span><% end %></span>
               <span class="min-w-0 truncate rounded-full <%= role.guest_show? ? 'bg-pink-50 text-pink-800' : 'bg-amber-50 text-amber-800' %> px-2.5 py-0.5 text-[13px] font-medium"><%= role.guest_show? ? (role.guest_show.space_rental_id ? "Contracted show" : "Existing show") : "Show to be chosen" %></span>
             <% elsif role.break? %>
-              <span class="min-w-0 flex-1 sm:w-56 sm:flex-none truncate text-sm font-medium text-gray-600"><%= role.name %></span>
+              <span class="min-w-0 flex-1 sm:w-80 sm:flex-none truncate text-sm font-medium text-gray-600"><%= role.name %></span>
             <% else %>
               <% if @change %>
                 <input type="text" id="role-name-<%= role.id %>" name="role[name]" value="<%= role.name %>" aria-label="Name of <%= label %>" maxlength="120" autocomplete="off"
-                       data-action="blur->role-editor#change keydown.enter->role-editor#leave:prevent" class="<%= field %> min-w-0 flex-1 sm:w-56 sm:flex-none">
+                       data-action="blur->role-editor#change keydown.enter->role-editor#leave:prevent" class="<%= field %> min-w-0 flex-1 sm:w-80 sm:flex-none">
               <% else %>
-                <span class="min-w-0 flex-1 sm:w-56 sm:flex-none text-[15px] font-medium text-gray-900"><%= role.name %></span>
+                <span class="min-w-0 flex-1 sm:w-80 sm:flex-none text-[15px] font-medium text-gray-900"><%= role.name %></span>
               <% end %>
               <% if how_many %>
                 <span class="flex flex-none items-center gap-2 max-sm:order-3 max-sm:w-full sm:w-20 <%= 'max-sm:hidden' if acts && !role.standing? %> <%= acts ? 'max-sm:pl-8.5' : '' %>">
@@ -91,12 +90,16 @@
                   <% end %>
                 </span>
               <% end %>
-              <% words = role_fill_words(role, @chosen_names[role.id]) %>
-              <% if @change %>
-                <button type="button" data-action="click->role-editor#open" data-role-editor-url-param="<%= order_url_for(:edit, role) %>" data-role-editor-title-param="<%= role.name %>"
-                        title="Change who can fill it" class="max-sm:order-4 max-sm:w-full <%= acts ? 'max-sm:pl-8.5' : 'max-sm:pl-0' %> min-w-0 sm:flex-1 rounded-lg px-2 py-1.5 text-left text-[15px] text-gray-700 cursor-pointer hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500"><%= words %></button>
-              <% else %>
-                <span class="max-sm:order-4 max-sm:w-full min-w-0 sm:flex-1 sm:px-2 text-[15px] text-gray-700"><%= words %></span>
+              <%# Who can fill it is only said when it is not anyone: it is set
+                  in the act's or role's window, not on every row (Tim, 2026-12-18). %>
+              <% unless role.fill_rule == RoleFill::ANYONE %>
+                <% words = role_fill_words(role, @chosen_names[role.id]) %>
+                <% if @change %>
+                  <button type="button" data-action="click->role-editor#open" data-role-editor-url-param="<%= order_url_for(:edit, role) %>" data-role-editor-title-param="<%= role.name %>"
+                          title="Change who can fill it" data-fill-words class="max-sm:order-4 max-sm:w-full min-w-0 sm:flex-1 rounded-lg px-2 py-1 text-left text-sm text-gray-600 cursor-pointer hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500"><%= words %></button>
+                <% else %>
+                  <span data-fill-words class="max-sm:order-4 max-sm:w-full min-w-0 sm:flex-1 sm:px-2 text-sm text-gray-600"><%= words %></span>
+                <% end %>
               <% end %>
             <% end %>
             <% if @change %>
