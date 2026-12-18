@@ -175,12 +175,39 @@ RSpec.describe "A show inside a show, and times", type: :request do
     )
   end
 
-  it "notifies the smaller show's people once, with the cast" do
+  it "notifies a contracted show's contract only as a ticked line in the Notify window, once" do
+    contract = create(:contract, organization: org)
+    ContractPerson.create!(contract: contract, person: bo)
+    guest.update!(space_rental: create(:space_rental, contract: contract))
+    create(:show_person_role_assignment, show: show, role: magic, assignable: ada)
+    post manage_casting_show_order_add_show_path(production, show), params: { guest_show_id: guest.id }
+    spot = show.reload.available_roles.find_by!(guest_show_id: guest.id)
+
+    get manage_casting_show_cast_path(production, show)
+    expect(page.at_css("[data-notify-contracts]").text.squish).to include("Contracted shows in this show", "Notify Bo Finch.")
+    expect(page.at_css("[data-notify-contracts] input[name='guest_spot_ids[]']")["checked"]).to be_present
+
+    # Unticked: the cast hears, the contract does not
+    expect { post manage_casting_show_notify_path(production, show), params: { assignable_keys: [ "Person:#{ada.id}" ] } }
+      .not_to change { Notification.where(user: bo.user).count }
+    expect(spot.reload.guest_notified_at).to be_nil
+
+    # The cast has heard; the contract is the task, and it is sent once
+    get manage_casting_show_cast_path(production, show)
+    expect(page.at_css("[data-board-task='contract']").text.squish).to include("contract has not been notified")
+    expect { post manage_casting_show_notify_path(production, show), params: { guest_spot_ids: [ spot.id ] } }.to change { Notification.where(user: bo.user).count }.by(1)
+    expect { post manage_casting_show_notify_path(production, show), params: { guest_spot_ids: [ spot.id ] } }.not_to change(Notification, :count)
+    get manage_casting_show_cast_path(production, show)
+    expect(page.at_css("[data-notify-contracts], [data-board-task='contract']")).to be_nil
+  end
+
+  it "sends nothing for a show from one of the organization's own productions" do
     create(:show_person_role_assignment, show: guest, role: create(:role, production: other_production, name: "Host"), assignable: bo)
     post manage_casting_show_order_add_show_path(production, show), params: { guest_show_id: guest.id }
 
-    expect { GuestShowNotice.deliver!(show.reload) }.to change { Notification.where(user: bo.user).count }.by(1)
-    expect { GuestShowNotice.deliver!(show.reload) }.not_to change(Notification, :count)
+    expect(GuestShowNotice.pending(show.reload)).to be_empty
+    get manage_casting_show_cast_path(production, show)
+    expect(page.at_css("[data-notify-contracts]")).to be_nil
   end
 
   it "keeps when a spot goes on, and shows it on the cast page and to the performer" do

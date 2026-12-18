@@ -284,7 +284,15 @@ module Manage
       cast_keys = parse_assignable_keys(params[:assignable_keys])
       removed_keys = parse_assignable_keys(params[:removed_keys])
 
+      # The contracted shows ticked in the window: their contracts' people
+      contract_spots = Array(params[:guest_spot_ids]).map(&:to_i)
+
       if cast_keys.empty? && removed_keys.empty?
+        if contract_spots.any?
+          sent = GuestShowNotice.deliver!(@show, contract_spots)
+          return redirect_to manage_casting_show_cast_path(@production, @show), status: :see_other,
+                             notice: sent.positive? ? "#{helpers.pluralize(sent, 'person')} on the contract #{sent == 1 ? 'was' : 'were'} notified." : "No notifications were sent."
+        end
         redirect_to manage_casting_show_cast_path(@production, @show),
                     alert: "Select at least one cast member to notify."
         return
@@ -322,7 +330,9 @@ module Manage
       parts = []
       parts << "notified #{notified} cast member#{'s' unless notified == 1}" if notified.positive?
       parts << "sent #{removed} removal notice#{'s' unless removed == 1}" if removed.positive?
+      on_contracts = GuestShowNotice.deliver!(@show, contract_spots)
       notice = parts.any? ? "Cast #{parts.join(' and ')}." : "No notifications were sent."
+      notice += " #{helpers.pluralize(on_contracts, 'person')} on a contract #{on_contracts == 1 ? 'was' : 'were'} notified too." if on_contracts.positive?
       notice += " Everyone's been notified — casting is now finalized." if locked
       redirect_to manage_casting_show_cast_path(@production, @show), notice: notice
     end
@@ -622,9 +632,6 @@ module Manage
           show.show_cast_notifications.where(assignable: assignable, notification_type: :cast).destroy_all
         end
       end
-
-      # A show placed inside one of these hears about it with the cast
-      shows.each { |show| GuestShowNotice.deliver!(show) }
 
       { cast_count: cast_notifications_by_person.size, removed_count: removed_notifications_by_person.size }
     end

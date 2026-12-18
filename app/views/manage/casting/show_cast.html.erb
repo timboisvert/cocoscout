@@ -75,7 +75,7 @@
       <div class="lg:hidden h-20" aria-hidden="true"></div>
       <%= render "manage/casting/linked_dates" %>
       <div data-casting-board-target="foot"><%= render "manage/casting/board_foot" %></div>
-      <div data-casting-board-target="notify"><%= render "manage/casting/notify_modal" if editing %></div>
+      <div data-casting-board-target="notify"><%= render "manage/casting/notify_modal" if editing || (@board == :finalized && GuestShowNotice.pending(@show).any?) %></div>
       <%= render "manage/casting/board_windows" unless @board == :look %>
       <% if @board == :finalized %>
         <%= render "shared/confirm_modal", id: "reopen-casting-#{@show.id}", title: "Reopen casting?",

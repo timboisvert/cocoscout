@@ -1,9 +1,10 @@
 # frozen_string_literal: true
 
-# A show placed inside another one (Role#guest_show): when the bigger show's
-# cast is notified, the people on the smaller show's contract are notified
-# too, once, that their show is part of it and when (Tim, 2026-12-18).
-# Without a contract, the people cast in the smaller show hear it.
+# A contracted show placed inside another one (Role#guest_show): the people
+# on its contract can be notified, once, that their show is part of the
+# bigger one and when. It is a ticked line in the Notify window, never sent
+# unseen, and nothing is sent for one of the organization's own productions'
+# shows: its cast hears through its own casting (Tim, 2026-12-18).
 module GuestShowNotice
   TEMPLATE = { key: "guest_show_placed", name: "A show is part of a bigger one (to the contract's people)", category: "casting", channel: "both",
                subject: "[{{host_name}}] {{show_name}} is part of this show",
@@ -22,17 +23,24 @@ module GuestShowNotice
     template.save!
   end
 
+  # The contractor and the people on the contract who can be reached. None
+  # without a contract.
   def people_for(guest)
-    contract = guest.space_rental&.contract
-    people = contract ? contract.people.to_a : []
-    people = Person.where(id: guest.show_person_role_assignments.where(assignable_type: "Person").select(:assignable_id)).to_a if people.empty?
-    people.select { |person| person.user_id.present? }
+    contract = guest&.space_rental&.contract
+    contract ? contract.people_with_access.select { |person| person.user_id.present? } : []
   end
 
-  def deliver!(host)
-    host.available_roles.select { |role| role.guest_show_id && role.guest_notified_at.nil? }.sum do |role|
-      guest = role.guest_show or next 0
-      people = people_for(guest)
+  # The spots of this date whose contract has not been notified: [role, people]
+  def pending(host)
+    host.available_roles.select { |role| role.guest_show_id && role.guest_notified_at.nil? }
+        .filter_map { |role| (people = people_for(role.guest_show)).any? ? [ role, people ] : nil }
+  end
+
+  # Only the spots ticked in the Notify window (role ids).
+  def deliver!(host, role_ids)
+    wanted = Array(role_ids).map(&:to_i)
+    pending(host).select { |role, _| wanted.include?(role.id) }.sum do |role, people|
+      guest = role.guest_show
       people.each do |person|
         ContentTemplateService.deliver(
           template_key: TEMPLATE[:key], sender: nil, recipients: [ person ], organization: host.production.organization, production: guest.production,
