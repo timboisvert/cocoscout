@@ -38,7 +38,7 @@
           spot kept for a show nobody has chosen yet. %>
       <% guest = role.guest_show %>
       <% theirs = guest ? guest.show_person_role_assignments.includes(:assignable).filter_map { |one| one.assignable&.name || one.guest_name }.uniq : [] %>
-      <div class="flex items-center gap-3 border-b border-gray-200 last:border-b-0 py-2.5 pl-3.5 pr-3 <%= fades %>" data-role-heading="<%= role.id %>" data-guest-show="<%= guest&.id || 'to-choose' %>">
+      <div class="relative flex items-center gap-3 border-b border-gray-200 last:border-b-0 py-2.5 pl-3.5 pr-3 data-[chosen]:bg-pink-50 data-[chosen]:shadow-[inset_0_0_0_2px_var(--color-pink-500)] <%= fades %>" data-role-heading="<%= role.id %>" data-label="<%= role.name %>" data-guest-show="<%= guest&.id || 'to-choose' %>">
         <% if acts && !timed %><span class="w-6 flex-none" aria-hidden="true"></span><% end %>
         <div class="min-w-0 flex-1 lg:flex lg:items-center lg:gap-2.5">
           <span class="<%= named %>"><%= small_time.call(role) %><%= role.name %><% if !timed && SpotTimes.words(role) %><span class="lg:block lg:text-sm lg:font-normal lg:text-gray-600 tabular-nums"><span class="lg:hidden"> · </span><%= SpotTimes.words(role) %></span><% end %></span>

@@ -57,7 +57,7 @@ export default class extends Controller {
     if (row) row.dataset.chosen = ""
   }
 
-  get markedRow() { return this.rowsTarget.querySelector("[data-spot][data-chosen]") }
+  get markedRow() { return this.rowsTarget.querySelector("[data-chosen]") }
   get openSpots() { return [...this.rowsTarget.querySelectorAll("[data-spot]")].filter(row => !row.dataset.assignmentId) }
   get wide() { return window.matchMedia("(min-width: 1024px)").matches }
   spotOf(element) { return element.closest("[data-spot]") }
@@ -106,18 +106,20 @@ export default class extends Controller {
   // --- one person's card ---
 
   // From the list, or from someone already cast
-  // A spot kept for a show: the shows that can go in it, where a person's
-  // box is drawn.
+  // A spot kept for a show: the shows that can go in it, in the right
+  // column, the way the people who can fill a spot are.
   async chooseShow(event) {
-    const slot = event.params.slot
-    if (this.spot) this.stop()
-    const html = await this.load("card", `${this.showsUrlValue}?slot=${slot}`)
+    const row = event.currentTarget.closest("[data-guest-show]")
+    this.closeCard()
+    this.spot = { role: event.params.slot, label: row.dataset.label }
+    this.mark(row)
+    this.pickerTarget.dataset.open = ""
+    this.idleTarget.hidden = true
+    this.choosingTarget.hidden = false
+    const html = await this.load("choosing", `${this.showsUrlValue}?slot=${event.params.slot}`)
     if (html === null) return
-    this.cardTarget.innerHTML = html
-    this.cardTarget.hidden = false
-    if (this.wide) this.leftTarget.hidden = true
-    this.cardTarget.querySelector("h2").focus({ preventScroll: true })
-    if (this.wide && this.cardTarget.getBoundingClientRect().top < 0) this.cardTarget.scrollIntoView({ block: "start" })
+    this.choosingTarget.innerHTML = html
+    if (!this.wide) this.choosingTarget.querySelector("h2")?.focus({ preventScroll: true })
   }
 
   // From a row's menu: their box, opened at the call time.
