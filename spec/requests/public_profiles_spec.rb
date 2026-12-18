@@ -254,6 +254,11 @@ RSpec.describe "Public profiles", type: :request do
         expect(opens.size).to eq(2)
         expect(opens.map { |link| link["target"] }).to all(eq("_blank"))
         expect(opens.map { |link| link["href"] }).to all(include("disposition=inline"))
+        # It opens in a window over the profile; the link's own address is the new tab.
+        expect(opens.map { |link| link["data-modal-id"] }).to all(eq("resume-window"))
+        expect(opens.map { |link| link["data-resume-window-title-value"] }).to eq([ "Résumé", "Commercial" ])
+        expect(page.at_css("#resume-window [data-resume-frame]")).to be_present
+        expect(page.at_css("#resume-window a[data-resume-open]").text.squish).to eq("Open in a new tab")
       end
 
       it "has no list of more résumés for someone with one" do
@@ -263,6 +268,12 @@ RSpec.describe "Public profiles", type: :request do
 
         expect(response.body).to include("View résumé")
         expect(Nokogiri::HTML(response.body).at_css("[data-more-resumes]")).to be_nil
+      end
+
+      it "has no résumé window on a profile with no résumé" do
+        get public_profile_path(person.public_key)
+
+        expect(Nokogiri::HTML(response.body).at_css("#resume-window")).to be_nil
       end
 
       it "lists credits written before \"With\" was asked for with no empty column" do

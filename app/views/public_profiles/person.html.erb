@@ -175,6 +175,16 @@
   <%= render "public_profiles/create_yours", from: person.public_key %>
 </div>
 
+<%# View résumé opens it here, to be read without downloading anything (resume_window_controller). %>
+<% if resumes.any? || profile_resume_download_path(person, nil) %>
+  <% open_it = capture do %>
+    <%= render "shared/button", text: "Open in a new tab", variant: "secondary", size: "medium", path: "#", target: "_blank", rel: "noopener", data: { resume_open: true } %>
+  <% end %>
+  <%= render layout: "shared/sheet", locals: { id: "resume-window", title: "Résumé", size: "xl", footer: open_it } do %>
+    <div class="-mx-4 sm:-mx-6 -my-5 bg-gray-100" data-resume-frame></div>
+  <% end %>
+<% end %>
+
 <% if contact %>
   <%= render layout: "shared/sheet", locals: { id: "contact-window", title: "Contact #{person.first_name}" } do %>
     <%= render "public_profiles/person/contact_form", person: person %>
