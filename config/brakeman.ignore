@@ -1,6 +1,40 @@
 {
   "ignored_warnings": [
     {
+      "warning_type": "Dynamic Render Path",
+      "warning_code": 15,
+      "fingerprint": "033a2825d79f92597c6007cc1f78e1e028f89fcbb09176f0c71c483635a52aa8",
+      "check_name": "Render",
+      "message": "Render path contains parameter value",
+      "file": "app/views/manage/course_settings/show.html.erb",
+      "line": 11,
+      "link": "https://brakemanscanner.org/docs/warning_types/dynamic_render_path/",
+      "code": "render(action => \"manage/course_settings/sections/#{(params[:section] or \"how\")}\", {})",
+      "render_path": [
+        {
+          "type": "controller",
+          "class": "Manage::CourseSettingsController",
+          "method": "show",
+          "line": 23,
+          "file": "app/controllers/manage/course_settings_controller.rb",
+          "rendered": {
+            "name": "manage/course_settings/show",
+            "file": "app/views/manage/course_settings/show.html.erb"
+          }
+        }
+      ],
+      "location": {
+        "type": "template",
+        "template": "manage/course_settings/show"
+      },
+      "user_input": "params[:section]",
+      "confidence": "Medium",
+      "cwe_id": [
+        22
+      ],
+      "note": "The section is one of the controller's fixed SECTIONS list (set_section redirects anything else), so the path is never free text."
+    },
+    {
       "warning_type": "Mass Assignment",
       "warning_code": 70,
       "fingerprint": "0e66e3964591b3f31d635a8afc1dec133cc588fd4068b42bae65ab7a6a89f24d",
@@ -26,53 +60,76 @@
     {
       "warning_type": "Dynamic Render Path",
       "warning_code": 15,
-      "fingerprint": "15f6367ac1c3ccb688853586e1e5d97dcac19dc7344bd4fedd9cab368ea62294",
+      "fingerprint": "129ee64bbf31d372a8ffe9d281cd802baee04d4912b46a6af5a4b372f0c37945",
       "check_name": "Render",
       "message": "Render path contains parameter value",
-      "file": "app/views/manage/contract_settings/show.html.erb",
+      "file": "app/views/manage/staffing/settings/show.html.erb",
       "line": 11,
       "link": "https://brakemanscanner.org/docs/warning_types/dynamic_render_path/",
-      "code": "render(action => \"manage/contract_settings/sections/#{(params[:section] or \"general\")}\", {})",
+      "code": "render(action => \"manage/staffing/settings/sections/#{(params[:section] or \"how\")}\", {})",
       "render_path": [
         {
           "type": "controller",
-          "class": "Manage::ContractSettingsController",
+          "class": "Manage::Staffing::SettingsController",
           "method": "show",
-          "line": 15,
-          "file": "app/controllers/manage/contract_settings_controller.rb",
+          "line": 33,
+          "file": "app/controllers/manage/staffing/settings_controller.rb",
           "rendered": {
-            "name": "manage/contract_settings/show",
-            "file": "app/views/manage/contract_settings/show.html.erb"
+            "name": "manage/staffing/settings/show",
+            "file": "app/views/manage/staffing/settings/show.html.erb"
           }
         }
       ],
       "location": {
         "type": "template",
-        "template": "manage/contract_settings/show"
+        "template": "manage/staffing/settings/show"
       },
       "user_input": "params[:section]",
       "confidence": "Medium",
       "cwe_id": [
         22
       ],
-      "note": ""
+      "note": "The section is one of the controller's fixed SECTIONS list (set_section redirects anything else), so the path is never free text."
+    },
+    {
+      "warning_type": "SQL Injection",
+      "warning_code": 0,
+      "fingerprint": "19ae09e137d5360c65555e79b80c2154646750cc8e8e628598422ef96966e0d8",
+      "check_name": "SQL",
+      "message": "Possible SQL injection",
+      "file": "app/services/cast_from.rb",
+      "line": 50,
+      "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
+      "code": "ApplicationRecord.connection.select_rows(\"SELECT production_id, person_id FROM (#{PAIRS}) cast_from #{if [\"cast_from.#{column} IN (#{Array(ids).map(&:to_i).uniq.join(\", \")})\"].any? then\n  \"WHERE #{\"#{\"cast_from.#{column} IN (#{Array(ids).map(&:to_i).uniq.join(\", \")})\"}\"}\"\nend}\")",
+      "render_path": null,
+      "location": {
+        "type": "method",
+        "class": "CastFrom",
+        "method": "pairs"
+      },
+      "user_input": "if [\"cast_from.#{column} IN (#{Array(ids).map(&:to_i).uniq.join(\", \")})\"].any? then\n  \"WHERE #{\"#{\"cast_from.#{column} IN (#{Array(ids).map(&:to_i).uniq.join(\", \")})\"}\"}\"\nend",
+      "confidence": "Medium",
+      "cwe_id": [
+        89
+      ],
+      "note": "Only whole numbers (ids through to_i) and two column names fixed in the code reach the query; PAIRS is a constant."
     },
     {
       "warning_type": "Dynamic Render Path",
       "warning_code": 15,
-      "fingerprint": "20cd2eef653d276b4b2be3a79f5fa38972874dab649687477ee0a6009685fe97",
+      "fingerprint": "37c8932a269d1a747566779379003123ae5bf03d153eb172ef6ce1ca1661c2c1",
       "check_name": "Render",
       "message": "Render path contains parameter value",
       "file": "app/views/manage/money_settings/show.html.erb",
       "line": 12,
       "link": "https://brakemanscanner.org/docs/warning_types/dynamic_render_path/",
-      "code": "render(action => \"manage/money_settings/sections/#{(params[:section] or \"general\")}\", {})",
+      "code": "render(action => \"manage/money_settings/sections/#{(params[:section] or \"how\")}\", {})",
       "render_path": [
         {
           "type": "controller",
           "class": "Manage::MoneySettingsController",
           "method": "show",
-          "line": 25,
+          "line": 26,
           "file": "app/controllers/manage/money_settings_controller.rb",
           "rendered": {
             "name": "manage/money_settings/show",
@@ -89,7 +146,7 @@
       "cwe_id": [
         22
       ],
-      "note": ""
+      "note": "The section is one of the controller's fixed SECTIONS list (set_section redirects anything else), so the path is never free text."
     },
     {
       "warning_type": "Cross-Site Scripting",
@@ -256,70 +313,36 @@
     {
       "warning_type": "Dynamic Render Path",
       "warning_code": 15,
-      "fingerprint": "4521e36a27cd83649d0889a8f14292de72006ccf54a2926830d65640265c87b2",
+      "fingerprint": "460ac9851df593db594b7fc060897ab692222136f9c5437fd2e5694d539975b6",
       "check_name": "Render",
       "message": "Render path contains parameter value",
-      "file": "app/views/manage/casting_settings/show.html.erb",
-      "line": 12,
-      "link": "https://brakemanscanner.org/docs/warning_types/dynamic_render_path/",
-      "code": "render(action => \"manage/casting_settings/sections/#{(params[:section] or \"general\")}\", {})",
-      "render_path": [
-        {
-          "type": "controller",
-          "class": "Manage::CastingSettingsController",
-          "method": "show",
-          "line": 34,
-          "file": "app/controllers/manage/casting_settings_controller.rb",
-          "rendered": {
-            "name": "manage/casting_settings/show",
-            "file": "app/views/manage/casting_settings/show.html.erb"
-          }
-        }
-      ],
-      "location": {
-        "type": "template",
-        "template": "manage/casting_settings/show"
-      },
-      "user_input": "params[:section]",
-      "confidence": "Medium",
-      "cwe_id": [
-        22
-      ],
-      "note": ""
-    },
-    {
-      "warning_type": "Dynamic Render Path",
-      "warning_code": 15,
-      "fingerprint": "4d5bdbc36f68daa13656d5afcf82ee74bc8fd1f90ae6fbec9718f9d212750a35",
-      "check_name": "Render",
-      "message": "Render path contains parameter value",
-      "file": "app/views/manage/staffing/settings/show.html.erb",
+      "file": "app/views/manage/contract_settings/show.html.erb",
       "line": 11,
       "link": "https://brakemanscanner.org/docs/warning_types/dynamic_render_path/",
-      "code": "render(action => \"manage/staffing/settings/sections/#{(params[:section] or \"general\")}\", {})",
+      "code": "render(action => \"manage/contract_settings/sections/#{(params[:section] or \"how\")}\", {})",
       "render_path": [
         {
           "type": "controller",
-          "class": "Manage::Staffing::SettingsController",
+          "class": "Manage::ContractSettingsController",
           "method": "show",
-          "line": 25,
-          "file": "app/controllers/manage/staffing/settings_controller.rb",
+          "line": 15,
+          "file": "app/controllers/manage/contract_settings_controller.rb",
           "rendered": {
-            "name": "manage/staffing/settings/show",
-            "file": "app/views/manage/staffing/settings/show.html.erb"
+            "name": "manage/contract_settings/show",
+            "file": "app/views/manage/contract_settings/show.html.erb"
           }
         }
       ],
       "location": {
         "type": "template",
-        "template": "manage/staffing/settings/show"
+        "template": "manage/contract_settings/show"
       },
       "user_input": "params[:section]",
       "confidence": "Medium",
       "cwe_id": [
         22
       ],
-      "note": ""
+      "note": "The section is one of the controller's fixed SECTIONS list (set_section redirects anything else), so the path is never free text."
     },
     {
       "warning_type": "SQL Injection",
@@ -366,6 +389,29 @@
         915
       ],
       "note": ""
+    },
+    {
+      "warning_type": "Redirect",
+      "warning_code": 18,
+      "fingerprint": "699a485668a1f16c3ec9e994e9c245bd6754fe6c2046a1db243f2a8625424e90",
+      "check_name": "Redirect",
+      "message": "Possible unprotected redirect",
+      "file": "app/controllers/whats_new_controller.rb",
+      "line": 23,
+      "link": "https://brakemanscanner.org/docs/warning_types/redirect/",
+      "code": "redirect_to(((WhatsNewItem.showing.find_by(:id => params[:id]).second_destination or WhatsNewItem.showing.find_by(:id => params[:id]).destination) or whats_new_path), :allow_other_host => true, :status => :see_other)",
+      "render_path": null,
+      "location": {
+        "type": "method",
+        "class": "WhatsNewController",
+        "method": "open"
+      },
+      "user_input": "WhatsNewItem.showing.find_by(:id => params[:id]).second_destination",
+      "confidence": "Weak",
+      "cwe_id": [
+        601
+      ],
+      "note": "Accepted: the address is the What's new item's own, written by a superadmin and checked when it is saved (WhatsNewItem#check_address: http or https, or a path here). The visitor only chooses which showing item to open."
     },
     {
       "warning_type": "Cross-Site Scripting",
@@ -621,60 +667,37 @@
     {
       "warning_type": "Dynamic Render Path",
       "warning_code": 15,
-      "fingerprint": "ed105cd6ec8e2600928329f42c781e7d59a431bdcc8d4c6118918c7cc9897ddb",
+      "fingerprint": "ff51e081184efb2d524dd327bb2be92beecac4c59abb67662583348757136d08",
       "check_name": "Render",
       "message": "Render path contains parameter value",
-      "file": "app/views/manage/course_settings/show.html.erb",
-      "line": 11,
+      "file": "app/views/manage/casting_settings/show.html.erb",
+      "line": 12,
       "link": "https://brakemanscanner.org/docs/warning_types/dynamic_render_path/",
-      "code": "render(action => \"manage/course_settings/sections/#{(params[:section] or \"general\")}\", {})",
+      "code": "render(action => \"manage/casting_settings/sections/#{(params[:section] or \"how\")}\", {})",
       "render_path": [
         {
           "type": "controller",
-          "class": "Manage::CourseSettingsController",
+          "class": "Manage::CastingSettingsController",
           "method": "show",
-          "line": 23,
-          "file": "app/controllers/manage/course_settings_controller.rb",
+          "line": 29,
+          "file": "app/controllers/manage/casting_settings_controller.rb",
           "rendered": {
-            "name": "manage/course_settings/show",
-            "file": "app/views/manage/course_settings/show.html.erb"
+            "name": "manage/casting_settings/show",
+            "file": "app/views/manage/casting_settings/show.html.erb"
           }
         }
       ],
       "location": {
         "type": "template",
-        "template": "manage/course_settings/show"
+        "template": "manage/casting_settings/show"
       },
       "user_input": "params[:section]",
       "confidence": "Medium",
       "cwe_id": [
         22
       ],
-      "note": ""
-    },
-    {
-      "warning_type": "Redirect",
-      "warning_code": 18,
-      "fingerprint": "699a485668a1f16c3ec9e994e9c245bd6754fe6c2046a1db243f2a8625424e90",
-      "check_name": "Redirect",
-      "message": "Possible unprotected redirect",
-      "file": "app/controllers/whats_new_controller.rb",
-      "line": 23,
-      "link": "https://brakemanscanner.org/docs/warning_types/redirect/",
-      "code": "redirect_to(((WhatsNewItem.showing.find_by(:id => params[:id]).second_destination or WhatsNewItem.showing.find_by(:id => params[:id]).destination) or whats_new_path), :allow_other_host => true, :status => :see_other)",
-      "render_path": null,
-      "location": {
-        "type": "method",
-        "class": "WhatsNewController",
-        "method": "open"
-      },
-      "user_input": "WhatsNewItem.showing.find_by(:id => params[:id]).second_destination",
-      "confidence": "Weak",
-      "cwe_id": [
-        601
-      ],
-      "note": "Accepted: the address is the What's new item's own, written by a superadmin and checked when it is saved (WhatsNewItem#check_address: http or https, or a path here). The visitor only chooses which showing item to open."
+      "note": "The section is one of the controller's fixed SECTIONS list (set_section redirects anything else), so the path is never free text."
     }
   ],
-  "brakeman_version": "8.1.0"
+  "brakeman_version": "8.1.1"
 }
