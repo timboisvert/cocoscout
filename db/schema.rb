@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_18_050000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_18_060100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -711,6 +711,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_050000) do
     t.index ["audition_cycle_id", "talent_pool_id", "assignable_type", "assignable_id"], name: "index_cast_assignment_stages_unique", unique: true
     t.index ["audition_cycle_id"], name: "index_cast_assignment_stages_on_audition_cycle_id"
     t.index ["talent_pool_id"], name: "index_cast_assignment_stages_on_talent_pool_id"
+  end
+
+  create_table "cast_call_times", force: :cascade do |t|
+    t.bigint "show_id", null: false
+    t.bigint "person_id", null: false
+    t.integer "minute", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["person_id"], name: "index_cast_call_times_on_person_id"
+    t.index ["show_id", "person_id"], name: "index_cast_call_times_on_show_id_and_person_id", unique: true
+    t.index ["show_id"], name: "index_cast_call_times_on_show_id"
   end
 
   create_table "casting_labels", force: :cascade do |t|
@@ -3981,7 +3992,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_050000) do
     t.boolean "system_managed", default: false, null: false
     t.string "system_role_type"
     t.boolean "standing", default: false, null: false
+    t.bigint "guest_show_id"
+    t.integer "starts_minute"
+    t.integer "ends_minute"
+    t.datetime "guest_notified_at"
     t.index ["category"], name: "index_roles_on_category"
+    t.index ["guest_show_id"], name: "index_roles_on_guest_show_id"
     t.index ["production_id", "show_id", "name"], name: "index_roles_on_production_show_name"
     t.index ["show_id"], name: "index_roles_on_show_id"
   end
@@ -7086,6 +7102,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_050000) do
   add_foreign_key "books_rollups", "organizations"
   add_foreign_key "calendar_sync_events", "integrations"
   add_foreign_key "cast_assignment_stages", "talent_pools"
+  add_foreign_key "cast_call_times", "people"
+  add_foreign_key "cast_call_times", "shows"
   add_foreign_key "casting_labels", "organizations"
   add_foreign_key "casting_notes", "organizations"
   add_foreign_key "casting_notes", "people"
@@ -7434,6 +7452,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_050000) do
   add_foreign_key "role_vacancy_shows", "shows"
   add_foreign_key "roles", "productions"
   add_foreign_key "roles", "shows", on_delete: :cascade
+  add_foreign_key "roles", "shows", column: "guest_show_id", on_delete: :nullify
   add_foreign_key "room_ticketing_settings", "location_spaces"
   add_foreign_key "room_ticketing_settings", "organizations"
   add_foreign_key "run_casts", "people"

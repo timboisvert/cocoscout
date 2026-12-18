@@ -86,8 +86,8 @@ class LinkedCastSync
     existing.each { |key, role| role.destroy! unless source.key?(key) }
     source.each do |key, from|
       role = existing[key] || target.custom_roles.new(name: from.name, production: target.production)
-      role.assign_attributes(position: from.position, quantity: from.quantity, category: from.category, standing: from.standing)
-      role.lineup_kind = from.lineup_kind if role.respond_to?(:lineup_kind=)
+      role.assign_attributes(position: from.position, quantity: from.quantity, category: from.category, standing: from.standing,
+                             starts_minute: from.starts_minute, ends_minute: from.ends_minute)
       role.fill_like(from)
       role.save!
     end

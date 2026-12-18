@@ -38,8 +38,11 @@
                class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 px-3 py-2 <%= 'bg-gray-50' if role.break? %>">
             <% if @change %><span class="max-sm:hidden w-8 flex-none"><%= render "shared/row_grip", handle: "role-grip", name: label %></span><% end %>
             <% if acts %><span class="w-6 flex-none text-center text-[15px] font-bold text-pink-600 tabular-nums"><%= numbers[role.id] %></span><% end %>
-            <% if role.break? %>
-              <span class="min-w-0 flex-1 truncate text-sm font-medium text-gray-600"><%= role.name %></span>
+            <% if role.guest_show? %>
+              <span class="min-w-0 flex-1 text-[15px] font-medium text-gray-900" data-guest-show="<%= role.guest_show_id %>"><%= role.name %> <span class="font-normal text-gray-600">· <%= SpotTimes.words(role) %></span></span>
+              <span class="flex-none rounded-full bg-pink-50 px-2.5 py-0.5 text-[13px] font-medium text-pink-800">A show of its own</span>
+            <% elsif role.break? %>
+              <span class="min-w-0 flex-1 truncate text-sm font-medium text-gray-600"><%= role.name %><% if role.starts_minute %> <span class="font-normal">· <%= SpotTimes.words(role) %></span><% end %></span>
             <% else %>
               <% if @change %>
                 <input type="text" id="role-name-<%= role.id %>" name="role[name]" value="<%= role.name %>" aria-label="Name of <%= label %>" maxlength="120" autocomplete="off"
@@ -60,6 +63,7 @@
                   <% end %>
                 </span>
               <% end %>
+              <% if role.starts_minute %><span class="flex-none text-sm text-gray-600 tabular-nums max-sm:order-2" data-spot-time><%= SpotTimes.words(role) %></span><% end %>
               <% words = role_fill_words(role, @chosen_names[role.id]) %>
               <% if @change %>
                 <button type="button" data-action="click->role-editor#open" data-role-editor-url-param="<%= order_url_for(:edit, role) %>" data-role-editor-title-param="<%= role.name %>"
@@ -71,7 +75,7 @@
             <% if @change %>
               <%
                 opens = { action: "click->role-editor#open", role_editor_url_param: order_url_for(:edit, role), role_editor_title_param: role.name }
-                items = [ { text: role.break? ? "Change the name" : "Who can fill it", data: opens } ]
+                items = [ { text: role.guest_show? ? "Change the name" : (role.break? ? "Change the name or time" : "Who can fill it, and when"), data: opens } ]
                 items << { text: "Move up", data: { action: "reorderable#moveUp" } } unless i.zero?
                 items << { text: "Move down", data: { action: "reorderable#moveDown" } } unless i == rows.size - 1
                 items << { text: "Add another like it", data: { action: "click->role-editor#addLike" } } if acts && !role.standing? && !role.break?
@@ -92,6 +96,7 @@
       <div class="flex flex-wrap items-center gap-2.5 <%= acts ? 'sm:pl-19' : 'sm:pl-10.5' %>">
         <%= render "shared/button", text: acts ? "Add an act or show role" : "Add a role", icon: "plus", variant: "primary", size: "medium", type: :button, data: { action: "click->role-editor#openAdd" } %>
         <%= render "shared/button", text: "Add an intermission", variant: "secondary", size: "medium", type: :button, data: { action: "click->role-editor#addIntermission" } if acts %>
+        <%= render "shared/button", text: "A show goes here", variant: "secondary", size: "medium", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "guest-show-sheet" } if @show %>
       </div>
     </div>
   <% elsif @roles.empty? %>

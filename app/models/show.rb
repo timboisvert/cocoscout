@@ -6,6 +6,8 @@ class Show < ApplicationRecord
   belongs_to :production
   belongs_to :location, optional: true
   belongs_to :event_linkage, optional: true
+  # The spots in other shows' orders that hold this show (Role#guest_show)
+  has_many :guest_spots, class_name: "Role", foreign_key: :guest_show_id, dependent: :destroy, inverse_of: :guest_show
   belongs_to :location_space, optional: true
   belongs_to :space_rental, optional: true
   # A date in a contractor's own production that follows one of another

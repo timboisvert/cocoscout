@@ -5,9 +5,10 @@ module Manage
   # production's (RolesController). A date that still uses the production's
   # gets a copy of it at the first change, with its cast kept.
   class DateOrdersController < Manage::RolesController
-    before_action :take_own_order, only: %i[create update destroy reorder]
+    before_action :take_own_order, only: %i[create update destroy reorder add_show]
     # Linked dates that keep one cast take the change to the roles too.
-    after_action :reach_linked_dates, only: %i[create update destroy reorder reset]
+    after_action :reach_linked_dates, only: %i[create update destroy reorder reset add_show]
+    helper_method :guest_show_choices
 
     # A role can't hold fewer people than are cast in it.
     def update
@@ -18,6 +19,22 @@ module Manage
         return refuse
       end
       super
+    end
+
+    # A spot that holds another show: a contracted show inside this one.
+    # Nobody is cast in it here; its people and its pay stay its own.
+    def add_show
+      guest = guest_show_choices.find { |show| show.id == params[:guest_show_id].to_i }
+      return redirect_to(order_path, alert: "That show is not on at this time.", status: :see_other) unless guest
+
+      @role = new_role(name: guest.display_name.presence || guest.production.name, category: Role::BREAK_CATEGORY, quantity: 1, guest_show: guest)
+      return refuse unless @role.save
+
+      # In the order by its time, when the spots around it have times
+      later = ordered_roles.reload.to_a.find { |role| role != @role && !role.standing? && (at = SpotTimes.at(@show, role.starts_minute)) && at > guest.date_and_time }
+      order = ordered_roles.to_a - [ @role ]
+      order.insert(later ? order.index(later) : -1, @role).each_with_index { |role, index| role.update_columns(position: index) }
+      redirect_to order_path, notice: "#{@role.name} is in this #{helpers.front_kind(@show)} at #{guest.date_and_time.strftime('%-l:%M %p')}.", status: :see_other
     end
 
     def reset
@@ -57,6 +74,18 @@ module Manage
 
       key = Role.match_key_for(role, role.siblings.to_a)
       Role.match_keys_for(@show.custom_roles.to_a).fetch(key) { raise ActiveRecord::RecordNotFound }
+    end
+
+    # The shows that can go inside this one: the organization's other
+    # shows on during its hours, not already in its order.
+    def guest_show_choices
+      @guest_show_choices ||= begin
+        from = @show.date_and_time
+        upto = @show.ends_at || from + 3.hours
+        placed = @show.available_roles.filter_map(&:guest_show_id)
+        Show.joins(:production).where(productions: { organization_id: Current.organization.id }).where(canceled: false)
+            .where(date_and_time: (from - 30.minutes)..upto).where.not(id: [ @show.id, *placed ]).includes(:production, space_rental: :contract).order(:date_and_time).to_a
+      end
     end
 
     def order_acts? = @show.act_based?

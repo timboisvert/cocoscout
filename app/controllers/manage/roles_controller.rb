@@ -33,6 +33,7 @@ module Manage
       source = find_role(params[:like]) if params[:like].present?
       @role = source ? new_role(name: source.name, quantity: source.quantity, category: source.category, standing: source.standing) : new_role(role_params)
       source ? @role.fill_like(source) : answer_fill(@role)
+      take_times(@role)
       return refuse unless @role.save
 
       put_in_order(after: source)
@@ -43,13 +44,14 @@ module Manage
     def update
       @role.assign_attributes(role_params)
       answer_fill(@role)
+      take_times(@role)
       return refuse unless @role.save
 
       show_order
     end
 
     def destroy
-      name = @role.break? ? "The #{@role.name.downcase}" : @role.name
+      name = @role.intermission? ? "The #{@role.name.downcase}" : @role.name
       @role.destroy!
       redirect_to order_path, notice: "#{name} was deleted.", status: :see_other
     end
@@ -61,6 +63,15 @@ module Manage
     end
 
     private
+
+    # When the spot goes on, as the window's two time fields give it
+    # (SpotTimes). What isn't sent stays as it is.
+    def take_times(role)
+      sent = params.fetch(:role, {})
+      role.starts_minute = SpotTimes.minute(sent[:starts_at]) if sent.key?(:starts_at)
+      role.ends_minute = SpotTimes.minute(sent[:ends_at]) if sent.key?(:ends_at)
+      role.ends_minute = nil unless role.starts_minute
+    end
 
     # What this edits: the production's own order, unless a date's
     # (Manage::DateOrdersController) says otherwise.

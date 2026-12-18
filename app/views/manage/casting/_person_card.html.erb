@@ -36,6 +36,24 @@
       <% end %>
     </div>
 
+    <%# Their own call for this date, once they are cast in it: the earliest
+        they are needed. Without one, the date's call time is theirs. %>
+    <% if @assignment && current_user_can_manage?(@production) && !@show.casting_finalized? %>
+      <% own = CastCallTime.find_by(show_id: @show.id, person_id: @person.id)&.minute %>
+      <div class="<%= section %>" data-card-call>
+        <h3 class="text-base font-semibold text-gray-900">Call time for this <%= front_kind(@show) %></h3>
+        <%= form_with url: manage_casting_show_call_time_path(@production, @show), method: :post, class: "mt-1.5 flex flex-wrap items-end gap-2.5" do %>
+          <%= hidden_field_tag :person_id, @person.id, id: nil %>
+          <div>
+            <label for="call-at-<%= @person.id %>" class="sr-only">When <%= first %> is called</label>
+            <%= time_field_tag :call_at, SpotTimes.field(own), id: "call-at-#{@person.id}", class: "w-40 rounded-lg border border-gray-300 bg-white px-3 py-2 text-[15px] text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" %>
+          </div>
+          <%= render "shared/button", text: "Save", variant: "secondary", size: "small", type: :submit %>
+        <% end %>
+        <p class="mt-1.5 text-sm text-gray-600"><%= own ? "#{first} sees this on their schedule. Clear it to use the #{front_kind(@show)}’s own call time." : "Leave it empty and #{first} is called with everyone else." %></p>
+      </div>
+    <% end %>
+
     <%# How much this organization has cast them lately, on one line of time. Pressing the line opens the dates under it. %>
     <% moments = casting_moments(@history) %>
     <div class="<%= section %> group/recent" data-recent>

@@ -4,6 +4,19 @@
   <label for="role_name" class="block text-sm font-medium text-gray-700 mb-1.5">Name</label>
   <%= text_field_tag "role[name]", @role.name, id: "role_name", required: true, maxlength: 120, autocomplete: "off",
         class: "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" %>
+  <% if @role.guest_show? %>
+    <p class="mt-4 text-[15px] text-gray-700">This spot holds a show of its own, on from <%= SpotTimes.words(@role) %>. Its time, its people, and its pay are that show’s.</p>
+  <% else %>
+    <% time = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" %>
+    <fieldset class="mt-5">
+      <legend class="block text-sm font-medium text-gray-700">When it goes on <span class="font-normal text-gray-600">(optional)</span></legend>
+      <div class="mt-1.5 flex flex-wrap items-end gap-3">
+        <div class="w-40"><label for="role_starts_at" class="block text-sm text-gray-600 mb-1">From about</label><%= time_field_tag "role[starts_at]", SpotTimes.field(@role.starts_minute), id: "role_starts_at", class: time %></div>
+        <div class="w-40"><label for="role_ends_at" class="block text-sm text-gray-600 mb-1">To about</label><%= time_field_tag "role[ends_at]", SpotTimes.field(@role.ends_minute), id: "role_ends_at", class: time %></div>
+      </div>
+      <p class="mt-1.5 text-sm text-gray-600">Whoever is cast in it sees this time on their schedule.</p>
+    </fieldset>
+  <% end %>
   <% unless @role.break? %>
     <div class="mt-5"><%= render "manage/roles/fill", role: @role, sheet: "role-sheet" %></div>
   <% end %>

@@ -1,0 +1,116 @@
+# frozen_string_literal: true
+
+require "rails_helper"
+
+# A show inside a show, and times (Tim, 2026-12-18): a spot in a date's
+# order can hold a show of its own, which is never cast here; a spot can say
+# when it goes on; and a cast person can have their own call time.
+RSpec.describe "A show inside a show, and times", type: :request do
+  include ActiveJob::TestHelper
+
+  let(:password) { "Password123!" }
+  let(:owner) { create(:user, password: password) }
+  let!(:org) { create(:organization, :pro, owner: owner) }
+  let!(:owner_role) { create(:organization_role, :manager, user: owner, organization: org) }
+  let(:production) { create(:production, organization: org, casting_mode: "act_based", casting_setup_completed: true) }
+  let!(:magic) { create(:role, production: production, name: "Magic", position: 0) }
+  let(:night) { 2.weeks.from_now.change(hour: 19, min: 30) }
+  let(:show) { create(:show, production: production, date_and_time: night, duration_minutes: 390) }
+  let(:other_production) { create(:production, organization: org, name: "What A Year!") }
+  let!(:guest) { create(:show, production: other_production, date_and_time: night.change(hour: 20, min: 15), duration_minutes: 30) }
+  let(:ada) { create(:person, name: "Ada Lark", user: create(:user)).tap { |p| org.people << p } }
+  let(:bo) { create(:person, name: "Bo Finch", user: create(:user)).tap { |p| org.people << p } }
+
+  before do
+    create(:talent_pool_membership, talent_pool: production.talent_pool, member: ada)
+    show
+    post handle_signin_path, params: { email_address: owner.email_address, password: password }
+  end
+
+  def page = Nokogiri::HTML(response.body)
+  def act(name) = show.reload.available_roles.find_by!(name: name)
+
+  it "puts a show in the order as a spot nobody is cast in" do
+    get manage_casting_show_order_path(production, show)
+    expect(page.at_css("#guest-show-sheet").text.squish).to include("A show goes here", "What A Year!", "8:15 PM to 8:45 PM")
+
+    post manage_casting_show_order_add_show_path(production, show), params: { guest_show_id: guest.id }
+    spot = show.reload.available_roles.find_by!(guest_show_id: guest.id)
+    expect(spot).to be_break
+    expect(spot.name).to be_present
+
+    # It is full without anyone in that spot
+    create(:show_person_role_assignment, show: show, role: act("Magic"), assignable: ada)
+    expect(show.reload).to be_fully_cast
+
+    create(:show_person_role_assignment, show: guest, role: create(:role, production: other_production, name: "Host"), assignable: bo)
+    get manage_casting_show_cast_path(production, show)
+    row = page.at_css("[data-guest-show='#{guest.id}']").text.squish
+    expect(row).to include("A show of its own", "In it: Bo Finch.")
+    expect(page.at_css("[data-role-heading='#{spot.id}']").text.squish).to include("8:15 to 8:45 PM")
+
+    # A show that is not on during it cannot be placed
+    elsewhere = create(:show, production: other_production, date_and_time: night + 3.days)
+    expect { post manage_casting_show_order_add_show_path(production, show), params: { guest_show_id: elsewhere.id } }.not_to change(Role, :count)
+  end
+
+  it "notifies the smaller show's people once, with the cast" do
+    create(:show_person_role_assignment, show: guest, role: create(:role, production: other_production, name: "Host"), assignable: bo)
+    post manage_casting_show_order_add_show_path(production, show), params: { guest_show_id: guest.id }
+
+    expect { GuestShowNotice.deliver!(show.reload) }.to change { Notification.where(user: bo.user).count }.by(1)
+    expect { GuestShowNotice.deliver!(show.reload) }.not_to change(Notification, :count)
+  end
+
+  it "keeps when a spot goes on, and shows it on the cast page and to the performer" do
+    patch manage_update_casting_show_role_path(production, show, magic), params: { role: { starts_at: "22:15", ends_at: "22:30" } }, xhr: true
+    spot = act("Magic")
+    expect([ spot.starts_minute, spot.ends_minute ]).to eq([ 22 * 60 + 15, 22 * 60 + 30 ])
+    expect(SpotTimes.words(spot)).to eq("10:15 to 10:30 PM")
+
+    create(:show_person_role_assignment, show: show, role: spot, assignable: ada)
+    get manage_casting_show_cast_path(production, show)
+    expect(page.at_css("[data-role-heading='#{spot.id}'] [data-spot-time]").text).to eq("10:15 to 10:30 PM")
+
+    post manage_casting_show_call_time_path(production, show), params: { person_id: ada.id, call_at: "21:45" }
+    expect(CastCallTime.find_by(show: show, person: ada).minute).to eq(21 * 60 + 45)
+    get manage_casting_show_cast_path(production, show)
+    expect(page.at_css("[data-call]").text).to eq("Call 9:45 PM")
+
+    night = SpotTimes.night(show, ada)
+    expect(night.call.strftime("%-l:%M %p")).to eq("9:45 PM")
+    expect(night.parts.first[:words]).to eq("10:15 to 10:30 PM")
+
+    # Empty clears it
+    post manage_casting_show_call_time_path(production, show), params: { person_id: ada.id, call_at: "" }
+    expect(CastCallTime.where(show: show, person: ada)).to be_empty
+  end
+
+  it "shows the performer their own time and call on their show page" do
+    spot = show.available_roles.find_by!(name: "Magic")
+    spot.update!(starts_minute: 22 * 60 + 15, ends_minute: 22 * 60 + 30)
+    create(:show_person_role_assignment, show: show, role: spot, assignable: ada)
+    CastCallTime.create!(show: show, person: ada, minute: 21 * 60 + 45)
+    delete signout_path rescue nil
+    post handle_signin_path, params: { email_address: ada.user.email_address, password: ada.user.password }
+
+    get my_show_path(show)
+    expect(response).to have_http_status(:ok)
+    expect(page.at_css("[data-my-call]").text.squish).to eq("Your call time 9:45 PM")
+    expect(page.at_css("[data-my-time]").text.squish).to include("about 10:15 to 10:30 PM")
+  end
+
+  it "reads a time after midnight as later that night, and only flags a conflict when the hours meet" do
+    expect(SpotTimes.at(show, 60).to_date).to eq(night.to_date + 1)
+
+    patch manage_update_casting_show_role_path(production, show, magic), params: { role: { starts_at: "22:15", ends_at: "22:30" } }, xhr: true
+    create(:show_person_role_assignment, show: show, role: act("Magic"), assignable: ada)
+    # The other show is on from 8:15 to 8:45, inside this one's hours
+    busy = CastingConflicts.busy_map(show: guest, members: [ ada ])
+    expect(busy["Person_#{ada.id}"].to_a.select(&:overlap?)).to be_empty
+
+    act("Magic").update!(starts_minute: 20 * 60, ends_minute: 21 * 60)
+    busy = CastingConflicts.busy_map(show: guest, members: [ ada ])
+    expect(busy["Person_#{ada.id}"].to_a.select(&:overlap?)).not_to be_empty
+  end
+end

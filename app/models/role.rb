@@ -18,6 +18,11 @@ class Role < ApplicationRecord
 
   belongs_to :production
   belongs_to :show, optional: true  # nil for production-level roles, set for show-specific roles
+  # A spot that holds another show (a contracted show inside this one, the
+  # start of festivals; Tim, 2026-12-18). Nobody is cast in it here: it is
+  # kept as a break, so everything that leaves a break out of casting leaves
+  # it out too, and its people and pay stay with the show it points at.
+  belongs_to :guest_show, class_name: "Show", optional: true
 
   has_many :show_person_role_assignments, dependent: :destroy
   has_many :run_casts, dependent: :destroy
@@ -85,6 +90,11 @@ class Role < ApplicationRecord
     category == BREAK_CATEGORY
   end
 
+  def guest_show? = guest_show_id.present?
+
+  # An intermission, as opposed to a spot that holds a show.
+  def intermission? = break? && !guest_show?
+
   def castable?
     !break?
   end
@@ -109,6 +119,7 @@ class Role < ApplicationRecord
   # roles, a show's lineup, the production wizard) agrees. The flag is what
   # makes a role a show role; an act or break clears it.
   def lineup_kind
+    return "show" if guest_show?
     return "break" if break?
     return "show_role" if standing?
 
@@ -142,6 +153,9 @@ class Role < ApplicationRecord
   end
 
   def lineup_kind=(kind)
+    # A spot that holds a show stays one whatever an editor posts.
+    return if guest_show?
+
     case kind.to_s
     when "break"
       self.category = BREAK_CATEGORY
@@ -238,6 +252,7 @@ class Role < ApplicationRecord
 
   def break_only_in_act_based_production
     return unless break?
+    return if guest_show?
     return if act?
 
     errors.add(:category, "breaks belong to act-based lineups only")

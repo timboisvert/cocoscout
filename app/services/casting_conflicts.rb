@@ -75,7 +75,32 @@ class CastingConflicts
       next if exempt.include?(key)
 
       other = candidate_shows[a.show_id]
+      # When their spots have times, they are busy for those hours, not for
+      # the whole of either show (SpotTimes): Dan on at 8 here is free for
+      # an 11 o'clock elsewhere.
+      next if a.assignable_type == "Person" && apart?(a.assignable_id, other, target_start, target_end)
+
       map[key] << Conflict.new(kind: :overlap, show_id: other.id, message: overlap_message(other))
+    end
+  end
+
+  # Whether this person's own hours on the two shows miss each other.
+  def apart?(person_id, other, target_start, target_end)
+    theirs = own_hours(other, person_id)
+    here = own_hours(@show, person_id)
+    return false unless theirs || here
+
+    from, upto = here || [ target_start, target_end ]
+    other_from, other_upto = theirs || show_interval(other)
+    !overlap?(from, upto, other_from, other_upto)
+  end
+
+  def own_hours(show, person_id)
+    @own_hours ||= {}
+    @own_hours.fetch([ show.id, person_id ]) do |key|
+      roles = show.show_person_role_assignments.where(assignable_type: "Person", assignable_id: person_id).includes(:role).filter_map(&:role).uniq
+      night = roles.any? ? SpotTimes.night(show, Person.new(id: person_id), roles: roles) : nil
+      @own_hours[key] = night&.from && night.upto ? [ night.from, night.upto ] : nil
     end
   end
 

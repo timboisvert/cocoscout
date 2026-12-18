@@ -43,6 +43,28 @@
     <% end %>
     <%= render "manage/casting_labels/sheets" if can_change_shared_pools? %>
 
+    <% if @show %>
+      <%# A show of its own inside this one: chosen from what else is on during its hours. %>
+      <%= render layout: "shared/sheet", locals: { id: "guest-show-sheet", title: "A show goes here" } do %>
+        <p class="text-[15px] text-gray-700">Choose a show that is on during this <%= front_kind(@show) %>, such as one on a contract. It takes a spot in the order. Its people and its pay stay its own, and nobody is cast in it here.</p>
+        <% if guest_show_choices.any? %>
+          <div class="mt-3 rounded-xl border border-gray-200 divide-y divide-gray-200" data-guest-show-choices>
+            <% guest_show_choices.each do |guest| %>
+              <%= button_to manage_casting_show_order_add_show_path(@production, @show), params: { guest_show_id: guest.id }, method: :post, form: { data: { turbo: false } },
+                    class: "flex w-full items-center gap-3 px-4 py-3 text-left cursor-pointer hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500" do %>
+                <span class="min-w-0 flex-1">
+                  <span class="block text-[15px] font-medium text-gray-900"><%= guest.display_name.presence || guest.production.name %></span>
+                  <span class="block text-sm text-gray-600"><%= [ guest.date_and_time.strftime("%-l:%M %p") + (guest.ends_at ? " to #{guest.ends_at.strftime('%-l:%M %p')}" : ""), guest.production.name, ("On a contract" if guest.space_rental_id) ].compact.join(" · ") %></span>
+                </span>
+              <% end %>
+            <% end %>
+          </div>
+        <% else %>
+          <p class="mt-3 rounded-lg bg-gray-50 px-3.5 py-3 text-[15px] text-gray-700">No other show is on between <%= @show.date_and_time.strftime("%-l:%M %p") %> and <%= (@show.ends_at || @show.date_and_time).strftime("%-l:%M %p") %> on <%= @show.date_and_time.strftime("%A, %B %-d") %>. Make its contract or its show first, at a time inside this one.</p>
+        <% end %>
+      <% end %>
+    <% end %>
+
     <% if @show && !@show.running_order_matches_default? %>
       <% out = RunningOrderReset.new(@show).preview[:wiped].map { |one| "#{one[:name]} (#{one[:from]})" } %>
       <%= render "shared/confirm_modal", id: "reset-order", title: "Use the production’s #{acts ? 'running order' : 'roles'} again?",

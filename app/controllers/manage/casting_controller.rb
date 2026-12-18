@@ -8,7 +8,7 @@ module Manage
     before_action :check_production_access, except: [ :org_index ]
     before_action :check_not_third_party, except: [ :org_index ]
     before_action :set_show,
-                  only: %i[show_cast assign_person_to_role assign_guest_to_role remove_person_from_role replace_assignment move_assignment create_vacancy notify_cast reopen_casting copy_cast_to_linked]
+                  only: %i[show_cast assign_person_to_role assign_guest_to_role remove_person_from_role replace_assignment move_assignment create_vacancy notify_cast reopen_casting copy_cast_to_linked set_call_time]
     # Production team viewers look; managers change things (Tim, 2026-10-17).
     before_action :ensure_user_is_manager, except: %i[index org_index show_cast]
 
@@ -345,6 +345,24 @@ module Manage
       end
     end
 
+    # One person's own call for this date: the earliest they are needed.
+    # Empty clears it, and the date's call time is theirs again.
+    def set_call_time
+      # Only someone cast in this date, so the person is this organization's
+      person = @show.show_person_role_assignments.where(assignable_type: "Person", assignable_id: params[:person_id]).includes(:assignable).first&.assignable
+      return redirect_to(manage_casting_show_cast_path(@production, @show), alert: "They are not cast in this date.", status: :see_other) unless person
+
+      minute = SpotTimes.minute(params[:call_at])
+      call = CastCallTime.find_or_initialize_by(show_id: @show.id, person_id: person.id)
+      if minute
+        call.update!(minute: minute)
+      elsif call.persisted?
+        call.destroy!
+      end
+      redirect_to manage_casting_show_cast_path(@production, @show), status: :see_other,
+                  notice: (minute ? "#{person.name} is called at #{SpotTimes.clock(minute)}." : "#{person.name} is called with everyone else.")
+    end
+
     # Make the linked dates match this one (LinkedCastSync). The cast page
     # does it by itself after every change; this is the same step by hand.
     def copy_cast_to_linked
@@ -594,6 +612,9 @@ module Manage
         end
       end
 
+      # A show placed inside one of these hears about it with the cast
+      shows.each { |show| GuestShowNotice.deliver!(show) }
+
       { cast_count: cast_notifications_by_person.size, removed_count: removed_notifications_by_person.size }
     end
 
@@ -616,7 +637,13 @@ module Manage
       role_names = [ "your spot in this show" ] if role_names.empty?
       dates = shows.map { |s| s.date_and_time.strftime("%B %-d") }.uniq
       show_dates = dates.count > 2 ? "#{dates.first} - #{dates.last}" : dates.join(" & ")
-      shows_list = shows.map { |s| "<li>#{s.date_and_time.strftime('%A, %B %-d at %-l:%M %p')}: #{s.display_name}</li>" }.join("\n")
+      # Their own times on each date, when the spots or their call have one
+      shows_list = shows.map do |s|
+        night = notification_type == :cast ? SpotTimes.night(s, person, roles: assignments.select { |a| a[:show] == s }.filter_map { |a| a[:role] }.uniq) : nil
+        own = night&.timed? ? " " + [ night.parts.filter_map { |part| "#{part[:label]} at about #{part[:words]}" if part[:words] }.to_sentence.presence,
+                                      ("Your call is #{night.call.strftime('%-l:%M %p')}" if night.call) ].compact.join(". ") + "." : ""
+        "<li>#{s.date_and_time.strftime('%A, %B %-d at %-l:%M %p')}: #{ERB::Util.h(s.display_name)}.#{ERB::Util.h(own)}</li>"
+      end.join("\n")
 
       # An MC on an act-based night holds a show role, not an act — the word
       # follows what this person was actually given.
