@@ -28,7 +28,12 @@
   lead = "w-[6.25rem] sm:w-[11rem] flex-none"
   field = "rounded-lg border border-gray-300 bg-white px-3 py-2 text-[15px] text-gray-900 shadow-xs focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
 %>
-<section class="rounded-xl border border-gray-200 bg-white" data-role-order>
+<%# In segments, each segment is a box of its own with a little space
+    between, and what adds a show role or a segment is a box below them
+    (Tim, 2026-12-18). One list otherwise, in one box. %>
+<% box = "rounded-xl border border-gray-200 bg-white" %>
+<section class="<%= box unless segmented %>" data-role-order>
+  <% if segmented %><div class="<%= box %>" data-order-top><% end %>
   <div class="px-4.5 py-4">
     <% if @change %>
       <%# Rarely wanted, so in the order's one dot menu: a time for each act
@@ -65,33 +70,55 @@
 
   <% groups.each do |segment, rows| %>
     <% timed = segment ? segment.own_times? : (one_timed && rows.none?(&:standing?)) %>
+    <%
+      # Every segment is in one list, so a row is dragged, or moved up and
+      # down, across a heading, and keeps its place in the numbering (Tim,
+      # 2026-12-18). The show roles for the whole show are a list of their own.
+      opens_list = segment.nil? || segment == segments.first
+      closes_list = segment.nil? || segment == segments.last
+      listed = segment ? groups.select { |one, _| one }.flat_map(&:last) : rows
+    %>
+    <% if opens_list %>
+    <% if segment %></div><% end %><%# the top box ends where the segments start %>
+    <form data-controller="reorderable" data-reorderable-handle-value=".role-grip" data-action="submit->role-editor#reorder" class="<%= segment ? 'mt-3' : 'border-t border-gray-200 sm:first-of-type:border-t-0' %>">
+      <div data-reorderable-target="list" class="<%= 'divide-y divide-gray-200' unless segment %>">
+    <% end %>
     <% if segment %>
-      <%# A segment's heading: its name, its hours, and one dot menu. Whether
-          each act has a time is in the menu, and is said in small words
-          only when it does (Tim, 2026-12-18: no toggle on every heading). %>
-      <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-gray-200 bg-gray-100 px-3 py-2" data-segment="<%= segment.id %>">
-        <h3 class="text-[15px] font-semibold text-gray-900"><%= segment_names[segment.id] %></h3>
-        <% if segment.hours %><span class="rounded-full bg-pink-50 px-2.5 py-0.5 text-[13px] font-medium text-pink-800 tabular-nums" data-segment-hours><%= segment.hours %></span><% end %>
-        <% if @show && segment.own_times? %><span class="text-sm text-gray-600" data-segment-timed>Each act has a time</span><% end %>
-        <% if @change %>
-          <div class="ml-auto flex-none"><%= render "shared/action_menu", id: "segment-menu-#{segment.id}", title: segment_names[segment.id], label: "More for #{segment_names[segment.id]}", fixed: true, items: [
-                { text: @show ? "Change the name or hours" : "Change the name", data: { controller: "modal", action: "click->modal#open", modal_id: "segment-#{segment.id}" } },
-                ({ text: segment.own_times? ? "Don’t give each act a time" : "Give each act a time", path: "#{order_url_for(:segment, segment)}?#{{ segment: { own_times: segment.own_times? ? 0 : 1 } }.to_query}", method: :patch } if @show),
-                { text: "Remove this segment", path: order_url_for(:segment, segment), method: :delete } ] %></div>
+      <%# A segment's heading: its name, its hours, its own Add, and one dot
+          menu. Whether each act has a time is in the menu, and is said in
+          small words only when it does (no toggle on every heading). A row
+          dropped on the heading goes first in the segment. %>
+      <div data-drop-only data-segment="<%= segment.id %>" class="border border-gray-200 bg-gray-100 <%= rows.empty? ? 'rounded-xl overflow-hidden' : 'rounded-t-xl' %> <%= 'mt-3' unless segment == segments.first %>">
+        <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 px-3 py-2">
+          <h3 class="text-[15px] font-semibold text-gray-900"><%= segment_names[segment.id] %></h3>
+          <% if segment.hours %><span class="rounded-full bg-pink-50 px-2.5 py-0.5 text-[13px] font-medium text-pink-800 tabular-nums" data-segment-hours><%= segment.hours %></span><% end %>
+          <% if @show && segment.own_times? %><span class="text-sm text-gray-600" data-segment-timed>Each act has a time</span><% end %>
+          <% if @change %>
+            <% into = { role_editor_segment_param: segment.id } %>
+            <% posts = ->(url, verb) { { action: "click->role-editor#post", role_editor_url_param: url, role_editor_method_param: verb } } %>
+            <div class="ml-auto flex flex-none items-center gap-2">
+              <div data-segment-add><%= render "shared/action_menu", id: "add-to-segment-#{segment.id}", title: "Add to #{segment_names[segment.id]}", fixed: true, button: { text: "Add", icon: "plus", variant: "secondary", size: "small" }, items: [
+                    { text: "An act", data: { action: "click->role-editor#openAdd", role_editor_kind_param: "performing" }.merge(into) },
+                    { text: "A show role", data: { action: "click->role-editor#openAdd", role_editor_kind_param: "show_role" }.merge(into) },
+                    (@show ? { text: "A show", data: { controller: "modal", action: "click->role-editor#showInto click->modal#open", modal_id: "guest-show-sheet" }.merge(into) }
+                           : { text: "A show", data: posts.call("#{manage_casting_order_add_show_path(production)}?segment_id=#{segment.id}", "POST") }),
+                    { text: "An intermission", data: { action: "click->role-editor#addIntermission" }.merge(into) } ] %></div>
+              <%= render "shared/action_menu", id: "segment-menu-#{segment.id}", title: segment_names[segment.id], label: "More for #{segment_names[segment.id]}", fixed: true, items: [
+                    { text: @show ? "Change the name or hours" : "Change the name", data: { controller: "modal", action: "click->modal#open", modal_id: "segment-#{segment.id}" } },
+                    ({ text: segment.own_times? ? "Don’t give each act a time" : "Give each act a time", data: posts.call("#{order_url_for(:segment, segment)}?#{{ segment: { own_times: segment.own_times? ? 0 : 1 } }.to_query}", "PATCH") } if @show),
+                    { text: "Remove this segment", data: posts.call(order_url_for(:segment, segment), "DELETE") } ] %>
+            </div>
+          <% end %>
+        </div>
+        <% if rows.empty? %>
+          <p class="border-t border-gray-200 bg-white px-4.5 py-3 text-sm text-gray-600" data-segment-empty>Nothing is in <%= segment_names[segment.id] %> yet. Add to it here, or drag something onto it.</p>
         <% end %>
       </div>
-      <% if rows.empty? %>
-        <p class="border-t border-gray-200 px-4.5 py-3 text-sm text-gray-600" data-segment-empty>Nothing is in <%= segment_names[segment.id] %> yet. Move an act into it from the act’s menu, or add a new one.</p>
-        <% next %>
-      <% end %>
     <% end %>
-    <%# Its own list, so nothing is dragged between the show roles and the order. %>
-    <form data-controller="reorderable" data-reorderable-handle-value=".role-grip" data-action="submit->role-editor#reorder" class="border-t border-gray-200 sm:first-of-type:border-t-0">
-      <div data-reorderable-target="list" class="divide-y divide-gray-200">
         <% rows.each_with_index do |role, i| %>
           <% label = role_display_name(role, numbers, show: @show) %>
           <div data-position="<%= i %>" data-row-key="role-<%= role.id %>" data-role-id="<%= role.id %>" data-role-name="<%= role.name %>" data-url="<%= order_url_for(:update, role) %>"
-               class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 px-3 py-2 <%= 'bg-gray-50' if role.break? %>">
+               class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 px-3 py-2 <%= role.break? ? 'bg-gray-50' : ('bg-white' if segment) %> <%= 'border-x border-b border-gray-200' if segment %> <%= 'rounded-b-xl' if segment && role == rows.last %>">
             <%# A chosen show goes on at its own time, so it is never moved here. %>
             <% sorted = timed && role.guest_show? %>
             <% if @change %><span class="max-sm:hidden w-8 flex-none"><%= render "shared/row_grip", handle: "role-grip", name: label unless sorted %></span><% end %>
@@ -158,8 +185,8 @@
                 opens = { action: "click->role-editor#open", role_editor_url_param: order_url_for(:edit, role), role_editor_title_param: role.name }
                 items = [ { text: role.break? ? "Change the name" : "Who can fill it", data: opens } ]
                 items.unshift({ text: "Choose the show", path: manage_casting_show_order_path(production, @show, choose: role.id) }) if role.show_to_choose? && @show
-                items << { text: "Move up", data: { action: "reorderable#moveUp" } } unless i.zero? || sorted
-                items << { text: "Move down", data: { action: "reorderable#moveDown" } } unless i == rows.size - 1 || sorted
+                items << { text: "Move up", data: { action: "reorderable#moveUp" } } unless role == listed.first || sorted
+                items << { text: "Move down", data: { action: "reorderable#moveDown" } } unless role == listed.last || sorted
                 (segments - [ segment ]).each { |other| items << { text: "Move to #{segment_names[other.id]}", data: { action: "click->role-editor#moveTo", role_editor_segment_param: other.id } } } if segment || role.standing?
                 items << { text: "Cover the whole show", data: { action: "click->role-editor#moveTo", role_editor_segment_param: "" } } if segment && role.standing?
                 items << { text: "Add another like it", data: { action: "click->role-editor#addLike" } } if acts && !role.standing? && !role.break?
@@ -171,22 +198,32 @@
             <% end %>
           </div>
         <% end %>
+    <% if closes_list %>
       </div>
     </form>
+    <% end %>
   <% end %>
 
   <% if @change %>
-    <div class="border-t border-gray-200 px-3 py-3">
+    <div class="<%= segmented ? "mt-3 #{box} px-3 py-3" : 'border-t border-gray-200 px-3 py-3' %>" data-order-foot>
       <div class="flex flex-wrap items-center gap-2.5">
         <% if acts %>
           <%# One Add button, and a menu of what can be added (Tim, 2026-12-18). %>
           <% opens = ->(id) { { controller: "modal", action: "click->modal#open", modal_id: id } } %>
-          <div data-order-add><%= render "shared/action_menu", id: "add-to-order", title: "Add to the running order", fixed: true, button: { text: "Add", icon: "plus" }, items: [
-                { text: "An act", data: { action: "click->role-editor#openAdd", role_editor_kind_param: "performing" } },
-                { text: "A show role", data: { action: "click->role-editor#openAdd", role_editor_kind_param: "show_role" } },
-                (@show ? { text: "A show", data: opens.call("guest-show-sheet") } : { text: "A show", path: manage_casting_order_add_show_path(production), method: :post }),
-                { text: "An intermission", data: { action: "click->role-editor#addIntermission" } },
-                { text: "A segment", data: opens.call("add-segment") } ] %></div>
+          <% if segmented %>
+            <%# Each segment has its own Add. Here: what is in no segment, and another segment. %>
+            <span data-order-add class="contents">
+              <%= render "shared/button", text: "Add a show role", icon: "plus", variant: "secondary", size: "medium", type: :button, data: { action: "click->role-editor#openAdd", role_editor_kind_param: "show_role" } %>
+              <%= render "shared/button", text: "Add a segment", icon: "plus", variant: "secondary", size: "medium", type: :button, data: opens.call("add-segment") %>
+            </span>
+          <% else %>
+            <div data-order-add><%= render "shared/action_menu", id: "add-to-order", title: "Add to the running order", fixed: true, button: { text: "Add", icon: "plus" }, items: [
+                  { text: "An act", data: { action: "click->role-editor#openAdd", role_editor_kind_param: "performing" } },
+                  { text: "A show role", data: { action: "click->role-editor#openAdd", role_editor_kind_param: "show_role" } },
+                  (@show ? { text: "A show", data: opens.call("guest-show-sheet") } : { text: "A show", path: manage_casting_order_add_show_path(production), method: :post }),
+                  { text: "An intermission", data: { action: "click->role-editor#addIntermission" } },
+                  { text: "A segment", data: opens.call("add-segment") } ] %></div>
+          <% end %>
         <% else %>
           <%= render "shared/button", text: "Add a role", icon: "plus", variant: "primary", size: "medium", type: :button, data: { action: "click->role-editor#openAdd" } %>
           <%= render "shared/button", text: "Add a show", variant: "secondary", size: "medium", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "guest-show-sheet" } if @show %>

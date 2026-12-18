@@ -84,6 +84,44 @@ RSpec.describe "Running order segments", type: :request do
     expect(early.reload.own_times?).to be(false)
   end
 
+  # Tim, 2026-12-18: "If I have two segments, how do I add an item to each of
+  # the segments ... when I moved things from one segment to another, it kind
+  # of like messed up the ... numbering. It should honor its number."
+  it "adds into a segment from its own Add, and a moved row keeps its place in the numbering" do
+    early, late = split_the_date
+    get manage_casting_show_order_path(production, show)
+    adds = page.css("[data-segment='#{early.id}'] [data-segment-add] [role='menu'] [role='menuitem']").map { |item| item.text.squish }
+    expect(adds).to eq([ "An act", "A show role", "A show", "An intermission" ])
+    # In segments, the Add at the foot adds what is in none
+    # In segments, the box below them has two plain buttons, no menu, and Done editing on the right
+    expect(page.css("[data-order-foot] [data-order-add] button").map { |button| button.text.squish }).to eq([ "Add a show role", "Add a segment" ])
+    expect(page.at_css("[data-order-foot] [data-order-done]").text.squish).to eq("Done editing")
+    # Every segment is in one list, so a row can be dragged or moved across a heading
+    expect(page.css("[data-role-order] form [data-reorderable-target='list']").size).to eq(2)
+    expect(page.at_css("[data-segment='#{late.id}'][data-drop-only]")).to be_present
+
+    post manage_create_casting_show_role_path(production, show), params: { role: { name: "Intermission", category: "break", order_segment_id: early.id } }, xhr: true
+    expect(order_names(show)).to eq([ [ "Segment 1", %w[Magic Song Intermission] ], [ "Late", %w[Clown] ] ])
+
+    # "Move to" a later segment: first there. To an earlier one: last there.
+    patch manage_update_casting_show_role_path(production, show, act("Intermission")), params: { role: { order_segment_id: late.id } }, xhr: true
+    expect(order_names(show)).to eq([ [ "Segment 1", %w[Magic Song] ], [ "Late", %w[Intermission Clown] ] ])
+    patch manage_update_casting_show_role_path(production, show, act("Clown")), params: { role: { order_segment_id: early.id } }, xhr: true
+    expect(order_names(show)).to eq([ [ "Segment 1", %w[Magic Song Clown] ], [ "Late", %w[Intermission] ] ])
+
+    # A row dragged across a heading: the page sends the order and each row's segment
+    ids = %w[Host Magic Intermission Song Clown].map { |name| act(name).id }
+    segments = { act("Magic").id => early.id, act("Intermission").id => early.id, act("Song").id => late.id, act("Clown").id => late.id }
+    post manage_reorder_casting_show_roles_path(production, show), params: { role_ids: ids, segments: segments }, xhr: true
+    expect(order_names(show)).to eq([ [ "Segment 1", %w[Magic Intermission] ], [ "Late", %w[Song Clown] ] ])
+    expect(act("Host").order_segment_id).to be_nil
+
+    # A segment's menu answers the page's own script with the order drawn again
+    patch manage_casting_show_order_segment_path(production, show, late), params: { segment: { own_times: "1" } }, xhr: true
+    expect(response).to have_http_status(:ok)
+    expect(Nokogiri::HTML(response.body).at_css("[data-segment='#{late.id}'] [data-segment-timed]")).to be_present
+  end
+
   # Tim, 2026-12-18: "A show role should be default cover the entire show,
   # but you can select a segment to put it in."
   it "has a show role cover the whole show, or only the segment it is put in" do
@@ -172,7 +210,7 @@ RSpec.describe "Running order segments", type: :request do
 
     get manage_casting_order_path(production)
     card = page.at_css("[data-role-order]")
-    expect(card.css("[data-segment] > h3").map(&:text)).to eq([ "Segment 1", "Second half" ])
+    expect(card.css("[data-segment] > div > h3").map(&:text)).to eq([ "Segment 1", "Second half" ])
     expect(card.text).not_to include("Give each act a time")
     expect(card.css("[data-row-times]")).to be_empty
 

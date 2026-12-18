@@ -45,6 +45,14 @@ export default class extends Controller {
     setupList(list) {
         const items = list.querySelectorAll(":scope > [data-position]")
         items.forEach(item => this.setupItem(item))
+        // A heading in the list that rows can be dropped on, never dragged:
+        // what is dropped on it goes right after it (data-drop-only).
+        list.querySelectorAll(":scope > [data-drop-only]").forEach(item => {
+            item.addEventListener("dragover", (e) => this.dragOver(e, item))
+            item.addEventListener("dragenter", (e) => this.dragEnter(e, item))
+            item.addEventListener("dragleave", (e) => this.dragLeave(e, item))
+            item.addEventListener("drop", (e) => this.drop(e, item))
+        })
     }
 
     setupItem(item) {
@@ -103,7 +111,7 @@ export default class extends Controller {
         // Determine if we're above or below the center of the item
         const rect = item.getBoundingClientRect()
         const midY = rect.top + rect.height / 2
-        const isAbove = e.clientY < midY
+        const isAbove = !item.hasAttribute("data-drop-only") && e.clientY < midY
 
         // Remove previous indicators
         item.classList.remove("reorderable-drop-above", "reorderable-drop-below")
@@ -136,7 +144,7 @@ export default class extends Controller {
 
         const rect = item.getBoundingClientRect()
         const midY = rect.top + rect.height / 2
-        const insertBefore = e.clientY < midY
+        const insertBefore = !item.hasAttribute("data-drop-only") && e.clientY < midY
 
         const list = item.parentNode
         if (insertBefore) {

@@ -60,6 +60,7 @@ module Manage
     end
 
     def reorder
+      take_segments
       ids = Array(params[:role_ids]).map(&:to_i)
       ids.filter_map { |id| find_role(id) }.each_with_index { |role, index| role.update_columns(position: index) unless role.position == index }
       show_order
@@ -72,7 +73,10 @@ module Manage
       @role = new_role(name: Role::SHOW_SPOT_NAMES.values.first, category: Role::BREAK_CATEGORY, quantity: 1, show_spot: Role::SHOW_SPOT_NAMES.keys.first)
       return refuse unless @role.save
 
+      @role.update_columns(order_segment_id: segment_owner.order_segments.find_by(id: params[:segment_id])&.id) if params[:segment_id].present?
       put_in_order
+      return show_order if request.xhr?
+
       redirect_to order_path, notice: "There is a spot for a show. Each date chooses which show goes there.", status: :see_other
     end
 
@@ -100,6 +104,8 @@ module Manage
       segment.assign_attributes(segment_fields(given))
       segment.ends_minute = nil unless segment.starts_minute
       segment.save!
+      return show_order if request.xhr?
+
       notice = if given.key?(:own_times) && @show
         segment.own_times? ? "Each act in #{segment.label} has a time now. Enter them in the Starts column." : "Everyone in #{segment.label} is needed for the segment’s hours."
       else
@@ -125,11 +131,27 @@ module Manage
           into.destroy!
         end
       end
+      return show_order if request.xhr?
+
       redirect_to order_path, status: :see_other,
                   notice: (others.one? ? "#{name} was removed. The running order is one list again." : "#{name} was removed. Its acts are in #{into.label(others.index(into) + 1)}.")
     end
 
     private
+
+    # The order page sends, with a new order, the segment each row now stands
+    # under: a row dragged or moved across a heading changes segment.
+    def take_segments
+      given = params[:segments]
+      return if given.blank?
+
+      known = segment_owner.order_segments.pluck(:id)
+      given.to_unsafe_h.each do |role_id, segment_id|
+        next unless known.include?(segment_id.to_i) && (role = find_role(role_id.to_i))
+
+        role.update_columns(order_segment_id: segment_id.to_i) unless role.order_segment_id == segment_id.to_i
+      end
+    end
 
     def carry_to_uncast_dates
       return yield if @show
@@ -165,8 +187,20 @@ module Manage
       return role.order_segment = nil if wanted.blank? && role.standing?
       return unless wanted.present? && (segment = segment_owner.order_segments.find_by(id: wanted))
 
-      # Moved from another segment, it goes to the end of this one
-      role.position = ordered_roles.maximum(:position).to_i + 1 if role.persisted? && role.order_segment_id != segment.id
+      # Moved to a later segment it goes first there, and to an earlier one
+      # last, so it keeps its place in the numbering ("It should honor its
+      # number"). From no segment, it goes last.
+      if role.persisted? && role.order_segment_id != segment.id
+        places = segment_owner.order_segments.pluck(:id)
+        later = places.index(role.order_segment_id) && places.index(segment.id) > places.index(role.order_segment_id)
+        first = ordered_roles.where(order_segment_id: segment.id).minimum(:position)
+        if later && first
+          ordered_roles.where(order_segment_id: segment.id).update_all("position = position + 1")
+          role.position = first
+        else
+          role.position = ordered_roles.maximum(:position).to_i + 1
+        end
+      end
       role.order_segment = segment
     end
 

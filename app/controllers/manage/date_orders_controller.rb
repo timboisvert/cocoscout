@@ -61,7 +61,8 @@ module Manage
       # In segments, it joins the segment of the spot it was put after
       if @show.segmented?
         beside = at == -1 ? nil : (params[:after].to_s == "first" ? lineup.first : order[at - 1])
-        @role.update_columns(order_segment_id: (beside&.order_segment_id || (params[:after].to_s == "first" ? @show.order_segments.first : @show.order_segments.last).id))
+        chosen = @show.order_segments.find_by(id: params[:segment_id]) if params[:segment_id].present?
+        @role.update_columns(order_segment_id: (chosen&.id || beside&.order_segment_id || (params[:after].to_s == "first" ? @show.order_segments.first : @show.order_segments.last).id))
       end
       keep_time_order
       redirect_to order_path, status: :see_other,
@@ -72,6 +73,7 @@ module Manage
     # in, so two spots swapped swap their times. One that runs for a set
     # length keeps its length, and the spot after it starts when it ends.
     def reorder
+      take_segments
       SpotTimes.retime!(@show, Array(params[:role_ids]).map(&:to_i)) if @show.any_times?
       super
     end

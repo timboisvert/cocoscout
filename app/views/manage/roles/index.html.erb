@@ -42,6 +42,8 @@
             render("shared/button", text: slot ? "Use this show" : "Add it", variant: "primary", size: "medium", type: :submit, form_id: "guest-show-form") ])) } do %>
         <%= form_with url: manage_casting_show_order_add_show_path(@production, @show), method: :post, id: "guest-show-form", data: { turbo: false } do %>
           <% if slot %><%= hidden_field_tag :slot, slot.id %><% end %>
+          <%# The segment whose Add opened this (role_editor_controller#showInto) %>
+          <%= hidden_field_tag :segment_id, nil, id: "guest-show-segment" %>
           <% if choices.any? %>
             <fieldset>
               <legend class="text-sm font-semibold text-gray-900">Shows on during this <%= front_kind(@show) %></legend>
@@ -75,7 +77,9 @@
               </div>
               <p class="mt-1.5 text-sm text-gray-600">The time holds the spot until the show is chosen. A chosen show uses its own time.</p>
             </fieldset>
-            <% if spots.any? && (@show.segmented? || !@show.order_by_times?) %>
+            <% if @show.segmented? %>
+              <p class="mt-4 text-sm text-gray-700">It goes at the end of the segment, and you can move it from there.</p>
+            <% elsif spots.any? && !@show.order_by_times? %>
               <div class="mt-5">
                 <label for="guest-show-after" class="block text-sm font-semibold text-gray-900">Where it goes in the <%= acts ? "running order" : "roles" %></label>
                 <%= select_tag :after, options_for_select([ [ "First", "first" ] ] + spots.map { |spot| [ "After #{role_display_name(spot, lineup_numbers(@roles, show: @show), show: @show)}", spot.id ] }, spots.last.id),

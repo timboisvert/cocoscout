@@ -28,7 +28,18 @@ export default class extends Controller {
 
   leave(event) { event.currentTarget.blur() }
 
-  addIntermission() { this.send(this.createUrlValue, "POST", { "role[name]": "Intermission", "role[category]": "break" }) }
+  // From a segment's own Add, it goes into that segment.
+  addIntermission(event) {
+    const fields = { "role[name]": "Intermission", "role[category]": "break" }
+    if (event?.params?.segment) fields["role[order_segment_id]"] = event.params.segment
+    this.send(this.createUrlValue, "POST", fields)
+  }
+
+  // A menu item that changes the order with nothing to fill in: the answer is the order drawn again.
+  post(event) { this.send(event.params.url, event.params.method, {}) }
+
+  // The Add a show window, opened from a segment's Add.
+  showInto(event) { const field = document.getElementById("guest-show-segment"); if (field) field.value = event.params.segment || "" }
 
   addLike(event) {
     const fields = { like: this.row(event.currentTarget).dataset.roleId }
@@ -42,7 +53,13 @@ export default class extends Controller {
   reorder(event) {
     event.preventDefault()
     const body = new FormData()
-    this.orderTarget.querySelectorAll("[data-role-id]").forEach(row => body.append("role_ids[]", row.dataset.roleId))
+    // A row is in the segment whose heading it stands under.
+    let segment = null
+    this.orderTarget.querySelectorAll("[data-role-id], [data-segment][data-drop-only]").forEach(row => {
+      if (!row.dataset.roleId) return segment = row.dataset.segment
+      body.append("role_ids[]", row.dataset.roleId)
+      if (segment) body.append(`segments[${row.dataset.roleId}]`, segment)
+    })
     this.send(this.orderUrlValue, "POST", body)
   }
 
@@ -60,11 +77,14 @@ export default class extends Controller {
   // so the window opens on its details.
   async openAdd(event) {
     const kind = event?.params?.kind
+    const into = event?.params?.segment
     this.showStep("kind", "Add to the running order")
     document.getElementById("add-role-sheet").classList.remove("hidden")
     await this.loadAdd()
     if (this.addForm && !this.addStep("kind")) this.showStep("details", "Add a role")
     else if (kind) this.addWindowTarget.querySelector(`[data-role-editor-kind-param='${kind}']`)?.click()
+    const segment = document.getElementById("add_role_segment")
+    if (segment && into) segment.value = into
   }
 
   chooseKind({ params }) {
