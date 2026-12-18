@@ -87,7 +87,7 @@
               </div>
               <p class="mt-1.5 text-sm text-gray-600">The time holds the spot until the show is chosen. A chosen show uses its own time.</p>
             </fieldset>
-            <% if !@show.order_by_times? && spots.any? %>
+            <% if spots.any? && (@show.segmented? || !@show.order_by_times?) %>
               <div class="mt-5">
                 <label for="guest-show-after" class="block text-sm font-semibold text-gray-900">Where it goes in the <%= acts ? "running order" : "roles" %></label>
                 <%= select_tag :after, options_for_select([ [ "First", "first" ] ] + spots.map { |spot| [ "After #{role_display_name(spot, lineup_numbers(@roles, show: @show), show: @show)}", spot.id ] }, spots.last.id),

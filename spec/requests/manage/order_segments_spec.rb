@@ -1,0 +1,123 @@
+# frozen_string_literal: true
+
+require "rails_helper"
+
+# A running order in segments (Tim, 2026-12-18: "what I think we need are
+# segments ... people are there from eight to ten, and then other people are
+# there from 10 to 12"). The order is always numbered. A date's segment has
+# hours, and either everyone in it is needed for those hours or each act has
+# a time. A production's order has segments by name; a date copies them.
+RSpec.describe "Running order segments", type: :request do
+  let(:password) { "Password123!" }
+  let(:owner) { create(:user, password: password) }
+  let!(:org) { create(:organization, :pro, owner: owner) }
+  let!(:owner_role) { create(:organization_role, :manager, user: owner, organization: org) }
+  let(:production) { create(:production, organization: org, casting_mode: "act_based", casting_setup_completed: true) }
+  let!(:host) { create(:role, production: production, name: "Host", position: 0, standing: true) }
+  let!(:magic) { create(:role, production: production, name: "Magic", position: 1) }
+  let!(:song) { create(:role, production: production, name: "Song", position: 2) }
+  let!(:clown) { create(:role, production: production, name: "Clown", position: 3) }
+  let(:night) { 2.weeks.from_now.change(hour: 20, min: 0) }
+  let(:show) { create(:show, production: production, date_and_time: night, duration_minutes: 240) }
+  let(:other_production) { create(:production, organization: org, name: "What A Year!") }
+  let(:ada) { create(:person, name: "Ada Lark", user: create(:user)).tap { |p| org.people << p } }
+
+  before { post handle_signin_path, params: { email_address: owner.email_address, password: password } }
+
+  def page = Nokogiri::HTML(response.body)
+  def act(name) = show.reload.available_roles.find_by!(name: name)
+  def order_names(owner) = owner.reload.order_segments.map { |segment| [ segment.label, segment.roles.reorder(:position).map(&:name) ] }
+
+  def split_the_date
+    show
+    post manage_casting_show_order_segments_path(production, show), params: { segment: { name: "Late", starts_at: "22:00", ends_at: "00:00" } }
+    patch manage_update_casting_show_role_path(production, show, act("Clown")), params: { role: { order_segment_id: show.order_segments.last.id } }, xhr: true
+    show.reload.order_segments.to_a
+  end
+
+  it "shows no segment until a second is added, then splits the order in two" do
+    get manage_casting_show_order_path(production, show)
+    expect(page.css("[data-role-order] [data-segment]")).to be_empty
+    expect(page.at_css("[data-role-order]").text).to include("Add a segment")
+
+    early, late = split_the_date
+    # The first starts when the date does and ends when the second starts
+    expect([ early.hours, late.hours, early.own_times?, late.own_times? ]).to eq([ "8:00 to 10:00 PM", "10:00 PM to 12:00 AM", false, false ])
+    expect(order_names(show)).to eq([ [ "Segment 1", %w[Magic Song] ], [ "Late", %w[Clown] ] ])
+    expect(act("Host").order_segment_id).to be_nil # a show role is for the whole date
+
+    get manage_casting_show_order_path(production, show)
+    headings = page.css("[data-role-order] [data-segment]").map { |one| one.at_css("h3").text }
+    expect(headings).to eq([ "Segment 1", "Late" ])
+    # No toggle on a heading: the choice is in its menu
+    expect(page.at_css("[data-segment='#{late.id}']").text).to include("Give each act a time", "Change the name or hours", "Remove this segment")
+    expect(page.css("[data-segment-timed]")).to be_empty
+    # The numbers run on through the segments
+    numbers = page.css("[data-role-order] [data-role-id]").map { |row| [ row["data-role-name"], row.at_css("span.text-pink-600")&.text.to_s.strip ] }
+    expect(numbers).to eq([ [ "Host", "" ], [ "Magic", "1" ], [ "Song", "2" ], [ "Clown", "3" ] ])
+  end
+
+  it "tells everyone in a segment its hours, or each act its own time" do
+    early, late = split_the_date
+    create(:show_person_role_assignment, show: show, role: act("Magic"), assignable: ada)
+    create(:show_person_role_assignment, show: show, role: act("Clown"), assignable: ada)
+
+    night_of = SpotTimes.night(show.reload, ada)
+    expect(night_of.parts.map { |part| [ part[:role].name, part[:words], part[:shared] ] }).to eq([ [ "Magic", "8:00 to 10:00 PM", true ], [ "Clown", "10:00 PM to 12:00 AM", true ] ])
+
+    # Each act in Late has a time: only that segment gains time fields
+    patch manage_casting_show_order_segment_path(production, show, late), params: { segment: { own_times: "1" } }
+    patch manage_update_casting_show_role_path(production, show, act("Clown")), params: { role: { starts_at: "22:20" } }, xhr: true
+    get manage_casting_show_order_path(production, show)
+    expect(page.at_css("[data-segment='#{late.id}'] [data-segment-timed]").text).to eq("Each act has a time")
+    expect(page.css("[data-role-order] [data-row-times] input[type='time']").map { |field| field["aria-label"] }).to eq([ "Starts, Clown" ])
+
+    night_of = SpotTimes.night(show.reload, ada)
+    expect(night_of.parts.map { |part| [ part[:role].name, part[:words], part[:shared] ] }).to eq([ [ "Magic", "8:00 to 10:00 PM", true ], [ "Clown", "10:20 PM", false ] ])
+
+    get manage_casting_show_cast_path(production, show)
+    expect(page.css("[data-board-rows] [data-segment]").map { |one| one.text.squish }).to eq(
+      [ "Segment 1 8:00 to 10:00 PM Everyone is needed for these hours", "Late 10:00 PM to 12:00 AM Each act has a time" ]
+    )
+    expect(early.reload.own_times?).to be(false)
+  end
+
+  it "puts a show in a segment as a numbered spot, with the show's own time left alone" do
+    guest = create(:show, production: other_production, date_and_time: night.change(hour: 20, min: 30), duration_minutes: 30)
+    early, _late = split_the_date
+    post manage_casting_show_order_add_show_path(production, show), params: { guest_show_id: guest.id, after: act("Magic").id }
+
+    spot = show.reload.available_roles.find_by!(guest_show_id: guest.id)
+    expect(spot.order_segment_id).to eq(early.id)
+    expect(show.available_roles.reject(&:standing?).map(&:name)).to eq([ "Magic", spot.name, "Song", "Clown" ])
+    expect(Role.lineup_numbers_for(show.available_roles.to_a)[spot.id]).to eq(2)
+    expect(SpotTimes.words(spot)).to eq("8:30 to 9:00 PM")
+    expect(guest.reload.date_and_time).to eq(night.change(hour: 20, min: 30))
+  end
+
+  it "joins a removed segment's acts to the one before, and the last one left is no segment" do
+    _early, late = split_the_date
+    patch manage_casting_show_order_segment_path(production, show, show.order_segments.first), params: { segment: { own_times: "1" } }
+    delete manage_casting_show_order_segment_path(production, show, late)
+
+    expect(show.reload.order_segments).to be_empty
+    expect(show.order_by_times?).to be(true) # the segment that was left gave each act a time
+    expect(show.available_roles.map(&:name)).to eq(%w[Host Magic Song Clown])
+  end
+
+  it "lets a production's order have segments by name, which a new date copies" do
+    post manage_casting_order_segments_path(production), params: { segment: { name: "Second half", starts_at: "22:00" } }
+    patch manage_update_casting_role_path(production, clown), params: { role: { order_segment_id: production.order_segments.last.id } }, xhr: true
+    expect(order_names(production)).to eq([ [ "Segment 1", %w[Magic Song] ], [ "Second half", %w[Clown] ] ])
+    expect(production.order_segments.map(&:hours)).to eq([ nil, nil ]) # hours are a date's
+
+    get manage_casting_order_path(production)
+    card = page.at_css("[data-role-order]")
+    expect(card.css("[data-segment] > h3").map(&:text)).to eq([ "Segment 1", "Second half" ])
+    expect(card.text).not_to include("Give each act a time")
+    expect(card.css("[data-row-times]")).to be_empty
+
+    expect(order_names(show)).to eq([ [ "Segment 1", %w[Magic Song] ], [ "Second half", %w[Clown] ] ])
+    expect(show.order_segments.map(&:production_id)).to eq([ nil, nil ])
+  end
+end

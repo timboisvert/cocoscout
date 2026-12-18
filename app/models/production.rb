@@ -39,6 +39,9 @@ class Production < ApplicationRecord
   # production is deleted: a run cast points at its role.
   has_many :run_casts, dependent: :delete_all
   has_many :roles, -> { where(show_id: nil) }, dependent: :delete_all  # Production-level roles only
+  # The stretches of its own running order, by name (OrderSegment). A date copies them.
+  has_many :order_segments, dependent: :destroy
+  def segmented? = order_segments.any?
   has_many :all_roles, class_name: "Role", dependent: false  # All roles including show-specific
   has_many :show_person_role_assignments, through: :shows
   has_many :production_permissions, dependent: :delete_all

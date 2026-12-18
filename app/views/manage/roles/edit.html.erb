@@ -7,7 +7,7 @@
   <% if @role.guest_show? %>
     <p class="mt-4 text-[15px] text-gray-700"><%= guest_show_words(@role.guest_show) %>, on from <%= SpotTimes.words(@role) %>. Its time, its cast, and its pay are set on the show itself.</p>
   <% end %>
-  <% if @show&.order_by_times? && !@role.guest_show? && !@role.standing? %>
+  <% if @show && @role.timed?(show: @show) && !@role.guest_show? %>
     <% time = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" %>
     <fieldset class="mt-5" data-window-times>
       <legend class="block text-sm font-medium text-gray-700">When it goes on</legend>

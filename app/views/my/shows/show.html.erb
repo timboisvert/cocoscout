@@ -98,7 +98,7 @@
             <% nights.flat_map(&:parts).select { |part| part[:words] }.each do |part| %>
               <div class="flex items-start gap-2" data-my-time>
                 <span class="w-5 flex-shrink-0" aria-hidden="true"></span>
-                <span class="text-gray-900"><span class="font-medium"><%= part[:label] %></span>, about <%= part[:words] %></span>
+                <span class="text-gray-900"><span class="font-medium"><%= part[:label] %></span>, <%= part[:shared] ? "needed" : "about" %> <%= part[:words] %></span>
               </div>
             <% end %>
             <% if nights.empty? && @show.call_time_enabled? && @show.call_time.present? %>

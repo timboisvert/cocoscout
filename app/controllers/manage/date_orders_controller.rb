@@ -5,9 +5,9 @@ module Manage
   # production's (RolesController). A date that still uses the production's
   # gets a copy of it at the first change, with its cast kept.
   class DateOrdersController < Manage::RolesController
-    before_action :take_own_order, only: %i[create update destroy reorder add_show]
+    before_action :take_own_order, only: %i[create update destroy reorder add_show times add_segment update_segment remove_segment]
     # Linked dates that keep one cast take the change to the roles too.
-    after_action :reach_linked_dates, only: %i[create update destroy reorder reset add_show]
+    after_action :reach_linked_dates, only: %i[create update destroy reorder reset add_show times add_segment update_segment remove_segment]
     helper_method :guest_show_choices
 
     # A role can't hold fewer people than are cast in it.
@@ -58,6 +58,11 @@ module Manage
       else -1
       end
       order.insert(at, @role).each_with_index { |role, index| role.update_columns(position: index) }
+      # In segments, it joins the segment of the spot it was put after
+      if @show.segmented?
+        beside = at == -1 ? nil : (params[:after].to_s == "first" ? lineup.first : order[at - 1])
+        @role.update_columns(order_segment_id: (beside&.order_segment_id || (params[:after].to_s == "first" ? @show.order_segments.first : @show.order_segments.last).id))
+      end
       keep_time_order
       redirect_to order_path, status: :see_other,
                   notice: (guest ? "#{@role.name} is in this #{helpers.front_kind(@show)} at #{guest.date_and_time.strftime('%-l:%M %p')}." : "There is a spot for a show. Choose which show from its menu when you know.")
@@ -67,8 +72,16 @@ module Manage
     # in, so two spots swapped swap their times. One that runs for a set
     # length keeps its length, and the spot after it starts when it ends.
     def reorder
-      SpotTimes.retime!(@show, Array(params[:role_ids]).map(&:to_i)) if @show.order_by_times?
+      SpotTimes.retime!(@show, Array(params[:role_ids]).map(&:to_i)) if @show.any_times?
       super
+    end
+
+    # An order that is one stretch: each act has a time, or the acts are
+    # only numbered. A date in segments answers segment by segment.
+    def times
+      @show.update_columns(order_by_times: params[:own_times] == "1", updated_at: Time.current)
+      redirect_to order_path, status: :see_other,
+                  notice: (params[:own_times] == "1" ? "Each act has a time now. Enter them in the Starts column." : "The acts are numbered, with no times of their own.")
     end
 
     def reset
@@ -78,13 +91,28 @@ module Manage
 
     private
 
-    def keep_time_order = SpotTimes.sort!(@show)
+    # Segment by segment, and by time where each act has one.
+    def keep_order = SpotTimes.sort!(@show)
+    alias_method :keep_time_order, :keep_order
 
-    # An order that goes by times is drawn in the order of its times.
-    def show_order
-      keep_time_order
-      super
+    def segment_owner = @show
+
+    # A date's segment has hours, and its own answer about times. The first
+    # one starts when the date does and ends when the second starts.
+    def segment_fields(given, first: false, upto: nil)
+      if first
+        opening = @show.date_and_time
+        return { own_times: @show.order_by_times?, starts_minute: opening.hour * 60 + opening.min, ends_minute: upto }
+      end
+      fields = {}
+      fields[:starts_minute] = SpotTimes.minute(given[:starts_at]) if given.key?(:starts_at)
+      fields[:ends_minute] = SpotTimes.minute(given[:ends_at]) if given.key?(:ends_at)
+      fields[:own_times] = given[:own_times] == "1" if given.key?(:own_times)
+      fields
     end
+
+    # The last segment left is no segment: its answer about times is the date's again.
+    def one_stretch_again(last) = @show.update_columns(order_by_times: last.own_times?, updated_at: Time.current)
 
     def reach_linked_dates
       LinkedCastSync.new(@show.reload).push! if response.successful? || response.redirect?
@@ -133,11 +161,14 @@ module Manage
       when :edit then manage_edit_casting_show_role_path(@production, @show, role)
       when :update then manage_update_casting_show_role_path(@production, @show, role)
       when :destroy then manage_destroy_casting_show_role_path(@production, @show, role)
+      when :segments then manage_casting_show_order_segments_path(@production, @show)
+      when :segment then manage_casting_show_order_segment_path(@production, @show, role)
       end
     end
 
     # The same act twice is usually the same person, so it can bring its cast.
     def added_like(source)
+      @role.update_columns(order_segment_id: source.order_segment_id) if source.order_segment_id
       return unless params[:with_cast]
 
       @show.show_person_role_assignments.where(role: source).order(:position).each do |cast|
@@ -147,7 +178,6 @@ module Manage
     end
 
     def load_order
-      keep_time_order
       super
       @saved_lineups = []
       @cast_names = @show.show_person_role_assignments.includes(:assignable).group_by(&:role_id).transform_values { |cast| cast.map { |one| one.assignable&.name || one.guest_name } }

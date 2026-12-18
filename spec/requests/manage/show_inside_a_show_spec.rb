@@ -64,7 +64,7 @@ RSpec.describe "A show inside a show, and times", type: :request do
     expect(show.reload.available_roles.first.guest_show_id).to eq(guest.id)
 
     # By times, the order sorts itself: 7:45, the 8:15 show, 9:00
-    patch manage_update_casting_settings_path(production), params: { production: { order_by_times: "1" } }
+    patch manage_casting_show_order_times_path(production, show), params: { own_times: "1" }
     get manage_casting_show_order_path(production, show)
     expect(show.reload.available_roles.map(&:name)).to eq([ "Magic", guest.display_name.presence || "What A Year!", "Clown" ])
 
@@ -100,22 +100,28 @@ RSpec.describe "A show inside a show, and times", type: :request do
     expect([ spot.reload.guest_show_id, spot.show_to_choose?, spot.name, spot.starts_minute ]).to eq([ guest.id, false, guest.display_name.presence || "What A Year!", nil ])
   end
 
-  it "has the two casting settings, and a date can have its own" do
+  # Tim, 2026-12-18: "there won't be a choice on the Casting settings anymore
+  # for timed or in order ... get rid of the setting for call times. Put
+  # that at the individual level on the show."
+  it "has no setting for times or call times: both are chosen on the date itself" do
     get manage_casting_settings_path(production)
-    expect(page.at_css("[data-settings-card='order-times']").text.squish).to include("Running order", "In order", "By times")
-    expect(page.at_css("[data-settings-card='call-times']").text.squish).to include("Everyone has the show’s call time", "Each person has their own call time")
-
-    patch manage_update_casting_settings_path(production), params: { production: { own_call_times: "1" } }
-    expect(show.reload.own_call_times?).to be(true)
-    patch manage_casting_show_settings_path(production, show), params: { show: { own_call_setting: "1", own_call_times: "0" } }
-    expect(show.reload.own_call_times?).to be(false)
-    patch manage_casting_show_settings_path(production, show), params: { show: { own_call_setting: "0" } }
-    expect(show.reload.own_call_times?).to be(true)
-
-    patch manage_casting_show_settings_path(production, show), params: { show: { own_order_times: "1", order_by_times: "1" } }
-    expect([ show.reload.order_by_times?, production.reload.order_by_times? ]).to eq([ true, false ])
+    expect(page.css("[data-settings-card='order-times'], [data-settings-card='call-times']")).to be_empty
     get manage_casting_show_settings_path(production, show)
-    expect(page.css("[data-settings-card='order-times'], [data-settings-card='call-times']").size).to eq(2)
+    expect(page.css("[data-settings-card='order-times'], [data-settings-card='call-times']")).to be_empty
+
+    # Anyone cast can be given a call time, with nothing enabled first
+    create(:show_person_role_assignment, show: show, role: act("Magic"), assignable: ada)
+    get manage_casting_show_cast_path(production, show)
+    expect(page.at_css("[data-spot][data-person-id='#{ada.id}']").text).to include("Set call time")
+
+    # Whether each act has a time is in the running order's own menu
+    get manage_casting_show_order_path(production, show)
+    expect(page.at_css("[data-order-menu]").text).to include("Give each act a time")
+    patch manage_casting_show_order_times_path(production, show), params: { own_times: "1" }
+    expect([ show.reload.order_by_times?, production.reload.order_by_times? ]).to eq([ true, false ])
+    get manage_casting_show_order_path(production, show)
+    expect(page.at_css("[data-order-menu]").text).to include("Don’t give each act a time")
+    expect(page.css("[data-role-order] [data-row-times] input[type='time']")).not_to be_empty
   end
 
   it "swaps the times of two spots that are swapped, and keeps a spot's length" do

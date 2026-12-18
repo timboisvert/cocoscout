@@ -74,6 +74,9 @@ class RunningOrderReset
       end
 
       @show.custom_roles.destroy_all
+      # The production's segments come back with its order, without hours or times
+      @show.order_segments.destroy_all
+      @show.update_columns(order_by_times: false)
       own = @show.act_based? || @production.act_based?
       copied_from = own ? @show.copy_roles_from_production! : default_roles.index_by(&:id)
       @show.update_columns(use_custom_roles: own, updated_at: Time.current)

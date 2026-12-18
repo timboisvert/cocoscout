@@ -62,7 +62,68 @@ module Manage
       show_order
     end
 
+    # A second stretch of the order (OrderSegment). The first time, what is
+    # there becomes the first segment. A production's segments have names
+    # only; a date's have hours too (Manage::DateOrdersController).
+    def add_segment
+      given = params.fetch(:segment, {})
+      owner = segment_owner
+      fields = segment_fields(given)
+      owner.transaction do
+        if owner.order_segments.none?
+          first = owner.order_segments.create!({ position: 0 }.merge(segment_fields(given, first: true, upto: fields[:starts_minute])))
+          ordered_roles.lineup.update_all(order_segment_id: first.id)
+        end
+        owner.order_segments.create!({ position: owner.order_segments.maximum(:position).to_i + 1, name: given[:name].to_s.strip.presence }.merge(fields))
+      end
+      redirect_to order_path, notice: "The segment was added. Move acts into it from their menus, or add new ones.", status: :see_other
+    end
+
+    def update_segment
+      segment = segment_owner.order_segments.find(params.expect(:segment_id))
+      given = params.fetch(:segment, {})
+      segment.name = given[:name].to_s.strip.presence if given.key?(:name)
+      segment.assign_attributes(segment_fields(given))
+      segment.ends_minute = nil unless segment.starts_minute
+      segment.save!
+      notice = if given.key?(:own_times) && @show
+        segment.own_times? ? "Each act in #{segment.label} has a time now. Enter them in the Starts column." : "Everyone in #{segment.label} is needed for the segment’s hours."
+      else
+        "#{segment.label} was changed."
+      end
+      redirect_to order_path, status: :see_other, notice: notice
+    end
+
+    # Its acts join the segment before it (the one after, for the first).
+    # The last one left is no segment at all: the order is one list again.
+    def remove_segment
+      segments = segment_owner.order_segments.to_a
+      segment = segments.find { |one| one.id == params.expect(:segment_id).to_i } or raise ActiveRecord::RecordNotFound
+      at = segments.index(segment)
+      name = segment.label(at + 1)
+      others = segments - [ segment ]
+      into = at.zero? ? others.first : segments[at - 1]
+      segment_owner.transaction do
+        segment.roles.update_all(order_segment_id: into.id)
+        segment.destroy!
+        if others.one?
+          one_stretch_again(into)
+          into.destroy!
+        end
+      end
+      redirect_to order_path, status: :see_other,
+                  notice: (others.one? ? "#{name} was removed. The running order is one list again." : "#{name} was removed. Its acts are in #{into.label(others.index(into) + 1)}.")
+    end
+
     private
+
+    # Whose segments these are, and what one holds: a production's has a name only.
+    def segment_owner = @production
+    def segment_fields(_given, first: false, upto: nil) = {}
+    def one_stretch_again(_last) = nil
+
+    # Show roles first, then the acts segment by segment.
+    def keep_order = OrderSegment.arrange!(ordered_roles.reload, @production.order_segments.reload.to_a)
 
     # When the spot goes on, as the window's two time fields give it
     # (SpotTimes). What isn't sent stays as it is.
@@ -74,6 +135,13 @@ module Manage
       role.ends_minute = (role.ends_minute + role.starts_minute - was) % 1440 if !sent.key?(:ends_at) && was && role.starts_minute && role.ends_minute
       role.ends_minute = SpotTimes.minute(sent[:ends_at]) if sent.key?(:ends_at)
       role.ends_minute = nil unless role.starts_minute
+      # The segment it is put in or moved to
+      wanted = sent[:order_segment_id]
+      return unless wanted.present? && !role.standing? && (segment = segment_owner.order_segments.find_by(id: wanted))
+
+      # Moved from another segment, it goes to the end of this one
+      role.position = ordered_roles.maximum(:position).to_i + 1 if role.persisted? && role.order_segment_id != segment.id
+      role.order_segment = segment
     end
 
     # What this edits: the production's own order, unless a date's
@@ -83,7 +151,7 @@ module Manage
     def find_role(id) = @production.roles.find(id)
     def order_acts? = @production.act_based?
     def order_path = manage_casting_order_path(@production)
-    def added_like(_source) = nil
+    def added_like(source) = (@role.update_columns(order_segment_id: source.order_segment_id) if source.order_segment_id)
 
     # Where each change goes: :new, :create, :reorder, :edit, :update, :destroy
     def order_url_for(what, role = nil)
@@ -94,6 +162,8 @@ module Manage
       when :edit then manage_edit_casting_role_path(@production, role)
       when :update then manage_update_casting_role_path(@production, role)
       when :destroy then manage_destroy_casting_role_path(@production, role)
+      when :segments then manage_casting_order_segments_path(@production)
+      when :segment then manage_casting_order_segment_path(@production, role)
       end
     end
 
@@ -121,6 +191,7 @@ module Manage
     end
 
     def load_order
+      keep_order
       @change = helpers.current_user_can_manage?(@production)
       @roles = ordered_roles.reload.includes(:role_eligibilities, role_casting_labels: :casting_label).to_a
       chosen = Person.where(id: @roles.select(&:restricted?).flat_map(&:fill_person_ids)).pluck(:id, :name).to_h

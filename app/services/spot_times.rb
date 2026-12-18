@@ -33,21 +33,36 @@ module SpotTimes
     moment < start - 6.hours ? moment + 1.day : moment
   end
 
+  # When a spot is needed, as minutes of the day: [from, upto]. Its own
+  # time where each act has one; otherwise its segment's hours, which
+  # everyone in the segment shares. A spot kept for a show holds the time
+  # it was given. nil for a spot with no time at all.
+  def span(role)
+    # A time entered before a date said either way (its answer is nil) still counts.
+    unsaid = role.order_segment_id.nil? && role.show && role.show[:order_by_times].nil?
+    return [ role.starts_minute, role.ends_minute ] if role.starts_minute && (role.show_spot? || role.timed? || unsaid)
+
+    segment = role.order_segment
+    [ segment.starts_minute, segment.ends_minute ] if segment&.starts_minute && !segment.own_times? && !role.standing?
+  end
+
   # "8:15 to 8:45 PM", "8:15 PM", or nil. A spot that holds a show reads
-  # that show's own times.
+  # that show's own times: its place in this order never changes them.
   def words(role)
     if role.guest_show
       from = role.guest_show.date_and_time
       upto = role.guest_show.ends_at
       return [ from.strftime("%-l:%M %p"), (upto.strftime("%-l:%M %p") if upto && upto > from) ].compact.join(" to ").sub(/ (AM|PM) to (.+ \1)\z/, ' to \2')
     end
-    return nil unless role.starts_minute
+    from, upto = span(role)
+    return nil unless from
 
-    [ clock(role.starts_minute), clock(role.ends_minute) ].compact.join(" to ").sub(/ (AM|PM) to (.+ \1)\z/, ' to \2')
+    [ clock(from), clock(upto) ].compact.join(" to ").sub(/ (AM|PM) to (.+ \1)\z/, ' to \2')
   end
 
   # One person's night on one date: each thing they are cast in with its
-  # time, their call, and the hours they are needed between.
+  # time, their call, and the hours they are needed between. A part is
+  # shared when its time is its segment's hours, not the act's own.
   Night = Struct.new(:parts, :call, :own_call, :from, :upto, keyword_init: true) do
     def timed? = parts.any? { |part| part[:words] } || own_call
   end
@@ -55,23 +70,30 @@ module SpotTimes
   def night(show, person, roles: nil)
     roles ||= show.show_person_role_assignments.where(assignable_type: "Person", assignable_id: person.id).includes(:role).filter_map(&:role).uniq
     labels = ActAssignmentLabeler.labels(roles, show: show)
-    parts = roles.reject(&:break?).zip(labels).sort_by { |role, _| [ role.starts_minute ? 0 : 1, at(show, role.starts_minute) || show.date_and_time, role.position ] }
-                 .map { |role, label| { role: role, label: label, words: words(role) } }
+    spans = roles.to_h { |role| [ role, span(role) || [] ] }
+    parts = roles.reject(&:break?).zip(labels).sort_by { |role, _| [ spans[role][0] ? 0 : 1, at(show, spans[role][0]) || show.date_and_time, role.position ] }
+                 .map { |role, label| { role: role, label: label, words: words(role), shared: (spans[role][0].present? && !role.show_spot? && role.order_segment.present? && !role.order_segment.own_times?) } }
     own = (CastCallTime.find_by(show_id: show.id, person_id: person.id)&.minute if show.own_call_times?)
     call = own ? at(show, own) : (show.call_time if show.respond_to?(:call_time_enabled) && show.call_time_enabled)
-    starts = roles.filter_map { |role| at(show, role.starts_minute) }
-    ends = roles.filter_map { |role| at(show, role.ends_minute || role.starts_minute) }
-    whole = roles.any? && roles.all?(&:starts_minute)
+    starts = roles.filter_map { |role| at(show, spans[role][0]) }
+    ends = roles.filter_map { |role| at(show, spans[role][1] || spans[role][0]) }
+    whole = roles.any? && roles.all? { |role| spans[role][0] }
     Night.new(parts: parts, call: call, own_call: own.present?,
-              from: (whole ? [ call, starts.min ].compact.min : nil), upto: (whole && roles.all?(&:ends_minute) ? ends.max : nil))
+              from: (whole ? [ call, starts.min ].compact.min : nil), upto: (whole && roles.all? { |role| spans[role][1] } ? ends.max : nil))
   end
 
-  # The spots of a date that goes by times, put in a new order: each takes
+  # The spots that have times of their own, put in a new order: each takes
   # the start of the place it lands in. A spot with a length keeps it, and
   # the next one starts no earlier than it ends. A chosen show keeps its own
-  # time and its place; show roles have no times.
+  # time and its place; show roles have no times. A date in segments is
+  # re-timed one segment at a time, since nothing moves between them here.
   def self.retime!(show, ids)
     lineup = show.available_roles.reload.to_a.reject { |role| role.standing? || role.guest_show_id }
+    groups = show.segmented? ? lineup.group_by(&:order_segment_id).values.select { |roles| roles.first.timed? } : (show.order_by_times? ? [ lineup ] : [])
+    groups.each { |roles| retime_group!(show, roles, ids) }
+  end
+
+  def self.retime_group!(show, lineup, ids)
     places = lineup.map(&:starts_minute)
     moved = ids.filter_map { |id| lineup.find { |role| role.id == id } }
     return unless moved.size == lineup.size && places.compact.any?
@@ -92,15 +114,32 @@ module SpotTimes
     end
   end
 
-  # A date that goes by times keeps its spots in the order of their times:
-  # earliest first, the ones with no time after them, show roles untouched.
-  # Only a date with an order of its own has times.
+  # Keeps a date's own order in its places: show roles, then the acts
+  # segment by segment. Where each act has a time, the earliest is first and
+  # the ones with no time follow; where none does, they stay as they were
+  # put. An act in no segment on a date that has them joins the last.
   def self.sort!(show)
-    return unless show.order_by_times? && show.custom_roles.exists?
+    return unless show.custom_roles.exists?
+
+    segments = show.order_segments.reload.to_a
+    return unless segments.any? || show.order_by_times?
 
     standing, lineup = show.available_roles.reload.to_a.partition(&:standing?)
-    timed, untimed = lineup.partition { |role| role.guest_show_id || role.starts_minute }
-    timed = timed.sort_by { |role| [ role.guest_show ? role.guest_show.date_and_time : at(show, role.starts_minute), role.position ] }
-    (standing + timed + untimed).each_with_index { |role, index| role.update_columns(position: index) unless role.position == index }
+    by_time = ->(roles) {
+      timed, untimed = roles.partition { |role| role.guest_show_id || role.starts_minute }
+      timed.sort_by { |role| [ role.guest_show ? role.guest_show.date_and_time : at(show, role.starts_minute), role.position ] } + untimed
+    }
+    ordered = if segments.any?
+      known = segments.map(&:id)
+      stray = lineup.reject { |role| known.include?(role.order_segment_id) }
+      stray.each { |role| role.update_columns(order_segment_id: segments.last.id) }
+      segments.flat_map do |segment|
+        rows = lineup.select { |role| role.order_segment_id == segment.id }
+        segment.own_times? ? by_time.call(rows) : rows
+      end
+    else
+      by_time.call(lineup)
+    end
+    (standing + ordered).each_with_index { |role, index| role.update_columns(position: index) unless role.position == index }
   end
 end

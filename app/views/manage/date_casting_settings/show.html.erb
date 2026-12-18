@@ -77,44 +77,4 @@
       </div>
     </div>
   <% end %>
-<% if @show.act_based? %>
-  <%= form_with url: save, method: :patch, data: { turbo_action: "replace" } do %>
-    <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-controller="fieldset-toggle" data-settings-card="order-times">
-      <%= render "manage/ticketing/own_switch", title: "Running order", what: "running order setting", follows: @production.name,
-            settings_path: manage_casting_settings_path(@production),
-            intro: "Whether the acts go in order, or each has a time.",
-            only: "this date", name: "show[own_order_times]", id: "show_own_order_times", checked: !@show[:order_by_times].nil? %>
-      <div class="px-6 py-5">
-        <fieldset <%= "disabled" unless !@show[:order_by_times].nil? %> data-fieldset-toggle-target="fields" class="grid grid-cols-1 lg:grid-cols-2 gap-3 disabled:opacity-50">
-          <%= render "manage/casting_settings/choice", name: "show[order_by_times]", value: "0", checked: !@show.order_by_times?,
-                title: "In order", help: "Acts are numbered 1, 2, 3 in the order you put them." %>
-          <%= render "manage/casting_settings/choice", name: "show[order_by_times]", value: "1", checked: @show.order_by_times?,
-                title: "By times", help: "Each act has the time it goes on, and the running order sorts by those times. Whoever is cast sees their time." %>
-        </fieldset>
-      </div>
-      <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
-        <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
-      </div>
-    </div>
-  <% end %>
-<% end %>
-  <%= form_with url: save, method: :patch, data: { turbo_action: "replace" } do %>
-    <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-controller="fieldset-toggle" data-settings-card="call-times">
-      <%= render "manage/ticketing/own_switch", title: "Call times", what: "call time setting", follows: @production.name,
-            settings_path: manage_casting_settings_path(@production),
-            intro: "When the people you cast need to be there.",
-            only: "this date", name: "show[own_call_setting]", id: "show_own_call_setting", checked: !@show[:own_call_times].nil? %>
-      <div class="px-6 py-5">
-        <fieldset <%= "disabled" unless !@show[:own_call_times].nil? %> data-fieldset-toggle-target="fields" class="grid grid-cols-1 lg:grid-cols-2 gap-3 disabled:opacity-50">
-          <%= render "manage/casting_settings/choice", name: "show[own_call_times]", value: "0", checked: !@show.own_call_times?,
-                title: "Everyone has the show’s call time", help: "One call time for the whole cast, set on the show." %>
-          <%= render "manage/casting_settings/choice", name: "show[own_call_times]", value: "1", checked: @show.own_call_times?,
-                title: "Each person has their own call time", help: "Set a call for anyone on the cast page: the earliest they are needed, whatever they are in. Anyone without one has the show’s." %>
-        </fieldset>
-      </div>
-      <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
-        <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
-      </div>
-    </div>
-  <% end %>
 <% end %>

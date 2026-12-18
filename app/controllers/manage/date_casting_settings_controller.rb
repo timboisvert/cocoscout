@@ -17,8 +17,7 @@ module Manage
 
     # One card at a time: each sends only its own fields.
     def update
-      given = params.fetch(:show, {}).permit(:casting_enabled, :own_casting_source, :casting_source, :own_casting_mode, :casting_mode, :sync_linked_casting,
-                                                  :own_order_times, :order_by_times, :own_call_setting, :own_call_times)
+      given = params.fetch(:show, {}).permit(:casting_enabled, :own_casting_source, :casting_source, :own_casting_mode, :casting_mode, :sync_linked_casting)
       attrs = {}
       attrs[:casting_enabled] = given[:casting_enabled] == "1" if given.key?(:casting_enabled)
       if given.key?(:own_casting_source)
@@ -30,10 +29,8 @@ module Manage
         attrs[:casting_mode] = own ? given[:casting_mode] : nil
       end
 
-      # In order or by times, and whose call time: this date's own answer, or
-      # nil for the production's.
-      attrs[:order_by_times] = (given[:own_order_times] == "1" ? given[:order_by_times] == "1" : nil) if given.key?(:own_order_times)
-      attrs[:own_call_times] = (given[:own_call_setting] == "1" ? given[:own_call_times] == "1" : nil) if given.key?(:own_call_setting)
+      # Whether each act has a time is chosen on the running order itself,
+      # and a person's call time on the cast page.
 
       # This date's own answer about keeping one cast with its linked dates
       attrs[:sync_linked_casting] = given[:sync_linked_casting] == "1" if given.key?(:sync_linked_casting)

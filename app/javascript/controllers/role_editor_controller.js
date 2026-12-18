@@ -35,6 +35,8 @@ export default class extends Controller {
     if (event.params.cast) fields.with_cast = "1"
     this.send(this.createUrlValue, "POST", fields)
   }
+  // An act moved to another segment of the order: it goes to that segment's end.
+  moveTo(event) { this.send(this.rowUrl(event.currentTarget), "PATCH", { "role[order_segment_id]": event.params.segment }) }
   changeKind(event) { this.send(this.rowUrl(event.currentTarget), "PATCH", { "role[category]": event.params.kind }) }
 
   reorder(event) {

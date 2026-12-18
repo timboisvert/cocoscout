@@ -128,7 +128,7 @@ module Manage
     end
 
     def casting_settings_params
-      permitted = params.require(:production).permit(:casting_source, :casting_mode, :cast_for, :default_signup_based_casting, :default_attendance_enabled, :sync_linked_casting, :order_by_times, :own_call_times)
+      permitted = params.require(:production).permit(:casting_source, :casting_mode, :cast_for, :default_signup_based_casting, :default_attendance_enabled, :sync_linked_casting)
       # An unknown mode would raise out of the enum; drop it instead.
       if permitted.key?(:casting_mode) && !Production.casting_modes.key?(permitted[:casting_mode].to_s)
         permitted.delete(:casting_mode)

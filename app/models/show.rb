@@ -55,6 +55,8 @@ class Show < ApplicationRecord
 
   # Show-specific roles (roles where show_id = this show's id)
   has_many :custom_roles, -> { where.not(show_id: nil) }, class_name: "Role", dependent: :destroy
+  # The stretches of this date's running order, when it has more than one (OrderSegment).
+  has_many :order_segments, dependent: :destroy
 
   include HasWideImage
 
@@ -168,16 +170,25 @@ class Show < ApplicationRecord
         .where(date_and_time: (from - 30.minutes)..upto).where.not(id: [ id, *placed ]).includes(:production, space_rental: :contract).order(:date_and_time).to_a
   end
 
-  # A running order goes in order, or by times: this date's own answer, or
-  # the production's. Only a date cast by acts has a running order.
+  # Whether each act has a time of its own, on a date whose order is one
+  # stretch. A date in segments answers segment by segment
+  # (OrderSegment#own_times?, Role#timed?). Only a date cast by acts has a
+  # running order.
   def order_by_times?
-    act_based? && (self[:order_by_times].nil? ? production.order_by_times? : self[:order_by_times])
+    act_based? && self[:order_by_times] == true
   end
 
-  # Everyone has the show's call time, or each person has their own.
-  def own_call_times?
-    self[:own_call_times].nil? ? production.own_call_times? : self[:own_call_times]
-  end
+  def segmented? = order_segments.any?
+
+  # Whether any act on this date has a time of its own.
+  def any_times? = act_based? && (segmented? ? order_segments.any?(&:own_times?) : order_by_times?)
+
+  # Anyone cast can be given a call time of their own on the cast page;
+  # whoever has none has the show's. It was a setting of the production and
+  # the date until Tim took it out (2026-12-18: "get rid of the setting for
+  # call times. Put that at the individual level on the show"). The two
+  # own_call_times columns stay, unread.
+  def own_call_times? = true
 
   def act_based?
     effective_casting_mode == "act_based"
@@ -1043,6 +1054,8 @@ class Show < ApplicationRecord
       CastingModeConverter.mergeable_runs(source_roles) # drops breaks
     end
 
+    # The production's segments come along by name; their hours are set here.
+    segments = act_based? ? production.order_segments.to_h { |from| [ from.id, order_segments.create!(position: from.position, name: from.name) ] } : {}
     taken_names = Set.new
     copied_from = {}
     runs.each_with_index do |run, index|
@@ -1056,7 +1069,8 @@ class Show < ApplicationRecord
         category: role.category,
         # A show role stays a show role on an act-based night; a role-based
         # night has no lineup for it to sit outside of, so the flag drops.
-        standing: act_based? && role.standing?
+        standing: act_based? && role.standing?,
+        order_segment: (segments[role.order_segment_id] unless role.standing?)
       )
 
       new_role.fill_like(role)

@@ -658,7 +658,7 @@ module Manage
       # Their own times on each date, when the spots or their call have one
       shows_list = shows.map do |s|
         night = notification_type == :cast ? SpotTimes.night(s, person, roles: assignments.select { |a| a[:show] == s }.filter_map { |a| a[:role] }.uniq) : nil
-        own = night&.timed? ? " " + [ night.parts.filter_map { |part| "#{part[:label]} at about #{part[:words]}" if part[:words] }.to_sentence.presence,
+        own = night&.timed? ? " " + [ night.parts.filter_map { |part| "#{part[:label]}#{part[:shared] ? ', needed' : ' at about'} #{part[:words]}" if part[:words] }.to_sentence.presence,
                                       ("Your call is #{night.call.strftime('%-l:%M %p')}" if night.call) ].compact.join(". ") + "." : ""
         "<li>#{s.date_and_time.strftime('%A, %B %-d at %-l:%M %p')}: #{ERB::Util.h(s.display_name)}.#{ERB::Util.h(own)}</li>"
       end.join("\n")

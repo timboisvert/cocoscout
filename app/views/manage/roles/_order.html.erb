@@ -6,19 +6,38 @@
   standing, lineup = acts ? @roles.partition(&:standing?) : [ [], @roles ]
   numbers = acts ? Role.lineup_numbers_for(@roles) : {}
   how_many = !acts || standing.any?
-  # A date's order is numbered, or it goes by times: the times take the
-  # numbers' place and the spots sort by when they start.
-  timed = @show&.order_by_times? || false
+  # A date's order is always numbered. It can be in segments (OrderSegment),
+  # each with its own hours; and in a segment, or in an order that is one
+  # stretch, each act can have a time of its own. Show roles are in no
+  # segment. The production's own order has segments too, by name only:
+  # hours and times are a date's.
+  segments = acts ? (@show || production).order_segments.to_a : []
+  segmented = segments.any?
+  one_timed = !segmented && (@show&.order_by_times? || false)
+  groups = []
+  groups << [ nil, standing ] if standing.any?
+  if segmented
+    segments.each_with_index { |segment, i| groups << [ segment, lineup.select { |role| role.order_segment_id == segment.id || (i == segments.size - 1 && !segments.map(&:id).include?(role.order_segment_id)) } ] }
+  elsif lineup.any?
+    groups << [ nil, lineup ]
+  end
+  segment_names = segments.each_with_index.to_h { |segment, i| [ segment.id, segment.label(i + 1) ] }
+  sheet_field = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
   lead = "w-[6.25rem] sm:w-[11rem] flex-none"
   field = "rounded-lg border border-gray-300 bg-white px-3 py-2 text-[15px] text-gray-900 shadow-xs focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
 %>
 <section class="rounded-xl border border-gray-200 bg-white" data-role-order>
   <div class="px-4.5 py-4">
-    <% if @show && @change && !@show.running_order_matches_default? %>
-      <%# Rarely wanted: going back to the production's. %>
+    <% if @show && @change %>
+      <%# Rarely wanted: a time for each act (one stretch; a segment has its
+          own choice), and going back to the production's. %>
+      <%
+        order_items = []
+        order_items << { text: one_timed ? "Don’t give each act a time" : "Give each act a time", path: manage_casting_show_order_times_path(production, @show, own_times: one_timed ? 0 : 1), method: :patch } if acts && !segmented && lineup.any?
+        order_items << { text: "Use the production’s #{acts ? 'running order' : 'roles'} again", data: { controller: "modal", action: "click->modal#open", modal_id: "reset-order" } } unless @show.running_order_matches_default?
+      %>
       <div class="float-right ml-3" data-order-menu>
-        <%= render "shared/action_menu", id: "order-of-#{@show.id}", title: acts ? "Running order" : "Roles", label: "More for this #{acts ? 'running order' : 'list of roles'}", items: [
-              { text: "Use the production’s #{acts ? 'running order' : 'roles'} again", data: { controller: "modal", action: "click->modal#open", modal_id: "reset-order" } } ] %>
+        <%= render "shared/action_menu", id: "order-of-#{@show.id}", title: acts ? "Running order" : "Roles", label: "More for this #{acts ? 'running order' : 'list of roles'}", items: order_items %>
       </div>
     <% end %>
     <h2 class="text-lg font-semibold text-gray-900"><%= @show ? "Only for #{@show.date_and_time.strftime('%A, %B %-d')}" : "Every date starts from this" %></h2>
@@ -28,17 +47,38 @@
     <p class="mt-2 text-[15px] text-red-700 empty:hidden" data-role-editor-target="failed" role="alert"></p>
   </div>
 
-  <% if @roles.any? %>
+  <% if @roles.any? && (!segmented || standing.any?) %>
     <div class="max-sm:hidden flex items-center gap-2.5 border-y border-gray-200 bg-gray-50 px-3 py-2 text-[13px] font-medium text-gray-600">
       <% if @change %><span class="w-8 flex-none"></span><% end %>
-      <% if timed %><span class="w-[11rem] flex-none">Starts</span><% elsif acts %><span class="w-6 flex-none"></span><% end %>
+      <% if acts %><span class="w-6 flex-none"></span><% end %>
+      <% if one_timed && standing.empty? %><span class="w-[11rem] flex-none">Starts</span><% end %>
       <span class="w-80 flex-none">Name</span>
       <% if how_many %><span class="w-20 flex-none">How many</span><% end %>
     </div>
   <% end %>
 
-  <% [ standing, lineup ].each do |rows| %>
-    <% next if rows.empty? %>
+  <% groups.each do |segment, rows| %>
+    <% timed = segment ? segment.own_times? : (one_timed && rows.none?(&:standing?)) %>
+    <% if segment %>
+      <%# A segment's heading: its name, its hours, and one dot menu. Whether
+          each act has a time is in the menu, and is said in small words
+          only when it does (Tim, 2026-12-18: no toggle on every heading). %>
+      <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-gray-200 bg-gray-100 px-3 py-2" data-segment="<%= segment.id %>">
+        <h3 class="text-[15px] font-semibold text-gray-900"><%= segment_names[segment.id] %></h3>
+        <% if segment.hours %><span class="rounded-full bg-pink-50 px-2.5 py-0.5 text-[13px] font-medium text-pink-800 tabular-nums" data-segment-hours><%= segment.hours %></span><% end %>
+        <% if @show && segment.own_times? %><span class="text-sm text-gray-600" data-segment-timed>Each act has a time</span><% end %>
+        <% if @change %>
+          <div class="ml-auto flex-none"><%= render "shared/action_menu", id: "segment-menu-#{segment.id}", title: segment_names[segment.id], label: "More for #{segment_names[segment.id]}", fixed: true, items: [
+                { text: @show ? "Change the name or hours" : "Change the name", data: { controller: "modal", action: "click->modal#open", modal_id: "segment-#{segment.id}" } },
+                ({ text: segment.own_times? ? "Don’t give each act a time" : "Give each act a time", path: "#{order_url_for(:segment, segment)}?#{{ segment: { own_times: segment.own_times? ? 0 : 1 } }.to_query}", method: :patch } if @show),
+                { text: "Remove this segment", path: order_url_for(:segment, segment), method: :delete } ] %></div>
+        <% end %>
+      </div>
+      <% if rows.empty? %>
+        <p class="border-t border-gray-200 px-4.5 py-3 text-sm text-gray-600" data-segment-empty>Nothing is in <%= segment_names[segment.id] %> yet. Move an act into it from the act’s menu, or add a new one.</p>
+        <% next %>
+      <% end %>
+    <% end %>
     <%# Its own list, so nothing is dragged between the show roles and the order. %>
     <form data-controller="reorderable" data-reorderable-handle-value=".role-grip" data-action="submit->role-editor#reorder" class="border-t border-gray-200 sm:first-of-type:border-t-0">
       <div data-reorderable-target="list" class="divide-y divide-gray-200">
@@ -49,7 +89,7 @@
             <%# A chosen show goes on at its own time, so it is never moved here. %>
             <% sorted = timed && role.guest_show? %>
             <% if @change %><span class="max-sm:hidden w-8 flex-none"><%= render "shared/row_grip", handle: "role-grip", name: label unless sorted %></span><% end %>
-            <% unless timed %><% if acts %><span class="w-6 flex-none text-center text-[15px] font-bold text-pink-600 tabular-nums"><%= numbers[role.id] %></span><% end %><% end %>
+            <% if acts %><span class="w-6 flex-none text-center text-[15px] font-bold text-pink-600 tabular-nums"><%= numbers[role.id] %></span><% end %>
             <%
               # One small start time on the row. How long it runs is optional,
               # and is set in the spot's window.
@@ -114,6 +154,7 @@
                 items.unshift({ text: "Choose the show", path: manage_casting_show_order_path(production, @show, choose: role.id) }) if role.show_to_choose?
                 items << { text: "Move up", data: { action: "reorderable#moveUp" } } unless i.zero? || sorted
                 items << { text: "Move down", data: { action: "reorderable#moveDown" } } unless i == rows.size - 1 || sorted
+                (segments - [ segment ]).each { |other| items << { text: "Move to #{segment_names[other.id]}", data: { action: "click->role-editor#moveTo", role_editor_segment_param: other.id } } } if segment
                 items << { text: "Add another like it", data: { action: "click->role-editor#addLike" } } if acts && !role.standing? && !role.break?
                 items << { text: "Add another with the same cast", data: { action: "click->role-editor#addLike", role_editor_cast_param: "1" } } if acts && !role.standing? && !role.break? && @cast_names&.key?(role.id)
                 items << { text: role.standing? ? "Make it an act" : "Make it a show role", data: { action: "click->role-editor#changeKind", role_editor_kind_param: role.standing? ? "performing" : "show_role" } } if acts && !role.break?
@@ -133,6 +174,7 @@
         <%= render "shared/button", text: acts ? "Add an act or show role" : "Add a role", icon: "plus", variant: "primary", size: "medium", type: :button, data: { action: "click->role-editor#openAdd" } %>
         <%= render "shared/button", text: "Add an intermission", variant: "secondary", size: "medium", type: :button, data: { action: "click->role-editor#addIntermission" } if acts %>
         <%= render "shared/button", text: "Add a show", variant: "secondary", size: "medium", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "guest-show-sheet" } if @show %>
+        <%= render "shared/button", text: "Add a segment", variant: "secondary", size: "medium", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "add-segment" } if acts %>
         <%# Back to the cast page, without hunting for the breadcrumb. %>
         <% if @show %><span class="sm:ml-auto" data-order-done><%= link_to manage_casting_show_cast_path(production, @show) do %><%= render "shared/button", text: "Done editing", variant: "secondary", size: "medium" %><% end %></span><% end %>
       </div>
@@ -146,6 +188,33 @@
       <%= render "shared/confirm_modal", id: "delete-role-#{role.id}", title: "Delete #{role_display_name(role, numbers)}?",
             message: @show ? date_role_delete_words(role, @cast_names[role.id]) : role_delete_words(role, production, @cast_counts[role.id].to_i), confirm_text: "Delete",
             url: order_url_for(:destroy, role), method: :delete, form_data: { turbo_action: "replace" } %>
+    <% end %>
+    <% if acts %>
+      <%# A segment's window: its name, and on a date its hours. The same fields add one. %>
+      <% windows = segments.map { |segment| [ "segment-#{segment.id}", segment_names[segment.id], order_url_for(:segment, segment), :patch, segment ] } %>
+      <% windows << [ "add-segment", "Add a segment", order_url_for(:segments), :post, nil ] %>
+      <% windows.each do |id, title, url, verb, segment| %>
+        <%= render layout: "shared/sheet", locals: { id: id, title: title, footer: safe_join([
+              render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }),
+              render("shared/button", text: segment ? "Save" : "Add it", variant: "primary", size: "medium", type: :submit, form_id: "#{id}-form") ]) } do %>
+          <%= form_with url: url, method: verb, id: "#{id}-form", data: { turbo: false } do %>
+            <% unless segment || segmented %>
+              <p class="mb-4 text-[15px] text-gray-700">The running order becomes two segments. Everything in it now is the first, and this is the second.</p>
+            <% end %>
+            <label for="<%= id %>-name" class="block text-sm font-medium text-gray-700 mb-1.5">Name</label>
+            <%= text_field_tag "segment[name]", segment&.name, id: "#{id}-name", maxlength: 60, autocomplete: "off", placeholder: "Late show", class: sheet_field %>
+            <% if @show %>
+            <div class="mt-4 flex flex-wrap items-end gap-3">
+              <div class="w-40"><label for="<%= id %>-starts" class="block text-sm font-medium text-gray-700 mb-1.5">Starts</label><%= time_field_tag "segment[starts_at]", SpotTimes.field(segment&.starts_minute), id: "#{id}-starts", class: sheet_field %></div>
+              <div class="w-40"><label for="<%= id %>-ends" class="block text-sm font-medium text-gray-700 mb-1.5">Ends</label><%= time_field_tag "segment[ends_at]", SpotTimes.field(segment&.ends_minute), id: "#{id}-ends", class: sheet_field %></div>
+            </div>
+            <p class="mt-2 text-sm text-gray-600">Everyone cast in the segment is needed for these hours, unless each act in it has a time of its own. A show in it keeps the times set on the show.</p>
+            <% else %>
+              <p class="mt-2 text-sm text-gray-600">Each date starts with these segments. A segment’s hours, and the acts’ times, are set on the date.</p>
+            <% end %>
+          <% end %>
+        <% end %>
+      <% end %>
     <% end %>
   <% end %>
 </section>

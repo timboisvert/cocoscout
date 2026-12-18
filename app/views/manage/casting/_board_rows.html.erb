@@ -7,15 +7,18 @@
   viewing = @board == :look
   numbers = lineup_numbers(@roles, show: @show)
   standing, lineup = acts ? @roles.partition(&:standing?) : [ [], @roles ]
-  # A date that goes by times shows each spot's time where its number was
-  timed = @show.order_by_times?
+  # The order is always numbered. Where each act has a time (the whole
+  # order, or one segment of it), the time stands with the name.
+  segments = acts ? (@show.use_custom_roles? ? @show : @production).order_segments.to_a : []
+  segment_names = segments.each_with_index.to_h { |segment, i| [ segment.id, segment.label(i + 1) ] }
+  in_segment = nil
   # Down the left of every row: the time or the number, then the name
   lead = "w-6 flex-none text-center text-[15px] font-bold text-pink-600 tabular-nums"
   named = "block min-w-0 text-sm text-gray-600 lg:w-52 lg:flex-none lg:text-[15px] lg:font-semibold lg:text-gray-900"
   # By times, the time stands where the number was: over the name on a
   # computer, before it on a phone.
   small_time = ->(role) {
-    words = (SpotTimes.words(role) if timed)
+    words = (SpotTimes.words(role) if role.timed?(show: @show))
     words ? safe_join([ tag.span(words, class: "max-lg:hidden block text-sm font-bold text-pink-600 tabular-nums", data: { spot_time: true }), tag.span("#{words} · ", class: "lg:hidden tabular-nums") ]) : "".html_safe
   }
   fades = "transition-opacity group-data-[choosing]/board:not-data-[chosen]:not-hover:not-focus-within:opacity-50"
@@ -33,13 +36,22 @@
   <% end %>
   <% calls = @show.own_call_times? ? CastCallTime.where(show_id: @show.id).pluck(:person_id, :minute).to_h : {} %>
   <% (standing + lineup).each do |role| %>
+    <% timed = role.timed?(show: @show) %>
+    <% if segments.any? && !role.standing? && role.order_segment_id != in_segment && (segment = segments.find { |one| one.id == role.order_segment_id }) %>
+      <% in_segment = segment.id %>
+      <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-gray-200 bg-gray-100 px-3.5 py-2 <%= fades %>" data-segment="<%= segment.id %>">
+        <h3 class="text-[15px] font-semibold text-gray-900"><%= segment_names[segment.id] %></h3>
+        <% if segment.hours %><span class="rounded-full bg-pink-50 px-2.5 py-0.5 text-[13px] font-medium text-pink-800 tabular-nums"><%= segment.hours %></span><% end %>
+        <span class="text-sm text-gray-600"><%= segment.own_times? ? "Each act has a time" : ("Everyone is needed for these hours" if segment.hours) %></span>
+      </div>
+    <% end %>
     <% if role.show_spot? %>
       <%# A show in this spot: read from that show, never cast here. Or a
           spot kept for a show nobody has chosen yet. %>
       <% guest = role.guest_show %>
       <% theirs = guest ? guest.show_person_role_assignments.includes(:assignable).filter_map { |one| one.assignable&.name || one.guest_name }.uniq : [] %>
       <div class="relative flex items-center gap-3 border-b border-gray-200 last:border-b-0 py-2.5 pl-3.5 pr-3 data-[chosen]:bg-pink-50 data-[chosen]:shadow-[inset_0_0_0_2px_var(--color-pink-500)] <%= fades %>" data-role-heading="<%= role.id %>" data-label="<%= role.name %>" data-guest-show="<%= guest&.id || 'to-choose' %>">
-        <% if acts && !timed %><span class="w-6 flex-none" aria-hidden="true"></span><% end %>
+        <% if acts %><span class="<%= lead %>"><%= numbers[role.id] %></span><% end %>
         <div class="min-w-0 flex-1 lg:flex lg:items-center lg:gap-2.5">
           <span class="<%= named %>"><%= small_time.call(role) %><%= role.name %><% if !timed && SpotTimes.words(role) %><span class="lg:block lg:text-sm lg:font-normal lg:text-gray-600 tabular-nums"><span class="lg:hidden"> · </span><%= SpotTimes.words(role) %></span><% end %></span>
           <span class="block min-w-0 flex-1 text-[15px] text-gray-700">
@@ -62,7 +74,7 @@
     <% end %>
     <% if role.break? %>
       <div class="flex items-center gap-3 border-b border-gray-200 last:border-b-0 bg-gray-50 py-2.5 pl-3.5 pr-3 text-sm font-medium text-gray-600 <%= fades %>" data-role-break>
-        <% if acts && !timed %><span class="w-6 flex-none" aria-hidden="true"></span><% end %>
+        <% if acts %><span class="w-6 flex-none" aria-hidden="true"></span><% end %>
         <span><%= small_time.call(role) %><%= role.name %></span>
       </div>
       <% next %>
@@ -105,7 +117,7 @@
       %>
       <div data-spot <%= "data-role-heading=#{role.id}" if spot == 1 %> data-role-id="<%= role.id %>" data-label="<%= label %>" data-assignment-id="<%= cast&.id %>" data-name="<%= name %>" data-person-id="<%= person&.id %>"
            class="group/spot relative flex items-center gap-3 border-b border-gray-200 last:border-b-0 py-2.5 pl-3.5 pr-3 data-[chosen]:bg-pink-50 data-[chosen]:shadow-[inset_0_0_0_2px_var(--color-pink-500)] <%= fades %>">
-        <% if acts && !timed %><span class="<%= lead %>"><%= numbers[role.id] if spot == 1 %></span><% end %>
+        <% if acts %><span class="<%= lead %>"><%= numbers[role.id] if spot == 1 %></span><% end %>
         <div class="relative min-w-0 flex-1 max-lg:grid max-lg:grid-cols-[1fr_auto] max-lg:items-center max-lg:gap-x-3 lg:flex lg:items-center lg:gap-2.5">
           <%# The act's or role's name down the left, once for its first spot. %>
           <span class="<%= named %> <%= 'lg:invisible' if spot > 1 %>">

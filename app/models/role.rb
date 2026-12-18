@@ -23,6 +23,8 @@ class Role < ApplicationRecord
   # kept as a break, so everything that leaves a break out of casting leaves
   # it out too, and its people and pay stay with the show it points at.
   belongs_to :guest_show, class_name: "Show", optional: true
+  # The stretch of the date's order it is in, on a date that has more than one.
+  belongs_to :order_segment, optional: true
 
   has_many :show_person_role_assignments, dependent: :destroy
   has_many :run_casts, dependent: :destroy
@@ -97,6 +99,15 @@ class Role < ApplicationRecord
   SHOW_SPOT_NAMES = { "later" => "Show" }.freeze
   def show_spot? = guest_show? || self[:show_spot].present?
   def show_to_choose? = self[:show_spot].present? && !guest_show?
+
+  # Whether this spot has a time of its own: its segment's answer, or the
+  # date's when the order is one stretch. Show roles never do.
+  def timed?(show: nil)
+    return false if standing?
+    return order_segment.own_times? if order_segment
+
+    (show || self.show)&.order_by_times? || false
+  end
 
   # An intermission, as opposed to a spot that holds a show.
   def intermission? = break? && !show_spot?
@@ -213,11 +224,13 @@ class Role < ApplicationRecord
     self.class.lineup_numbers_for(siblings.to_a)[id]
   end
 
-  # { role_id => number } for a lineup; breaks and standing roles are omitted
-  # (neither is numbered — only acts have a place in the running order).
+  # { role_id => number } for a lineup; intermissions and standing roles are
+  # omitted (neither is numbered). An act has a place in the running order,
+  # and so does a spot that holds a show (Tim, 2026-12-18: "they just fit in
+  # the order and we can move them around").
   def self.lineup_numbers_for(roles)
     numbers = {}
-    roles.to_a.reject { |r| r.break? || r.standing? }.each_with_index { |r, i| numbers[r.id] = i + 1 }
+    roles.to_a.reject { |r| r.intermission? || r.standing? }.each_with_index { |r, i| numbers[r.id] = i + 1 }
     numbers
   end
 
@@ -229,7 +242,7 @@ class Role < ApplicationRecord
     return name unless act?(show: show)
     return name if break?
     # A date that goes by times names a spot by its time, never its number
-    return (starts_minute ? "#{SpotTimes.clock(starts_minute)} · #{name}" : name) if show&.order_by_times?
+    return (starts_minute ? "#{SpotTimes.clock(starts_minute)} · #{name}" : name) if show && timed?(show: show)
 
     n = number || lineup_number(show: show)
     n ? "Act #{n} · #{name}" : name

@@ -85,17 +85,34 @@ class LinkedCastSync
     (minute + ((target.date_and_time - @show.date_and_time) / 60).round) % 1440
   end
 
+  # The target's segments become this date's, place by place, with their
+  # hours moved as the acts' times are: { this date's segment id => the target's }.
+  def match_segments(target)
+    target.update_columns(order_by_times: @show[:order_by_times]) unless target[:order_by_times] == @show[:order_by_times]
+    mine = @show.order_segments.reload.to_a
+    theirs = target.order_segments.reload.to_a
+    theirs.drop(mine.size).each(&:destroy!)
+    mine.each_with_index.to_h do |from, index|
+      segment = theirs[index] || target.order_segments.new
+      segment.update!(position: from.position, name: from.name, own_times: from.own_times,
+                      starts_minute: later(from.starts_minute, target), ends_minute: later(from.ends_minute, target))
+      [ from.id, segment ]
+    end
+  end
+
   def match_roles(target, source_roles)
     return if !@show.use_custom_roles? && !target.use_custom_roles?
 
     target.update!(use_custom_roles: true)
+    segments = match_segments(target)
     existing = Role.match_keys_for(target.custom_roles.reload)
     source = Role.match_keys_for(source_roles)
     existing.each { |key, role| role.destroy! unless source.key?(key) }
     source.each do |key, from|
       role = existing[key] || target.custom_roles.new(name: from.name, production: target.production)
       role.assign_attributes(position: from.position, quantity: from.quantity, category: from.category, standing: from.standing,
-                             starts_minute: later(from.starts_minute, target), ends_minute: later(from.ends_minute, target))
+                             starts_minute: later(from.starts_minute, target), ends_minute: later(from.ends_minute, target),
+                             order_segment: segments[from.order_segment_id])
       # A spot kept for a show stays one. The show itself only goes along
       # when it is on during the linked date too; otherwise the linked date
       # keeps the show it has, or the spot waits for one.

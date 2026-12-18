@@ -54,46 +54,6 @@
     <% end %>
   </div>
 <% end %>
-<% if @production.act_based? %>
-  <%= form_with url: manage_update_casting_settings_path(@production), method: :patch, local: true, data: { turbo_action: "replace" } do %>
-    <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="order-times">
-      <div class="px-6 py-4 border-b border-gray-200">
-        <h2 class="text-lg font-semibold text-gray-900">Running order</h2>
-        <p class="text-sm text-gray-600 mt-1">Whether the acts go in order, or each has a time.</p>
-      </div>
-      <div class="px-6 py-5">
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
-          <%= render "manage/casting_settings/choice", name: "production[order_by_times]", value: "0", checked: !@production.order_by_times?,
-                title: "In order", help: "Acts are numbered 1, 2, 3 in the order you put them." %>
-          <%= render "manage/casting_settings/choice", name: "production[order_by_times]", value: "1", checked: @production.order_by_times?,
-                title: "By times", help: "Each act has the time it goes on, and the running order sorts by those times. Whoever is cast sees their time." %>
-        </div>
-      </div>
-      <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
-        <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
-      </div>
-    </div>
-  <% end %>
-<% end %>
-  <%= form_with url: manage_update_casting_settings_path(@production), method: :patch, local: true, data: { turbo_action: "replace" } do %>
-    <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="call-times">
-      <div class="px-6 py-4 border-b border-gray-200">
-        <h2 class="text-lg font-semibold text-gray-900">Call times</h2>
-        <p class="text-sm text-gray-600 mt-1">When the people you cast need to be there.</p>
-      </div>
-      <div class="px-6 py-5">
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
-          <%= render "manage/casting_settings/choice", name: "production[own_call_times]", value: "0", checked: !@production.own_call_times?,
-                title: "Everyone has the show’s call time", help: "One call time for the whole cast, set on the show." %>
-          <%= render "manage/casting_settings/choice", name: "production[own_call_times]", value: "1", checked: @production.own_call_times?,
-                title: "Each person has their own call time", help: "Set a call for anyone on the cast page: the earliest they are needed, whatever they are in. Anyone without one has the show’s." %>
-        </div>
-      </div>
-      <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
-        <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
-      </div>
-    </div>
-  <% end %>
 <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="linked">
   <div class="px-6 py-4 border-b border-gray-200">
     <h2 class="text-lg font-semibold text-gray-900">Linked dates</h2>

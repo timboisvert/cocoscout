@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_18_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_18_110000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -2802,6 +2802,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_100000) do
     t.index ["user_id"], name: "index_oauth_grants_on_user_id"
   end
 
+  create_table "order_segments", force: :cascade do |t|
+    t.datetime "created_at", null: false
+    t.integer "ends_minute"
+    t.string "name"
+    t.boolean "own_times", default: false, null: false
+    t.integer "position", default: 0, null: false
+    t.bigint "production_id"
+    t.bigint "show_id"
+    t.integer "starts_minute"
+    t.datetime "updated_at", null: false
+    t.index ["production_id"], name: "index_order_segments_on_production_id"
+    t.index ["show_id"], name: "index_order_segments_on_show_id"
+  end
+
   create_table "org_cash_entries", force: :cascade do |t|
     t.bigint "organization_id", null: false
     t.string "entry_type", null: false
@@ -3995,6 +4009,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_100000) do
   create_table "roles", force: :cascade do |t|
     t.string "name"
     t.datetime "created_at", null: false
+    t.bigint "order_segment_id"
     t.datetime "updated_at", null: false
     t.bigint "production_id", null: false
     t.integer "position"
@@ -4012,6 +4027,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_100000) do
     t.string "show_spot"
     t.index ["category"], name: "index_roles_on_category"
     t.index ["guest_show_id"], name: "index_roles_on_guest_show_id"
+    t.index ["order_segment_id"], name: "index_roles_on_order_segment_id"
     t.index ["production_id", "show_id", "name"], name: "index_roles_on_production_show_name"
     t.index ["show_id"], name: "index_roles_on_show_id"
   end
@@ -7360,6 +7376,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_100000) do
   add_foreign_key "oauth_grants", "oauth_clients"
   add_foreign_key "oauth_grants", "organizations"
   add_foreign_key "oauth_grants", "users"
+  add_foreign_key "order_segments", "productions", on_delete: :cascade
+  add_foreign_key "order_segments", "shows", on_delete: :cascade
   add_foreign_key "org_cash_entries", "organizations"
   add_foreign_key "org_payouts", "course_offerings"
   add_foreign_key "org_payouts", "organizations"
@@ -7467,6 +7485,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_100000) do
   add_foreign_key "role_vacancy_invitations", "role_vacancies"
   add_foreign_key "role_vacancy_shows", "role_vacancies"
   add_foreign_key "role_vacancy_shows", "shows"
+  add_foreign_key "roles", "order_segments", on_delete: :nullify
   add_foreign_key "roles", "productions"
   add_foreign_key "roles", "shows", on_delete: :cascade
   add_foreign_key "roles", "shows", column: "guest_show_id", on_delete: :nullify
