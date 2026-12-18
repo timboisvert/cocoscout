@@ -72,7 +72,7 @@
             <% end %>
             <% if role.show_spot? %>
               <span class="min-w-0 flex-1 text-[15px] font-medium text-gray-900" data-guest-show="<%= role.guest_show_id || 'to-choose' %>"><%= role.name %><% if !timed && SpotTimes.words(role) %> <span class="font-normal text-gray-600">· <%= SpotTimes.words(role) %></span><% end %></span>
-              <span class="min-w-0 truncate rounded-full <%= role.guest_show? ? 'bg-pink-50 text-pink-800' : 'bg-amber-50 text-amber-800' %> px-2.5 py-0.5 text-[13px] font-medium"><%= role.guest_show? ? (role.guest_show.space_rental_id ? "Contracted show" : "Existing show") : "Show to be chosen" %></span>
+              <span class="min-w-0 truncate rounded-full empty:hidden <%= role.guest_show? ? 'bg-pink-50 text-pink-800' : 'bg-amber-50 text-amber-800' %> px-2.5 py-0.5 text-[13px] font-medium"><%= role.guest_show? ? (role.guest_show.space_rental_id ? "Contracted show" : "Existing show") : ("Show to be chosen" unless role.name == Role::SHOW_SPOT_NAMES["later"]) %></span>
             <% elsif role.break? %>
               <span class="min-w-0 flex-1 sm:w-80 sm:flex-none truncate text-sm font-medium text-gray-600"><%= role.name %></span>
             <% else %>

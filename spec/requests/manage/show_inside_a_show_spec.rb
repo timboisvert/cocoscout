@@ -79,8 +79,8 @@ RSpec.describe "A show inside a show, and times", type: :request do
   end
 
   it "keeps a spot for a show not chosen yet, and takes the show later" do
-    post manage_casting_show_order_add_show_path(production, show), params: { guest_show_id: "contract", starts_at: "20:15", ends_at: "20:45" }
-    spot = show.reload.available_roles.find_by!(name: "Contracted show")
+    post manage_casting_show_order_add_show_path(production, show), params: { guest_show_id: "later", starts_at: "20:15", ends_at: "20:45" }
+    spot = show.reload.available_roles.find_by!(name: "Show to be chosen")
     expect([ spot.show_to_choose?, spot.break?, SpotTimes.words(spot) ]).to eq([ true, true, "8:15 to 8:45 PM" ])
 
     get manage_casting_show_cast_path(production, show)

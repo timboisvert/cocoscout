@@ -93,8 +93,8 @@ class Role < ApplicationRecord
   def guest_show? = guest_show_id.present?
 
   # A spot kept for a show: one that is chosen, or one still to be chosen
-  # ("contract" or "production" says which kind is coming).
-  SHOW_SPOT_NAMES = { "contract" => "Contracted show", "production" => "Show from a production" }.freeze
+  # ("later"). Which show, contracted or a production's, is decided then.
+  SHOW_SPOT_NAMES = { "later" => "Show to be chosen" }.freeze
   def show_spot? = guest_show? || self[:show_spot].present?
   def show_to_choose? = self[:show_spot].present? && !guest_show?
 

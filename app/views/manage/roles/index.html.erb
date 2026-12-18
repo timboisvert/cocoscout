@@ -74,14 +74,12 @@
           <% end %>
           <% unless slot %>
             <fieldset class="mt-5" data-show-to-choose>
-              <legend class="text-sm font-semibold text-gray-900"><%= choices.any? ? "Or keep" : "Keep" %> a spot for a show you choose later</legend>
-              <div class="mt-2 rounded-xl border border-gray-200 divide-y divide-gray-200">
-                <% [ [ "contract", "A contracted show", "Someone else's show, on a contract with you." ], [ "production", "A show from a production", "One of your own productions' shows." ] ].each do |value, title, help| %>
-                  <label class="flex cursor-pointer items-start gap-3 px-4 py-3 hover:bg-gray-50">
-                    <%= radio_button_tag :guest_show_id, value, false, required: true, class: "mt-1 h-4 w-4 border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500" %>
-                    <span class="min-w-0 flex-1"><span class="block text-[15px] font-medium text-gray-900"><%= title %></span><span class="block text-sm text-gray-600"><%= help %></span></span>
-                  </label>
-                <% end %>
+              <legend class="text-sm font-semibold text-gray-900"><%= choices.any? ? "Or keep" : "Keep" %> the spot for now</legend>
+              <div class="mt-2 rounded-xl border border-gray-200">
+                <label class="flex cursor-pointer items-start gap-3 px-4 py-3 hover:bg-gray-50">
+                  <%= radio_button_tag :guest_show_id, "later", choices.empty?, required: true, class: "mt-1 h-4 w-4 border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500" %>
+                  <span class="min-w-0 flex-1"><span class="block text-[15px] font-medium text-gray-900">A show I will choose later</span><span class="block text-sm text-gray-600">When you choose, you see every contracted show and every show of your productions that is on then.</span></span>
+                </label>
               </div>
               <div class="mt-3 flex flex-wrap items-end gap-3">
                 <div class="w-40"><label for="guest_starts_at" class="block text-sm text-gray-600 mb-1">From about</label><%= time_field_tag :starts_at, nil, id: "guest_starts_at", class: "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" %></div>
