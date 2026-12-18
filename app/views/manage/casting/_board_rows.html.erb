@@ -90,7 +90,7 @@
             <%# A conflict is one amber pill; the whole sentence is under the pointer. %>
             <% Array((@conflicts_by_member["Person_#{person.id}"] if casting && person)).first(1).each do |conflict| %>
               <% whole = conflict.overlap? ? conflict.message.sub("They're already cast", "Also cast") : "Marked unavailable for this date" %>
-              <span class="relative z-10 flex-none inline-flex whitespace-nowrap rounded-full bg-amber-100 px-2.5 py-0.5 text-[13px] font-medium text-amber-900" title="<%= whole %>" data-conflict><%= conflict.overlap? ? "Also cast" : "Unavailable" %><span class="sr-only">: <%= whole %></span></span>
+              <span class="relative z-10 flex-none inline-flex whitespace-nowrap rounded-full bg-amber-100 px-2.5 py-0.5 text-[13px] font-medium text-amber-900" title="<%= whole %>" data-conflict><%= conflict.overlap? ? "Conflict" : "Unavailable" %><span class="sr-only">: <%= whole %></span></span>
             <% end %>
             <span class="max-lg:hidden flex-none"><%= board_pill(person ? (told ? "Notified" : "Not notified") : "Guest", good: told) %></span>
           <% elsif !casting %>
