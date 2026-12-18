@@ -39,14 +39,23 @@ module PublicProfilesHelper
     canonical_address(public_profile_path(person.public_key)).sub(%r{\Ahttps?://}, "")
   end
 
-  # Where a visitor's "Download résumé" goes: the first file the performer
+  # Where a visitor's "View résumé" goes: the first file the performer
   # uploaded, and with none, the résumé their profile makes once it has enough
   # on it. Nothing when they keep résumés off their public profile or there is neither.
   def profile_resume_download_path(person, uploaded)
-    return rails_blob_path(uploaded.file, disposition: "attachment") if uploaded
+    return rails_blob_path(uploaded.file, disposition: "inline") if uploaded
     return nil unless person.resumes_visible?
 
     public_profile_resume_path(person.public_key) if ProfileResumePdf.new(person, address: "").enough?
+  end
+
+  # What makes a résumé's link open it in the window over the profile
+  # (resume_window_controller): the made résumé is a PDF, an uploaded one a
+  # PDF or a picture. The link's own address opens it in a new tab.
+  def profile_resume_window(uploaded, title)
+    kind = uploaded.nil? || uploaded.file.content_type == "application/pdf" ? "pdf" : "image"
+    { controller: "modal resume-window", action: "click->resume-window#fill click->modal#open", modal_id: "resume-window",
+      resume_window_kind_value: kind, resume_window_title_value: title }
   end
 
   # The start of a long list and the rest of it, for "Show all". A button is

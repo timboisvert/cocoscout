@@ -11,7 +11,14 @@ module Manage
     before_action :ensure_user_is_manager, except: %i[preview show]
 
     def show
-      # Summary view for archived auditions
+      # This page is the summary of an archived cycle. One that's still
+      # running has its own page, the production's Auditions (Tim,
+      # 2026-12-17: an open cycle opened here as "Archived Audition Cycle").
+      if @audition_cycle.active
+        flash.keep
+        return redirect_to manage_signups_auditions_path(@production)
+      end
+
       @custom_questions = @audition_cycle.questions.order(:position)
       @audition_requests = @audition_cycle.audition_requests.active.includes(:requestable).order(created_at: :desc)
 

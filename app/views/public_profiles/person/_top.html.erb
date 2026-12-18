@@ -40,7 +40,8 @@
                  data: { controller: "modal", action: "click->modal#open", modal_id: "contact-window" } %>
     <% end %>
     <% if resume_path %>
-      <%= render "shared/button", text: "Download résumé", variant: "secondary", size: "large", classes: "min-h-11 max-sm:px-2!", path: resume_path, target: ("_blank" unless resume), data: { made_resume: resume.nil? } %>
+      <%= render "shared/button", text: "View résumé", variant: "secondary", size: "large", classes: "min-h-11 max-sm:px-2!", path: resume_path, target: "_blank", rel: "noopener",
+                 data: { made_resume: resume.nil? }.merge(profile_resume_window(resume, "Résumé")) %>
     <% end %>
     <%= render "shared/button", text: "Share", variant: "secondary", size: "large", classes: "min-h-11 #{"max-sm:col-span-2" unless resume_path}", type: :button, data: { action: "profile-share#share" } %>
     <span class="text-sm text-gray-700 max-sm:col-span-2 empty:hidden" role="status" data-profile-share-target="status"></span>
@@ -50,7 +51,7 @@
     <p class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[15px] text-gray-700" data-more-resumes>
       <span>More résumés:</span>
       <% resumes.drop(1).each do |file| %>
-        <%= link_to file.name, rails_blob_path(file.file, disposition: "attachment"), class: "inline-flex items-center min-h-11 underline decoration-gray-400 text-gray-900 hover:text-pink-600" %>
+        <%= link_to file.name, rails_blob_path(file.file, disposition: "inline"), target: "_blank", rel: "noopener", data: profile_resume_window(file, file.name), class: "inline-flex items-center min-h-11 underline decoration-gray-400 text-gray-900 hover:text-pink-600" %>
       <% end %>
     </p>
   <% end %>

@@ -7,7 +7,7 @@
   address = canonical_address(public_profile_path(@person.public_key)) if profile&.open?
   shown_address = profile_address_words(@person) if @person&.public_page_key.present?
   ending, about = if profile&.open?
-    [ "Yours is already started", "Everything you've added to CocoScout is there now, in the sections you have switched on." ]
+    [ "Yours is already started!", "Your public CocoScout profile is already started. Check it out now to edit, add, or remove anything displayed." ]
   elsif profile&.waiting?
     [ "This address is yours", "It opens by itself when your profile has more on it than your name, such as a headshot or one line about what you do." ]
   else
@@ -18,7 +18,7 @@
     [ "shows", "Your upcoming shows fill themselves in", "When you're cast and the organization lists its cast, the date appears with a button to purchase tickets. You can also add your own shows that aren't on CocoScout. You can turn your dates off whenever you like." ],
     [ "paper", "A résumé that is never out of date", "Enter your credits, training, and skills once. CocoScout lays them out as a résumé that anyone can download." ],
     [ "contact", "People can contact you without seeing your email address", "The Contact button opens a short form. The message reaches you as a notification and an email, and you choose whether to reply. You can switch the button off in My Profile." ],
-    [ "post", "A post for your month, already made", "My shows this month makes a picture for Instagram from the dates you're booked for, in five styles." ]
+    [ "post", "Share your shows in an instant", "Easily auto-generate a “My shows this month” post using info already in CocoScout. Pick your style, approve your pics/list, and share with the world where they can see you perform!" ]
   ]
 %>
 <section class="bg-gray-900">
@@ -26,7 +26,7 @@
   <div class="max-w-[1232px] mx-auto px-5 pt-[22px] pb-10 lg:px-14 lg:pt-[52px] lg:pb-[88px] flex flex-col lg:flex-row lg:items-center gap-[34px] lg:gap-16">
     <div class="lg:flex-1 min-w-0 flex flex-col items-start gap-[18px] lg:gap-6">
       <h1 class="coustard-regular text-[42px] lg:text-[60px] leading-[1.06] text-white text-balance">Performers on CocoScout get a free profile page</h1>
-      <p class="text-[17px] lg:text-xl leading-relaxed text-gray-200">Your headshots, reel, credits, résumé, and upcoming shows, all on one page with an address of your own. It comes with your CocoScout account.</p>
+      <p class="text-[17px] lg:text-xl leading-relaxed text-gray-200">Your headshots, reel, credits, and upcoming shows (with ticket links!), all on one easy-to-share page you can use for audition submissions, flaunting your cred, connecting your audience to your performances, and more!</p>
       <%= render "launch_pages/public_profiles/buttons", address: address, dark: true %>
     </div>
     <div class="hidden sm:block lg:flex-none lg:w-[min(540px,44vw)]"><%= render "launch_pages/public_profiles/profile", size: 1.08 %></div>

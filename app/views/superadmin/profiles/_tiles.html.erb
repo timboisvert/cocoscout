@@ -1,0 +1,20 @@
+<%# The top of Superadmin → Profiles: how many people are changing their
+    profile, and how many profiles there are. usage: ProfileUsageReport. %>
+<%
+  today = usage.editing(1)
+  tiles = [
+    [ "Changed their profile today", today, "#{number_with_delimiter(usage.editing_before(1))} yesterday" ],
+    [ "In the last 7 days", usage.editing(7), "#{number_with_delimiter(usage.editing_before(7))} in the 7 days before" ],
+    [ "In the last 30 days", usage.editing(30), "#{number_with_delimiter(usage.editing_before(30))} in the 30 days before" ],
+    [ "Profiles in all", total, "#{number_with_delimiter(active)} active, #{number_with_delimiter(archived)} archived" ]
+  ]
+%>
+<div class="grid grid-cols-2 md:grid-cols-4 gap-4 mt-4" data-profile-tiles>
+  <% tiles.each do |label, number, under| %>
+    <div class="bg-white border border-gray-200 rounded-lg p-4">
+      <div class="text-sm text-gray-500"><%= label %></div>
+      <div class="text-3xl font-semibold text-gray-900 tabular-nums mt-1"><%= number_with_delimiter(number) %></div>
+      <div class="text-xs text-gray-500 mt-1"><%= under %></div>
+    </div>
+  <% end %>
+</div>

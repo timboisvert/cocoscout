@@ -1,4 +1,4 @@
-<% content_for :title, "Profiles Monitor - Superadmin" %>
+<% content_for :title, "Profiles - Superadmin" %>
 
 <div class="w-full mb-10">
   <%= render partial: "shared/notice", locals: { notice: notice } %>
@@ -7,41 +7,11 @@
     breadcrumbs: [
         ["Superadmin", superadmin_path]
     ],
-    text: "Profiles Monitor",
+    text: "Profiles",
     links: []
   } %>
 
-  <!-- Overview Stats -->
-  <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mt-4">
-    <div class="border border-gray-200 rounded-lg p-4">
-      <div class="text-2xl font-bold text-gray-900"><%= number_with_delimiter(@total_profiles) %></div>
-      <div class="text-sm text-gray-500">Total Profiles</div>
-      <div class="text-xs text-gray-400 mt-1">
-        <%= number_with_delimiter(@active_profiles) %> active, <%= number_with_delimiter(@archived_profiles) %> archived
-      </div>
-    </div>
-    <div class="border border-gray-200 rounded-lg p-4">
-      <div class="text-2xl font-bold text-pink-600"><%= number_with_delimiter(@signed_in_24h) %></div>
-      <div class="text-sm text-gray-500">Signed In (24h)</div>
-      <div class="text-xs text-gray-400 mt-1">
-        <%= number_with_delimiter(@signed_in_7d) %> (7d) · <%= number_with_delimiter(@signed_in_30d) %> (30d)
-      </div>
-    </div>
-    <div class="border border-gray-200 rounded-lg p-4">
-      <div class="text-2xl font-bold text-green-600"><%= number_with_delimiter(@created_today) %></div>
-      <div class="text-sm text-gray-500">New Today</div>
-      <div class="text-xs text-gray-400 mt-1">
-        <%= number_with_delimiter(@created_this_week) %> (7d) · <%= number_with_delimiter(@created_this_month) %> (30d)
-      </div>
-    </div>
-    <div class="border border-gray-200 rounded-lg p-4">
-      <div class="text-2xl font-bold text-blue-600"><%= number_with_delimiter(@linked_to_users) %></div>
-      <div class="text-sm text-gray-500">Linked to Users</div>
-      <div class="text-xs text-gray-400 mt-1">
-        <%= number_with_delimiter(@orphan_profiles) %> orphan profiles
-      </div>
-    </div>
-  </div>
+  <%= render "superadmin/profiles/tiles", usage: @usage, total: @total_profiles, active: @active_profiles, archived: @archived_profiles %>
 
   <!-- Tabbed Interface -->
   <div class="mt-6" data-controller="tabs">
@@ -53,28 +23,31 @@
                 data-action="click->tabs#select"
                 data-index="0"
                 class="cursor-pointer whitespace-nowrap border-b-2 py-2 px-3 text-sm font-medium transition-colors border-transparent text-gray-500 hover:text-gray-700">
-          Completeness
+          Who is using profiles
         </button>
         <button type="button"
                 data-tabs-target="tab"
                 data-action="click->tabs#select"
                 data-index="1"
                 class="cursor-pointer whitespace-nowrap border-b-2 py-2 px-3 text-sm font-medium transition-colors border-transparent text-gray-500 hover:text-gray-700">
-          Engagement
+          Completeness
         </button>
         <button type="button"
                 data-tabs-target="tab"
                 data-action="click->tabs#select"
                 data-index="2"
                 class="cursor-pointer whitespace-nowrap border-b-2 py-2 px-3 text-sm font-medium transition-colors border-transparent text-gray-500 hover:text-gray-700">
-          Recent Profiles
-          <span class="ml-1 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">50</span>
+          Participation
         </button>
       </nav>
     </div>
 
     <!-- Tab Panels -->
     <div class="mt-4">
+      <div data-tabs-target="panel" class="hidden">
+        <%= render "superadmin/profiles/usage", usage: @usage %>
+      </div>
+
       <!-- Completeness Panel -->
       <div data-tabs-target="panel" class="hidden">
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -239,6 +212,22 @@
 
       <!-- Engagement Panel -->
       <div data-tabs-target="panel" class="hidden">
+        <div class="grid grid-cols-2 gap-4 mb-4">
+      <div class="border border-gray-200 rounded-lg p-4">
+      <div class="text-2xl font-bold text-pink-600"><%= number_with_delimiter(@signed_in_24h) %></div>
+      <div class="text-sm text-gray-500">Signed In (24h)</div>
+      <div class="text-xs text-gray-400 mt-1">
+        <%= number_with_delimiter(@signed_in_7d) %> (7d) · <%= number_with_delimiter(@signed_in_30d) %> (30d)
+      </div>
+    </div>
+    <div class="border border-gray-200 rounded-lg p-4">
+      <div class="text-2xl font-bold text-blue-600"><%= number_with_delimiter(@linked_to_users) %></div>
+      <div class="text-sm text-gray-500">Linked to Users</div>
+      <div class="text-xs text-gray-400 mt-1">
+        <%= number_with_delimiter(@orphan_profiles) %> orphan profiles
+      </div>
+    </div>
+        </div>
         <!-- Row 1: Event & Audition Engagement -->
         <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
           <!-- Registered for Events -->
@@ -312,73 +301,6 @@
                 </div>
               </div>
             </div>
-          </div>
-
-          <!-- Sign-up Activity -->
-          <div class="border border-gray-200 rounded-lg overflow-hidden bg-white">
-            <%= render "shared/section_heading", padding: "px-4 py-3", title: "New Profiles (14 Days)", intro: "Daily profile creation" %>
-            <div class="p-4">
-              <div class="flex items-end gap-1 h-16">
-                <% max_count = [@daily_signups.map { |d| d[:count] }.max, 1].max %>
-                <% @daily_signups.each do |day| %>
-                  <div class="flex-1 bg-green-500 rounded-t transition-all hover:bg-green-600"
-                       style="height: <%= (day[:count].to_f / max_count * 100).round %>%;"
-                       title="<%= day[:date].strftime('%b %d') %>: <%= day[:count] %> profiles">
-                  </div>
-                <% end %>
-              </div>
-              <div class="flex justify-between text-xs text-gray-400 mt-2">
-                <span><%= @daily_signups.first[:date].strftime('%b %d') %></span>
-                <span><%= @daily_signups.last[:date].strftime('%b %d') %></span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Recent Profiles Panel -->
-      <div data-tabs-target="panel" class="hidden">
-        <div class="border border-gray-200 rounded-lg overflow-hidden bg-white">
-          <%= render "shared/section_heading", padding: "px-4 py-3", title: "Recent Profiles", intro: "Last 50 profiles created" %>
-          <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-gray-200">
-              <thead class="bg-gray-50">
-                <tr>
-                  <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Name</th>
-                  <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Email</th>
-                  <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Public Key</th>
-                  <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Created</th>
-                  <th scope="col" class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
-                </tr>
-              </thead>
-              <tbody class="bg-white divide-y divide-gray-200">
-                <% @recent_profiles.each do |person| %>
-                  <tr class="hover:bg-gray-50">
-                    <td class="px-4 py-3 whitespace-nowrap">
-                      <div class="text-sm font-medium text-gray-900"><%= person.name %></div>
-                    </td>
-                    <td class="px-4 py-3 whitespace-nowrap">
-                      <div class="text-sm text-gray-500"><%= person.email %></div>
-                    </td>
-                    <td class="px-4 py-3 whitespace-nowrap">
-                      <% if person.public_key.present? %>
-                        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-800">
-                          <%= person.public_key %>
-                        </span>
-                      <% else %>
-                        <span class="text-xs text-gray-400">—</span>
-                      <% end %>
-                    </td>
-                    <td class="px-4 py-3 whitespace-nowrap">
-                      <div class="text-sm text-gray-500"><%= time_ago_in_words(person.created_at) %> ago</div>
-                    </td>
-                    <td class="px-4 py-3 whitespace-nowrap text-right">
-                      <%= link_to "View", person_detail_path(person), class: "text-sm text-pink-600 hover:text-pink-800" %>
-                    </td>
-                  </tr>
-                <% end %>
-              </tbody>
-            </table>
           </div>
         </div>
       </div>
