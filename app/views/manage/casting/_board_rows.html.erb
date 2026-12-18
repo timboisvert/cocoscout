@@ -23,8 +23,22 @@
       <%= render "shared/button", text: acts ? "Build the running order" : "Add the roles", variant: "primary", size: "medium", path: manage_casting_show_order_path(@production, @show) if casting %>
     </div>
   <% end %>
-  <% calls = CastCallTime.where(show_id: @show.id).pluck(:person_id, :minute).to_h %>
+  <% calls = @show.own_call_times? ? CastCallTime.where(show_id: @show.id).pluck(:person_id, :minute).to_h : {} %>
   <% (standing + lineup).each do |role| %>
+    <% if role.show_to_choose? %>
+      <%# A spot kept for a show nobody has chosen yet. %>
+      <div class="flex items-baseline gap-2.5 border-b border-gray-200 bg-gray-50 py-2 pl-3.5 pr-3 <%= fades %>" data-role-heading="<%= role.id %>">
+        <% if timed %><span class="<%= lead %>" data-spot-time><%= SpotTimes.words(role) %></span><% elsif acts %><span class="w-6 flex-none" aria-hidden="true"></span><% end %>
+        <h3 class="min-w-0 flex-1 text-[15px] font-semibold text-gray-900"><%= role.name %></h3>
+      </div>
+      <div class="flex items-center gap-3 border-b border-gray-200 last:border-b-0 py-2.5 pl-3.5 pr-3 <%= fades %>" data-guest-show="to-choose">
+        <% if timed || acts %><span class="<%= timed ? 'w-[8.5rem] flex-none max-sm:hidden' : 'w-6 flex-none' %>" aria-hidden="true"></span><% end %>
+        <span class="min-w-0 flex-1 text-[15px] text-gray-700">The show for this spot is not chosen yet.</span>
+        <div class="flex-none"><%= render "shared/action_menu", id: "guest-#{role.id}", title: role.name, label: "Actions for #{role.name}", fixed: true, alert: true,
+              items: [ { text: "Choose the show", path: manage_casting_show_order_path(@production, @show, choose: role.id), alert: true } ] %></div>
+      </div>
+      <% next %>
+    <% end %>
     <% if role.guest_show? %>
       <%# An existing show in this spot: read from that show, never cast here. %>
       <% guest = role.guest_show %>

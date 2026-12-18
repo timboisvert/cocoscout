@@ -42,16 +42,19 @@
     <% end %>
     <%= render "manage/casting_labels/sheets" if can_change_shared_pools? %>
 
-    <% if @show %>
-      <%# An existing show in this one's order: chosen from what else is on
-          during its hours, contracted or a production's own, and where it goes. %>
+    <% if @show && @change %>
+      <%# A show in this one's order: one that is on during its hours,
+          contracted or a production's own, or a spot kept for one that is
+          not chosen yet. With choose=, the show for a spot already kept. %>
       <% spots = @roles.reject(&:standing?) %>
       <% choices = guest_show_choices %>
-      <%= render layout: "shared/sheet", locals: { id: "guest-show-sheet", title: "Add an existing show", footer: (choices.any? ? safe_join([
+      <% slot = params[:choose].presence && @roles.find { |role| role.id == params[:choose].to_i && role.show_to_choose? } %>
+      <%= render layout: "shared/sheet", locals: { id: "guest-show-sheet", title: slot ? "Choose the show" : "Add a show", open: slot.present?, footer: (slot && choices.empty? ? nil : safe_join([
             render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }),
-            render("shared/button", text: "Add this show", variant: "primary", size: "medium", type: :submit, form_id: "guest-show-form") ]) : nil) } do %>
-        <% if choices.any? %>
-          <%= form_with url: manage_casting_show_order_add_show_path(@production, @show), method: :post, id: "guest-show-form", data: { turbo: false } do %>
+            render("shared/button", text: slot ? "Use this show" : "Add it", variant: "primary", size: "medium", type: :submit, form_id: "guest-show-form") ])) } do %>
+        <%= form_with url: manage_casting_show_order_add_show_path(@production, @show), method: :post, id: "guest-show-form", data: { turbo: false } do %>
+          <% if slot %><%= hidden_field_tag :slot, slot.id %><% end %>
+          <% if choices.any? %>
             <fieldset>
               <legend class="text-sm font-semibold text-gray-900">Shows on during this <%= front_kind(@show) %></legend>
               <div class="mt-2 max-h-64 overflow-y-auto rounded-xl border border-gray-200 divide-y divide-gray-200" data-guest-show-choices>
@@ -66,19 +69,37 @@
                 <% end %>
               </div>
             </fieldset>
-            <% if @show.order_by_times? %>
-              <p class="mt-4 text-sm text-gray-700">It goes into the order at its own time.</p>
-            <% elsif spots.any? %>
+          <% else %>
+            <p class="rounded-lg bg-gray-50 px-3.5 py-3 text-[15px] text-gray-700">No other show is on between <%= @show.date_and_time.strftime("%-l:%M %p") %> and <%= (@show.ends_at || @show.date_and_time).strftime("%-l:%M %p") %> on <%= @show.date_and_time.strftime("%A, %B %-d") %>.<%= " Make its contract or its show first, at a time inside this one, then choose it here." if slot %></p>
+          <% end %>
+          <% unless slot %>
+            <fieldset class="mt-5" data-show-to-choose>
+              <legend class="text-sm font-semibold text-gray-900"><%= choices.any? ? "Or keep" : "Keep" %> a spot for a show you choose later</legend>
+              <div class="mt-2 rounded-xl border border-gray-200 divide-y divide-gray-200">
+                <% [ [ "contract", "A contracted show", "Someone else's show, on a contract with you." ], [ "production", "A show from a production", "One of your own productions' shows." ] ].each do |value, title, help| %>
+                  <label class="flex cursor-pointer items-start gap-3 px-4 py-3 hover:bg-gray-50">
+                    <%= radio_button_tag :guest_show_id, value, false, required: true, class: "mt-1 h-4 w-4 border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500" %>
+                    <span class="min-w-0 flex-1"><span class="block text-[15px] font-medium text-gray-900"><%= title %></span><span class="block text-sm text-gray-600"><%= help %></span></span>
+                  </label>
+                <% end %>
+              </div>
+              <div class="mt-3 flex flex-wrap items-end gap-3">
+                <div class="w-40"><label for="guest_starts_at" class="block text-sm text-gray-600 mb-1">From about</label><%= time_field_tag :starts_at, nil, id: "guest_starts_at", class: "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" %></div>
+                <div class="w-40"><label for="guest_ends_at" class="block text-sm text-gray-600 mb-1">To about</label><%= time_field_tag :ends_at, nil, id: "guest_ends_at", class: "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" %></div>
+              </div>
+              <p class="mt-1.5 text-sm text-gray-600">The time holds the spot until the show is chosen. A chosen show uses its own time.</p>
+            </fieldset>
+            <% if !@show.order_by_times? && spots.any? %>
               <div class="mt-5">
                 <label for="guest-show-after" class="block text-sm font-semibold text-gray-900">Where it goes in the <%= acts ? "running order" : "roles" %></label>
                 <%= select_tag :after, options_for_select([ [ "First", "first" ] ] + spots.map { |spot| [ "After #{role_display_name(spot, lineup_numbers(@roles, show: @show), show: @show)}", spot.id ] }, spots.last.id),
                       id: "guest-show-after", class: "mt-2 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-[15px] text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" %>
               </div>
+            <% elsif @show.order_by_times? %>
+              <p class="mt-4 text-sm text-gray-700">It goes into the running order at its time.</p>
             <% end %>
-            <p class="mt-4 text-sm text-gray-600">Its cast, its times, and its pay are set on the show itself. Nobody is cast in it from here.</p>
           <% end %>
-        <% else %>
-          <p class="rounded-lg bg-gray-50 px-3.5 py-3 text-[15px] text-gray-700">No other show is on between <%= @show.date_and_time.strftime("%-l:%M %p") %> and <%= (@show.ends_at || @show.date_and_time).strftime("%-l:%M %p") %> on <%= @show.date_and_time.strftime("%A, %B %-d") %>. Make its contract or its show first, at a time inside this one.</p>
+          <p class="mt-4 text-sm text-gray-600">A show's cast, its times, and its pay are set on the show itself. Nobody is cast in it from here.</p>
         <% end %>
       <% end %>
     <% end %>

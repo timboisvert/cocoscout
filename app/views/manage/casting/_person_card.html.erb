@@ -38,7 +38,7 @@
 
     <%# Their own call for this date, once they are cast in it: the earliest
         they are needed. Without one, the date's call time is theirs. %>
-    <% if @assignment && current_user_can_manage?(@production) && !@show.casting_finalized? %>
+    <% if @assignment && @show.own_call_times? && current_user_can_manage?(@production) && !@show.casting_finalized? %>
       <% own = CastCallTime.find_by(show_id: @show.id, person_id: @person.id)&.minute %>
       <div class="<%= section %>" data-card-call>
         <h3 class="text-base font-semibold text-gray-900">Call time for this <%= front_kind(@show) %></h3>

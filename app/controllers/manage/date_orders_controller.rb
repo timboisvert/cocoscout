@@ -5,7 +5,7 @@ module Manage
   # production's (RolesController). A date that still uses the production's
   # gets a copy of it at the first change, with its cast kept.
   class DateOrdersController < Manage::RolesController
-    before_action :take_own_order, only: %i[create update destroy reorder add_show by_times]
+    before_action :take_own_order, only: %i[create update destroy reorder add_show]
     # Linked dates that keep one cast take the change to the roles too.
     after_action :reach_linked_dates, only: %i[create update destroy reorder reset add_show]
     helper_method :guest_show_choices
@@ -21,22 +21,29 @@ module Manage
       super
     end
 
-    # Numbered, or by times: the times replace the numbers, and the spots
-    # sort by when they start.
-    def by_times
-      @show.update!(order_by_times: params[:by_times] == "1")
-      keep_time_order
-      redirect_to order_path, status: :see_other,
-                  notice: (@show.order_by_times? ? "This #{helpers.front_kind(@show)} goes by times. Give each spot its time, and the order sorts itself." : "This #{helpers.front_kind(@show)} is numbered in the order you put it in.")
-    end
-
     # A spot that holds another show: a contracted show inside this one.
     # Nobody is cast in it here; its people and its pay stay its own.
     def add_show
       guest = guest_show_choices.find { |show| show.id == params[:guest_show_id].to_i }
-      return redirect_to(order_path, alert: "That show is not on at this time.", status: :see_other) unless guest
+      kind = Role::SHOW_SPOT_NAMES.key?(params[:guest_show_id].to_s) ? params[:guest_show_id].to_s : nil
+      return redirect_to(order_path, alert: "Choose a show, or a kind of show to choose later.", status: :see_other) unless guest || kind
 
-      @role = new_role(name: guest.display_name.presence || guest.production.name, category: Role::BREAK_CATEGORY, quantity: 1, guest_show: guest)
+      # The show for a spot that was kept for one
+      if (slot = params[:slot].presence && ordered_roles.find_by(id: params[:slot])) && slot.show_to_choose?
+        return redirect_to(order_path, alert: "Choose which show goes there.", status: :see_other) unless guest
+
+        named = Role::SHOW_SPOT_NAMES.value?(slot.name) ? (guest.display_name.presence || guest.production.name) : slot.name
+        slot.update!(guest_show: guest, name: named, starts_minute: nil, ends_minute: nil)
+        keep_time_order
+        return redirect_to(order_path, notice: "#{slot.name} is in this #{helpers.front_kind(@show)} at #{guest.date_and_time.strftime('%-l:%M %p')}.", status: :see_other)
+      end
+
+      @role = new_role(name: guest ? (guest.display_name.presence || guest.production.name) : Role::SHOW_SPOT_NAMES[kind],
+                       category: Role::BREAK_CATEGORY, quantity: 1, guest_show: guest, show_spot: (kind unless guest))
+      unless guest
+        @role.starts_minute = SpotTimes.minute(params[:starts_at])
+        @role.ends_minute = SpotTimes.minute(params[:ends_at])
+      end
       return refuse unless @role.save
 
       # Where it was put: first, or after a chosen spot (last when neither).
@@ -50,7 +57,8 @@ module Manage
       end
       order.insert(at, @role).each_with_index { |role, index| role.update_columns(position: index) }
       keep_time_order
-      redirect_to order_path, notice: "#{@role.name} is in this #{helpers.front_kind(@show)} at #{guest.date_and_time.strftime('%-l:%M %p')}.", status: :see_other
+      redirect_to order_path, status: :see_other,
+                  notice: (guest ? "#{@role.name} is in this #{helpers.front_kind(@show)} at #{guest.date_and_time.strftime('%-l:%M %p')}." : "There is a spot for a show. Choose which show from its menu when you know.")
     end
 
     def reset
@@ -60,16 +68,7 @@ module Manage
 
     private
 
-    # Spots with a time, earliest first; the ones without keep their order
-    # after them. Show roles stay where they are, outside the order.
-    def keep_time_order
-      return unless @show&.order_by_times?
-
-      standing, lineup = @show.available_roles.reload.to_a.partition(&:standing?)
-      timed, untimed = lineup.partition { |role| role.guest_show_id || role.starts_minute }
-      timed = timed.sort_by { |role| [ role.guest_show ? role.guest_show.date_and_time : SpotTimes.at(@show, role.starts_minute), role.position ] }
-      (standing + timed + untimed).each_with_index { |role, index| role.update_columns(position: index) unless role.position == index }
-    end
+    def keep_time_order = SpotTimes.sort!(@show)
 
     # An order that goes by times is drawn in the order of its times.
     def show_order
@@ -146,6 +145,7 @@ module Manage
     end
 
     def load_order
+      keep_time_order
       super
       @saved_lineups = []
       @cast_names = @show.show_person_role_assignments.includes(:assignable).group_by(&:role_id).transform_values { |cast| cast.map { |one| one.assignable&.name || one.guest_name } }

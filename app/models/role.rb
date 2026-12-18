@@ -92,8 +92,14 @@ class Role < ApplicationRecord
 
   def guest_show? = guest_show_id.present?
 
+  # A spot kept for a show: one that is chosen, or one still to be chosen
+  # ("contract" or "production" says which kind is coming).
+  SHOW_SPOT_NAMES = { "contract" => "Contracted show", "production" => "Show from a production" }.freeze
+  def show_spot? = guest_show? || self[:show_spot].present?
+  def show_to_choose? = self[:show_spot].present? && !guest_show?
+
   # An intermission, as opposed to a spot that holds a show.
-  def intermission? = break? && !guest_show?
+  def intermission? = break? && !show_spot?
 
   def castable?
     !break?
@@ -119,7 +125,7 @@ class Role < ApplicationRecord
   # roles, a show's lineup, the production wizard) agrees. The flag is what
   # makes a role a show role; an act or break clears it.
   def lineup_kind
-    return "show" if guest_show?
+    return "show" if show_spot?
     return "break" if break?
     return "show_role" if standing?
 
@@ -154,7 +160,7 @@ class Role < ApplicationRecord
 
   def lineup_kind=(kind)
     # A spot that holds a show stays one whatever an editor posts.
-    return if guest_show?
+    return if show_spot?
 
     case kind.to_s
     when "break"
@@ -252,7 +258,7 @@ class Role < ApplicationRecord
 
   def break_only_in_act_based_production
     return unless break?
-    return if guest_show?
+    return if show_spot?
     return if act?
 
     errors.add(:category, "breaks belong to act-based lineups only")

@@ -57,12 +57,24 @@ module SpotTimes
     labels = ActAssignmentLabeler.labels(roles, show: show)
     parts = roles.reject(&:break?).zip(labels).sort_by { |role, _| [ role.starts_minute ? 0 : 1, at(show, role.starts_minute) || show.date_and_time, role.position ] }
                  .map { |role, label| { role: role, label: label, words: words(role) } }
-    own = CastCallTime.find_by(show_id: show.id, person_id: person.id)&.minute
+    own = (CastCallTime.find_by(show_id: show.id, person_id: person.id)&.minute if show.own_call_times?)
     call = own ? at(show, own) : (show.call_time if show.respond_to?(:call_time_enabled) && show.call_time_enabled)
     starts = roles.filter_map { |role| at(show, role.starts_minute) }
     ends = roles.filter_map { |role| at(show, role.ends_minute || role.starts_minute) }
     whole = roles.any? && roles.all?(&:starts_minute)
     Night.new(parts: parts, call: call, own_call: own.present?,
               from: (whole ? [ call, starts.min ].compact.min : nil), upto: (whole && roles.all?(&:ends_minute) ? ends.max : nil))
+  end
+
+  # A date that goes by times keeps its spots in the order of their times:
+  # earliest first, the ones with no time after them, show roles untouched.
+  # Only a date with an order of its own has times.
+  def self.sort!(show)
+    return unless show.order_by_times? && show.custom_roles.exists?
+
+    standing, lineup = show.available_roles.reload.to_a.partition(&:standing?)
+    timed, untimed = lineup.partition { |role| role.guest_show_id || role.starts_minute }
+    timed = timed.sort_by { |role| [ role.guest_show ? role.guest_show.date_and_time : at(show, role.starts_minute), role.position ] }
+    (standing + timed + untimed).each_with_index { |role, index| role.update_columns(position: index) unless role.position == index }
   end
 end

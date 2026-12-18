@@ -14,12 +14,11 @@
 %>
 <section class="rounded-xl border border-gray-200 bg-white" data-role-order>
   <div class="px-4.5 py-4">
-    <% if @show && @change %>
-      <%# What is rarely wanted: how the order is kept, and going back to the production's. %>
+    <% if @show && @change && !@show.running_order_matches_default? %>
+      <%# Rarely wanted: going back to the production's. %>
       <div class="float-right ml-3" data-order-menu>
         <%= render "shared/action_menu", id: "order-of-#{@show.id}", title: acts ? "Running order" : "Roles", label: "More for this #{acts ? 'running order' : 'list of roles'}", items: [
-              { text: timed ? "Number it instead of using times" : "Use times instead of numbers", path: manage_casting_show_order_by_times_path(production, @show, by_times: timed ? 0 : 1), method: :post },
-              ({ text: "Use the production’s #{acts ? 'running order' : 'roles'} again", data: { controller: "modal", action: "click->modal#open", modal_id: "reset-order" } } unless @show.running_order_matches_default?) ] %>
+              { text: "Use the production’s #{acts ? 'running order' : 'roles'} again", data: { controller: "modal", action: "click->modal#open", modal_id: "reset-order" } } ] %>
       </div>
     <% end %>
     <h2 class="text-lg font-semibold text-gray-900"><%= @show ? "Only for #{@show.date_and_time.strftime('%A, %B %-d')}" : "Every date starts from this" %></h2>
@@ -67,9 +66,9 @@
                 <% else %><span class="px-2 text-[15px] text-gray-900 tabular-nums" data-spot-time><%= SpotTimes.words(role) %></span><% end %>
               </span>
             <% end %>
-            <% if role.guest_show? %>
-              <span class="min-w-0 flex-1 text-[15px] font-medium text-gray-900" data-guest-show="<%= role.guest_show_id %>"><%= role.name %><% unless timed %> <span class="font-normal text-gray-600">· <%= SpotTimes.words(role) %></span><% end %></span>
-              <span class="min-w-0 truncate rounded-full bg-pink-50 px-2.5 py-0.5 text-[13px] font-medium text-pink-800"><%= role.guest_show.space_rental_id ? "Contracted show" : "Existing show" %></span>
+            <% if role.show_spot? %>
+              <span class="min-w-0 flex-1 text-[15px] font-medium text-gray-900" data-guest-show="<%= role.guest_show_id || 'to-choose' %>"><%= role.name %><% if !timed && SpotTimes.words(role) %> <span class="font-normal text-gray-600">· <%= SpotTimes.words(role) %></span><% end %></span>
+              <span class="min-w-0 truncate rounded-full <%= role.guest_show? ? 'bg-pink-50 text-pink-800' : 'bg-amber-50 text-amber-800' %> px-2.5 py-0.5 text-[13px] font-medium"><%= role.guest_show? ? (role.guest_show.space_rental_id ? "Contracted show" : "Existing show") : "Show to be chosen" %></span>
             <% elsif role.break? %>
               <span class="min-w-0 flex-1 sm:w-56 sm:flex-none truncate text-sm font-medium text-gray-600"><%= role.name %></span>
             <% else %>
@@ -103,7 +102,8 @@
             <% if @change %>
               <%
                 opens = { action: "click->role-editor#open", role_editor_url_param: order_url_for(:edit, role), role_editor_title_param: role.name }
-                items = [ { text: role.guest_show? ? "Change the name" : (role.break? ? "Change the name" : "Who can fill it"), data: opens } ]
+                items = [ { text: role.break? ? "Change the name" : "Who can fill it", data: opens } ]
+                items.unshift({ text: "Choose the show", path: manage_casting_show_order_path(production, @show, choose: role.id) }) if role.show_to_choose?
                 items << { text: "Move up", data: { action: "reorderable#moveUp" } } unless i.zero? || sorted
                 items << { text: "Move down", data: { action: "reorderable#moveDown" } } unless i == rows.size - 1 || sorted
                 items << { text: "Add another like it", data: { action: "click->role-editor#addLike" } } if acts && !role.standing? && !role.break?
@@ -124,7 +124,7 @@
       <div class="flex flex-wrap items-center gap-2.5 <%= acts ? 'sm:pl-19' : 'sm:pl-10.5' %>">
         <%= render "shared/button", text: acts ? "Add an act or show role" : "Add a role", icon: "plus", variant: "primary", size: "medium", type: :button, data: { action: "click->role-editor#openAdd" } %>
         <%= render "shared/button", text: "Add an intermission", variant: "secondary", size: "medium", type: :button, data: { action: "click->role-editor#addIntermission" } if acts %>
-        <%= render "shared/button", text: "Add an existing show", variant: "secondary", size: "medium", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "guest-show-sheet" } if @show %>
+        <%= render "shared/button", text: "Add a show", variant: "secondary", size: "medium", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "guest-show-sheet" } if @show %>
       </div>
     </div>
   <% elsif @roles.empty? %>

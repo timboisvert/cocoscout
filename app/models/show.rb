@@ -157,6 +157,17 @@ class Show < ApplicationRecord
     casting_mode.presence || production&.casting_mode || "role_based"
   end
 
+  # A running order goes in order, or by times: this date's own answer, or
+  # the production's. Only a date cast by acts has a running order.
+  def order_by_times?
+    act_based? && (self[:order_by_times].nil? ? production.order_by_times? : self[:order_by_times])
+  end
+
+  # Everyone has the show's call time, or each person has their own.
+  def own_call_times?
+    self[:own_call_times].nil? ? production.own_call_times? : self[:own_call_times]
+  end
+
   def act_based?
     effective_casting_mode == "act_based"
   end

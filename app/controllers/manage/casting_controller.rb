@@ -410,6 +410,7 @@ module Manage
     def render_board(**more)
       # Linked dates that keep one cast take this change with it.
       LinkedCastSync.new(@show).push!
+      SpotTimes.sort!(@show)
       load_board
       draw = ->(partial) { render_to_string(partial: "manage/casting/#{partial}", formats: [ :html ]) }
       render json: {
