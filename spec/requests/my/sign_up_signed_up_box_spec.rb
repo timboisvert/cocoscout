@@ -34,6 +34,10 @@ RSpec.describe "The signed-up box on a sign-up page", type: :request do
     expect(text).not_to include("for 3", "spot 3", "Spot 3")
     expect(box.css("a, button").map { |el| el.text.squish }).to include("Change spot", "Cancel my spot")
     expect(response.body).to include("Cancel your spot?")
+    # Its window has a form of its own, so it sits outside the sign-up form.
+    page = Nokogiri::HTML(response.body)
+    expect(page.at_css("#cancel-my-spot-#{instance.id}")).to be_present
+    expect(page.at_css("#sign-up-form #cancel-my-spot-#{instance.id}")).to be_nil
 
     get my_sign_up_success_path(form.short_code, instance_id: instance.id)
     expect(Nokogiri::HTML(response.body).css("[data-my-spot]")).to be_empty

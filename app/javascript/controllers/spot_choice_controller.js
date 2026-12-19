@@ -91,7 +91,8 @@ export default class extends Controller {
       return
     }
     // Pink and bold while it counts, so a 30-second hold is hard to miss.
-    this.say(`${this.heldName} is held for you for ${clock}`, true)
+    const spot = /^\d+$/.test(this.heldName) ? `Spot ${this.heldName}` : this.heldName
+    this.say(`${spot} is held for you for ${clock}`, true)
   }
 
   async refreshLocks() {

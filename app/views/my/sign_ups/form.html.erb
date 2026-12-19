@@ -68,7 +68,6 @@
     <% if @my_registrations.any? && !@changing %>
       <%
         named = @my_registrations.filter_map(&:sign_up_slot).select { |slot| spot_has_its_own_name?(slot) }
-        mine_cancel_id = "cancel-my-spot-#{@instance&.id}"
       %>
       <div class="bg-pink-50 border border-pink-300 rounded-2xl px-4 py-3.5 flex flex-col gap-3" data-sign-up-mine>
         <div class="text-sm text-gray-900">
@@ -88,18 +87,11 @@
             <% end %>
             <% if @can_cancel %>
               <%= render "shared/button", text: (@my_registrations.many? ? "Cancel my spots" : "Cancel my spot"), variant: "secondary", size: "small", type: :button, classes: "min-h-9 rounded-lg",
-                    data: { controller: "modal", action: "click->modal#open", modal_id: mine_cancel_id } %>
+                    data: { controller: "modal", action: "click->modal#open", modal_id: "cancel-my-spot-#{@instance&.id}" } %>
             <% end %>
           </div>
         <% end %>
       </div>
-      <% if @can_cancel %>
-        <%= render "shared/confirm_modal", id: mine_cancel_id,
-              title: (@my_registrations.many? ? "Cancel your spots?" : "Cancel your spot?"),
-              message: "#{@sign_up_form.name}#{@show ? ", #{public_form_when(@show.date_and_time)}" : ""}. Someone else can take it once it's canceled.",
-              confirm_text: (@my_registrations.many? ? "Cancel my spots" : "Cancel my spot"),
-              url: my_cancel_sign_up_registration_path(@code, instance_id: @instance&.id), method: :post %>
-      <% end %>
     <% end %>
 
     <% if @slots.any? && (choosing || (!accepting && @registrations_visible) || (@my_registrations.any? && !@list_mode)) %>
@@ -184,5 +176,13 @@
       <% end %>
     <% end %>
   </div>
+<% end %>
+<%# Outside the sign-up form: a confirm window's own form can't sit inside another. %>
+<% if @my_registrations.any? && !@changing && @can_cancel %>
+  <%= render "shared/confirm_modal", id: "cancel-my-spot-#{@instance&.id}",
+        title: (@my_registrations.many? ? "Cancel your spots?" : "Cancel your spot?"),
+        message: "#{@sign_up_form.name}#{@show ? ", #{public_form_when(@show.date_and_time)}" : ""}. Someone else can take it once it's canceled.",
+        confirm_text: (@my_registrations.many? ? "Cancel my spots" : "Cancel my spot"),
+        url: my_cancel_sign_up_registration_path(@code, instance_id: @instance&.id), method: :post %>
 <% end %>
 <% end %>
