@@ -269,4 +269,5 @@ def seed_content_templates
   SalesTaxTemplates.ensure!(overwrite: true)
   AvailabilityRequestTemplates.ensure!(overwrite: true)
   GuestShowNotice.ensure!(overwrite: true)
+  AuditionNotify.ensure!(overwrite: true)
 end

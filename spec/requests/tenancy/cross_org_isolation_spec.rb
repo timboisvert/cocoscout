@@ -26,33 +26,18 @@ RSpec.describe "Cross-org isolation (manage)", type: :request do
     post handle_signin_path, params: { email_address: attacker.email_address, password: password }
   end
 
-  describe "audition cycles (C-3)" do
+  describe "auditions (C-3)" do
     let!(:victim_cycle) { create(:audition_cycle, production: victim_production) }
 
-    it "404s on show/update/destroy with my production id + a foreign cycle id" do
-      get manage_signups_auditions_cycle_path(production, victim_cycle)
+    it "404s every section of a foreign organization's audition, and deleting it" do
+      [ manage_audition_path(victim_cycle), manage_audition_form_path(victim_cycle),
+        manage_audition_settings_path(victim_cycle), manage_audition_sessions_path(victim_cycle) ].each do |path|
+        get path
+        expect(response).to have_http_status(:not_found), path
+      end
+
+      expect { delete manage_audition_path(victim_cycle) }.not_to change(AuditionCycle, :count)
       expect(response).to have_http_status(:not_found)
-
-      expect {
-        delete manage_destroy_signups_auditions_cycle_path(production, victim_cycle)
-      }.not_to change(AuditionCycle, :count)
-      expect(response).to have_http_status(:not_found)
-    end
-  end
-
-  describe "audition schedule/notify (found by UnscopedFind cop)" do
-    let!(:victim_cycle) { create(:audition_cycle, production: victim_production) }
-
-    it "404s the schedule page for a foreign cycle through my production id" do
-      get manage_schedule_auditions_signups_auditions_cycle_path(production, victim_cycle)
-      expect(response).to have_http_status(:not_found)
-    end
-
-    it "blocks notify_preview for a foreign cycle" do
-      # set_audition_cycle scopes through @production and redirects on a miss,
-      # so this is caught before the action body (which is also scoped now).
-      get manage_notify_preview_signups_auditions_cycle_path(production, victim_cycle)
-      expect(response).to have_http_status(:redirect)
     end
   end
 
@@ -70,49 +55,27 @@ RSpec.describe "Cross-org isolation (manage)", type: :request do
     end
   end
 
-  describe "audition requests (C-4)" do
-    let!(:victim_cycle) { create(:audition_cycle, production: victim_production) }
-    let!(:victim_request) { create(:audition_request, audition_cycle: victim_cycle) }
-
-    it "404s listing a foreign cycle's applicants through my production id" do
-      get manage_signups_auditions_cycle_requests_path(production, victim_cycle)
-      expect(response).to have_http_status(:not_found)
-    end
-  end
-
-  describe "audition session management (C-5)" do
+  describe "audition people and sessions (C-4, C-5)" do
     let!(:victim_cycle) { create(:audition_cycle, production: victim_production) }
     let!(:victim_session) { create(:audition_session, audition_cycle: victim_cycle) }
     let!(:victim_request) { create(:audition_request, audition_cycle: victim_cycle) }
-    let!(:victim_audition) do
-      create(:audition, audition_request: victim_request, audition_session: victim_session,
-                        auditionable: victim_request.requestable)
-    end
 
-    it "404s add_to_session against a foreign session" do
+    it "404s voting, deciding, and placing in a foreign audition" do
+      person = victim_request.requestable
       expect {
-        post "/manage/auditions/add_to_session",
-             params: { audition_request_id: victim_request.id, audition_session_id: victim_session.id }
+        post manage_audition_person_vote_path(victim_cycle, person), params: { vote: "yes" }
+      }.not_to change(AuditionRequestVote, :count)
+      expect(response).to have_http_status(:not_found)
+
+      expect {
+        patch manage_audition_person_decide_path(victim_cycle, person), params: { not_this_time: "1" }
+      }.not_to change(AuditionDecision, :count)
+      expect(response).to have_http_status(:not_found)
+
+      expect {
+        post manage_audition_session_people_path(victim_cycle, victim_session, person_id: person.id)
       }.not_to change(Audition, :count)
       expect(response).to have_http_status(:not_found)
-    end
-
-    it "404s remove_from_session instead of destroying a foreign audition" do
-      expect {
-        post "/manage/auditions/remove_from_session",
-             params: { audition_id: victim_audition.id, audition_session_id: victim_session.id }
-      }.not_to change(Audition, :count)
-      expect(response).to have_http_status(:not_found)
-    end
-
-    it "404s move_to_session against foreign records" do
-      other_session = create(:audition_session, audition_cycle: victim_cycle)
-
-      post "/manage/auditions/move_to_session",
-           params: { audition_id: victim_audition.id, audition_session_id: other_session.id }
-
-      expect(response).to have_http_status(:not_found)
-      expect(victim_audition.reload.audition_session_id).to eq(victim_session.id)
     end
   end
 

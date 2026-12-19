@@ -1,0 +1,68 @@
+<%# Cast in a show, in Decide: the dates and parts chosen, and one button
+    that opens a window to choose a production's dates and a part. The
+    chosen ones are the form's own boxes (casts[], "show:role"), so taking
+    one off is unticking it. Locals: audition, casts (AuditionDecisionCast). %>
+<%
+  productions = audition.production ? [ audition.production ] : []
+  productions += audition.organization.productions.where.not(id: audition.production_id).castable.order(:name).to_a
+  data = productions.filter_map do |production|
+    shows = production.shows.where("date_and_time >= ?", Time.current).where(canceled: false).order(:date_and_time).limit(120).to_a
+    next if shows.empty?
+
+    { id: production.id, name: production.name,
+      shows: shows.map { |show| { id: show.id, words: show.date_and_time.strftime("%a, %b %-d, %-l:%M %p"), date: show.date_and_time.strftime("%B %-d"),
+                                   roles: show.available_roles.reject(&:guest_show?).map { |role| { id: role.id, name: role.name } } } } }
+  end
+  sheet_id = "cast-pick-#{SecureRandom.hex(3)}"
+%>
+<div class="border-t border-gray-200 px-5 py-4" data-controller="cast-pick" data-cast-pick-productions-value="<%= data.to_json %>" data-pick="cast">
+  <div class="flex items-center justify-between gap-3">
+    <h3 class="text-sm font-semibold text-gray-900">Cast in a show</h3>
+    <%= render "shared/button", text: "Choose dates and a part", variant: "secondary", size: "small", type: :button, data: { action: "cast-pick#open" }, disabled: data.empty? %>
+  </div>
+  <%= hidden_field_tag "casts[]", "", id: nil %>
+  <div class="mt-2 space-y-1" data-cast-pick-target="shown"></div>
+  <p class="mt-1 text-[15px] text-gray-600" data-cast-pick-target="empty"><%= data.empty? ? "No production has dates coming up." : "Not cast from this audition." %></p>
+  <div class="hidden" data-cast-pick-target="boxes">
+    <% casts.each do |cast| %>
+      <input type="checkbox" name="casts[]" value="<%= cast.show_id %>:<%= cast.role_id %>" checked data-words="<%= cast.show.date_and_time.strftime('%A, %B %-d') %>" data-role="<%= cast.role.name %>" data-production="<%= cast.show.production.name %>">
+    <% end %>
+  </div>
+
+  <div id="<%= sheet_id %>" class="hidden fixed inset-0 z-[70] flex items-end justify-center bg-black/50 sm:items-center sm:p-4" data-cast-pick-target="sheet" data-action="click->cast-pick#backdrop">
+    <div class="flex max-h-[90vh] w-full flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:max-w-lg sm:rounded-xl" role="dialog" aria-modal="true" aria-labelledby="<%= sheet_id %>-title">
+      <div class="flex flex-shrink-0 items-center justify-between gap-3 bg-gradient-to-r from-pink-500 to-pink-600 py-2 pl-5 pr-2 sm:px-6 sm:py-4">
+        <h3 id="<%= sheet_id %>-title" class="text-lg font-semibold text-white">Choose dates and a part</h3>
+        <button type="button" data-action="cast-pick#close" aria-label="Close" class="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-white/85 hover:bg-white/10 hover:text-white sm:h-auto sm:w-auto sm:p-1">
+          <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6">
+        <% if data.size > 1 %>
+          <div>
+            <label class="mb-1.5 block text-sm font-medium text-gray-700" for="<%= sheet_id %>-production">Production</label>
+            <select id="<%= sheet_id %>-production" data-cast-pick-target="production" data-action="change->cast-pick#production"
+                    class="block w-full rounded-lg border border-gray-300 px-3 py-2.5 text-[15px] focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500">
+              <% data.each do |production| %><option value="<%= production[:id] %>"><%= production[:name] %></option><% end %>
+            </select>
+          </div>
+        <% end %>
+        <fieldset>
+          <legend class="mb-1.5 text-sm font-medium text-gray-700">Dates</legend>
+          <div class="max-h-60 divide-y divide-gray-100 overflow-y-auto rounded-lg border border-gray-200" data-cast-pick-target="dates"></div>
+        </fieldset>
+        <div>
+          <label class="mb-1.5 block text-sm font-medium text-gray-700" for="<%= sheet_id %>-part">Part</label>
+          <select id="<%= sheet_id %>-part" data-cast-pick-target="part"
+                  class="block w-full rounded-lg border border-gray-300 px-3 py-2.5 text-[15px] focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500"></select>
+          <p class="mt-1.5 text-sm text-gray-600" data-cast-pick-target="note"></p>
+        </div>
+        <p class="hidden rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800" data-cast-pick-target="failed" role="alert"></p>
+      </div>
+      <div class="flex flex-shrink-0 flex-col-reverse gap-2 border-t border-gray-200 bg-gray-50 px-4 pb-[calc(env(safe-area-inset-bottom)+12px)] pt-3 sm:flex-row sm:justify-end sm:px-6 sm:py-4 [&>*]:w-full sm:[&>*]:w-auto">
+        <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "cast-pick#close" } %>
+        <%= render "shared/button", text: "Cast in these dates", variant: "primary", size: "medium", type: :button, data: { action: "cast-pick#add" } %>
+      </div>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,69 @@
+<%# Decide, in the People section's right column (1.5.3, Tim 2026-12-19):
+    What they do and Good for, talent pools (the organization's or any
+    production's), dates and a part to cast them in, or Not this time. Each
+    list shows only what is chosen, with one button that opens a window to
+    search and tick ("don't list them all because it could be a lot").
+    Saving changes the pools and the cast page at once; nobody hears until
+    Notify. Locals: audition, people, rows. %>
+<%
+  organization = audition.organization
+  one = people.one? ? people.first : nil
+  row = one && rows.first
+  decision = row&.decision
+  labels = CastingLabels.new(organization)
+  does = one ? labels.names_by_person([ one.id ], CastingLabel::DOES)[one.id].to_a : []
+  good_for = one ? labels.names_by_person([ one.id ], CastingLabel::GOOD_FOR)[one.id].to_a : []
+  pools = TalentPool.in_use.where(organization: organization).includes(:production, :casting_labels).to_a
+            .reject { |pool| pool.own? && pool.production.nil? }
+            .sort_by { |pool| [ pool.production_id == audition.production_id ? 0 : 1, pool.display_name.downcase ] }
+  chosen_pools = decision&.not_this_time? ? [] : decision&.audition_decision_pools&.map(&:talent_pool_id).to_a
+  casts = decision&.not_this_time? ? [] : decision&.audition_decision_casts&.includes(:show, :role).to_a
+  who = one ? one.name : pluralize(people.size, "person")
+  back = one ? manage_audition_path(audition, person: one.id) : manage_audition_path(audition)
+  action = one ? manage_audition_person_decide_path(audition, one) : manage_audition_decide_several_path(audition)
+  heading = "text-sm font-semibold text-gray-900"
+%>
+<%= turbo_frame_tag "audition-side" do %>
+  <%= form_with url: action, method: :patch, data: { turbo_frame: "_top", controller: "decide" }, class: "block" do %>
+    <% people.each do |person| %><%= hidden_field_tag "person_ids[]", person.id, id: nil unless one %><% end %>
+    <section class="w-full overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm max-lg:rounded-b-none" data-decide>
+      <div class="flex items-center gap-3 px-5 py-4">
+        <% if one %><%= face_for(one, size: 10) %><% end %>
+        <h2 class="min-w-0 flex-1 text-lg font-semibold text-gray-900">Decide for <%= who %></h2>
+      </div>
+
+      <div data-decide-target="choosing">
+        <%= render "manage/audition_people/pick", key: "does", title: "What #{one ? (one.first_name.presence || one.name) : 'they'} #{one ? 'does' : 'do'}", heading: "What they do",
+              field: "does[]", button: "Choose", chosen: does, can_add: can_change_shared_pools?,
+              options: CastingLabel.choices(organization, CastingLabel::DOES).map { |name| { value: name, words: name } },
+              empty: (one ? "Nothing chosen yet." : "Nothing is added. What each person already has stays.") %>
+        <%= render "manage/audition_people/pick", key: "good_for", title: "Good for", heading: "Good for",
+              field: "good_for[]", button: "Choose", chosen: good_for, can_add: can_change_shared_pools?,
+              options: CastingLabel.choices(organization, CastingLabel::GOOD_FOR).map { |name| { value: name, words: name } },
+              empty: "Nothing chosen yet." %>
+        <%= render "manage/audition_people/pick", key: "pools", title: "Talent pools for #{who}", heading: "Talent pools",
+              field: "pool_ids[]", button: "Add to a talent pool", chosen: chosen_pools.map(&:to_s), can_add: false, rows: true,
+              options: pools.map { |pool| { value: pool.id.to_s, words: pool.display_name,
+                                            more: (pool.fills_itself? ? "Fills itself from #{pool.casting_labels.map(&:name).to_sentence(two_words_connector: ' or ', last_word_connector: ', or ')}" : (pool.own? ? (pool.production_id == audition.production_id ? "This production" : "Production") : "Organization")) } },
+              empty: "Not in a talent pool from this audition." %>
+        <%= render "manage/audition_people/cast_pick", audition: audition, casts: casts %>
+      </div>
+
+      <div class="border-t border-gray-200 px-5 py-4">
+        <label class="flex cursor-pointer items-center gap-3">
+          <%= check_box_tag :not_this_time, "1", decision&.not_this_time?, id: "not-this-time", class: "h-4.5 w-4.5 rounded border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500", data: { action: "decide#notThisTime", decide_target: "no" } %>
+          <span class="text-[15px] font-medium text-gray-900">Not this time</span>
+        </label>
+        <p class="mt-1 pl-7.5 text-sm text-gray-600">They are not put in a pool or cast, and Notify thanks them for auditioning.</p>
+      </div>
+
+      <div class="flex flex-col-reverse gap-2 border-t border-gray-200 bg-gray-50 px-5 py-4 sm:flex-row sm:justify-end">
+        <%= link_to back, data: { turbo_frame: "audition-side" }, class: "block" do %>
+          <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, classes: "w-full" %>
+        <% end %>
+        <%= render "shared/button", text: "Save the decision", variant: "primary", size: "medium", type: :submit %>
+      </div>
+      <p class="px-5 pb-4 bg-gray-50 text-sm text-gray-600">Pools and the cast page change when you save. <%= one ? (one.first_name.presence || one.name) : "Nobody" %> <%= one ? "is notified" : "is notified" %> only when you press Notify.</p>
+    </section>
+  <% end %>
+<% end %>

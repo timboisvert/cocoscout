@@ -36,14 +36,14 @@ RSpec.describe "Home, a day of auditions", type: :request do
     expect(grid.at_css("[data-day-header='#{saturday.iso8601}']").text).to include("Auditions")
     rows = grid.css("[data-day-column='#{saturday.iso8601}'] [data-home-auditions]")
     expect(rows.size).to eq(1)
-    expect(rows.first["href"]).to eq(manage_signups_auditions_cycle_sessions_path(production, cycle))
-    expect(rows.first.text.squish).to include("1:00", "Auditions: Winter Cabaret", "3 sessions", "none booked")
+    expect(rows.first["href"]).to eq(manage_audition_sessions_path(cycle))
+    expect(rows.first.text.squish).to include("1:00", "Winter Cabaret auditions", "3 sessions", "none booked")
   end
 
   it "shows it on the phone's day too" do
     day = page(day: saturday.iso8601).at_css("[data-home-day='#{saturday.iso8601}']")
     row = day.at_css("[data-home-auditions]")
-    expect(row.text.squish).to include("Auditions: Winter Cabaret", "3 sessions · nobody booked yet", "The Annoyance Theatre")
+    expect(row.text.squish).to include("Winter Cabaret auditions", "3 sessions · nobody booked yet", "The Annoyance Theatre")
     expect(day.text).not_to include("Nothing on")
   end
 

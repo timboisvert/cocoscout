@@ -30,8 +30,8 @@ class AuditionRequestNotificationJob < ApplicationJob
         recipient_name: user.person.first_name || "there",
         requestable_name: audition_request.person&.name || "An applicant",
         production_name: production.name,
-        review_url: Rails.application.routes.url_helpers.manage_signups_auditions_url(
-          production_id: production.id,
+        review_url: Rails.application.routes.url_helpers.manage_audition_url(
+          audition_request.audition_cycle, person: audition_request.requestable_id,
           **Rails.application.config.action_mailer.default_url_options
         )
       })

@@ -125,6 +125,7 @@ module NotificationGroups
     "cast_notification" => "casting", "removed_from_cast_notification" => "casting",
     "audition_added_to_cast" => "signups", "audition_not_cast" => "signups",
     "audition_invitation" => "signups", "audition_not_invited" => "signups",
+    "audition_decision" => "signups", "audition_session_invitation" => "signups",
     "staff_schedule_notification" => "shifts", "staff_schedule_changes" => "shifts", "staff_onboarding_invite" => "shifts",
     "staff_availability_confirm_request" => "shifts",
     "staff_w9_request" => "pay", "staff_w9_reminder" => "pay",

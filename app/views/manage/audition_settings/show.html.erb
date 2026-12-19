@@ -1,0 +1,132 @@
+<%# An audition's Settings (1.5.3): its own sections under Settings in the
+    audition's list. The form and the sessions have sections of their own. %>
+<%
+  box = "rounded-xl border border-gray-200 bg-white"
+  input = "block w-full rounded-lg border border-gray-300 px-3 py-2.5 text-[15px] text-gray-900 focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500"
+  check = "h-4.5 w-4.5 rounded border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500"
+  label = "mb-1.5 block text-sm font-medium text-gray-700"
+  heading = AuditionPagesHelper::SETTINGS[@section]
+  url = manage_update_audition_settings_path(@audition, @section)
+  save = render("shared/button", text: "Save", variant: "primary", size: "medium", type: :submit)
+  requests = @audition.audition_requests.count
+%>
+<%= render layout: "manage/auditions/frame", locals: { audition: @audition, current: :settings, setting: @section } do %>
+  <section class="<%= box %> max-w-3xl" data-setting="<%= @section %>">
+    <div class="border-b border-gray-200 px-5 py-4">
+      <h2 class="text-lg font-semibold text-gray-900"><%= heading %></h2>
+    </div>
+    <div class="px-5 py-5">
+      <% case @section %>
+      <% when "dates" %>
+        <%= form_with model: @audition, scope: :audition, url: url, method: :patch, class: "space-y-5" do |form| %>
+          <div>
+            <%= form.label :name, "Name", class: label %>
+            <%= form.text_field :name, class: input, placeholder: "#{@audition.owner_name} auditions" %>
+            <p class="mt-1.5 text-sm text-gray-600">Leave it empty and it is “<%= @audition.owner_name %> auditions”.</p>
+          </div>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <div>
+              <%= form.label :opens_at, "Opens", class: label %>
+              <%= form.datetime_field :opens_at, class: input %>
+            </div>
+            <div>
+              <%= form.label :closes_at, "Closes", class: label %>
+              <%= form.datetime_field :closes_at, class: input %>
+              <p class="mt-1.5 text-sm text-gray-600">Leave it empty to keep it open until you close it.</p>
+            </div>
+          </div>
+          <div>
+            <p class="<%= label %>">The link</p>
+            <%= render "shared/copy_url", url: @audition.respond_url %>
+          </div>
+          <label class="flex items-start gap-3">
+            <%= form.check_box :listed_in_directory, class: "mt-0.5 #{check}" %>
+            <span><span class="block text-[15px] font-medium text-gray-900">List it on CocoScout’s open auditions</span>
+              <span class="block text-sm text-gray-600">Performers looking for auditions can find it while it is open.</span></span>
+          </label>
+          <div><%= save %></div>
+        <% end %>
+      <% when "how" %>
+        <%= form_with model: @audition, scope: :audition, url: url, method: :patch, class: "space-y-5" do |form| %>
+          <% if requests.positive? %>
+            <p class="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-[15px] text-amber-900"><%= pluralize(requests, "audition request") %> <%= requests == 1 ? "is" : "are" %> already sent, so this can only change between Their request is enough and In person.</p>
+          <% end %>
+          <fieldset class="divide-y divide-gray-200 rounded-xl border border-gray-200">
+            <legend class="sr-only">How people audition</legend>
+            <% AuditionPagesHelper::HOW.each do |value, (words, more)| %>
+              <% open = Manage::AuditionSettingsController.how_can_change?(@audition, value) || value == @audition.auditions_by %>
+              <label class="flex items-start gap-3 px-4 py-3 <%= open ? 'cursor-pointer' : 'opacity-50' %>">
+                <%= form.radio_button :auditions_by, value, disabled: !open, class: "mt-1 h-4.5 w-4.5 border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500" %>
+                <span><span class="block text-[15px] font-medium text-gray-900"><%= words %></span><span class="block text-sm text-gray-600"><%= more %></span></span>
+              </label>
+            <% end %>
+          </fieldset>
+          <% if %w[in_person request].include?(@audition.auditions_by) %>
+            <div>
+              <%= form.label :video_with_request, "A video with the request", class: label %>
+              <%= form.select :video_with_request, AuditionPagesHelper::VIDEO_WITH_REQUEST.invert, {}, class: input %>
+              <p class="mt-1.5 text-sm text-gray-600">A reel to watch before you decide or invite anyone.</p>
+            </div>
+          <% end %>
+          <% if @audition.auditions_by_self_booked? %>
+            <label class="flex items-start gap-3">
+              <%= form.check_box :allow_slot_changes, class: "mt-0.5 #{check}" %>
+              <span><span class="block text-[15px] font-medium text-gray-900">They can change the session they booked</span>
+                <span class="block text-sm text-gray-600">Until the audition closes.</span></span>
+            </label>
+          <% end %>
+          <div><%= save %></div>
+        <% end %>
+      <% when "reviewing" %>
+        <%= form_with model: @audition, scope: :audition, url: url, method: :patch, class: "space-y-5", data: { controller: "form-toggle" } do |form| %>
+          <p class="text-[15px] text-gray-600">Who sees audition requests, and how they vote.</p>
+          <fieldset>
+            <legend class="<%= label %>">Who reviews</legend>
+            <div class="divide-y divide-gray-200 rounded-xl border border-gray-200">
+              <% [ [ "managers", "Owners and managers", "And anyone who manages #{@audition.production&.name || 'Sign-ups'}." ],
+                   ([ "all", "Everyone on the production team", "Everyone who can open #{@audition.production.name}." ] if @audition.production),
+                   [ "specific", "Chosen people", "Only the people you choose, with the owners and managers." ] ].compact.each do |value, words, more| %>
+                <label class="flex cursor-pointer items-start gap-3 px-4 py-3">
+                  <%= form.radio_button :reviewer_access_type, value, class: "mt-1 h-4.5 w-4.5 border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500" %>
+                  <span><span class="block text-[15px] font-medium text-gray-900"><%= words %></span><span class="block text-sm text-gray-600"><%= more %></span></span>
+                </label>
+              <% end %>
+            </div>
+          </fieldset>
+          <div>
+            <p class="<%= label %>">The chosen people</p>
+            <%= render "shared/person_select", name: "reviewer_person_ids", from: "team", multiple: true, title: "Who reviews", label: "Choose people", chosen: @audition.reviewer_people.to_a %>
+            <p class="mt-1.5 text-sm text-gray-600">Used when Who reviews is Chosen people.</p>
+          </div>
+          <label class="flex items-start gap-3">
+            <%= form.check_box :voting_enabled, class: "mt-0.5 #{check}" %>
+            <span><span class="block text-[15px] font-medium text-gray-900">Voting enabled</span>
+              <span class="block text-sm text-gray-600">One vote per reviewer per person, changed any time until a decision is sent.</span></span>
+          </label>
+          <div><%= save %></div>
+        <% end %>
+      <% when "emails" %>
+        <%= form_with model: @audition, scope: :audition, url: url, method: :patch, class: "space-y-5" do |form| %>
+          <label class="flex items-start gap-3">
+            <%= form.check_box :notify_on_submission, class: "mt-0.5 #{check}" %>
+            <span><span class="block text-[15px] font-medium text-gray-900">Email the team about each new audition request</span>
+              <span class="block text-sm text-gray-600">The people who review get one email per request.</span></span>
+          </label>
+          <div class="rounded-lg bg-gray-50 px-4 py-3 text-[15px] text-gray-700">
+            <p class="font-medium text-gray-900">What people auditioning receive</p>
+            <p class="mt-1">A confirmation when they send their audition request, and then only what you send from Notify: an invitation to a session, and your decision. You can change the words in the Notify window each time.</p>
+          </div>
+          <div><%= save %></div>
+        <% end %>
+      <% when "delete" %>
+        <p class="text-[15px] text-gray-700">Deleting <%= @audition.display_name %> deletes its <%= pluralize(requests, "audition request") %>, votes, sessions, and decisions. Talent pools and casting it changed stay as they are. This can’t be undone.</p>
+        <p class="mt-2 text-sm text-gray-600">To stop new audition requests and keep everything, close it instead.</p>
+        <div class="mt-4">
+          <%= render "shared/button", text: "Delete this audition", variant: "primary", size: "medium", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "delete-audition" } %>
+        </div>
+        <%= render "shared/confirm_modal", id: "delete-audition", title: "Delete #{@audition.display_name}?", message: "Its audition requests, votes, sessions, and decisions are deleted. This can’t be undone.",
+              confirm_text: "Delete", url: manage_audition_path(@audition), method: :delete %>
+      <% end %>
+    </div>
+  </section>
+<% end %>

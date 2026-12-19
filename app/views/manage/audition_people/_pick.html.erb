@@ -1,0 +1,49 @@
+<%# One list in Decide: what is chosen, and one button that opens a window
+    to search and tick. The window's boxes are the form's own fields, so the
+    list and the window are always the same. Locals: key, title, heading,
+    field, button, chosen (values), options [{ value:, words:, more: }],
+    can_add (a typed name can be added to the organization's list), rows
+    (show the chosen as rows, not chips), empty. %>
+<% sheet_id = "pick-#{key}-#{SecureRandom.hex(3)}" %>
+<div class="border-t border-gray-200 px-5 py-4" data-controller="pick" data-pick-rows-value="<%= local_assigns[:rows] ? 'true' : 'false' %>" data-pick-field-value="<%= field %>" data-pick="<%= key %>">
+  <div class="flex items-center justify-between gap-3">
+    <h3 class="text-sm font-semibold text-gray-900"><%= heading %></h3>
+    <%= render "shared/button", text: button, variant: "secondary", size: "small", type: :button, data: { action: "pick#open" } %>
+  </div>
+  <%= hidden_field_tag field, "", id: nil %>
+  <div class="mt-2" data-pick-target="shown"></div>
+  <p class="mt-1 text-[15px] text-gray-600" data-pick-target="empty"><%= empty %></p>
+
+  <div id="<%= sheet_id %>" class="hidden fixed inset-0 z-[70] flex items-end justify-center bg-black/50 sm:items-center sm:p-4" data-pick-target="sheet" data-action="click->pick#backdrop">
+    <div class="flex max-h-[90vh] w-full flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:max-w-lg sm:rounded-xl" role="dialog" aria-modal="true" aria-labelledby="<%= sheet_id %>-title">
+      <div class="flex flex-shrink-0 items-center justify-between gap-3 bg-gradient-to-r from-pink-500 to-pink-600 py-2 pl-5 pr-2 sm:px-6 sm:py-4">
+        <h3 id="<%= sheet_id %>-title" class="min-w-0 truncate text-lg font-semibold text-white"><%= title %></h3>
+        <button type="button" data-action="pick#cancel" aria-label="Close" class="flex h-11 w-11 flex-shrink-0 cursor-pointer items-center justify-center rounded-full text-white/85 hover:bg-white/10 hover:text-white sm:h-auto sm:w-auto sm:p-1">
+          <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="flex-shrink-0 px-4 pt-4 sm:px-6">
+        <input type="search" placeholder="Find one" aria-label="Find one" autocomplete="off" data-pick-target="search" data-action="input->pick#search keydown.enter->pick#enter"
+               class="block w-full rounded-lg border border-gray-300 px-3 py-2.5 text-[15px] focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500">
+      </div>
+      <div class="min-h-0 flex-1 overflow-y-auto px-4 py-3 sm:px-6" data-pick-target="list">
+        <% options.each do |option| %>
+          <label class="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-gray-50" data-pick-option data-name="<%= option[:words].downcase %>">
+            <input type="checkbox" name="<%= field %>" value="<%= option[:value] %>" <%= "checked" if chosen.include?(option[:value]) %> data-words="<%= option[:words] %>" data-more="<%= option[:more] %>" data-action="change->pick#changed"
+                   class="h-4.5 w-4.5 flex-none rounded border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500">
+            <span class="min-w-0"><span class="block text-[15px] text-gray-900"><%= option[:words] %></span><% if option[:more].present? %><span class="block text-sm text-gray-600"><%= option[:more] %></span><% end %></span>
+          </label>
+        <% end %>
+        <p class="hidden px-2 py-3 text-[15px] text-gray-600" data-pick-target="none">Nothing matches.</p>
+        <% if local_assigns[:can_add] %>
+          <button type="button" class="hidden w-full cursor-pointer rounded-lg px-2 py-2.5 text-left text-[15px] font-medium text-pink-700 hover:bg-pink-50" data-pick-target="add" data-action="pick#add"></button>
+        <% end %>
+      </div>
+      <p class="flex-shrink-0 px-4 pb-2 text-sm text-gray-600 sm:px-6"><%= pluralize(options.size, "choice") %>. Type to find one; untick to take it off.</p>
+      <div class="flex flex-shrink-0 flex-col-reverse gap-2 border-t border-gray-200 bg-gray-50 px-4 pb-[calc(env(safe-area-inset-bottom)+12px)] pt-3 sm:flex-row sm:justify-end sm:px-6 sm:py-4 [&>*]:w-full sm:[&>*]:w-auto">
+        <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "pick#cancel" } %>
+        <%= render "shared/button", text: "Done", variant: "primary", size: "medium", type: :button, data: { action: "pick#done" } %>
+      </div>
+    </div>
+  </div>
+</div>

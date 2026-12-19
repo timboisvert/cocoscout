@@ -1,0 +1,141 @@
+<%# An audition's Form section (1.5.3): what someone sees and answers when
+    they send an audition request. %>
+<%
+  box = "rounded-xl border border-gray-200 bg-white"
+  head = "flex items-center justify-between gap-3 border-b border-gray-200 px-5 py-3.5"
+  check = "h-4.5 w-4.5 rounded border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500"
+  texts = [ [ :instruction_text, "Above the form", "The first thing people read: what the audition is for and what to prepare." ] ]
+  texts << [ :video_field_text, "Beside the video link", "What to put in the video, and how long it should be." ] if @audition.asks_for_video?
+  texts << [ :success_text, "After sending", "Shown once the audition request is sent: what happens next." ]
+  readonly = !can_change_audition?
+%>
+<%= render layout: "manage/auditions/frame", locals: { audition: @audition, current: :form } do %>
+  <div class="space-y-5" data-controller="question-modal"
+       data-create-path="<%= manage_audition_form_questions_path(@audition) %>"
+       data-new-description="Each person answers it when they send an audition request."
+       data-has-errors="false">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <p class="text-[15px] text-gray-700">What people see when they send an audition request<%= " for #{@audition.owner_name}" %>.</p>
+      <%= link_to manage_audition_form_preview_path(@audition) do %>
+        <%= render "shared/button", text: "Preview the form", variant: "secondary", size: "small", type: :button %>
+      <% end %>
+    </div>
+
+    <% texts.each do |field, title, help| %>
+      <% value = @audition.public_send(field) %>
+      <section class="<%= box %>" data-form-text="<%= field %>">
+        <div class="<%= head %>">
+          <h2 class="text-base font-semibold text-gray-900"><%= title %></h2>
+          <%= render "shared/button", text: (value.body.present? ? "Change text" : "Add text"), variant: "secondary", size: "small", type: :button,
+                data: { controller: "modal", action: "click->modal#open", modal_id: "text-#{field}" } unless readonly %>
+        </div>
+        <div class="px-5 py-4">
+          <% if value.body.present? %>
+            <div class="prose max-w-none text-[15px] text-gray-800 line-clamp-4"><%= value %></div>
+          <% else %>
+            <p class="text-[15px] text-gray-600"><%= help %></p>
+          <% end %>
+        </div>
+      </section>
+      <% unless readonly %>
+        <%= render layout: "shared/sheet", locals: { id: "text-#{field}", title: title, size: "lg", footer: safe_join([
+              render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }),
+              render("shared/button", text: "Save", variant: "primary", size: "medium", type: :submit, form_id: "text-#{field}-form") ]) } do %>
+          <%= form_with model: @audition, scope: :audition, url: manage_audition_form_path(@audition), method: :patch, id: "text-#{field}-form" do |form| %>
+            <p class="mb-3 text-[15px] text-gray-600"><%= help %></p>
+            <%= form.rich_text_area field, class: "w-full prose max-w-none", data: { controller: "trix-no-files" } %>
+          <% end %>
+        <% end %>
+      <% end %>
+    <% end %>
+
+    <section class="<%= box %>">
+      <div class="<%= head %>"><h2 class="text-base font-semibold text-gray-900">What they send</h2></div>
+      <%= form_with model: @audition, scope: :audition, url: manage_audition_form_path(@audition), method: :patch, class: "space-y-4 px-5 py-4", data: { controller: "auto-submit" } do |form| %>
+        <label class="flex items-start gap-3">
+          <%= form.hidden_field :resume_required, value: "0", id: nil %>
+          <%= form.check_box :resume_required, { class: "mt-0.5 #{check}", disabled: readonly, data: { action: "change->auto-submit#submit" } }, "1", nil %>
+          <span><span class="block text-[15px] font-medium text-gray-900">A headshot and résumé are required</span>
+            <span class="block text-sm text-gray-600">They come from the person’s profile, and they are asked to add them before sending.</span></span>
+        </label>
+        <% if @audition.production %>
+          <label class="flex items-start gap-3">
+            <%= form.hidden_field :include_availability_section, value: "0", id: nil %>
+            <%= form.check_box :include_availability_section, { class: "mt-0.5 #{check}", disabled: readonly, data: { action: "change->auto-submit#submit" } }, "1", nil %>
+            <span><span class="block text-[15px] font-medium text-gray-900">Ask which dates they can make</span>
+              <span class="block text-sm text-gray-600"><%= @audition.include_availability_section ? (@audition.availability_show_ids.present? ? "#{pluralize(@audition.availability_show_ids.size, 'date')} of #{@audition.production.name}." : "Every date of #{@audition.production.name} to come.") : "Their answers show on their card." %></span></span>
+          </label>
+          <% if @audition.include_availability_section && @shows.any? && !readonly %>
+            <div class="pl-7.5">
+              <%= render "shared/button", text: "Choose the dates", variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "audition-dates" } %>
+            </div>
+          <% end %>
+        <% end %>
+        <% if @audition.has_sessions? %>
+          <label class="flex items-start gap-3">
+            <%= form.hidden_field :include_audition_availability_section, value: "0", id: nil %>
+            <%= form.check_box :include_audition_availability_section, { class: "mt-0.5 #{check}", disabled: readonly, data: { action: "change->auto-submit#submit" } }, "1", nil %>
+            <span><span class="block text-[15px] font-medium text-gray-900">Ask which sessions they can come to</span>
+              <span class="block text-sm text-gray-600">Shown beside each person when you put them in a session.</span></span>
+          </label>
+        <% end %>
+      <% end %>
+    </section>
+
+    <section class="<%= box %>" data-form-questions>
+      <div class="<%= head %>">
+        <h2 class="text-base font-semibold text-gray-900">Questions</h2>
+        <%= render "shared/button", text: "Add a question", variant: "secondary", size: "small", type: :button, data: { action: "question-modal#openForNew" } unless readonly %>
+      </div>
+      <% if @questions.any? %>
+        <div class="divide-y divide-gray-200">
+          <% @questions.each_with_index do |question, index| %>
+            <div class="flex items-center gap-3 px-5 py-3" data-question="<%= question.id %>">
+              <div class="min-w-0 flex-1">
+                <p class="text-[15px] font-medium text-gray-900"><%= question.text %></p>
+                <p class="text-sm text-gray-600"><%= question.question_type_class&.label || question.question_type.humanize %><%= " · Required" if question.required %><%= " · #{question.question_options.map(&:text).join(', ')}" if question.question_type_class&.needs_options? && question.question_options.any? %></p>
+              </div>
+              <% unless readonly %>
+                <%= render "shared/action_menu", id: "question-#{question.id}", title: question.text, label: "More for this question", items: [
+                      ({ text: "Move up", path: manage_audition_form_question_order_path(@audition, question_id: question.id, by: -1), method: :post } unless index.zero?),
+                      ({ text: "Move down", path: manage_audition_form_question_order_path(@audition, question_id: question.id, by: 1), method: :post } unless index == @questions.size - 1),
+                      { text: "Change the question", data: {
+                        action: "question-modal#openForEdit", question_text: question.text, question_type: question.question_type,
+                        question_required: question.required, question_casting: question.show_when_casting,
+                        question_options: question.question_options.map { |o| { id: o.id, text: o.text } }.to_json,
+                        update_path: manage_audition_form_question_path(@audition, question) } },
+                      { text: "Delete the question", data: { controller: "modal", action: "click->modal#open", modal_id: "delete-question-#{question.id}" } }
+                    ].compact %>
+                <%= render "shared/confirm_modal", id: "delete-question-#{question.id}", title: "Delete this question?",
+                      message: "Answers people already gave to it are deleted with it.", confirm_text: "Delete",
+                      url: manage_audition_form_question_path(@audition, question), method: :delete %>
+              <% end %>
+            </div>
+          <% end %>
+        </div>
+      <% else %>
+        <p class="px-5 py-4 text-[15px] text-gray-600">Only the name, the headshot and résumé<%= ", and the video" if @audition.asks_for_video? %> are asked.<%= " Add a question to ask more." unless readonly %></p>
+      <% end %>
+    </section>
+    <%= render "shared/question_modal", casting: true unless readonly %>
+  </div>
+
+  <% if @audition.include_availability_section && @shows.any? && !readonly %>
+    <%= render layout: "shared/sheet", locals: { id: "audition-dates", title: "The dates people are asked about", footer: safe_join([
+          render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }),
+          render("shared/button", text: "Save", variant: "primary", size: "medium", type: :submit, form_id: "audition-dates-form") ]) } do %>
+      <%= form_with model: @audition, scope: :audition, url: manage_audition_form_path(@audition), method: :patch, id: "audition-dates-form" do %>
+        <p class="mb-3 text-[15px] text-gray-600">Tick none to ask about every date to come.</p>
+        <%= hidden_field_tag "audition[availability_show_ids][]", "", id: nil %>
+        <div class="divide-y divide-gray-100 rounded-lg border border-gray-200">
+          <% @shows.each do |show| %>
+            <label class="flex cursor-pointer items-center gap-3 px-3 py-2.5">
+              <%= check_box_tag "audition[availability_show_ids][]", show.id, Array(@audition.availability_show_ids).map(&:to_i).include?(show.id), id: nil, class: check %>
+              <span class="text-[15px] text-gray-900"><%= show.date_and_time.strftime("%A, %B %-d, %-l:%M %p") %><%= " · #{show.display_name}" if show.respond_to?(:display_name) && show.display_name.present? %></span>
+            </label>
+          <% end %>
+        </div>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>

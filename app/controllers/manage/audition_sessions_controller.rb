@@ -1,187 +1,132 @@
 # frozen_string_literal: true
 
 module Manage
+  # An audition's Sessions (1.5.3, Tim 2026-12-19): the sessions listed
+  # under Sessions in the audition's list, one chosen; its spots in the
+  # middle; who to put in it in the right column. Everyone in person is a
+  # grid of people against sessions. Putting someone in a session is an
+  # invitation not yet sent: Notify sends it.
   class AuditionSessionsController < Manage::ManageController
-    before_action :set_audition_cycle
-    before_action :set_production
-    before_action :check_production_access
-    before_action :set_audition_session_and_audition_and_audition_request, only: %i[show edit update destroy]
-    before_action :ensure_user_is_manager, except: %i[ show ]
+    include AuditionPage
+
+    before_action :ensure_sessions
+    before_action :ensure_can_change_audition, except: %i[index everyone]
+    before_action :set_session, only: %i[update destroy place unplace move]
 
     def index
-      @audition_sessions = @audition_cycle.audition_sessions
-                                          .includes(:location, auditions: { auditionable: { profile_headshots: { image_attachment: :blob } } })
-                                          .order(start_at: :asc)
-
-      if params[:filter].present?
-        cookies[:audition_request_filter] = params[:filter]
-      else
-        cookies[:audition_request_filter] ||= "to_be_scheduled"
-      end
+      @sessions = sessions
+      @session = @sessions.find { |s| s.id == params[:session].to_i } || @sessions.find { |s| s.start_at.future? } || @sessions.first
+      @people = in_person_rows
+      @sittings = @session ? @session.auditions.includes(auditionable: { profile_headshots: { image_attachment: :blob } }).order(:created_at).to_a : []
+      @free = @people.reject { |row| row.audition }
+      @list = params[:list] == "everyone" ? "everyone" : "free"
+      @can_come = @session ? AuditionSessionAvailability.where(audition_session: @session, available_entity_type: "Person").to_h { |a| [ a.available_entity_id, a.status ] } : {}
+      @notify = AuditionNotify.new(@audition) if can_change_audition?
     end
 
-    def show
-      # Redirect to audition cycle summary if archived
-      unless @audition_cycle.active
-        redirect_to manage_signups_auditions_cycle_path(@production, @audition_cycle)
-        return
-      end
-
-      @auditions = @audition_session.auditions.includes(audition_request: :requestable).order(:id)
-
-      if @audition.present?
-        @requestable = @audition_request.requestable
-        @answers = @audition_request.answers.includes(:question)
-      end
+    def everyone
+      @sessions = sessions
+      @people = in_person_rows.sort_by { |row| [ -row.yes, -row.maybe, row.person.name.downcase ] }
+      @in = Audition.where(audition_session_id: @sessions.map(&:id), auditionable_type: "Person").pluck(:auditionable_id, :audition_session_id).to_set
+      @can_come = AuditionSessionAvailability.where(audition_session_id: @sessions.map(&:id), available_entity_type: "Person", status: :available)
+                                             .pluck(:available_entity_id, :audition_session_id).to_set
+      @notify = AuditionNotify.new(@audition) if can_change_audition?
     end
 
-    def new
-      @audition_session = AuditionSession.new
-
-      # Set default location if available
-      default_location = Current.organization.locations.find_by(default: true)
-      @audition_session.location_id = default_location.id if default_location
-
-      if params[:duplicate].present?
-        original = AuditionSession.find_by(id: params[:duplicate], production: @production)
-        if original.present?
-          @audition_session.start_at = original.start_at
-        end
-      end
-
-      render :new, layout: request.xhr? ? false : true
-    end
-
-    def edit
-      render :edit, layout: request.xhr? ? false : true
-    end
-
+    # Add sessions: one, or a stretch of time split into sessions of so many
+    # hours.
     def create
-      @audition_session = AuditionSession.new(audition_session_params)
-      @audition_session.production = @production
-      @audition_session.audition_cycle = @audition_cycle
-
-      if @audition_session.save
-        redirect_to manage_signups_auditions_cycle_sessions_path(@production, @audition_cycle),
-                    notice: "Audition session was successfully created", status: :see_other
-      else
-        render :new, status: :unprocessable_content
+      location = Current.organization.locations.find_by(id: params[:location_id])
+      date = Date.parse(params[:date].to_s) rescue nil
+      starts = parse_time(date, params[:starts])
+      ends = parse_time(date, params[:ends])
+      unless location && starts && ends && ends > starts
+        return redirect_to(manage_audition_sessions_path(@audition), alert: "Choose a date, a location, and a start before the end.", status: :see_other)
       end
+
+      spots = params[:spots].to_i.positive? ? params[:spots].to_i : nil
+      made = AuditionSessionTimes.split(starts, ends, hours: params[:split] == "one" ? nil : params[:hours].to_f).map do |from, to|
+        @audition.audition_sessions.create!(start_at: from, end_at: to, location: location, maximum_auditionees: spots)
+      end
+      redirect_to manage_audition_sessions_path(@audition, session: made.first.id), notice: "#{helpers.pluralize(made.size, 'session')} added.", status: :see_other
     end
 
     def update
-      if @audition_session.update(audition_session_params)
-        redirect_to manage_signups_auditions_cycle_sessions_path(@production, @audition_cycle),
-                    notice: "Audition session was successfully rescheduled", status: :see_other
+      date = Date.parse(params[:date].to_s) rescue nil
+      starts = parse_time(date, params[:starts])
+      ends = parse_time(date, params[:ends])
+      changes = { maximum_auditionees: params[:spots].to_i.positive? ? params[:spots].to_i : nil }
+      changes[:start_at] = starts if starts
+      changes[:end_at] = ends if ends
+      location = Current.organization.locations.find_by(id: params[:location_id])
+      changes[:location] = location if location
+      if @session.update(changes)
+        redirect_to back_to_session, notice: "The session is saved.", status: :see_other
       else
-        render :edit, status: :unprocessable_content
+        redirect_to back_to_session, alert: @session.errors.full_messages.to_sentence, status: :see_other
       end
     end
 
     def destroy
-      @audition_session.destroy!
-      redirect_to manage_signups_auditions_cycle_sessions_path(@production, @audition_cycle),
-                  notice: "Audition session was successfully canceled", status: :see_other
+      @session.destroy!
+      redirect_to manage_audition_sessions_path(@audition), notice: "The session is deleted, and the people in it are not in a session now.", status: :see_other
     end
 
-    # Bulk-generate N consecutive sessions starting at `start_at`, each
-    # `duration_minutes` long, sharing a single `location_id`. Mirrors the
-    # wizard's generate_sessions step but for the live cycle (real
-    # AuditionSession rows). Dupes by start_at are skipped silently.
-    def generate
-      count       = params[:session_count].to_i
-      duration    = params[:duration_minutes].to_i
-      start_at    = params[:start_at]
-      location_id = params[:location_id].presence
-      cap         = params[:maximum_auditionees].presence&.to_i
-
-      errors = []
-      errors << "Pick a number of sessions between 1 and 50." unless count.between?(1, 50)
-      errors << "Pick a duration of at least 5 minutes."       if duration < 5
-      errors << "Pick a starting date and time."               if start_at.blank?
-      errors << "Pick a location."                             if location_id.blank?
-
-      if errors.any?
-        redirect_to manage_signups_auditions_cycle_sessions_path(@production, @audition_cycle),
-                    alert: errors.join(" "), status: :see_other
-        return
+    # Puts someone in this session: invited, not yet sent.
+    def place
+      request = @audition.audition_requests.active.find_by!(requestable_type: "Person", requestable_id: params[:person_id])
+      if @session.full?
+        return redirect_to(back_to_session, alert: "This session is full. Add a spot in its menu, or choose another session.", status: :see_other)
       end
 
-      base_time = Time.zone.parse(start_at)
-      existing_times = @audition_cycle.audition_sessions.where(start_at: base_time..(base_time + (count * duration).minutes))
-                                       .pluck(:start_at).map(&:to_i).to_set
+      Audition.find_or_create_by!(audition_session: @session, audition_request: request, auditionable: request.requestable)
+      redirect_to back_to_session, status: :see_other
+    end
 
-      added = 0
-      skipped = 0
-      AuditionSession.transaction do
-        count.times do |i|
-          slot_start = base_time + (i * duration).minutes
-          if existing_times.include?(slot_start.to_i)
-            skipped += 1
-            next
-          end
-          @audition_cycle.audition_sessions.create!(
-            start_at: slot_start,
-            end_at:   slot_start + duration.minutes,
-            location_id: location_id,
-            maximum_auditionees: cap
-          )
-          added += 1
-        end
-      end
+    def unplace
+      sitting = @session.auditions.find_by!(auditionable_type: "Person", auditionable_id: params[:person_id])
+      sitting.destroy!
+      redirect_to back_to_session, notice: (sitting.invited_at ? "#{sitting.auditionable.name} is out of the session. They were invited, so let them know." : nil), status: :see_other
+    end
 
-      notice = if added.zero?
-        "No sessions generated — all #{count} would have duplicated existing sessions."
-      elsif skipped.zero?
-        "#{added} #{added == 1 ? "session" : "sessions"} generated."
-      else
-        "#{added} generated, #{skipped} skipped (already scheduled at those times)."
-      end
+    # Moves someone to another session: a new invitation to send.
+    def move
+      sitting = @session.auditions.find_by!(auditionable_type: "Person", auditionable_id: params[:person_id])
+      to = @audition.audition_sessions.find(params[:to])
+      return redirect_to(back_to_session, alert: "That session is full.", status: :see_other) if to.full?
 
-      redirect_to manage_signups_auditions_cycle_sessions_path(@production, @audition_cycle),
-                  notice: notice, status: :see_other
-    rescue ActiveRecord::RecordInvalid => e
-      redirect_to manage_signups_auditions_cycle_sessions_path(@production, @audition_cycle),
-                  alert: "Couldn't generate sessions: #{e.message}", status: :see_other
+      sitting.update!(audition_session: to, invited_at: nil, accepted_at: nil, declined_at: nil)
+      redirect_to manage_audition_sessions_path(@audition, session: to.id), notice: "#{sitting.auditionable.name} is moved. Notify sends the new time.", status: :see_other
     end
 
     private
 
-    def set_audition_cycle
-      if params[:audition_cycle_id].present?
-        # Scoped to the org (set_production derives @production from this cycle,
-        # so a bare find would set a foreign production and lean on
-        # check_production_access catching it afterward).
-        @audition_cycle = AuditionCycle.joins(:production)
-                                       .where(productions: { organization_id: Current.organization.id })
-                                       .find(params[:audition_cycle_id])
-      elsif params[:production_id].present?
-        production = Current.organization.productions.find(params[:production_id])
-        @audition_cycle = production.active_audition_cycle
-        unless @audition_cycle
-          redirect_to manage_production_path(production), alert: "No active audition cycle. Please create one first."
-        end
-      else
-        redirect_to manage_path, alert: "Call to audition not found"
-      end
+    def ensure_sessions
+      redirect_to manage_audition_path(@audition) unless @audition.has_sessions?
     end
 
-    def set_production
-      @production = @audition_cycle.production
+    def set_session
+      @session = @audition.audition_sessions.find(params[:session_id])
     end
 
-    def set_audition_session_and_audition_and_audition_request
-      if params[:audition_session_id].present?
-        @audition_session = @audition_cycle.audition_sessions.find(params.expect(:audition_session_id))
-        @audition = @audition_session.auditions.find(params.expect(:id))
-        @audition_request = @audition.audition_request
-      else
-        @audition_session = @audition_cycle.audition_sessions.find(params.expect(:id))
-      end
+    def sessions
+      @audition.audition_sessions.includes(:location, :auditions).order(:start_at).to_a
     end
 
-    def audition_session_params
-      params.expect(audition_session: %i[start_at end_at location_id])
+    def in_person_rows
+      AuditionPeople.new(@audition).rows.select { |row| row.request.in_person? }
+    end
+
+    def back_to_session
+      return manage_audition_sessions_everyone_path(@audition) if params[:from] == "everyone"
+
+      manage_audition_sessions_path(@audition, session: @session.id, list: params[:list].presence)
+    end
+
+    def parse_time(date, words)
+      return unless date && words.present?
+
+      Time.zone.parse("#{date.iso8601} #{words}")
     end
   end
 end

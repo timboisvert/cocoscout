@@ -28,21 +28,6 @@ RSpec.describe "Intro guides", type: :request do
     expect(response.body).not_to include("Show it on the page", "data-intro-guide-help") # closed means gone, no "?" circle
   end
 
-  it "shows the auditions guide on the auditions index" do
-    get manage_signups_all_auditions_path
-    expect(response.body).to include('data-intro-guide="auditions_intro"')
-    expect(response.body).to include("How audition cycles work")
-  end
-
-  it "shows the auditions guide on the wizard's first screen only for a first cycle" do
-    get manage_signups_auditions_wizard_path(production)
-    expect(response.body).to include('data-intro-guide="auditions_intro"')
-
-    create(:audition_cycle, production: production)
-    get manage_signups_auditions_wizard_path(production)
-    expect(response.body).not_to include('data-intro-guide="auditions_intro"')
-  end
-
   it "shows the documents guide on the documents index" do
     get manage_org_documents_path
     expect(response.body).to include('data-intro-guide="documents_intro"')
@@ -72,12 +57,6 @@ RSpec.describe "Intro guides", type: :request do
     get messages_path
     expect(response.body).to include('data-intro-guide="messages_intro"')
     expect(response.body).to include("How messages work")
-  end
-
-  it "shows the signups guide on the sign-ups hub" do
-    get manage_signups_path
-    expect(response.body).to include('data-intro-guide="signups_intro"')
-    expect(response.body).to include("Which kind of sign-up do you need?")
   end
 
   it "keeps guide state per user" do

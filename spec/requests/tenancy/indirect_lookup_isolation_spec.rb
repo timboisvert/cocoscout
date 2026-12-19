@@ -30,26 +30,20 @@ RSpec.describe "Cross-org isolation: indirect lookups (manage)", type: :request 
     post handle_signin_path, params: { email_address: attacker.email_address, password: password }
   end
 
-  describe "audition detail through a foreign session id" do
+  describe "a foreign session or person through my audition" do
     let!(:my_cycle) { create(:audition_cycle, production: production, active: true) }
     let!(:victim_cycle) { create(:audition_cycle, production: victim_production) }
     let!(:victim_session) { create(:audition_session, audition_cycle: victim_cycle) }
     let!(:victim_request) { create(:audition_request, audition_cycle: victim_cycle) }
-    let!(:victim_audition) do
-      create(:audition, audition_request: victim_request, audition_session: victim_session,
-                        auditionable: victim_request.requestable)
-    end
 
-    it "404s reading a foreign audition (answers, reviewers' comments) via my cycle" do
-      get manage_signups_auditions_cycle_session_audition_path(production, my_cycle, victim_session, victim_audition)
-      expect(response).to have_http_status(:not_found)
-    end
-
-    it "404s voting on a foreign audition via my cycle" do
+    it "404s a foreign session or a person who sent no request through my audition" do
+      person = victim_request.requestable
       expect {
-        post manage_cast_vote_signups_auditions_cycle_session_audition_path(production, my_cycle, victim_session, victim_audition),
-             params: { vote: "no", comment: "planted" }
-      }.not_to change(AuditionVote, :count)
+        post manage_audition_session_people_path(my_cycle, victim_session, person_id: person.id)
+      }.not_to change(Audition, :count)
+      expect(response).to have_http_status(:not_found)
+
+      get manage_audition_person_path(my_cycle, person), headers: { "Turbo-Frame" => "audition-side" }
       expect(response).to have_http_status(:not_found)
     end
   end
@@ -79,23 +73,24 @@ RSpec.describe "Cross-org isolation: indirect lookups (manage)", type: :request 
     end
   end
 
-  describe "audition cycle update" do
+  describe "audition update" do
     let!(:my_cycle) { create(:audition_cycle, production: production) }
 
-    it "ignores a production_id that would move my cycle into another org" do
-      patch manage_update_signups_auditions_cycle_path(production, my_cycle),
-            params: { audition_cycle: { production_id: victim_production.id } }
+    it "ignores a production_id that would move my audition into another org" do
+      patch manage_update_audition_settings_path(my_cycle, "dates"), params: { audition: { production_id: victim_production.id, name: "Mine" } }
       expect(my_cycle.reload.production_id).to eq(production.id)
+      expect(my_cycle.name).to eq("Mine")
     end
 
     it "ignores a questionable that would move my question onto another org's form" do
       victim_cycle = create(:audition_cycle, production: victim_production)
       question = create(:question, questionable: my_cycle)
 
-      patch manage_update_question_signups_auditions_cycle_path(production, my_cycle, question),
+      patch manage_audition_form_question_path(my_cycle, question),
             params: { question: { text: "Renamed", questionable_type: "AuditionCycle", questionable_id: victim_cycle.id } }
 
       expect(question.reload.questionable).to eq(my_cycle)
+      expect(question.text).to eq("Renamed")
     end
   end
 

@@ -379,10 +379,6 @@ class Production < ApplicationRecord
     active_audition_cycle&.audition_sessions || AuditionSession.none
   end
 
-  def cast_assignment_stages
-    active_audition_cycle&.cast_assignment_stages || CastAssignmentStage.none
-  end
-
   def next_show
     shows.where("date_and_time > ?", Time.current).order(:date_and_time).first
   end

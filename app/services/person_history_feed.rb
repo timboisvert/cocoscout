@@ -99,7 +99,7 @@ class PersonHistoryFeed
   end
 
   def organization_audition_cycles
-    AuditionCycle.where(production_id: organization_productions).select(:id)
+    AuditionCycle.where(organization_id: @organization.id).select(:id)
   end
 
   def organization_audition_sessions
@@ -126,14 +126,14 @@ class PersonHistoryFeed
       .includes(audition_cycle: :production, answers: :question)
 
     scope.map do |req|
-      production = req.audition_cycle&.production
+      cycle = req.audition_cycle
       Entry.new(
         occurred_at: req.created_at,
         kind: :audition_request,
         title: "Signed up to audition",
-        subtitle: production&.name,
+        subtitle: cycle&.display_name,
         details: nil,
-        url: production && req.audition_cycle ? Rails.application.routes.url_helpers.manage_signups_auditions_cycle_request_path(production, req.audition_cycle, req) : nil,
+        url: cycle ? Rails.application.routes.url_helpers.manage_audition_path(cycle, person: @person.id) : nil,
         answers: req.answers.to_a
       )
     end
@@ -152,14 +152,13 @@ class PersonHistoryFeed
       next unless session
 
       cycle = session.audition_cycle
-      production = cycle&.production
       Entry.new(
         occurred_at: session.start_at,
         kind: :audition,
         title: "Auditioned",
-        subtitle: production&.name,
+        subtitle: cycle&.display_name,
         details: session.location&.name,
-        url: production && cycle ? Rails.application.routes.url_helpers.manage_signups_auditions_cycle_session_audition_path(production, cycle, session, audition) : nil,
+        url: cycle ? Rails.application.routes.url_helpers.manage_audition_sessions_path(cycle, session: session.id) : nil,
         answers: []
       )
     end
@@ -229,12 +228,11 @@ class PersonHistoryFeed
 
     scope.map do |audition|
       cycle = audition.audition_session&.audition_cycle
-      production = cycle&.production
       Entry.new(
         occurred_at: audition.accepted_at,
         kind: :audition_accepted,
         title: "Accepted audition invitation",
-        subtitle: production&.name,
+        subtitle: cycle&.display_name,
         details: audition.audition_session&.start_at&.strftime("%a %b %-d, %-l:%M %p"),
         url: nil,
         answers: []
@@ -253,13 +251,12 @@ class PersonHistoryFeed
     scope.map do |sa|
       session = sa.audition_session
       cycle = session&.audition_cycle
-      production = cycle&.production
       status_label = sa.status == "available" ? "available" : "unavailable"
       Entry.new(
         occurred_at: sa.updated_at,
         kind: :audition_session_availability,
         title: "Marked #{status_label} for audition session",
-        subtitle: production&.name,
+        subtitle: cycle&.display_name,
         details: session&.start_at&.strftime("%a %b %-d, %-l:%M %p"),
         url: nil,
         answers: []

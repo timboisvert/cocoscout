@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_19_153421) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_19_190419) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -33,7 +33,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_153421) do
 
   create_table "access_needs", force: :cascade do |t|
     t.bigint "person_id", null: false
-    t.bigint "production_id", null: false
+    t.bigint "production_id"
     t.bigint "audition_cycle_id"
     t.text "note", null: false
     t.datetime "created_at", null: false
@@ -306,6 +306,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_153421) do
     t.string "auditions_by", default: "in_person", null: false
     t.string "video_with_request", default: "not_asked", null: false
     t.bigint "organization_id", null: false
+    t.string "name"
     t.index ["organization_id"], name: "index_audition_cycles_on_organization_id"
     t.index ["production_id", "active"], name: "index_audition_cycles_on_production_id_and_active", unique: true, where: "(active = true)"
     t.index ["production_id"], name: "index_audition_cycles_on_production_id"
@@ -452,6 +453,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_153421) do
     t.integer "auditionable_id"
     t.datetime "accepted_at"
     t.datetime "declined_at"
+    t.datetime "invited_at"
     t.index ["audition_request_id"], name: "index_auditions_on_audition_request_id"
     t.index ["audition_session_id"], name: "index_auditions_on_audition_session_id"
     t.index ["auditionable_type", "auditionable_id"], name: "index_auditions_on_auditionable"

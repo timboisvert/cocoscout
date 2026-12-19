@@ -73,28 +73,6 @@ RSpec.describe AuditionCycle, type: :model do
     end
   end
 
-  describe '#counts' do
-    let(:call) { create(:audition_cycle) }
-
-    it 'returns counts for total, scheduled, and cast' do
-      create(:audition_request, audition_cycle: call)
-      create(:audition_request, audition_cycle: call)
-      create(:audition_request, audition_cycle: call)
-
-      counts = call.counts
-      expect(counts[:total]).to eq(3)
-      expect(counts[:scheduled]).to eq(0)
-      expect(counts[:cast]).to eq(0)
-    end
-
-    it 'returns zero when no requests' do
-      counts = call.counts
-      expect(counts[:total]).to eq(0)
-      expect(counts[:scheduled]).to eq(0)
-      expect(counts[:cast]).to eq(0)
-    end
-  end
-
   describe '#timeline_status' do
     it 'returns :upcoming when opens_at is in the future' do
       call = create(:audition_cycle, :upcoming)

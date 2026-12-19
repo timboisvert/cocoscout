@@ -17,7 +17,7 @@ class AuditionSession < ApplicationRecord
   validates :location, presence: true
 
   def display_name
-    "#{production.name} - #{start_at.strftime('%-m/%-d/%Y %l:%M %p')}"
+    "#{audition_cycle.owner_name} - #{start_at.strftime('%-m/%-d/%Y %l:%M %p')}"
   end
 
   # ---- Open-signup slots ----

@@ -1,0 +1,35 @@
+<%# Change the session (1.5.3). Locals: audition, session. %>
+<%
+  input = "block w-full rounded-lg border border-gray-300 px-3 py-2.5 text-[15px] text-gray-900 focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500"
+  label = "mb-1.5 block text-sm font-medium text-gray-700"
+  locations = Current.organization.locations.pickable(session.location_id).order(:name)
+%>
+<%= render layout: "shared/sheet", locals: { id: "change-session", title: "Change the session", footer: safe_join([
+      render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }),
+      render("shared/button", text: "Save", variant: "primary", size: "medium", type: :submit, form_id: "change-session-form") ]) } do %>
+  <%= form_with url: manage_audition_session_path(audition, session), method: :patch, id: "change-session-form", class: "space-y-4" do %>
+    <div>
+      <label class="<%= label %>" for="change-session-date">Date</label>
+      <%= date_field_tag :date, session.start_at.to_date.iso8601, id: "change-session-date", class: input %>
+    </div>
+    <div class="grid grid-cols-2 gap-4">
+      <div>
+        <label class="<%= label %>" for="change-session-starts">Starts</label>
+        <%= time_field_tag :starts, session.start_at.strftime("%H:%M"), id: "change-session-starts", class: input %>
+      </div>
+      <div>
+        <label class="<%= label %>" for="change-session-ends">Ends</label>
+        <%= time_field_tag :ends, session.end_at&.strftime("%H:%M"), id: "change-session-ends", class: input %>
+      </div>
+    </div>
+    <div>
+      <label class="<%= label %>" for="change-session-location">Location</label>
+      <%= select_tag :location_id, options_from_collection_for_select(locations, :id, :name, session.location_id), id: "change-session-location", class: input %>
+    </div>
+    <div>
+      <label class="<%= label %>" for="change-session-spots">People in it</label>
+      <%= number_field_tag :spots, session.maximum_auditionees, min: 1, id: "change-session-spots", class: "w-28 rounded-lg border border-gray-300 px-3 py-2.5 text-[15px]" %>
+      <p class="mt-1.5 text-sm text-gray-600">Leave it empty for no limit. Anyone already invited hears of a new time only from you.</p>
+    </div>
+  <% end %>
+<% end %>

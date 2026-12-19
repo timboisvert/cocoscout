@@ -107,9 +107,7 @@ class AuditionRequest < ApplicationRecord
   def invalidate_cycle_caches
     return unless audition_cycle_id
 
-    # NOTE: audition_cycle_counts uses key versioning with audition_requests.maximum(:updated_at)
-    # so it auto-invalidates when this request's updated_at changes
-    # Just invalidate production dashboard
+    # The production's dashboard counts its audition requests.
     Rails.cache.delete("production_dashboard_#{audition_cycle.production_id}") if audition_cycle&.production_id
   end
 end

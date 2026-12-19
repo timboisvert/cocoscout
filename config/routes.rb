@@ -1314,13 +1314,10 @@ Rails.application.routes.draw do
     # Sign-ups - org-level (aggregates all productions)
     get  "/signups",            to: "signups#org_index", as: "signups"
     get  "/signups/forms",      to: "sign_up_forms#org_index", as: "signups_all_forms"
-    get  "/signups/auditions",  to: "auditions#org_index", as: "signups_all_auditions"
 
     # Sign-ups - org-level wizards (production selection first)
     get  "/signups/forms/new",       to: "sign_up_form_wizard#select_production", as: "signups_forms_new_wizard"
     post "/signups/forms/new",       to: "sign_up_form_wizard#save_production_selection", as: "signups_forms_save_production_selection"
-    get  "/signups/auditions/new",   to: "audition_cycle_wizard#select_production", as: "signups_auditions_new_wizard"
-    post "/signups/auditions/new",   to: "audition_cycle_wizard#save_production_selection", as: "signups_auditions_save_production_selection"
 
     # Sign-ups - production-level (new URL pattern: /manage/signups/:production_id)
     get  "/signups/:production_id", to: "signups#index", as: "signups_production"
@@ -1377,97 +1374,51 @@ Rails.application.routes.draw do
     post "/signups/forms/:production_id/:id/auto_assign_queue", to: "sign_up_forms#auto_assign_queue", as: "auto_assign_queue_signups_form"
     post "/signups/forms/:production_id/:id/auto_assign_one/:registration_id", to: "sign_up_forms#auto_assign_one", as: "auto_assign_one_signups_form"
 
-    # Sign-ups > Auditions - production-level (new URL pattern: /manage/signups/auditions/:production_id)
-    get  "/signups/auditions/:production_id", to: "auditions#index", as: "signups_auditions"
-    get  "/signups/auditions/:production_id/archive", to: "auditions#archive", as: "signups_auditions_archive"
+    # An audition's own pages (1.5.3, Tim 2026-12-19): one page with its
+    # sections down the left (People, Sessions, Form, Settings). Its address
+    # names no production, since an audition can be the organization's.
+    get    "/auditions/new",                                  to: "auditions#new",                 as: "new_audition"
+    post   "/auditions",                                      to: "auditions#create",              as: "auditions"
+    get    "/auditions/:id",                                  to: "auditions#show",                as: "audition", constraints: { id: /\d+/ }
+    delete "/auditions/:id",                                  to: "auditions#destroy"
+    patch  "/auditions/:id/open",                             to: "auditions#reopen",              as: "reopen_audition"
+    patch  "/auditions/:id/pause",                            to: "auditions#pause",               as: "pause_audition"
+    patch  "/auditions/:id/close",                            to: "auditions#close",               as: "close_audition"
+    get    "/auditions/:id/people/:person_id",                to: "audition_people#show",          as: "audition_person"
+    post   "/auditions/:id/people/:person_id/vote",           to: "audition_people#vote",          as: "audition_person_vote"
+    get    "/auditions/:id/people/:person_id/decide",         to: "audition_people#decide",        as: "audition_person_decide"
+    patch  "/auditions/:id/people/:person_id/decide",         to: "audition_people#save_decision"
+    delete "/auditions/:id/people/:person_id/decide",         to: "audition_people#undo_decision"
+    patch  "/auditions/:id/people/:person_id/remove",         to: "audition_people#remove",        as: "audition_person_remove"
+    patch  "/auditions/:id/people/:person_id/restore",        to: "audition_people#restore",       as: "audition_person_restore"
+    get    "/auditions/:id/decide",                           to: "audition_people#decide_several", as: "audition_decide_several"
+    patch  "/auditions/:id/decide",                           to: "audition_people#save_several"
+    get    "/auditions/:id/sessions",                         to: "audition_sessions#index",       as: "audition_sessions"
+    get    "/auditions/:id/sessions/everyone",                to: "audition_sessions#everyone",    as: "audition_sessions_everyone"
+    post   "/auditions/:id/sessions",                         to: "audition_sessions#create"
+    patch  "/auditions/:id/sessions/:session_id",             to: "audition_sessions#update",      as: "audition_session"
+    delete "/auditions/:id/sessions/:session_id",             to: "audition_sessions#destroy"
+    post   "/auditions/:id/sessions/:session_id/people",      to: "audition_sessions#place",       as: "audition_session_people"
+    delete "/auditions/:id/sessions/:session_id/people/:person_id", to: "audition_sessions#unplace", as: "audition_session_person"
+    patch  "/auditions/:id/sessions/:session_id/people/:person_id", to: "audition_sessions#move"
+    get    "/auditions/:id/form",                             to: "audition_forms#show",           as: "audition_form"
+    patch  "/auditions/:id/form",                             to: "audition_forms#update"
+    post   "/auditions/:id/form/questions",                   to: "audition_forms#create_question", as: "audition_form_questions"
+    patch  "/auditions/:id/form/questions/:question_id",      to: "audition_forms#update_question", as: "audition_form_question"
+    delete "/auditions/:id/form/questions/:question_id",      to: "audition_forms#destroy_question"
+    post   "/auditions/:id/form/questions/order",             to: "audition_forms#reorder_questions", as: "audition_form_question_order"
+    get    "/auditions/:id/form/preview",                     to: "audition_forms#preview",        as: "audition_form_preview"
+    get    "/auditions/:id/settings(/:section)",              to: "audition_settings#show",        as: "audition_settings"
+    patch  "/auditions/:id/settings/:section",                to: "audition_settings#update",      as: "update_audition_settings"
+    get    "/auditions/:id/notify",                           to: "audition_notify#show",          as: "audition_notify"
+    post   "/auditions/:id/notify",                           to: "audition_notify#create"
 
-    # Sign-ups > Auditions > Wizard (must come before :id routes)
-    get  "/signups/auditions/:production_id/wizard", to: "audition_cycle_wizard#format", as: "signups_auditions_wizard"
-    post "/signups/auditions/:production_id/wizard/format", to: "audition_cycle_wizard#save_format", as: "signups_auditions_wizard_save_format"
-    get  "/signups/auditions/:production_id/wizard/schedule", to: "audition_cycle_wizard#schedule", as: "signups_auditions_wizard_schedule"
-    post "/signups/auditions/:production_id/wizard/schedule", to: "audition_cycle_wizard#save_schedule", as: "signups_auditions_wizard_save_schedule"
-    get  "/signups/auditions/:production_id/wizard/sessions", to: "audition_cycle_wizard#sessions", as: "signups_auditions_wizard_sessions"
-    post "/signups/auditions/:production_id/wizard/sessions", to: "audition_cycle_wizard#save_sessions", as: "signups_auditions_wizard_save_sessions"
-    post "/signups/auditions/:production_id/wizard/sessions/generate", to: "audition_cycle_wizard#generate_sessions", as: "signups_auditions_wizard_generate_sessions"
-    post "/signups/auditions/:production_id/wizard/sessions/add", to: "audition_cycle_wizard#add_session", as: "signups_auditions_wizard_add_session"
-    patch "/signups/auditions/:production_id/wizard/sessions/:session_index", to: "audition_cycle_wizard#update_session", as: "signups_auditions_wizard_update_session"
-    delete "/signups/auditions/:production_id/wizard/sessions/:session_index", to: "audition_cycle_wizard#delete_session", as: "signups_auditions_wizard_delete_session"
-    delete "/signups/auditions/:production_id/wizard/sessions", to: "audition_cycle_wizard#delete_all_sessions", as: "signups_auditions_wizard_delete_all_sessions"
-    patch  "/signups/auditions/:production_id/wizard/form_starter/:index", to: "audition_cycle_wizard#update_form_question", as: "signups_auditions_wizard_update_form_question"
-    get  "/signups/auditions/:production_id/wizard/availability", to: "audition_cycle_wizard#availability", as: "signups_auditions_wizard_availability"
-    post "/signups/auditions/:production_id/wizard/availability", to: "audition_cycle_wizard#save_availability", as: "signups_auditions_wizard_save_availability"
-    get  "/signups/auditions/:production_id/wizard/reviewers", to: "audition_cycle_wizard#reviewers", as: "signups_auditions_wizard_reviewers"
-    post "/signups/auditions/:production_id/wizard/reviewers", to: "audition_cycle_wizard#save_reviewers", as: "signups_auditions_wizard_save_reviewers"
-    get  "/signups/auditions/:production_id/wizard/voting", to: "audition_cycle_wizard#voting", as: "signups_auditions_wizard_voting"
-    post "/signups/auditions/:production_id/wizard/voting", to: "audition_cycle_wizard#save_voting", as: "signups_auditions_wizard_save_voting"
-    get  "/signups/auditions/:production_id/wizard/form_starter", to: "audition_cycle_wizard#form_starter", as: "signups_auditions_wizard_form_starter"
-    post "/signups/auditions/:production_id/wizard/form_starter", to: "audition_cycle_wizard#save_form_starter", as: "signups_auditions_wizard_save_form_starter"
-    post "/signups/auditions/:production_id/wizard/form_starter/questions", to: "audition_cycle_wizard#add_form_question", as: "signups_auditions_wizard_add_form_question"
-    delete "/signups/auditions/:production_id/wizard/form_starter/questions/:index", to: "audition_cycle_wizard#delete_form_question", as: "signups_auditions_wizard_delete_form_question"
-    get  "/signups/auditions/:production_id/wizard/review", to: "audition_cycle_wizard#review", as: "signups_auditions_wizard_review"
-    post "/signups/auditions/:production_id/wizard/create", to: "audition_cycle_wizard#create_cycle", as: "signups_auditions_wizard_create"
-    delete "/signups/auditions/:production_id/wizard/cancel", to: "audition_cycle_wizard#cancel", as: "signups_auditions_wizard_cancel"
-
-    # Sign-ups > Auditions > Cycles (new URL pattern: /manage/signups/auditions/:production_id/:id)
-    get "/signups/auditions/:production_id/:id", to: "audition_cycles#show", as: "signups_auditions_cycle"
-    patch "/signups/auditions/:production_id/:id", to: "audition_cycles#update", as: "update_signups_auditions_cycle"
-    delete "/signups/auditions/:production_id/:id", to: "audition_cycles#destroy", as: "destroy_signups_auditions_cycle"
-    get  "/signups/auditions/:production_id/:id/form", to: "audition_cycles#form", as: "form_signups_auditions_cycle"
-    get  "/signups/auditions/:production_id/:id/preview", to: "audition_cycles#preview", as: "preview_signups_auditions_cycle"
-    post "/signups/auditions/:production_id/:id/create_question", to: "audition_cycles#create_question", as: "create_question_signups_auditions_cycle"
-    patch "/signups/auditions/:production_id/:id/update_question/:question_id", to: "audition_cycles#update_question", as: "update_question_signups_auditions_cycle"
-    delete "/signups/auditions/:production_id/:id/destroy_question/:question_id", to: "audition_cycles#destroy_question", as: "destroy_question_signups_auditions_cycle"
-    post "/signups/auditions/:production_id/:id/reorder_questions", to: "audition_cycles#reorder_questions", as: "reorder_questions_signups_auditions_cycle"
-    patch "/signups/auditions/:production_id/:id/archive", to: "audition_cycles#archive", as: "archive_signups_auditions_cycle"
-    patch "/signups/auditions/:production_id/:id/pause", to: "audition_cycles#pause", as: "pause_signups_auditions_cycle"
-    patch "/signups/auditions/:production_id/:id/resume", to: "audition_cycles#resume", as: "resume_signups_auditions_cycle"
-    get "/signups/auditions/:production_id/:id/delete_confirm", to: "audition_cycles#delete_confirm", as: "delete_confirm_signups_auditions_cycle"
-    patch "/signups/auditions/:production_id/:id/toggle_voting", to: "audition_cycles#toggle_voting", as: "toggle_voting_signups_auditions_cycle"
-    get "/signups/auditions/:production_id/:id/settings", to: "auditions#settings", as: "settings_signups_auditions_cycle"
-    get  "/signups/auditions/:production_id/:id/casting", to: "auditions#casting", as: "casting_signups_auditions_cycle"
-    get  "/signups/auditions/:production_id/:id/casting/select", to: "auditions#casting_select", as: "casting_select_signups_auditions_cycle"
-    post "/signups/auditions/:production_id/:id/add_to_cast_assignment", to: "auditions#add_to_cast_assignment", as: "add_to_cast_assignment_signups_auditions_cycle"
-    post "/signups/auditions/:production_id/:id/remove_from_cast_assignment", to: "auditions#remove_from_cast_assignment", as: "remove_from_cast_assignment_signups_auditions_cycle"
-    post "/signups/auditions/:production_id/:id/finalize_and_notify", to: "auditions#finalize_and_notify", as: "finalize_and_notify_signups_auditions_cycle"
-    post "/signups/auditions/:production_id/:id/clear_decided_cast_assignments", to: "auditions#clear_decided_cast_assignments", as: "clear_decided_cast_assignments_signups_auditions_cycle"
-    post "/signups/auditions/:production_id/:id/finalize_and_notify_invitations", to: "auditions#finalize_and_notify_invitations", as: "finalize_and_notify_invitations_signups_auditions_cycle"
-    get  "/signups/auditions/:production_id/:id/schedule_auditions", to: "auditions#schedule_auditions", as: "schedule_auditions_signups_auditions_cycle"
-    get  "/signups/auditions/:production_id/:id/notify_preview", to: "auditions#notify_preview", as: "notify_preview_signups_auditions_cycle"
-
-    # Sign-ups > Auditions > Requests
-    get  "/signups/auditions/:production_id/:cycle_id/requests", to: "audition_requests#index", as: "signups_auditions_cycle_requests"
-    get  "/signups/auditions/:production_id/:cycle_id/requests/archived", to: "audition_requests#archived", as: "archived_signups_auditions_cycle_requests"
-    post "/signups/auditions/:production_id/:cycle_id/requests", to: "audition_requests#create", as: "create_signups_auditions_cycle_request"
-    post "/signups/auditions/:production_id/:cycle_id/requests/confirm_bulk_archive", to: "audition_requests#confirm_bulk_archive", as: "confirm_bulk_archive_signups_auditions_cycle_requests"
-    post "/signups/auditions/:production_id/:cycle_id/requests/bulk_archive", to: "audition_requests#bulk_archive", as: "bulk_archive_signups_auditions_cycle_requests"
-    get  "/signups/auditions/:production_id/:cycle_id/requests/:id", to: "audition_requests#show", as: "signups_auditions_cycle_request"
-    patch "/signups/auditions/:production_id/:cycle_id/requests/:id", to: "audition_requests#update", as: "update_signups_auditions_cycle_request"
-    delete "/signups/auditions/:production_id/:cycle_id/requests/:id", to: "audition_requests#destroy", as: "destroy_signups_auditions_cycle_request"
-    post "/signups/auditions/:production_id/:cycle_id/requests/:id/archive", to: "audition_requests#archive", as: "archive_signups_auditions_cycle_request"
-    post "/signups/auditions/:production_id/:cycle_id/requests/:id/unarchive", to: "audition_requests#unarchive", as: "unarchive_signups_auditions_cycle_request"
-    post "/signups/auditions/:production_id/:cycle_id/requests/:id/decide", to: "audition_requests#decide", as: "decide_signups_auditions_cycle_request"
-    get  "/signups/auditions/:production_id/:cycle_id/requests/:id/edit_answers", to: "audition_requests#edit_answers", as: "edit_answers_signups_auditions_cycle_request"
-    get  "/signups/auditions/:production_id/:cycle_id/requests/:id/edit_video", to: "audition_requests#edit_video", as: "edit_video_signups_auditions_cycle_request"
-    patch "/signups/auditions/:production_id/:cycle_id/requests/:id/update_audition_session_availability", to: "audition_requests#update_audition_session_availability", as: "update_session_availability_signups_auditions_cycle_request"
-    patch "/signups/auditions/:production_id/:cycle_id/requests/:id/update_show_availability", to: "audition_requests#update_show_availability", as: "update_show_availability_signups_auditions_cycle_request"
-    post "/signups/auditions/:production_id/:cycle_id/requests/:id/cast_vote", to: "audition_requests#cast_vote", as: "cast_vote_signups_auditions_cycle_request"
-
-    # Sign-ups > Auditions > Sessions
-    get  "/signups/auditions/:production_id/:cycle_id/sessions", to: "audition_sessions#index", as: "signups_auditions_cycle_sessions"
-    get  "/signups/auditions/:production_id/:cycle_id/sessions/new", to: "audition_sessions#new", as: "new_signups_auditions_cycle_session"
-    post "/signups/auditions/:production_id/:cycle_id/sessions/generate", to: "audition_sessions#generate", as: "generate_signups_auditions_cycle_sessions"
-    post "/signups/auditions/:production_id/:cycle_id/sessions", to: "audition_sessions#create", as: "create_signups_auditions_cycle_session"
-    get  "/signups/auditions/:production_id/:cycle_id/sessions/:id", to: "audition_sessions#show", as: "signups_auditions_cycle_session"
-    get  "/signups/auditions/:production_id/:cycle_id/sessions/:id/edit", to: "audition_sessions#edit", as: "edit_signups_auditions_cycle_session"
-    patch "/signups/auditions/:production_id/:cycle_id/sessions/:id", to: "audition_sessions#update", as: "update_signups_auditions_cycle_session"
-    delete "/signups/auditions/:production_id/:cycle_id/sessions/:id", to: "audition_sessions#destroy", as: "destroy_signups_auditions_cycle_session"
-
-    # Sign-ups > Auditions > Sessions > Auditions (individual audition slots)
-    get  "/signups/auditions/:production_id/:cycle_id/sessions/:session_id/auditions/:id", to: "auditions#show", as: "signups_auditions_cycle_session_audition"
-    post "/signups/auditions/:production_id/:cycle_id/sessions/:session_id/auditions/:id/cast_vote", to: "auditions#cast_audition_vote", as: "cast_vote_signups_auditions_cycle_session_audition"
+    # Addresses from before 1.5.3, in emails and bookmarks: to the audition's
+    # page, or the person on it.
+    get "/signups/auditions/:production_id(/*rest)", to: "audition_old_addresses#show", as: "old_audition_address", format: false
 
     # Casting - org-level (aggregates all productions)
-    get  "/casting",            to: "casting#org_index", as: "casting"
+    get "/casting",            to: "casting#org_index", as: "casting"
     # Lineups: the running orders and lists of roles an organization keeps
     # to use again. /casting/roles was a list of productions (to 2026-12-18).
     get    "/casting/lineups",     to: "lineups#index",   as: "casting_lineups"
@@ -2970,13 +2921,6 @@ Rails.application.routes.draw do
     post "courses/:course_offering_id/payout/line_items/:line_item_id/mark_paid", to: "course_offering_payouts#mark_line_item_paid", as: "course_offering_payout_mark_line_item_paid"
 
     # Note: auditions routes are now under signups/auditions
-  end
-
-  # Used for adding people and removing them from an audition session (outside manage namespace)
-  namespace :manage do
-    post "/auditions/add_to_session",       to: "auditions#add_to_session"
-    post "/auditions/remove_from_session",  to: "auditions#remove_from_session"
-    post "/auditions/move_to_session",      to: "auditions#move_to_session"
   end
 
   # Junkers

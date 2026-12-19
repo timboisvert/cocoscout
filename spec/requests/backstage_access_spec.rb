@@ -86,7 +86,7 @@ RSpec.describe "Backstage access", type: :request do
     expect(need.note).to eq("Seated audition, please.")
 
     sign_in(owner)
-    get manage_signups_auditions_cycle_request_path(production, cycle, AuditionRequest.last)
+    get manage_audition_path(cycle, person: person.id)
     expect(response.body).to include("Access need", "Seated audition, please.")
   end
 

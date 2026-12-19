@@ -130,6 +130,23 @@ class AuditionCycle < ApplicationRecord
     production&.name || organization.name
   end
 
+  # What the audition is called everywhere: its own name, or "Comic-Tease!
+  # auditions". Never "audition cycle" (Tim, 2026-12-19).
+  def display_name
+    name.presence || "#{owner_name} auditions"
+  end
+
+  # How people audition, in a few words for lists.
+  def how_words
+    case auditions_by
+    when "request" then "Their request is enough"
+    when "video" then "By video"
+    when "in_person" then "In person"
+    when "choice" then "In person or by video"
+    when "self_booked" then "They choose a session"
+    end
+  end
+
 
   serialize :availability_show_ids, type: Array, coder: YAML
 
@@ -157,21 +174,6 @@ class AuditionCycle < ApplicationRecord
 
   def production_name
     owner_name
-  end
-
-  def counts
-    Rails.cache.fetch([ "audition_cycle_counts_v4", id, audition_requests.maximum(:updated_at)&.to_i ],
-                      expires_in: 2.minutes) do
-      # Count scheduled vs not scheduled for in-person, or cast vs not cast for video upload
-      scheduled_count = audition_sessions.joins(:auditions).distinct.count("auditions.auditionable_id")
-      cast_count = cast_assignment_stages.count
-
-      {
-        total: audition_requests.active.count,
-        scheduled: scheduled_count,
-        cast: cast_count
-      }
-    end
   end
 
   # :paused is an open cycle a manager has paused: its dates are untouched
@@ -230,13 +232,14 @@ class AuditionCycle < ApplicationRecord
 
   def only_one_active_per_production
     return unless active && production_id.present?
+    return unless new_record? || will_save_change_to_active? || will_save_change_to_production_id?
 
     existing = AuditionCycle.where(production_id: production_id, active: true)
                             .where.not(id: id)
                             .exists?
     return unless existing
 
-    errors.add(:active, "can only have one active audition cycle per production")
+    errors.add(:base, "#{production.name} already has an audition. Close that one first.")
   end
 
   def reviewer_count

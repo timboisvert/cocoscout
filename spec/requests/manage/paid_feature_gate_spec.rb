@@ -28,7 +28,7 @@ RSpec.describe "Manage paid-feature gate", type: :request do
     end
 
     it "leaves auditions & sign-ups open on the free plan" do
-      get manage_signups_all_auditions_path
+      get manage_signups_path
       expect(response).not_to be_an_open_section_page
     end
 

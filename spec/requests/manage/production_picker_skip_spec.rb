@@ -19,11 +19,6 @@ RSpec.describe "Production picker skip", type: :request do
       expect(response).to redirect_to(manage_shows_wizard_path(production))
     end
 
-    it "skips the audition cycle wizard picker" do
-      get manage_signups_auditions_new_wizard_path
-      expect(response).to redirect_to(manage_signups_auditions_wizard_path(production))
-    end
-
     it "skips the sign-up form wizard picker" do
       get manage_signups_forms_new_wizard_path
       expect(response).to redirect_to(manage_signups_forms_wizard_path(production))
@@ -37,12 +32,6 @@ RSpec.describe "Production picker skip", type: :request do
       get manage_shows_new_wizard_path
       expect(response).to have_http_status(:ok)
       expect(response.body).to include(production.name)
-      expect(response.body).to include("Rising Stars")
-    end
-
-    it "still shows the audition cycle wizard picker" do
-      get manage_signups_auditions_new_wizard_path
-      expect(response).to have_http_status(:ok)
       expect(response.body).to include("Rising Stars")
     end
 
@@ -64,8 +53,8 @@ RSpec.describe "Production picker skip", type: :request do
     it "ignores a third-party production when counting castable ones" do
       create(:production, organization: org, name: "Guest Show", production_type: "third_party")
 
-      get manage_signups_auditions_new_wizard_path
-      expect(response).to redirect_to(manage_signups_auditions_wizard_path(production))
+      get manage_signups_forms_new_wizard_path
+      expect(response).to redirect_to(manage_signups_forms_wizard_path(production))
     end
   end
 end

@@ -365,7 +365,7 @@ class ProductionPage
     count = AuditionsToReview.new(user: user, productions: [ production ]).total
     return [] unless count.positive?
 
-    [ NeedsDoing.new(key: "auditions", text: "#{count} audition #{'sign-up'.pluralize(count)} to review", detail: nil,
+    [ NeedsDoing.new(key: "auditions", text: "#{count} #{'audition request'.pluralize(count)} to review", detail: nil,
                      action: "Review", path: [ :auditions ], method: nil) ]
   end
 

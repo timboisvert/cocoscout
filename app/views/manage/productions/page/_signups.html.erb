@@ -22,7 +22,7 @@
             · <span class="text-green-700">Open</span> · <%= n %> signed up
           </div>
         </div>
-        <%= link_to "Auditions", manage_signups_auditions_path(production), class: ProductionPageHelper::ROW_LINK %>
+        <%= link_to "Auditions", manage_audition_path(cycle), class: ProductionPageHelper::ROW_LINK %>
       </div>
     <% end %>
     <% forms.each do |data| %>

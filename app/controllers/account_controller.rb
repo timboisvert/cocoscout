@@ -363,11 +363,13 @@ class AccountController < ApplicationController
       # Remove audition requests
       AuditionRequest.where(requestable_type: "Person", requestable_id: people_ids)
                      .joins(:audition_cycle)
-                     .where(audition_cycles: { production_id: production_ids })
+                     .where(audition_cycles: { organization_id: organization.id })
                      .destroy_all
 
-      # Remove cast assignment stages
+      # Remove what auditions decided about them, and the decisions kept from
+      # before 1.5.3
       CastAssignmentStage.where(assignable_type: "Person", assignable_id: people_ids, talent_pool_id: talent_pool_ids).destroy_all
+      AuditionDecision.joins(:audition_cycle).where(person_id: people_ids, audition_cycles: { organization_id: organization.id }).destroy_all
 
       # Remove role eligibilities
       RoleEligibility.where(member_type: "Person", member_id: people_ids)

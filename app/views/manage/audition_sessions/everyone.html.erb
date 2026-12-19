@@ -1,0 +1,81 @@
+<%# Everyone in person (1.5.3): a grid of the people auditioning in person
+    against the sessions, most yes votes first. "Can make it" is from the
+    times they ticked on the form; pressing a cell puts them in that session,
+    and pressing "In it" takes them out. %>
+<%
+  can = can_change_audition?
+  waiting = Audition.where(audition_session_id: @sessions.map(&:id), invited_at: nil).count
+  free = @people.count { |row| @sessions.none? { |s| @in.include?([ row.person.id, s.id ]) } }
+  cell = "inline-flex h-8 w-full items-center justify-center rounded-lg px-2 text-[13px] font-medium whitespace-nowrap"
+%>
+<%= render layout: "manage/auditions/frame", locals: { audition: @audition, current: :sessions, sessions: @sessions, chosen_session: :everyone } do %>
+  <div class="space-y-4">
+    <% if can && waiting.positive? %>
+      <div class="flex flex-wrap items-center gap-3 rounded-xl border border-pink-300 bg-white px-4 py-3" data-notify-bar>
+        <p class="flex-1 text-[15px] text-gray-900"><span class="font-semibold"><%= pluralize(waiting, "invitation") %> <%= waiting == 1 ? "is" : "are" %> waiting to be sent.</span> <span class="text-gray-600">Nobody has been notified yet.</span></p>
+        <%= render "shared/button", text: "Notify", variant: "primary", size: "medium", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "audition-notify" } %>
+      </div>
+    <% end %>
+
+    <section class="overflow-hidden rounded-xl border border-gray-200 bg-white">
+      <div class="border-b border-gray-200 px-5 py-4">
+        <h2 class="text-lg font-semibold text-gray-900">Everyone in person</h2>
+        <p class="text-[15px] text-gray-600">Most yes votes first · <%= free %> not in a session</p>
+      </div>
+      <% if @sessions.empty? || @people.empty? %>
+        <p class="px-5 py-4 text-[15px] text-gray-600"><%= @sessions.empty? ? "Add sessions first." : "Nobody auditioning in person has sent an audition request yet." %></p>
+      <% else %>
+        <div class="overflow-x-auto">
+          <table class="w-full min-w-max text-left" data-everyone-grid>
+            <thead>
+              <tr class="border-b border-gray-200 text-[13px] font-semibold text-gray-600">
+                <th scope="col" class="sticky left-0 bg-white px-5 py-2.5">Person</th>
+                <% @sessions.each do |session| %>
+                  <th scope="col" class="px-2 py-2.5 text-center"><%= link_to session.start_at.strftime("%a %-d, %-l:%M %p"), manage_audition_sessions_path(@audition, session: session.id), class: "hover:underline" %></th>
+                <% end %>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100">
+              <% @people.each do |row| %>
+                <tr>
+                  <th scope="row" class="sticky left-0 bg-white px-5 py-2 font-normal">
+                    <div class="flex items-center gap-3">
+                      <%= face_for(row.person, size: 9) %>
+                      <span class="min-w-0">
+                        <%= link_to row.person.name, manage_audition_path(@audition, person: row.person.id), class: "block truncate text-[15px] font-medium text-gray-900 hover:underline" %>
+                        <% if @audition.voting_enabled %><span class="block text-sm text-gray-600"><%= audition_vote_words(row) %></span><% end %>
+                      </span>
+                    </div>
+                  </th>
+                  <% @sessions.each do |session| %>
+                    <% inside = @in.include?([ row.person.id, session.id ]) %>
+                    <% said = @can_come.include?([ row.person.id, session.id ]) %>
+                    <td class="px-2 py-2 text-center">
+                      <% if !can %>
+                        <span class="<%= cell %> <%= inside ? 'bg-pink-100 text-pink-800' : 'text-gray-600' %>"><%= inside ? "In it" : (said ? "Can make it" : "") %></span>
+                      <% elsif inside %>
+                        <%= button_to "In it", manage_audition_session_person_path(@audition, session, row.person, from: "everyone"), method: :delete, form_class: "block",
+                              class: "#{cell} cursor-pointer bg-pink-500 text-white hover:bg-pink-600", aria: { label: "Take #{row.person.name} out of #{session.start_at.strftime('%B %-d, %-l:%M %p')}" } %>
+                      <% elsif session.full? %>
+                        <span class="<%= cell %> text-gray-400"><%= said ? "Can make it · full" : "Full" %></span>
+                      <% else %>
+                        <%= button_to (said ? "Can make it" : "Put in"), manage_audition_session_people_path(@audition, session, person_id: row.person.id, from: "everyone"), method: :post, form_class: "block",
+                              class: "#{cell} cursor-pointer border #{said ? 'border-gray-300 text-gray-900' : 'border-dashed border-gray-200 text-gray-500'} hover:bg-gray-50",
+                              aria: { label: "Put #{row.person.name} in #{session.start_at.strftime('%B %-d, %-l:%M %p')}" } %>
+                      <% end %>
+                    </td>
+                  <% end %>
+                </tr>
+              <% end %>
+            </tbody>
+          </table>
+        </div>
+        <p class="border-t border-gray-200 px-5 py-3 text-sm text-gray-600">“Can make it” is from the times they ticked on the form. Press a cell to put them in that session; press “In it” to take them out. Someone can be in a first session and a callback.</p>
+      <% end %>
+    </section>
+  </div>
+  <% if can %>
+    <%= render "manage/audition_sessions/add_window", audition: @audition %>
+    <%= render "manage/audition_notify/window", audition: @audition, notify: @notify if @notify&.any? %>
+  <% end %>
+<% end %>
