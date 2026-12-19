@@ -82,6 +82,31 @@ RSpec.describe "A sign-up's pages", type: :request do
       expect(response.body).to include("Copy the link", "Print", "Settings", "Closes when it starts")
     end
 
+    # Tim, 2026-12-19: the count is the public spots, with the open held-back
+    # ones noted after it, and a held spot keeps Add someone.
+    it "counts the public spots and notes the held-back ones still open" do
+      held = instance.sign_up_slots.order(:position).to_a.last(2)
+      held.each { |slot| slot.update!(is_held: true) }
+      get manage_signups_form_path(production, form)
+      dates = Nokogiri::HTML(response.body).at_css("[data-sign-up-dates]").text
+      expect(dates).to include("1 of 2 · 2 held back")
+      expect(Nokogiri::HTML(response.body).css("[data-spot-row]").select { |row| row.text.include?("Held back") && row.text.include?("Add someone") }.size).to eq(2)
+
+      ada = create(:person, name: "Ada Actor")
+      org.people << ada
+      post manage_register_signups_form_path(production, form), params: { slot_id: held.first.id, person_id: ada.id }
+      get manage_signups_form_path(production, form)
+      expect(Nokogiri::HTML(response.body).at_css("[data-sign-up-dates]").text).to include("1 of 2 · 1 held back")
+
+      bea = create(:person, name: "Bea Bard")
+      org.people << bea
+      post manage_register_signups_form_path(production, form), params: { slot_id: held.last.id, person_id: bea.id }
+      get manage_signups_form_path(production, form)
+      text = Nokogiri::HTML(response.body).at_css("[data-sign-up-dates]").text
+      expect(text).to include("1 of 2")
+      expect(text).not_to include("held back")
+    end
+
     it "adds someone to an open spot, moves them, and cancels the spot" do
       ada = create(:person, name: "Ada Actor")
       org.people << ada

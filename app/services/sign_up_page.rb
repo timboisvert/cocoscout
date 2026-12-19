@@ -34,13 +34,19 @@ class SignUpPage
   def earlier_count = @past.size
   def coming? = @coming.any?
 
-  # "7 of 12", "7 signed up", or "Opens December 29".
+  # "7 of 12", "7 of 8 · 2 held back", "7 signed up", or "Opens December 29".
+  # The count is the public spots, the ones the form offers; spots held back
+  # for the team are noted after it while any is still open (Tim,
+  # 2026-12-19), so a held spot the team fills never reads "9 of 8".
   def date_note(one)
     return "Opens #{one.opens_at.strftime('%B %-d')}" if one.opens_at.present? && one.opens_at > Time.current && taken_counts[one.id].to_i.zero?
 
-    taken = taken_counts[one.id].to_i
     capacity = capacities[one.id].to_i
-    capacity.zero? || capacity >= LIST_CAPACITY ? "#{taken} signed up" : "#{taken} of #{capacity}"
+    return "#{taken_counts[one.id].to_i} signed up" if capacity.zero? || capacity >= LIST_CAPACITY
+
+    held_open = held_capacities[one.id].to_i - held_taken_counts[one.id].to_i
+    note = "#{taken_counts[one.id].to_i - held_taken_counts[one.id].to_i} of #{capacity}"
+    held_open.positive? ? "#{note} · #{held_open} held back" : note
   end
 
   # When the next date coming up opens, for the sign-up's pill when none is
@@ -136,5 +142,15 @@ class SignUpPage
 
   def capacities
     @capacities ||= SignUpSlot.where(sign_up_form_instance_id: ids, is_held: false).group(:sign_up_form_instance_id).sum(:capacity)
+  end
+
+  def held_capacities
+    @held_capacities ||= SignUpSlot.where(sign_up_form_instance_id: ids, is_held: true).group(:sign_up_form_instance_id).sum(:capacity)
+  end
+
+  def held_taken_counts
+    @held_taken_counts ||= SignUpRegistration.where.not(status: "cancelled").joins(:sign_up_slot)
+                                             .where(sign_up_slots: { sign_up_form_instance_id: ids, is_held: true })
+                                             .group("sign_up_slots.sign_up_form_instance_id").count
   end
 end
