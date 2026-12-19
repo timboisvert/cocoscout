@@ -31,10 +31,16 @@ module My
       response.headers["Pragma"] = "no-cache"
       response.headers["Expires"] = "0"
 
+      # A preview (a sign-up's Preview the form) is the page itself with
+      # nothing that saves: no hold is taken and Sign up is off. It needs no
+      # permission of its own, since it can change nothing.
+      @preview = params[:preview].present?
       load_form
       return if @show_date_picker
 
       change_and_cancel_rules
+      @use_slot_locking = false if @preview
+      return if @preview
 
       unless @is_accepting_registrations || @my_registrations.present? || @registrations_visible
         redirect_to my_sign_up_inactive_path(@code)

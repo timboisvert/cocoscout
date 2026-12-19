@@ -27,7 +27,7 @@
   </div>
 <% else %>
 <%
-  accepting = @is_accepting_registrations
+  accepting = @is_accepting_registrations || @preview
   my_slot_ids = @my_registrations.map(&:sign_up_slot_id)
   signing_up = accepting && @can_register_more && !@changing
   choosing = (signing_up || @changing) && !@list_mode
@@ -176,8 +176,9 @@
 
     <% if signing_up || @changing %>
       <% can_take = @list_mode ? @slots.any? { |s| !s.is_held? && !s.full? } : true %>
-      <%= render "public_forms/submit_bar", text: button_text, disabled: !can_take,
-            data: { spot_choice_target: "button" }, note_data: { spot_choice_target: "note" } %>
+      <%= render "public_forms/submit_bar", text: button_text, disabled: !can_take || @preview,
+            note: (@preview ? "This is a preview. Nothing chosen here is saved." : nil),
+            data: { spot_choice_target: "button" }, note_data: (@preview ? {} : { spot_choice_target: "note" }) %>
       <% if @changing %>
         <%= link_to "Keep my spot", my_sign_up_success_path(@code, instance_id: @instance&.id), class: "-mt-2 text-center text-sm text-gray-600 hover:text-gray-900" %>
       <% end %>
