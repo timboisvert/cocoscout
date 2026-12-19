@@ -67,10 +67,17 @@
     <%= render "shared/empty_state", icon: "calendar", title: "No dates yet",
           body: @sign_up_form.repeated? ? "No dates of this kind are coming up in #{@production.name}. When one is added, it gets its spots here." : "The date this sign-up was for is gone. Choose another in Settings." %>
   <% else %>
-    <%# On a phone: the date on one row, the dates in a sheet. %>
+    <%# On a phone: the date on one row, the dates in a sheet. Drawn as the
+        house's phone section row (shared/section_picker), label and arrow. %>
     <div class="md:hidden mb-4">
-      <%= render "shared/button", text: "#{date_words.call(instance)} · #{page.date_note(instance)}", variant: "secondary", size: "medium", type: :button, classes: "w-full justify-between",
-            data: { controller: "modal", action: "click->modal#open", modal_id: "sign-up-dates" } %>
+      <button type="button" data-controller="modal" data-action="click->modal#open" data-modal-id="sign-up-dates" data-sign-up-date-row
+              class="w-full flex items-center justify-between gap-3 px-4 min-h-[48px] bg-white border border-gray-300 rounded-lg shadow-sm text-sm font-medium text-gray-900 cursor-pointer">
+        <span class="flex items-center gap-2 min-w-0">
+          <span class="text-xs text-gray-500 flex-shrink-0">Date</span>
+          <span class="text-left py-2"><%= date_words.call(instance) %> · <%= page.date_note(instance) %></span>
+        </span>
+        <svg class="w-4 h-4 text-gray-400 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+      </button>
     </div>
     <%= render layout: "shared/sheet", locals: { id: "sign-up-dates", title: "Dates" } do %>
       <div class="-mx-2"><%= render "manage/sign_up_forms/dates", page: page %></div>
@@ -119,10 +126,22 @@
                   <%= render "shared/action_menu", id: "spot-#{registration.id}", title: name, label: "Actions for #{name}", fixed: true, items: items %>
                 <% end %>
               <% else %>
-                <span class="min-w-0 flex-1 text-[15px] text-gray-600"><%= row.kind == :held ? (row.slot.held_reason.presence || "Held back") : (page.list? && (left = page.room_left) ? "Open · room for #{left} more" : "Open") %></span>
-                <% if can_manage %>
-                  <%= render "shared/button", text: "Add someone", variant: "secondary", size: "small", type: :button,
-                        data: { action: "add-sign-up-person#open", slot_id: row.slot.id, slot_name: (page.list? ? nil : row.number) } %>
+                <%
+                  add_data = { action: "add-sign-up-person#open", slot_id: row.slot.id, slot_name: (page.list? ? nil : row.number) }
+                  room = page.list? && page.room_left
+                %>
+                <% if row.kind == :held %>
+                  <span class="min-w-0 flex-1 text-[15px] text-gray-600"><%= row.slot.held_reason.presence || "Held back" %></span>
+                  <% if can_manage %>
+                    <%= render "shared/button", text: "Add someone", variant: "ghost", size: "small", icon: "plus", type: :button, classes: "-mr-2 font-normal text-gray-500", data: add_data %>
+                  <% end %>
+                <% elsif can_manage %>
+                  <%# An open spot is quiet, as on main: the row is the control. %>
+                  <%= render "shared/button", text: "Add someone", variant: "ghost", size: "small", icon: "plus", type: :button,
+                        classes: "-ml-2 flex-1 justify-start font-normal text-gray-500 min-h-[40px] sm:min-h-[32px]", data: add_data %>
+                  <% if room %><span class="flex-none text-sm text-gray-500">room for <%= room %> more</span><% end %>
+                <% else %>
+                  <span class="min-w-0 flex-1 text-[15px] text-gray-600"><%= room ? "Open · room for #{room} more" : "Open" %></span>
                 <% end %>
               <% end %>
             </div>
@@ -144,15 +163,22 @@
             render("shared/button", text: "Move", variant: "primary", size: "medium", type: :submit, form_id: "move-spot-form") ]) } do %>
         <%= form_with url: "#", method: :patch, id: "move-spot-form", authenticity_token: form_authenticity_token do %>
           <p class="mb-4 text-[15px] text-gray-700">Which spot on <%= date_words.call(instance) %> should <span class="font-semibold text-gray-900" data-who></span> have?</p>
-          <div class="rounded-lg border border-gray-200 divide-y divide-gray-100">
-            <% page.open_slots.each_with_index do |slot, i| %>
-              <label class="flex items-center gap-3 px-4 py-3 cursor-pointer has-[:checked]:bg-pink-50">
-                <%= radio_button_tag :target_slot_id, slot.id, i.zero?, id: "move-to-#{slot.id}", class: "h-4 w-4 accent-pink-500" %>
-                <span class="text-[15px] font-medium text-gray-900">Spot <%= slot.name.presence || slot.position %></span>
-                <% if slot.is_held? %><span class="ml-auto text-sm text-gray-600">Held back</span><% end %>
-              </label>
-            <% end %>
-          </div>
+          <%# Open spots first, the first of them chosen; held-back spots after,
+              under their own heading, so Move never gives a walk-in spot by default. %>
+          <% free, held = page.open_slots.partition { |slot| !slot.is_held? } %>
+          <% [ [ nil, free ], [ "Held back", held ] ].each do |heading, slots| %>
+            <% next if slots.empty? %>
+            <% if heading %><p class="mt-4 mb-1.5 text-sm font-semibold text-gray-700"><%= heading %></p><% end %>
+            <div class="rounded-lg border border-gray-200 divide-y divide-gray-100" data-move-spots="<%= heading ? 'held' : 'open' %>">
+              <% slots.each do |slot| %>
+                <label class="flex items-center gap-3 px-4 py-3 cursor-pointer has-[:checked]:bg-pink-50">
+                  <%= radio_button_tag :target_slot_id, slot.id, slot == free.first, id: "move-to-#{slot.id}", class: "h-4 w-4 accent-pink-500" %>
+                  <span class="text-[15px] font-medium text-gray-900">Spot <%= slot.name.presence || slot.position %></span>
+                  <% if heading && slot.held_reason.present? %><span class="ml-auto text-sm text-gray-600"><%= slot.held_reason %></span><% end %>
+                </label>
+              <% end %>
+            </div>
+          <% end %>
         <% end %>
       <% end %>
     <% end %>

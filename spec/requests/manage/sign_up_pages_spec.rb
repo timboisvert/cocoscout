@@ -133,6 +133,18 @@ RSpec.describe "A sign-up's pages", type: :request do
       expect(dates).to include("1 of 2 · 2 held back")
       # The row says what the spot is held for, as the comics' page does.
       expect(Nokogiri::HTML(response.body).css("[data-spot-row]").select { |row| row.text.squish.include?("Hold for walk-ins") && row.text.include?("Add someone") }.size).to eq(2)
+      page = Nokogiri::HTML(response.body)
+      # An open spot is quiet, as on main: + Add someone where "Open" was.
+      open_row = page.css("[data-spot-row=open]").first
+      expect(open_row.text.squish).to end_with("Add someone")
+      expect(open_row.text).not_to include("Open")
+      # Move offers the open spots first, the first of them chosen, and the
+      # held-back ones after, under their own heading, never chosen.
+      expect(page.at_css("#move-spot [data-move-spots=open] input[checked]")).to be_present
+      expect(page.css("#move-spot [data-move-spots=held] label").map { |label| label.text.squish }).to all(include("Hold for walk-ins"))
+      expect(page.css("#move-spot [data-move-spots=held] input[checked]")).to be_empty
+      # On a phone, the date is a row with its label and an arrow.
+      expect(page.at_css("[data-sign-up-date-row]").text.squish).to start_with("Date ")
 
       ada = create(:person, name: "Ada Actor")
       org.people << ada
