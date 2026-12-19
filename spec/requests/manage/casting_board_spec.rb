@@ -77,7 +77,15 @@ RSpec.describe "The casting board", type: :request do
       get manage_casting_show_choose_path(production, show, role_id: act("Variety").id)
       expect(page.at_css("select[name=from] option[selected]")["value"]).to eq("contacts")
       expect(page.at_css("select[name=does] option[selected]")["value"]).to eq(burlesque.id.to_s)
-      expect(owner.reload.page_choices["casting_#{production.id}"]).to eq("from" => "contacts", "does" => burlesque.id.to_s)
+      expect(page.at_css("input[type=checkbox][name=available]")["checked"]).to be_nil # switched off by hand, for this date
+      expect(owner.reload.page_choices["casting_#{production.id}"]).to eq("from" => "contacts", "does" => burlesque.id.to_s, "show" => show.id, "available" => "0")
+
+      # Another date of the production opens on what its own people answered.
+      later = create(:show, production: production, date_and_time: 3.weeks.from_now)
+      create(:show_availability, :available, show: later, available_entity: cy)
+      get manage_casting_show_choose_path(production, later, role_id: later.custom_roles.find_by!(name: "Magic").id)
+      expect(page.at_css("input[type=checkbox][name=available]")["checked"]).to be_present
+      expect(page.at_css("select[name=from] option[selected]")["value"]).to eq("contacts")
 
       # Another production opens on its own first choices.
       other = create(:production, organization: org, casting_mode: "act_based")

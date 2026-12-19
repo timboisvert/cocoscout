@@ -20,7 +20,10 @@ class CastingChoices
   # ({"from" =>, "does" =>}), so choosing someone doesn't undo the filters
   # (Ronnie, 2026-12-19: "I would have to click through the filters over and
   # over again"). A spot kept for chosen people still opens on them, and a
-  # spot with its own "what they do" on that.
+  # spot with its own "what they do" on that. "Only show available" is kept
+  # for the same date only ("show" =>, "available" =>): another date opens
+  # on what its own people answered, so a date nobody was asked about never
+  # opens on an empty list.
   def initialize(show:, role:, pools:, applications:, misses: false, from: nil, does: nil, query: nil, available: nil, kept: {})
     @show = show
     @role = role
@@ -40,7 +43,7 @@ class CastingChoices
       kept["does"].to_s.presence_in(doings.map(&:last)) || ""
     end
     @query = query.to_s.squish
-    @available = available
+    @available = available.nil? && kept["show"] == show.id ? { "1" => true, "0" => false }[kept["available"]] : available
   end
 
   # "Only show available": people who said they can make this date. Until

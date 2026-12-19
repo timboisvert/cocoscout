@@ -50,6 +50,7 @@ module Manage
 
     def keep_filters
       chosen = { "from" => params[:from].to_s, "does" => params[:does].to_s }
+      chosen.merge!("show" => @show.id, "available" => params[:available].to_s) if params[:available].present?
       return if Current.user.page_choices[kept_key] == chosen
 
       Current.user.update_column(:page_choices, Current.user.page_choices.merge(kept_key => chosen))
