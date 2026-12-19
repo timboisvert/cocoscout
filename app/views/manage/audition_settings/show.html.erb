@@ -78,7 +78,7 @@
           <div><%= save %></div>
         <% end %>
       <% when "reviewing" %>
-        <%= form_with model: @audition, scope: :audition, url: url, method: :patch, class: "space-y-5", data: { controller: "form-toggle" } do |form| %>
+        <%= form_with model: @audition, scope: :audition, url: url, method: :patch, class: "space-y-5" do |form| %>
           <p class="text-[15px] text-gray-600">Who sees audition requests, and how they vote.</p>
           <fieldset>
             <legend class="<%= label %>">Who reviews</legend>

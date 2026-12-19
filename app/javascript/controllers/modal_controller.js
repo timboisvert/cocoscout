@@ -5,20 +5,39 @@ export default class extends Controller {
 
     connect() {
         this.keyHandler = this.handleKeydown.bind(this)
-        // A sheet the page arrives with already open closes on Escape too
-        if (this.element.hasAttribute('data-sheet') && !this.element.classList.contains('hidden')) {
-            document.addEventListener('keydown', this.keyHandler)
+        // A sheet closes on Escape however it was opened: by a trigger, by
+        // a script that shows it (the What people do window), or already
+        // open when the page arrives. Only the top one closes.
+        if (this.element.hasAttribute('data-sheet')) {
+            this.sheetKeyHandler = (event) => {
+                if (event.key !== 'Escape' || event.modalClosed || this.element.classList.contains('hidden')) return
+                const open = [...document.querySelectorAll('[data-sheet]')].filter(sheet => !sheet.classList.contains('hidden'))
+                if (open[open.length - 1] !== this.element) return
+                event.modalClosed = true
+                this.close()
+            }
+            document.addEventListener('keydown', this.sheetKeyHandler)
         }
     }
 
     disconnect() {
         document.removeEventListener('keydown', this.keyHandler)
+        if (this.sheetKeyHandler) document.removeEventListener('keydown', this.sheetKeyHandler)
     }
 
     handleKeydown(event) {
-        if (event.key === 'Escape') {
-            this.close()
+        if (event.key !== 'Escape') return
+        // One Escape closes one window: a sheet's own listener may already
+        // have closed this one.
+        if (event.modalClosed) {
+            if (this.currentModal?.classList.contains('hidden')) {
+                document.removeEventListener('keydown', this.keyHandler)
+                this.currentModal = null
+            }
+            return
         }
+        event.modalClosed = true
+        this.close()
     }
 
     open(event) {
