@@ -1,0 +1,39 @@
+<%#
+  When tickets were purchased in the Sales card's period: how far ahead of
+  the show, on which weekday, and the busiest two hours (TicketingTrends#timing;
+  Tim, 2026-12-19). Shown once there are enough tickets to say anything.
+  Locals: timing (TicketingTrends::Timing), period (the Sales card's period key).
+%>
+<% if timing.total >= 10 %>
+  <% top_ahead = timing.ahead.values.max.to_f %>
+  <% top_day = timing.weekdays.max.to_f %>
+  <div class="bg-white rounded-lg border border-gray-200 p-5" data-timing>
+    <h3 class="font-semibold text-gray-900">When tickets are purchased</h3>
+    <p class="text-xs text-gray-600 mt-0.5"><%= FinancialSummaryService::PERIOD_LABELS.fetch(period.to_sym, "") %>, <%= pluralize(timing.total, "ticket") %></p>
+
+    <div class="mt-4 text-xs font-medium text-gray-500 uppercase tracking-wide">How far ahead</div>
+    <div class="mt-2 space-y-1.5" data-timing-ahead>
+      <% timing.ahead.each do |key, count| %>
+        <div class="grid grid-cols-[7.5rem_minmax(0,1fr)_2.5rem] items-center gap-2 text-xs">
+          <span class="text-gray-700"><%= TicketingTrends::AHEAD.fetch(key) %></span>
+          <span class="block h-2 rounded-r bg-gray-100"><span class="block h-2 rounded-r <%= count == top_ahead ? 'bg-pink-500' : 'bg-pink-300' %>" style="width: <%= top_ahead.positive? ? (count / top_ahead * 100).round : 0 %>%"></span></span>
+          <span class="text-right tabular-nums text-gray-900"><%= (count * 100.0 / timing.total).round %>%</span>
+        </div>
+      <% end %>
+    </div>
+
+    <div class="mt-4 text-xs font-medium text-gray-500 uppercase tracking-wide">Day of the week</div>
+    <div class="mt-2 grid grid-cols-7 items-end gap-1.5 h-20" data-timing-weekdays>
+      <% %w[Sun Mon Tue Wed Thu Fri Sat].each_with_index do |day, i| %>
+        <div class="flex h-full flex-col justify-end items-center gap-1" title="<%= Date::DAYNAMES[i] %>: <%= pluralize(timing.weekdays[i], "ticket") %>">
+          <span class="block w-full rounded-t <%= timing.weekdays[i] == top_day ? 'bg-pink-500' : 'bg-pink-300' %>" style="height: <%= top_day.positive? ? [ (timing.weekdays[i] / top_day * 100).round, 2 ].max : 2 %>%"></span>
+          <span class="text-[11px] text-gray-600"><%= day %></span>
+        </div>
+      <% end %>
+    </div>
+
+    <% if timing.busiest %>
+      <p class="mt-4 text-sm text-gray-700" data-timing-busiest>Most are purchased between <%= Time.zone.parse("#{timing.busiest}:00").strftime("%-l %p") %> and <%= Time.zone.parse("#{(timing.busiest + 2) % 24}:00").strftime("%-l %p") %>.</p>
+    <% end %>
+  </div>
+<% end %>

@@ -1,0 +1,39 @@
+<%#
+  The dates in the coming week, each against what its production's past
+  dates had sold at the same time before curtain (TicketingTrends#pace;
+  Tim, 2026-12-19, of which date needs a push). Counts are tickets sold
+  here, comps left out, on both sides. Local: pace (TicketingTrends::Pace rows).
+%>
+<section class="bg-white border border-gray-200 rounded-xl px-5 py-4" data-pace>
+  <h2 class="text-lg font-semibold text-gray-900">How the next dates are selling</h2>
+  <p class="mt-0.5 text-sm text-gray-600">Each date against its production's last <%= TicketingTrends::PAST_DATES %> dates, at the same time before the show.</p>
+  <div class="mt-3 divide-y divide-gray-100">
+    <% pace.each do |row| %>
+      <%
+        show_at = row.listing.show.date_and_time
+        when_words = show_at.to_date == Date.current ? today_or_tonight(show_at) : (show_at.to_date == Date.tomorrow ? "Tomorrow" : show_at.strftime("%A"))
+        scale = [ row.seats.to_i, row.sold, row.usual ].max
+        standing = row.standing
+        words, tone = { ahead: [ "Ahead of usual", "text-green-700" ], behind: [ "Behind usual", "text-amber-700" ], usual: [ "About usual", "text-gray-600" ] }.fetch(standing, [ "Nothing to compare yet", "text-gray-500" ])
+      %>
+      <%= link_to manage_ticket_listing_path(row.listing), class: "grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 py-2.5 hover:bg-gray-50 -mx-2 px-2 rounded", data: { pace_row: row.listing.id, standing: standing } do %>
+        <span class="min-w-0">
+          <span class="block truncate text-sm font-medium text-gray-900"><%= row.listing.production.name %></span>
+          <span class="block text-xs text-gray-600"><%= when_words %>, <%= show_at.strftime("%-l:%M %p") %></span>
+        </span>
+        <span class="relative col-span-2 sm:col-span-1 sm:order-none order-last block h-2 rounded-full bg-gray-100">
+          <% if scale.positive? %>
+            <span class="block h-2 rounded-full bg-pink-500" style="width: <%= (row.sold * 100.0 / scale).round %>%"></span>
+            <% if row.compared %>
+              <span class="absolute -top-1 h-4 w-0.5 rounded bg-gray-500" style="left: <%= [ (row.usual * 100.0 / scale).round, 99 ].min %>%" title="Usual by now: <%= row.usual %>" data-usual-mark></span>
+            <% end %>
+          <% end %>
+        </span>
+        <span class="text-right text-sm tabular-nums whitespace-nowrap">
+          <span class="font-semibold text-gray-900"><%= row.sold %></span><span class="text-gray-600"><%= " of #{row.seats}" if row.seats %></span>
+          <span class="block text-xs font-medium <%= tone %>"><%= words %><%= " (#{row.usual} by now)" if row.compared %></span>
+        </span>
+      <% end %>
+    <% end %>
+  </div>
+</section>

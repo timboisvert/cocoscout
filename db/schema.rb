@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_18_110000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_19_090000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -6773,6 +6773,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_110000) do
     t.bigint "default_person_id"
     t.datetime "email_changed_at"
     t.jsonb "notification_preferences", default: {}, null: false
+    t.jsonb "page_choices", default: {}, null: false
     t.integer "included_production_ids", default: [], null: false, array: true
     t.datetime "last_unread_digest_sent_at"
     t.datetime "last_inbox_visit_at"
