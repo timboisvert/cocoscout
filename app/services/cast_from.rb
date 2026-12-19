@@ -86,7 +86,8 @@ module CastFrom
     ids = Array(production_ids).map(&:to_i).uniq
     return [] if ids.empty?
 
-    ApplicationRecord.connection.select_values("SELECT DISTINCT person_id FROM (#{ASKED_PAIRS}) asked WHERE asked.production_id IN (#{ids.join(', ')})").map(&:to_i)
+    sql = ApplicationRecord.sanitize_sql_array([ "SELECT DISTINCT person_id FROM (#{ASKED_PAIRS}) asked WHERE asked.production_id IN (?)", ids ])
+    ApplicationRecord.connection.select_values(sql).map(&:to_i)
   end
 
   # The dates these people are asked about, for My Tasks and My
@@ -97,12 +98,12 @@ module CastFrom
     ids = Array(person_ids).map(&:to_i).uniq
     return Show.none if ids.empty?
 
-    asked = <<~SQL.squish
+    asked = ApplicationRecord.sanitize_sql_array([ <<~SQL.squish, { ids: ids } ])
       SELECT sh.id AS show_id, a.person_id FROM shows sh
         JOIN (#{ASKED_PAIRS}) a ON a.production_id = sh.production_id
-       WHERE a.person_id IN (#{ids.join(', ')})
+       WHERE a.person_id IN (:ids)
       UNION
-      SELECT r.show_id, r.person_id FROM (#{REQUESTED}) r WHERE r.person_id IN (#{ids.join(', ')})
+      SELECT r.show_id, r.person_id FROM (#{REQUESTED}) r WHERE r.person_id IN (:ids)
     SQL
     Show.joins(:production).joins("INNER JOIN (#{asked}) asked ON asked.show_id = shows.id")
         .select("shows.*, asked.person_id AS source_person_id")
