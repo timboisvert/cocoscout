@@ -12,7 +12,7 @@
   first_part = here&.available_roles&.first
   selected = first_part ? "#{here.id}:#{first_part.id}" : groups.first&.last&.first&.last
 %>
-<%= render layout: "manage/sign_up_people/window", locals: { title: "Cast #{@person.name} in a show", form_id: "sign-up-cast-form", submit: "Cast" } do %>
+<%= render layout: "manage/sign_up_people/window", locals: { title: "Cast #{@person.name} in a show", form_id: "sign-up-cast-form", submit: (groups.any? ? "Cast" : nil) } do %>
   <%= form_with url: manage_cast_signups_person_path(@production, @sign_up_form, @registration), method: :post, id: "sign-up-cast-form", data: { turbo_action: "replace" } do %>
     <% if groups.any? %>
       <label for="sign-up-cast-part" class="block text-sm font-semibold text-gray-900 mb-1.5">The date and the part</label>
