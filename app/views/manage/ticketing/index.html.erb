@@ -82,7 +82,7 @@
         </div>
       <% end %>
     </div>
-    <%= render "manage/ticketing/sales_chart", chart: @chart, view: @chart_view if @trends.sales.any? %>
+    <%= render "manage/ticketing/sales_chart", view: @chart_view, chart: @chart, pace: @pace, timing: @timing, period: d.period if @trends.sales.any? %>
   </div>
 
   <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_20rem] gap-6">
@@ -92,7 +92,6 @@
       <%# Upcoming or Past (Tim, 2026-10-19): upcoming is each production with
           its next date and a drawer of the few after; past is every date that
           has played, newest first, each with its numbers, no drawers. %>
-      <%= render "manage/ticketing/pace", pace: @pace if @pace.any? %>
       <section>
         <%= render "shared/filters/filter_bar", bare: true, filter_groups: [ { label: "Dates", filters: [
               { text: "Upcoming", path: manage_ticketing_path(period: params[:period].presence), active: @dates == "upcoming" },
@@ -150,8 +149,6 @@
         <h3 class="font-semibold text-gray-900 mb-3">Your box office</h3>
         <%= render "shared/copy_url", url: box_office_url, show_qr: true, qr_title: "Scan for tickets" %>
       </div>
-
-      <%= render "manage/ticketing/timing", timing: @timing, period: d.period %>
 
       <%= render "shared/action_list", items: [
         { text: "Reports", description: "Ticket sales by show, type, and channel, in Reports", path: manage_reports_path(anchor: "ticketing"),

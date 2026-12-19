@@ -11,9 +11,12 @@ module Manage
       @dates = params[:dates] == "past" ? "past" : "upcoming"
       @trends = TicketingTrends.new(Current.organization, range: @dashboard.range)
       @chart_view = chosen_chart_view
-      @chart = @trends.chart(@chart_view)
-      @pace = @trends.pace(next_dates)
-      @timing = @trends.timing
+      # Only the view chosen is worked out.
+      case @chart_view
+      when "pace" then @pace = @trends.pace(next_dates)
+      when "timing" then @timing = @trends.timing
+      else @chart = @trends.chart(@chart_view)
+      end
     end
 
     private

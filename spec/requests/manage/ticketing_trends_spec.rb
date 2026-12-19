@@ -91,7 +91,11 @@ RSpec.describe "Ticketing sales trends", type: :request do
     fresh = listing_at(2.days.from_now.change(hour: 19), of: create(:production, organization: org, name: "Laugh Along Live"))
     far = listing_at(12.days.from_now.change(hour: 20))
 
+    # Not on the page until chosen: everything is in the Sales card's chart area.
     get manage_ticketing_path
+    expect(page.at_css("[data-pace]")).to be_nil
+    get manage_ticketing_path(chart: "pace")
+    expect(page.at_css("[data-sales-chart] + [data-pace]")).to be_present
     rows = page.css("[data-pace-row]")
     expect(rows.map { |row| row["data-pace-row"].to_i }).to eq([ soon.id, fresh.id ])
     expect(rows.first.text.squish).to include("Improvised Animorphs", "Tomorrow, 8:00 PM", "3 of 50", "Behind usual (10 by now)")
@@ -102,7 +106,7 @@ RSpec.describe "Ticketing sales trends", type: :request do
     expect(response.body).not_to include("data-pace-row=\"#{far.id}\"")
 
     buy(soon, 9)
-    get manage_ticketing_path
+    get manage_ticketing_path(chart: "pace")
     expect(page.at_css("[data-pace-row='#{soon.id}']")["data-standing"]).to eq("ahead")
   end
 
@@ -112,9 +116,11 @@ RSpec.describe "Ticketing sales trends", type: :request do
     buy(show, 8, at: friday.in_time_zone.change(hour: 18, min: 30))
     buy(show, 4, at: (friday - 1).in_time_zone.change(hour: 10))
 
-    get manage_ticketing_path(period: "last_30_days")
+    get manage_ticketing_path(period: "last_30_days", chart: "timing")
+    expect(page.at_css("[data-chart-headline]").text).to eq("Last 30 Days, 12 tickets.")
+    expect(page.at_css("#ticketing-chart option[selected]").text).to eq("When tickets are purchased")
     card = page.at_css("[data-timing]")
-    expect(card.text.squish).to include("When tickets are purchased", "Last 30 Days, 12 tickets", "15 days or more")
+    expect(card.text.squish).to include("How far ahead", "15 days or more", "Day of the week")
     expect(card.at_css("[data-timing-busiest]").text).to eq("Most are purchased between 6 PM and 8 PM.")
     expect(card.css("[data-timing-weekdays] > div")[5]["title"]).to eq("Friday: 8 tickets")
   end

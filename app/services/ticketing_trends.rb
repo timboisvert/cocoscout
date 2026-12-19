@@ -16,8 +16,12 @@ class TicketingTrends
     "rolling_14" => "Rolling 14 days",
     "rolling_30" => "Rolling 30 days",
     "weekly" => "Week by week",
-    "months" => "This month and last"
+    "months" => "This month and last",
+    "pace" => "How the next dates are selling",
+    "timing" => "When tickets are purchased"
   }.freeze
+  # Views over time; the last two are drawn as lists in the same space.
+  OVER_TIME = %w[daily rolling_7 rolling_14 rolling_30 weekly months].freeze
   DEFAULT_VIEW = "rolling_30"
 
   # Far enough back for Last Year and a rolling window before it.
