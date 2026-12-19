@@ -20,10 +20,12 @@
       <div class="text-[15px] font-semibold text-gray-900"><%= @sign_up_form.name %></div>
       <% if show %><div class="text-sm text-gray-600"><%= public_form_when(show.date_and_time) %></div><% end %>
     </div>
-    <% unless @sign_up_form.slot_generation_mode == "open_list" %>
+    <%# Only a spot with a time or a name is shown; a number means nothing to them. %>
+    <% named = @my_registrations.filter_map(&:sign_up_slot).select { |slot| spot_has_its_own_name?(slot) } %>
+    <% if named.any? %>
       <div class="flex flex-col gap-1 items-end flex-none">
-        <% @my_registrations.each do |registration| %>
-          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-pink-100 text-pink-800" data-my-spot><%= registration.sign_up_slot ? spot_name(registration.sign_up_slot) : "On the list" %></span>
+        <% named.each do |slot| %>
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-pink-100 text-pink-800" data-my-spot><%= spot_name(slot) %></span>
         <% end %>
       </div>
     <% end %>

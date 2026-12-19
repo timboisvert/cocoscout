@@ -90,11 +90,8 @@ export default class extends Controller {
       this.say(`Your hold on ${this.lower(this.heldName)} ran out. Choose a spot again.`)
       return
     }
-    if (this.wide.matches) {
-      this.say(`${this.heldName} is held for you for ${clock}`)
-    } else {
-      this.say([this.heldName, this.dateValue, `held for ${clock}`].filter(Boolean).join(" · "))
-    }
+    // Pink and bold while it counts, so a 30-second hold is hard to miss.
+    this.say(`${this.heldName} is held for you for ${clock}`, true)
   }
 
   async refreshLocks() {
@@ -127,10 +124,13 @@ export default class extends Controller {
     return this.buttonTarget.dataset.plain
   }
 
-  say(words) {
+  say(words, counting = false) {
     if (!this.hasNoteTarget) return
     this.noteTarget.textContent = words
     this.noteTarget.classList.toggle("hidden", !words)
+    this.noteTarget.classList.toggle("text-pink-600", counting)
+    this.noteTarget.classList.toggle("font-semibold", counting)
+    this.noteTarget.classList.toggle("text-gray-600", !counting)
   }
 
   lower(name) {

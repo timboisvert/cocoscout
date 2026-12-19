@@ -34,6 +34,8 @@ module My
       load_form
       return if @show_date_picker
 
+      change_and_cancel_rules
+
       unless @is_accepting_registrations || @my_registrations.present? || @registrations_visible
         redirect_to my_sign_up_inactive_path(@code)
       end
@@ -80,8 +82,7 @@ module My
 
       @show = @instance&.show
       @registrations_remaining = registrations_remaining_for_user(@my_registrations)
-      @can_change = @instance&.can_edit? && @sign_up_form.status_service.accepting_registrations? && !list_mode?
-      @can_cancel = @instance&.can_cancel?
+      change_and_cancel_rules
     end
 
     def change_slot
@@ -189,6 +190,12 @@ module My
     end
 
     private
+
+    # Whether the person may change or cancel their spot on this date.
+    def change_and_cancel_rules
+      @can_change = @instance&.can_edit? && @sign_up_form.status_service.accepting_registrations? && !list_mode?
+      @can_cancel = @instance&.can_cancel?
+    end
 
     def sign_up_layout
       action_name == "entry" ? resolve_layout : "public_form"

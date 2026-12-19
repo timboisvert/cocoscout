@@ -66,17 +66,40 @@
     <%= render "public_forms/who", person: Current.user.person, label: (@my_registrations.any? ? "Signed up as" : "Signing up as") %>
 
     <% if @my_registrations.any? && !@changing %>
-      <div class="bg-pink-50 border border-pink-300 rounded-2xl px-4 py-3.5 flex flex-wrap items-center gap-3" data-sign-up-mine>
-        <div class="flex-[1_1_220px] text-sm text-gray-900">
+      <%
+        named = @my_registrations.filter_map(&:sign_up_slot).select { |slot| spot_has_its_own_name?(slot) }
+        mine_cancel_id = "cancel-my-spot-#{@instance&.id}"
+      %>
+      <div class="bg-pink-50 border border-pink-300 rounded-2xl px-4 py-3.5 flex flex-col gap-3" data-sign-up-mine>
+        <div class="text-sm text-gray-900">
           <% if @list_mode %>
-            <b>You're on the list.</b>
+            <b>You're on the list<%= " for #{@show.date_and_time.strftime('%A, %B %-d')}" if @show %>.</b>
+          <% elsif named.any? %>
+            <b>You're signed up for the <%= named.map { |slot| spot_name(slot) }.to_sentence %> <%= named.many? ? "spots" : "spot" %>.</b>
           <% else %>
-            <b>You're signed up for <%= @my_registrations.map { |r| spot_name(r.sign_up_slot).sub(/\ASpot /, "spot ") }.to_sentence %>.</b>
+            <b>You're signed up<%= " for #{@show.date_and_time.strftime('%A, %B %-d')}" if @show %>.</b>
           <% end %>
           <% if signing_up %> You can sign up for <%= pluralize(@registrations_remaining, "more spot") %>.<% end %>
         </div>
-        <%= render "shared/button", text: "See my spot", variant: "secondary", size: "small", path: my_sign_up_success_path(@code, instance_id: @instance&.id), classes: "min-h-9 rounded-lg" %>
+        <% if (@can_change && !@list_mode) || @can_cancel %>
+          <div class="flex flex-wrap gap-2">
+            <% if @can_change && !@list_mode %>
+              <%= render "shared/button", text: "Change spot", variant: "secondary", size: "small", path: my_sign_up_form_path(@code, instance_id: @instance&.id, change: @my_registrations.first.id), classes: "min-h-9 rounded-lg" %>
+            <% end %>
+            <% if @can_cancel %>
+              <%= render "shared/button", text: (@my_registrations.many? ? "Cancel my spots" : "Cancel my spot"), variant: "secondary", size: "small", type: :button, classes: "min-h-9 rounded-lg",
+                    data: { controller: "modal", action: "click->modal#open", modal_id: mine_cancel_id } %>
+            <% end %>
+          </div>
+        <% end %>
       </div>
+      <% if @can_cancel %>
+        <%= render "shared/confirm_modal", id: mine_cancel_id,
+              title: (@my_registrations.many? ? "Cancel your spots?" : "Cancel your spot?"),
+              message: "#{@sign_up_form.name}#{@show ? ", #{public_form_when(@show.date_and_time)}" : ""}. Someone else can take it once it's canceled.",
+              confirm_text: (@my_registrations.many? ? "Cancel my spots" : "Cancel my spot"),
+              url: my_cancel_sign_up_registration_path(@code, instance_id: @instance&.id), method: :post %>
+      <% end %>
     <% end %>
 
     <% if @slots.any? && (choosing || (!accepting && @registrations_visible) || (@my_registrations.any? && !@list_mode)) %>
