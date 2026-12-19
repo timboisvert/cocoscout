@@ -1033,6 +1033,7 @@ Rails.application.routes.draw do
     get   "/auditions/:id",                 to: "auditions#show",           as: "audition", constraints: { id: /\d+/ }
     post  "/auditions/:id/accept",          to: "auditions#accept",         as: "accept_audition"
     post  "/auditions/:id/decline",         to: "auditions#decline",        as: "decline_audition"
+    post  "/auditions/:id/cancel",          to: "auditions#cancel",         as: "cancel_audition"
     get   "/signups",                       to: redirect("/my/tasks"), as: "sign_ups"
     get   "/questionnaires",                to: redirect("/my/tasks"), as: "questionnaires"
 

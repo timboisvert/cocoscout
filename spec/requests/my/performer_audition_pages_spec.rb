@@ -154,4 +154,59 @@ RSpec.describe "A performer's audition pages", type: :request do
       expect(response.body).to include("Decided", "Not this time. Thank you for auditioning.")
     end
   end
+
+  # Tim, 2026-12-19: "Yes, let them cancel."
+  describe "canceling a session they chose" do
+    let(:cycle) { cycle_for("self_booked", allow_slot_changes: true) }
+    let(:session) { create(:audition_session, audition_cycle: cycle, start_at: 3.days.from_now.change(hour: 18), maximum_auditionees: 1) }
+    let!(:request) { AuditionRequest.create!(audition_cycle: cycle, requestable: person) }
+    let!(:audition) do
+      Audition.create!(auditionable: person, audition_session: session, audition_request: request,
+                       accepted_at: Time.current, invited_at: Time.current)
+    end
+
+    it "offers it on My Auditions with a window, frees the place, and keeps the request" do
+      sign_in(user)
+      get my_auditions_path
+      page = Nokogiri::HTML(response.body)
+      expect(page.css("[data-my-audition-row='audition']").text).to include("Booked")
+      expect(response.body).to include("Cancel my session", "Cancel your session?", "Your audition request stays")
+
+      post my_cancel_audition_path(audition)
+      expect(response).to redirect_to(my_auditions_path)
+      expect(Audition.exists?(audition.id)).to be(false)
+      expect(request.reload).to be_persisted
+      expect(session.auditions.count).to eq(0)
+
+      get my_auditions_path
+      expect(response.body).to include("Your session is canceled")
+      expect(Nokogiri::HTML(response.body).css("[data-my-audition-row='request']")).to be_present
+    end
+
+    it "isn't offered once the session has started, and the action refuses it" do
+      session.update!(start_at: 1.hour.ago)
+      sign_in(user)
+      get my_auditions_path
+      expect(response.body).not_to include("Cancel my session")
+      post my_cancel_audition_path(audition)
+      expect(Audition.exists?(audition.id)).to be(true)
+    end
+
+    it "isn't offered for a time the team invited them to" do
+      cycle.update!(auditions_by: "in_person", finalize_audition_invitations: true)
+      sign_in(user)
+      get my_auditions_path
+      expect(response.body).not_to include("Cancel my session")
+      post my_cancel_audition_path(audition)
+      expect(Audition.exists?(audition.id)).to be(true)
+    end
+
+    it "can't be done to someone else's session" do
+      other = create(:user, password: password)
+      create(:person, user: other, email: other.email_address).tap { |p| other.update!(default_person: p) }
+      sign_in(other)
+      post my_cancel_audition_path(audition)
+      expect(Audition.exists?(audition.id)).to be(true)
+    end
+  end
 end

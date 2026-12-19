@@ -77,6 +77,24 @@ module My
       redirect_to my_auditions_path, notice: "You can't make this audition."
     end
 
+    # Someone who chose their own session gives their place up (Tim,
+    # 2026-12-19: "Yes, let them cancel"), until the session starts. Their
+    # audition request stays, so they can choose another time while the
+    # form is open.
+    def cancel
+      @audition = find_audition
+      return redirect_to my_auditions_path, alert: "Audition not found" unless @audition
+
+      cycle = @audition.audition_session.audition_cycle
+      unless cycle.auditions_by_self_booked? && @audition.audition_session.start_at > Time.current
+        return redirect_to my_auditions_path, alert: "This session can't be canceled here. Email the team instead."
+      end
+
+      @audition.destroy!
+      notice = cycle.editable_by_talent? ? "Your session is canceled. You can choose another time from your audition request." : "Your session is canceled."
+      redirect_to my_auditions_path, notice: notice
+    end
+
     private
 
     def find_audition

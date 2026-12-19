@@ -22,6 +22,11 @@
   if row.kind == :audition && row.upcoming && cycle.auditions_by_self_booked? && cycle.allow_slot_changes && cycle.editable_by_talent?
     items << { text: "Change my time", path: my_submit_audition_request_form_path(cycle.token) }
   end
+  cancel_id = "#{row.key}-cancel"
+  can_cancel = row.kind == :audition && row.upcoming && cycle.auditions_by_self_booked? && session.start_at > Time.current
+  if can_cancel
+    items << { text: "Cancel my session", data: { controller: "modal", action: "click->modal#open", modal_id: cancel_id } }
+  end
   if row.kind == :request && row.decision.nil? && cycle.editable_by_talent?
     items << { text: "Change my audition request", path: my_submit_audition_request_form_path(cycle.token, requestable_id: row.request.requestable_id) }
   end
@@ -49,6 +54,13 @@
       <span class="w-11 sm:w-9 flex-none" aria-hidden="true"></span>
     <% end %>
   </div>
+  <% if can_cancel %>
+    <%= render "shared/confirm_modal", id: cancel_id,
+          title: "Cancel your session?",
+          message: "#{h(audition_title(cycle))}, #{session.start_at.strftime('%A, %B %-d')} at #{session.start_at.strftime('%-l:%M %p')}. Someone else can take your place once it's canceled. Your audition request stays#{cycle.editable_by_talent? ? ', so you can choose another time' : ''}.",
+          confirm_text: "Cancel my session",
+          url: my_cancel_audition_path(audition), method: :post %>
+  <% end %>
   <% if row.decision %>
     <p class="m-0 mt-2 ml-[60px] text-sm text-gray-900"><%= audition_decision_words(row.decision) %></p>
   <% end %>
