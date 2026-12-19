@@ -2,7 +2,11 @@
 
 class SignUpFormTransferService
   class << self
+    # Only a sign-up for every date of a kind moves: one for a single date
+    # stays with that date's production.
     def transfer(sign_up_form, target_production)
+      raise ArgumentError, "A sign-up for one date can't move to another production" if sign_up_form.single_event?
+
       ActiveRecord::Base.transaction do
         # Clear event-specific associations that won't be valid in new production
         clear_event_associations(sign_up_form)
@@ -15,6 +19,9 @@ class SignUpFormTransferService
 
         # Regenerate URL slug if it conflicts
         ensure_unique_slug(sign_up_form, target_production)
+
+        # The new production's dates of the same kind take its spots.
+        SlotManagementService.new(sign_up_form.reload).provision_initial_slots! if sign_up_form.repeated?
       end
     end
 
@@ -30,12 +37,6 @@ class SignUpFormTransferService
       # Clear any direct sign_up_slots that reference the old form
       # (these will be regenerated when instances are created)
       sign_up_form.sign_up_slots.destroy_all
-
-      # Reset the form to need reconfiguration
-      if sign_up_form.single_event?
-        # Convert to shared_pool since there's no show to link to
-        sign_up_form.update!(scope: "shared_pool")
-      end
     end
 
     def ensure_unique_slug(sign_up_form, target_production)

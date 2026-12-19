@@ -174,19 +174,6 @@ RSpec.describe TaskListService do
     end
   end
 
-  describe "non-event (shared_pool) sign-ups" do
-    before { join_pool(person) }
-
-    it "lists them for display but never counts them as open tasks" do
-      form = create(:sign_up_form, :shared_pool, production: production)
-      slot = create(:sign_up_slot, sign_up_form: form)
-      create(:sign_up_registration, sign_up_slot: slot, person: person)
-
-      expect(service.non_event_signups.map { |i| i[:form] }).to eq([ form ])
-      expect(service.counts[:total]).to eq(0)
-    end
-  end
-
   describe "entity filter" do
     it "restricts items to the selected people" do
       join_pool(person)

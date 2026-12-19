@@ -24,9 +24,10 @@ RSpec.describe "Production picker skip", type: :request do
       expect(response).to redirect_to(manage_signups_auditions_wizard_path(production))
     end
 
-    it "skips the sign-up form wizard picker" do
-      get manage_signups_forms_new_wizard_path
-      expect(response).to redirect_to(manage_signups_forms_wizard_path(production))
+    it "opens the New sign-up window with the one production chosen" do
+      get manage_new_sign_up_path
+      expect(response).to have_http_status(:ok)
+      expect(Nokogiri::HTML(response.body).at_css("#new-signup select[name='sign_up[production_id]'] option[selected]")["value"]).to eq(production.id.to_s)
     end
   end
 
@@ -46,8 +47,8 @@ RSpec.describe "Production picker skip", type: :request do
       expect(response.body).to include("Rising Stars")
     end
 
-    it "still shows the sign-up form wizard picker" do
-      get manage_signups_forms_new_wizard_path
+    it "offers every production in the New sign-up window" do
+      get manage_new_sign_up_path
       expect(response).to have_http_status(:ok)
       expect(response.body).to include("Rising Stars")
     end

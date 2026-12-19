@@ -551,10 +551,9 @@ module Manage
       @new_date_and_time = Time.zone.parse(pending["new_date_and_time"])
       @affected_instances = active_signup_instances_for(@show)
       @affected_registration_count = @affected_instances.sum { |i| active_registration_count(i) }
-      @uses_time_based_slots = @affected_instances.any? { |i| i.sign_up_form&.slot_generation_mode == "time_based" }
     end
 
-    # Applies the chosen strategy: "leave" | "regenerate" | "cancel".
+    # Applies the chosen strategy: "leave" | "cancel".
     def apply_time_change
       pending = session.delete(:pending_show_time_change)
       if pending.blank? || pending["show_id"] != @show.id
@@ -562,27 +561,18 @@ module Manage
         return
       end
 
-      strategy = params[:strategy].presence_in(%w[leave regenerate cancel]) || "leave"
+      strategy = params[:strategy].presence_in(%w[leave cancel]) || "leave"
       update_params = ActionController::Parameters.new(pending["update_params"]).permit!
 
       ActiveRecord::Base.transaction do
-        case strategy
-        when "cancel"
+        if strategy == "cancel"
           active_signup_instances_for(@show).each do |instance|
             instance.sign_up_registrations.where.not(status: "cancelled").update_all(status: "cancelled")
           end
-        when "regenerate", "leave"
-          # No-op pre-update; "regenerate" runs after the show saves so we have new date_and_time.
         end
 
         unless @show.update(update_params)
           raise ActiveRecord::Rollback
-        end
-
-        if strategy == "regenerate"
-          active_signup_instances_for(@show).each do |instance|
-            SlotManagementService.new(instance.sign_up_form).regenerate_slots_for_instance!(instance)
-          end
         end
       end
 
@@ -590,10 +580,10 @@ module Manage
         redirect_to manage_edit_show_path(@production, @show), alert: @show.errors.full_messages.join(", ")
       else
         notice =
-          case strategy
-          when "regenerate" then "Time changed. Slot times regenerated for existing sign-ups."
-          when "cancel"     then "Time changed. Existing sign-up registrations were cancelled."
-          else                   "Time changed. Existing sign-up registrations were left in place."
+          if strategy == "cancel"
+            "Time changed. Existing sign-up registrations were cancelled."
+          else
+            "Time changed. Existing sign-up registrations were left in place."
           end
         redirect_to manage_show_path(@production, @show), notice: notice
       end

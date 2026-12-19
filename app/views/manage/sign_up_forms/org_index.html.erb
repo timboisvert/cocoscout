@@ -9,21 +9,10 @@
     ],
     text: "Sign-up Forms",
     links: [
-      { text: "Create Sign-Up Form", path: manage_signups_forms_new_wizard_path }
+      { text: "New sign-up", path: manage_new_sign_up_path }
     ]
   } %>
 
-  <%= render "shared/filters/filter_bar", filter_groups: [
-    {
-      label: "Type",
-      filters: [
-        { text: "All", path: manage_signups_all_forms_path, active: @filter.blank? },
-        { text: "Event Registrations", path: manage_signups_all_forms_path(filter: "registrations"), active: @filter == "registrations" },
-        { text: "Waitlists", path: manage_signups_all_forms_path(filter: "waitlists"), active: @filter == "waitlists" }
-      ]
-    },
-    { separator: true }
-  ] %>
 
   <% if @sign_up_forms.any? %>
     <div class="space-y-1">
@@ -51,8 +40,6 @@
                 <div class="text-sm text-gray-500">
                   <% if form.repeated? %>
                     <%= form.sign_up_form_instances.count %> event<%= form.sign_up_form_instances.count == 1 ? '' : 's' %>
-                  <% elsif form.shared_pool? %>
-                    Waitlist · <%= form.sign_up_slots.count %> slot<%= form.sign_up_slots.count == 1 ? '' : 's' %>
                   <% elsif form.single_event? && form.show.present? %>
                     <%= form.show.date_and_time.strftime("%a %b %-d") %>
                     <% if form.show.name_subtitle.present? %>
@@ -150,13 +137,7 @@
   <% else %>
     <div class="bg-gray-50 rounded-lg border border-dashed border-gray-300 p-8 text-center">
       <p class="text-gray-600">
-        <% if @filter == "registrations" %>
-          No event registration forms found. Create one from a production's sign-ups page.
-        <% elsif @filter == "waitlists" %>
-          No waitlist forms found. Create one from a production's sign-ups page.
-        <% else %>
-          No sign-up forms found. Create one from a production's sign-ups page.
-        <% end %>
+        No sign-ups yet.
       </p>
     </div>
   <% end %>

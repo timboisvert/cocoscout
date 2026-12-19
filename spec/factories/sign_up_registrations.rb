@@ -8,10 +8,6 @@ FactoryBot.define do
     status { "confirmed" }
     registered_at { Time.current }
 
-    trait :waitlisted do
-      status { "waitlisted" }
-    end
-
     trait :queued do
       status { "queued" }
       sign_up_slot { nil }
@@ -20,12 +16,6 @@ FactoryBot.define do
 
     trait :cancelled do
       status { "cancelled" }
-    end
-
-    trait :guest do
-      person { nil }
-      guest_name { "Guest User" }
-      guest_email { "guest@example.com" }
     end
   end
 end

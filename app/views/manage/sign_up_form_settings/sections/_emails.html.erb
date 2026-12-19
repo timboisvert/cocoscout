@@ -1,0 +1,9 @@
+<%= render layout: "manage/sign_up_form_settings/card", locals: { title: "Emails", intro: "Everyone who signs up gets an email with their spot, and another if their spot is changed or canceled." } do %>
+  <div class="flex items-start gap-3">
+    <%= render "shared/toggle_switch", name: "notify_on_registration", checked: @sign_up_form.notify_on_registration?, hidden_false: true, aria_label: "Email the production team when someone signs up" %>
+    <div class="min-w-0 text-sm">
+      <p class="font-semibold text-gray-900">Email the production team when someone signs up</p>
+      <p class="mt-1 text-gray-600">Each member of <%= @production.name %>'s team who has these emails turned on in their own settings gets one.</p>
+    </div>
+  </div>
+<% end %>

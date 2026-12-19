@@ -97,17 +97,6 @@ RSpec.describe "Sign-up question answers", type: :request do
     expect(SignUpRegistration.last).to have_attributes(person: person_user.person, guest_name: nil)
   end
 
-  it "saves answers for someone joining the queue" do
-    form.update!(slot_selection_mode: "admin_assigns")
-    person_user = create(:user, password: password)
-    sign_in(person_user)
-
-    post my_submit_sign_up_form_path(form.short_code, instance_id: instance.id), params: { question: { act.id.to_s => "Stand-up" } }
-    registration = SignUpRegistration.find_by!(person: person_user.person)
-    expect(registration).to be_queued
-    expect(registration.answers.map(&:value)).to eq([ "Stand-up" ])
-  end
-
   describe "for producers" do
     let!(:registration) { slot.register!(guest_name: "Kim Possible") }
 
@@ -119,10 +108,10 @@ RSpec.describe "Sign-up question answers", type: :request do
       get manage_path
     end
 
-    it "brings back the Questions tab" do
-      get manage_edit_signups_form_path(production, form)
+    it "lists the questions in Settings" do
+      get manage_settings_section_signups_form_path(production, form, section: "questions")
       expect(response.body).to include("What will you perform?")
-      expect(Nokogiri::HTML(response.body).css("nav[data-section-list] button").map { |line| line.text.squish }).to include("Questions")
+      expect(Nokogiri::HTML(response.body).css("[data-section-list] a").map { |line| line.text.squish }).to include("Questions")
     end
 
     it "folds each person's answers under their name on the roster" do
@@ -136,16 +125,6 @@ RSpec.describe "Sign-up question answers", type: :request do
       expect(response).to have_http_status(:ok)
       html = response.body.gsub(/\s+/, " ")
       expect(html).to include("What will you perform?</span> Juggling", "What do you need?</span> Mic, Stool")
-    end
-
-    it "shows a queued person's answers where they get assigned" do
-      form.update!(slot_selection_mode: "admin_assigns")
-      queued = instance.register_to_queue!(guest_name: "Ron Stoppable")
-      queued.answers.create!(question: act, value: "Magic")
-
-      get manage_assign_signups_form_path(production, form, instance_id: instance.id)
-      expect(response).to have_http_status(:ok)
-      expect(response.body).to include("Ron Stoppable", "1 answer", "Magic")
     end
   end
 end

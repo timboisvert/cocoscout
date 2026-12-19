@@ -45,6 +45,16 @@ class UpdateSignUpStatusesJob < ApplicationJob
     end
   end
 
+  # One sign-up's dates, right away: a new sign-up, or one whose opening and
+  # closing just changed, says Open or when it opens without waiting for the
+  # next run.
+  def refresh(instances, now = Time.current)
+    instances.where(status: %w[initializing updating scheduled open]).find_each do |instance|
+      status = calculate_status(instance, now)
+      instance.update_column(:status, status) if status != instance.status
+    end
+  end
+
   private
 
   def calculate_status(instance, now)

@@ -55,9 +55,6 @@ module Manage
       @audition_requests_count = @active_audition_cycle&.audition_requests&.active&.count || 0
       @past_audition_cycles_count = @production.audition_cycles.where(active: false).count
 
-      # Sign-up form wizard in progress?
-      @sign_up_wizard_in_progress = Rails.cache.read("sign_up_wizard:#{Current.user.id}:#{@production.id}").present?
-
       # Audition wizard in progress?
       @audition_wizard_in_progress = session[:audition_wizard].present? && session[:audition_wizard][@production.id.to_s].present?
     end

@@ -1,0 +1,177 @@
+# frozen_string_literal: true
+
+require "rails_helper"
+
+# A sign-up for a manager (1.5.3): the New sign-up window in place of the
+# wizard, the sign-up's page of dates and spots, its Settings, and the
+# windows in a person's dot menu.
+RSpec.describe "A sign-up's pages", type: :request do
+  let(:password) { "Password123!" }
+  let(:owner) { create(:user, password: password) }
+  let!(:org) { create(:organization, :pro, owner: owner) }
+  let!(:owner_role) { create(:organization_role, :manager, user: owner, organization: org) }
+  let!(:production) { create(:production, organization: org, name: "Standup Open Mic") }
+  let!(:first_date) { create(:show, production: production, date_and_time: 3.days.from_now.change(hour: 19, min: 30)) }
+  let!(:second_date) { create(:show, production: production, date_and_time: 10.days.from_now.change(hour: 19, min: 30)) }
+  let!(:rehearsal) { create(:show, :rehearsal, production: production, date_and_time: 5.days.from_now) }
+  let(:maya) { create(:person, name: "Maya Chen") }
+
+  before do
+    org.people << maya
+    post handle_signin_path, params: { email_address: owner.email_address, password: password }
+  end
+
+  def html = Nokogiri::HTML(response.body)
+
+  def make(**params)
+    post manage_create_sign_up_path, params: { sign_up: { name: "Open mic", production_id: production.id, dates: "every", event_type: "show",
+                                                          spots: "number", spot_count: 4, selection: "choose" }.merge(params) }
+    SignUpForm.order(:id).last
+  end
+
+  describe "the New sign-up window" do
+    it "opens with the production's kinds of dates and its dates" do
+      get manage_new_sign_up_path
+      expect(response).to have_http_status(:ok)
+      window = html.at_css("#new-signup")
+      expect(window.text).to include("Which dates", "Every date of a kind", "One date", "A number of spots", "An open list",
+                                     "They choose a spot", "They get the next one", "Change that, and everything else, in its Settings.")
+      expect(window.css("select[name='sign_up[event_type]'] option").map { |o| o["value"] }).to include("all", "show", "rehearsal")
+      expect(window.css("select[name='sign_up[show_id]'] option").map { |o| o["value"] }).to eq([ first_date, rehearsal, second_date ].map { |s| s.id.to_s })
+    end
+
+    it "makes a sign-up for every date of a kind, numbered, and opens its page" do
+      form = make
+      expect(response).to redirect_to(manage_signups_form_path(production, form))
+      expect(form).to have_attributes(scope: "repeated", event_matching: "event_types", event_type_filter: [ "show" ], slot_generation_mode: "numbered",
+                                      slot_count: 4, slot_selection_mode: "choose_slot", schedule_mode: "relative", opens_days_before: 7, closes_mode: "event_start")
+      expect(form.sign_up_form_instances.map(&:show_id)).to contain_exactly(first_date.id, second_date.id)
+      expect(form.sign_up_form_instances.first.sign_up_slots.count).to eq(4)
+      expect(form.short_code).to be_present
+      follow_redirect!
+      expect(response.body).to include("Open mic was created")
+    end
+
+    it "makes a sign-up for one date as an open list, where people get the next place" do
+      form = make(dates: "one", show_id: rehearsal.id, spots: "open", selection: "choose")
+      expect(form).to have_attributes(scope: "single_event", show_id: rehearsal.id, slot_generation_mode: "open_list", slot_selection_mode: "auto_assign")
+      expect(form.sign_up_form_instances.sole.sign_up_slots.sum(:capacity)).to eq(NewSignUp::OPEN_LIST_UNLIMITED)
+    end
+
+    it "comes back with what was entered when something is missing" do
+      expect { make(name: " ", dates: "one", show_id: "") }.not_to change(SignUpForm, :count)
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(html.at_css("#new-signup [role=alert]")).to be_present
+    end
+  end
+
+  describe "the sign-up's page" do
+    let!(:form) { make }
+    let(:instance) { form.sign_up_form_instances.find_by!(show: first_date) }
+    let!(:registration) { instance.sign_up_slots.order(:position).first.register!(person: maya) }
+
+    it "lists the dates, the chosen date's spots, and a dot menu for each person" do
+      get manage_signups_form_path(production, form)
+      expect(response).to have_http_status(:ok)
+      expect(html.at_css("h1").text).to eq("Open mic")
+      expect(html.at_css("[data-sign-up-dates]").text).to include(first_date.date_and_time.strftime("%A, %B %-d"), "1 of 4", second_date.date_and_time.strftime("%A, %B %-d"))
+      rows = html.css("[data-sign-up-spots] [data-spot-row]")
+      expect(rows.first.text).to include("Maya Chen")
+      expect(rows.first.css("[role=menuitem], button, a").map { |el| el.text.squish }).to include("Move to another spot", "What they do", "Add to a talent pool", "Cast in a show", "Cancel this spot")
+      expect(rows.map { |row| row["data-spot-row"] }).to eq(%w[taken open open open])
+      expect(response.body).to include("Copy the link", "Print", "Settings", "Closes when it starts")
+    end
+
+    it "adds someone to an open spot, moves them, and cancels the spot" do
+      ada = create(:person, name: "Ada Actor")
+      org.people << ada
+      spot = instance.sign_up_slots.order(:position).second
+      post manage_register_signups_form_path(production, form), params: { slot_id: spot.id, person_id: ada.id }
+      expect(spot.sign_up_registrations.active.sole.person).to eq(ada)
+
+      target = instance.sign_up_slots.order(:position).fourth
+      patch manage_move_registration_signups_form_path(production, form, registration), params: { target_slot_id: target.id }
+      expect(registration.reload.sign_up_slot).to eq(target)
+
+      delete manage_cancel_registration_signups_form_path(production, form, registration)
+      expect(registration.reload.status).to eq("cancelled")
+    end
+
+    it "opens What they do, and saves it" do
+      get manage_does_signups_person_path(production, form, registration)
+      expect(html.at_css("#sign-up-person-window").text).to include("What Maya Chen does", "Find what they do", "Chosen")
+      patch manage_does_signups_person_path(production, form, registration), params: { does: [ "Stand-up" ], new_does: [ "Juggling" ] }
+      expect(CastingLabels.new(org).names_by_person([ maya.id ], CastingLabel::DOES)[maya.id]).to contain_exactly("Stand-up", "Juggling")
+    end
+
+    it "opens the talent pools, and puts them in one" do
+      pool = create(:talent_pool, :for_any, organization: org, name: "Comics")
+      get manage_pools_signups_person_path(production, form, registration)
+      expect(html.at_css("#sign-up-person-window").text).to include("Talent pools for Maya Chen", "Find a talent pool", "Comics", "Organization")
+      patch manage_pools_signups_person_path(production, form, registration), params: { pool_ids: [ pool.id ] }
+      expect(pool.talent_pool_memberships.where(member: maya)).to exist
+    end
+
+    it "casts them in a part on a date that is cast, and notifies nobody" do
+      role = create(:role, production: production, name: "Host")
+      first_date.update!(casting_enabled: true)
+      get manage_cast_signups_person_path(production, form, registration)
+      expect(html.css("#sign-up-person-window option").map { |o| o["value"] }).to include("#{first_date.id}:#{role.id}")
+      expect { post manage_cast_signups_person_path(production, form, registration), params: { part: "#{first_date.id}:#{role.id}" } }
+        .to change { first_date.show_person_role_assignments.where(assignable: maya, role: role).count }.by(1)
+      follow_redirect!
+      expect(response.body).to include("Nobody is notified")
+    end
+  end
+
+  describe "Settings" do
+    let!(:form) { make }
+
+    it "opens every section" do
+      Manage::SignUpFormSettingsController::SECTIONS.each do |key, label|
+        get manage_settings_section_signups_form_path(production, form, section: key)
+        expect(response).to have_http_status(:ok), "#{key} gave #{response.status}"
+        expect(html.at_css("[data-settings-card]")).to be_present
+        expect(response.body).to include(label) if key != "questions"
+      end
+    end
+
+    it "saves opening and closing, and times each date again" do
+      patch manage_update_settings_signups_form_path(production, form, section: "opening"),
+            params: { opens_days: 2, opens_hours: 0, closes: "before", closes_hours: 3, early: "disabled", early_days: 45 }
+      expect(response).to redirect_to(manage_settings_section_signups_form_path(production, form, section: "opening"))
+      instance = form.sign_up_form_instances.find_by!(show: first_date)
+      expect(instance.reload.opens_at).to be_within(1.minute).of(first_date.date_and_time - 2.days)
+      expect(instance.closes_at).to be_within(1.minute).of(first_date.date_and_time - 3.hours)
+    end
+
+    it "asks before fewer spots takes someone's, then moves them into an open one" do
+      instance = form.sign_up_form_instances.find_by!(show: first_date)
+      held = instance.sign_up_slots.order(:position).fourth.register!(person: maya)
+      patch manage_update_settings_signups_form_path(production, form, section: "spots"), params: { spots: "number", spot_count: 2, selection: "choose", registrations_per_person: 1 }
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(html.at_css("#settings-ask").text).to include("Fewer spots?", "Maya Chen")
+      expect(form.reload.slot_count).to eq(4)
+
+      patch manage_update_settings_signups_form_path(production, form, section: "spots"),
+            params: { spots: "number", spot_count: 2, selection: "choose", registrations_per_person: 1, confirmed: "1", affected: "reassign" }
+      expect(form.reload.slot_count).to eq(2)
+      expect(held.reload.status).to eq("confirmed")
+      expect(instance.sign_up_slots.reload.count).to eq(2)
+    end
+
+    it "asks before taking dates off that people are signed up for" do
+      instance = form.sign_up_form_instances.find_by!(show: second_date)
+      instance.sign_up_slots.first.register!(person: maya)
+      patch manage_update_settings_signups_form_path(production, form, section: "dates"), params: { matching: "event_types", event_types: [ "rehearsal" ] }
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(html.at_css("#settings-ask").text).to include("Take dates off?", "Maya Chen")
+      expect(form.sign_up_form_instances.reload.map(&:show_id)).to include(second_date.id)
+    end
+
+    it "holds spots back" do
+      patch manage_update_settings_signups_form_path(production, form, section: "holding"), params: { hold: "1", every: 2, reason: "Walk-ins", holdback_visible: "1" }
+      expect(form.sign_up_form_holdouts.sole).to have_attributes(holdout_type: "every_n", holdout_value: 2, reason: "Walk-ins")
+    end
+  end
+end

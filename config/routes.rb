@@ -1317,10 +1317,16 @@ Rails.application.routes.draw do
     get  "/signups/auditions",  to: "auditions#org_index", as: "signups_all_auditions"
 
     # Sign-ups - org-level wizards (production selection first)
-    get  "/signups/forms/new",       to: "sign_up_form_wizard#select_production", as: "signups_forms_new_wizard"
-    post "/signups/forms/new",       to: "sign_up_form_wizard#save_production_selection", as: "signups_forms_save_production_selection"
     get  "/signups/auditions/new",   to: "audition_cycle_wizard#select_production", as: "signups_auditions_new_wizard"
     post "/signups/auditions/new",   to: "audition_cycle_wizard#save_production_selection", as: "signups_auditions_save_production_selection"
+
+    # A new sign-up (1.5.3): one window, the production chosen in it. Its
+    # page is the window open; any page can open the window itself
+    # (manage/sign_up_forms/new_window).
+    get  "/signups/forms/new", to: "sign_up_forms#new", as: "new_sign_up"
+    post "/signups/forms",     to: "sign_up_forms#create", as: "create_sign_up"
+    # The old name of the same page, until the Sign-ups home's rewrite stops calling it.
+    get  "/signups/forms/new", to: "sign_up_forms#new", as: "signups_forms_new_wizard"
 
     # Sign-ups - production-level (new URL pattern: /manage/signups/:production_id)
     get  "/signups/:production_id", to: "signups#index", as: "signups_production"
@@ -1328,54 +1334,34 @@ Rails.application.routes.draw do
     # Sign-ups > Forms - production-level (new URL pattern: /manage/signups/forms/:production_id)
     get  "/signups/forms/:production_id", to: "sign_up_forms#index", as: "signups_forms"
     get  "/signups/forms/:production_id/archived", to: "sign_up_forms#archived", as: "signups_forms_archived"
-    post "/signups/forms/:production_id", to: "sign_up_forms#create", as: "create_signups_form"
-
-    # Sign-ups > Forms > Wizard (must come before :id routes)
-    get  "/signups/forms/:production_id/wizard", to: "sign_up_form_wizard#scope", as: "signups_forms_wizard"
-    post "/signups/forms/:production_id/wizard/scope", to: "sign_up_form_wizard#save_scope", as: "signups_forms_wizard_save_scope"
-    get  "/signups/forms/:production_id/wizard/events", to: "sign_up_form_wizard#events", as: "signups_forms_wizard_events"
-    post "/signups/forms/:production_id/wizard/events", to: "sign_up_form_wizard#save_events", as: "signups_forms_wizard_save_events"
-    get  "/signups/forms/:production_id/wizard/slots", to: "sign_up_form_wizard#slots", as: "signups_forms_wizard_slots"
-    post "/signups/forms/:production_id/wizard/slots", to: "sign_up_form_wizard#save_slots", as: "signups_forms_wizard_save_slots"
-    get  "/signups/forms/:production_id/wizard/rules", to: "sign_up_form_wizard#rules", as: "signups_forms_wizard_rules"
-    post "/signups/forms/:production_id/wizard/rules", to: "sign_up_form_wizard#save_rules", as: "signups_forms_wizard_save_rules"
-    get  "/signups/forms/:production_id/wizard/schedule", to: "sign_up_form_wizard#schedule", as: "signups_forms_wizard_schedule"
-    post "/signups/forms/:production_id/wizard/schedule", to: "sign_up_form_wizard#save_schedule", as: "signups_forms_wizard_save_schedule"
-    get  "/signups/forms/:production_id/wizard/notifications", to: "sign_up_form_wizard#notifications", as: "signups_forms_wizard_notifications"
-    post "/signups/forms/:production_id/wizard/notifications", to: "sign_up_form_wizard#save_notifications", as: "signups_forms_wizard_save_notifications"
-    get  "/signups/forms/:production_id/wizard/review", to: "sign_up_form_wizard#review", as: "signups_forms_wizard_review"
-    post "/signups/forms/:production_id/wizard/create", to: "sign_up_form_wizard#create_form", as: "signups_forms_wizard_create"
-    delete "/signups/forms/:production_id/wizard/cancel", to: "sign_up_form_wizard#cancel", as: "signups_forms_wizard_cancel"
 
     get  "/signups/forms/:production_id/:id", to: "sign_up_forms#show", as: "signups_form"
-    get  "/signups/forms/:production_id/:id/edit", to: "sign_up_forms#edit", as: "edit_signups_form"
-    patch "/signups/forms/:production_id/:id", to: "sign_up_forms#update", as: "update_signups_form"
     delete "/signups/forms/:production_id/:id", to: "sign_up_forms#destroy", as: "destroy_signups_form"
-    get "/signups/forms/:production_id/:id/settings", to: "sign_up_forms#settings", as: "settings_signups_form"
-    patch "/signups/forms/:production_id/:id/update_settings", to: "sign_up_forms#update_settings", as: "update_settings_signups_form"
+    # Settings: one page on the settings frame, a section at a time.
+    get   "/signups/forms/:production_id/:id/settings", to: "sign_up_form_settings#show", as: "settings_signups_form"
+    get   "/signups/forms/:production_id/:id/settings/:section", to: "sign_up_form_settings#show", as: "settings_section_signups_form"
+    patch "/signups/forms/:production_id/:id/settings/:section", to: "sign_up_form_settings#update", as: "update_settings_signups_form"
     get  "/signups/forms/:production_id/:id/preview", to: "sign_up_forms#preview", as: "preview_signups_form"
     get  "/signups/forms/:production_id/:id/print_list", to: "sign_up_forms#print_list", as: "print_list_signups_form"
-    get  "/signups/forms/:production_id/:id/assign", to: "sign_up_forms#assign", as: "assign_signups_form"
     patch "/signups/forms/:production_id/:id/toggle_active", to: "sign_up_forms#toggle_active", as: "toggle_active_signups_form"
     patch "/signups/forms/:production_id/:id/archive", to: "sign_up_forms#archive", as: "archive_signups_form"
     patch "/signups/forms/:production_id/:id/unarchive", to: "sign_up_forms#unarchive", as: "unarchive_signups_form"
     patch "/signups/forms/:production_id/:id/transfer", to: "sign_up_forms#transfer", as: "transfer_signups_form"
-    get "/signups/forms/:production_id/:id/confirm_slot_changes", to: "sign_up_forms#confirm_slot_changes", as: "confirm_slot_changes_signups_form"
-    patch "/signups/forms/:production_id/:id/apply_slot_changes", to: "sign_up_forms#apply_slot_changes", as: "apply_slot_changes_signups_form"
-    get "/signups/forms/:production_id/:id/confirm_event_changes", to: "sign_up_forms#confirm_event_changes", as: "confirm_event_changes_signups_form"
-    patch "/signups/forms/:production_id/:id/apply_event_changes", to: "sign_up_forms#apply_event_changes", as: "apply_event_changes_signups_form"
     post "/signups/forms/:production_id/:id/create_question", to: "sign_up_forms#create_question", as: "create_question_signups_form"
     patch "/signups/forms/:production_id/:id/update_question/:question_id", to: "sign_up_forms#update_question", as: "update_question_signups_form"
     delete "/signups/forms/:production_id/:id/destroy_question/:question_id", to: "sign_up_forms#destroy_question", as: "destroy_question_signups_form"
     post "/signups/forms/:production_id/:id/reorder_questions", to: "sign_up_forms#reorder_questions", as: "reorder_questions_signups_form"
     post "/signups/forms/:production_id/:id/register", to: "sign_up_forms#register", as: "register_signups_form"
-    post "/signups/forms/:production_id/:id/register_to_queue", to: "sign_up_forms#register_to_queue", as: "register_to_queue_signups_form"
     delete "/signups/forms/:production_id/:id/cancel_registration/:registration_id", to: "sign_up_forms#cancel_registration", as: "cancel_registration_signups_form"
     patch "/signups/forms/:production_id/:id/move_registration/:registration_id", to: "sign_up_forms#move_registration", as: "move_registration_signups_form"
-    patch "/signups/forms/:production_id/:id/assign_registration/:registration_id", to: "sign_up_forms#assign_registration", as: "assign_registration_signups_form"
-    patch "/signups/forms/:production_id/:id/unassign_registration/:registration_id", to: "sign_up_forms#unassign_registration", as: "unassign_registration_signups_form"
-    post "/signups/forms/:production_id/:id/auto_assign_queue", to: "sign_up_forms#auto_assign_queue", as: "auto_assign_queue_signups_form"
-    post "/signups/forms/:production_id/:id/auto_assign_one/:registration_id", to: "sign_up_forms#auto_assign_one", as: "auto_assign_one_signups_form"
+    # A person's dot menu on the sign-up's page: What they do, talent pools,
+    # and casting, each a window loaded when it opens.
+    get   "/signups/forms/:production_id/:id/people/:registration_id/does",  to: "sign_up_people#does",       as: "does_signups_person"
+    patch "/signups/forms/:production_id/:id/people/:registration_id/does",  to: "sign_up_people#update_does"
+    get   "/signups/forms/:production_id/:id/people/:registration_id/pools", to: "sign_up_people#pools",      as: "pools_signups_person"
+    patch "/signups/forms/:production_id/:id/people/:registration_id/pools", to: "sign_up_people#update_pools"
+    get   "/signups/forms/:production_id/:id/people/:registration_id/cast",  to: "sign_up_people#cast",       as: "cast_signups_person"
+    post  "/signups/forms/:production_id/:id/people/:registration_id/cast",  to: "sign_up_people#create_cast"
 
     # Sign-ups > Auditions - production-level (new URL pattern: /manage/signups/auditions/:production_id)
     get  "/signups/auditions/:production_id", to: "auditions#index", as: "signups_auditions"

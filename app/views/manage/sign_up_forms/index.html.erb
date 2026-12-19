@@ -9,55 +9,11 @@
     ],
     text: "Forms",
     links: current_user_can_manage?(@production) ? [
-      {text: "Create a Sign-up Form", path: manage_signups_forms_wizard_path(@production)}
+      {text: "New sign-up", path: manage_new_sign_up_path(production_id: @production.id)}
     ] : []
   } %>
 
-  <%= render "shared/filters/filter_bar", filter_groups: [
-    {
-      label: "View",
-      filters: [
-        { text: "All", path: manage_signups_forms_path(@production), active: @filter.blank? },
-        { text: "Event Registrations", path: manage_signups_forms_path(@production, filter: "registrations"), active: @filter == "registrations" },
-        { text: "Waitlists", path: manage_signups_forms_path(@production, filter: "waitlists"), active: @filter == "waitlists" }
-      ]
-    }
-  ] %>
 
-  <% # Check if there's a wizard in progress %>
-  <% if @wizard_state.present? && @wizard_state.any? && current_user_can_manage?(@production) %>
-    <div class="bg-pink-50 border border-pink-200 rounded-lg p-4 mb-6">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-3">
-          <div class="flex-shrink-0">
-            <svg class="h-5 w-5 text-pink-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
-            </svg>
-          </div>
-          <div>
-            <p class="text-sm font-medium text-pink-800">You have an unfinished sign-up form</p>
-            <p class="text-xs text-pink-600 mt-0.5">
-              <% scope_name = case @wizard_state["scope"] || @wizard_state[:scope]
-                 when "single_event" then "Single Event"
-                 when "repeated" then "Repeated Event"
-                 when "shared_pool" then "General Waitlist"
-                 else "Sign-up Form"
-                 end %>
-              <%= scope_name %> form in progress
-            </p>
-          </div>
-        </div>
-        <div class="flex items-center gap-2">
-          <%= render "shared/button", text: "Continue", variant: "primary", size: "small", path: manage_signups_forms_wizard_path(@production) %>
-          <% discard_cid = "confirm-#{SecureRandom.hex(6)}" %>
-          <%= render "shared/button", text: "Discard", variant: "ghost", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: discard_cid } %>
-          <%= render "shared/confirm_modal", id: discard_cid, title: "Discard progress?",
-                message: "Discard your progress?", confirm_text: "Discard",
-                url: manage_signups_forms_wizard_cancel_path(@production), method: :delete %>
-        </div>
-      </div>
-    </div>
-  <% end %>
 
   <% if @sign_up_forms.any? %>
     <div class="space-y-1">
@@ -85,8 +41,6 @@
                 <div class="text-sm text-gray-500">
                   <% if form.repeated? %>
                     <%= form.sign_up_form_instances.count %> event<%= form.sign_up_form_instances.count == 1 ? '' : 's' %>
-                  <% elsif form.shared_pool? %>
-                    Waitlist · <%= form.sign_up_slots.count %> slot<%= form.sign_up_slots.count == 1 ? '' : 's' %>
                   <% elsif form.single_event? && form.show.present? %>
                     <%= form.show.date_and_time.strftime("%a %b %-d") %>
                     <% if form.show.name_subtitle.present? %>
@@ -182,8 +136,8 @@
       <% end %>
     </div>
   <% else %>
-    <%= render "shared/empty_state", icon: "clipboard", title: "No sign-up forms yet", body: "Create a sign-up form to let people register for events, open mics, workshops, and more.",
-          actions: (current_user_can_manage?(@production) ? [ { text: "Create a sign-up form", path: manage_signups_forms_wizard_path(@production) } ] : []) %>
+    <%= render "shared/empty_state", icon: "clipboard", title: "No sign-ups yet", body: "A sign-up lets people take a spot on a date, like an open mic.",
+          actions: (current_user_can_manage?(@production) ? [ { text: "New sign-up", path: manage_new_sign_up_path(production_id: @production.id) } ] : []) %>
   <% end %>
 
   <%# Archived sign-ups link %>

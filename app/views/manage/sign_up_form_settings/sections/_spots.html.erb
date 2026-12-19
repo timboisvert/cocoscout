@@ -1,0 +1,55 @@
+<%
+  number = "w-20 min-h-[36px] px-2 py-1.5 bg-white border border-gray-300 rounded-lg text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500"
+  open_list = @sign_up_form.slot_generation_mode == "open_list"
+  unlimited = open_list && @sign_up_form.slot_count.to_i > 1000
+%>
+<%= render layout: "manage/sign_up_form_settings/card", locals: { title: "Spots", intro: "How many spots each date has, and how people get one." } do %>
+  <div class="space-y-2.5" data-controller="radio-card">
+    <%= render "shared/choice_card", name: "spots", value: "number", selected: open_list ? "open" : "number", title: "A number of spots", hint: "Numbered, in the order of the night." do %>
+      <label class="flex items-center gap-2 text-sm text-gray-700">
+        <%= number_field_tag :spot_count, open_list ? 12 : @sign_up_form.slot_count, min: 1, max: 100, class: number %> spots a date
+      </label>
+      <fieldset class="pt-1">
+        <legend class="text-sm font-medium text-gray-900 mb-1.5">How spots are given</legend>
+        <div class="flex flex-wrap gap-x-5 gap-y-2">
+          <label class="inline-flex items-center gap-2 text-[15px] text-gray-900 cursor-pointer"><%= radio_button_tag :selection, "choose", @sign_up_form.slot_selection_mode != "auto_assign", class: "h-4 w-4 accent-pink-500" %> They choose a spot</label>
+          <label class="inline-flex items-center gap-2 text-[15px] text-gray-900 cursor-pointer"><%= radio_button_tag :selection, "next", @sign_up_form.slot_selection_mode == "auto_assign", class: "h-4 w-4 accent-pink-500" %> They get the next one</label>
+        </div>
+      </fieldset>
+    <% end %>
+    <%= render "shared/choice_card", name: "spots", value: "open", selected: open_list ? "open" : "number", title: "An open list", hint: "People join in the order they sign up." do %>
+      <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
+        <label class="inline-flex items-center gap-2 text-[15px] text-gray-900 cursor-pointer"><%= radio_button_tag :limit, "none", !open_list || unlimited, class: "h-4 w-4 accent-pink-500" %> No limit</label>
+        <label class="inline-flex items-center gap-2 text-[15px] text-gray-900 cursor-pointer">
+          <%= radio_button_tag :limit, "limited", open_list && !unlimited, class: "h-4 w-4 accent-pink-500" %> Up to
+          <%= number_field_tag :list_limit, open_list && !unlimited ? @sign_up_form.slot_count : 20, min: 1, max: 1000, class: number, "aria-label": "People the list takes" %> people
+        </label>
+      </div>
+    <% end %>
+  </div>
+
+  <div>
+    <label for="registrations_per_person" class="block text-sm font-semibold text-gray-900 mb-1.5">Spots one person can take on a date</label>
+    <%= select_tag :registrations_per_person, options_for_select((1..5).to_a, @sign_up_form.registrations_per_person || 1),
+          class: "min-h-[40px] px-3 py-2 bg-white border border-gray-300 rounded-lg text-[15px] text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500" %>
+  </div>
+
+  <div class="flex items-start gap-3">
+    <%= render "shared/toggle_switch", name: "show_registrations", checked: @sign_up_form.show_registrations?, hidden_false: true, aria_label: "Show who has signed up" %>
+    <div class="min-w-0 text-sm">
+      <p class="font-semibold text-gray-900">Show who has signed up on the sign-up page</p>
+      <p class="mt-1 flex flex-wrap items-center gap-2 text-gray-600">Their names show
+        <%= select_tag :hide_registrations_mode, options_for_select([ [ "until the date starts", "event_start" ], [ "until midnight after the date", "midnight_after" ] ], @sign_up_form.hide_registrations_mode || "event_start"),
+              class: "min-h-[32px] px-2 py-1 bg-white border border-gray-300 rounded-md text-sm text-gray-900", "aria-label": "Until when names show" %>
+      </p>
+    </div>
+  </div>
+
+  <div class="flex items-start gap-3">
+    <%= render "shared/toggle_switch", name: "slot_hold_enabled", checked: @sign_up_form.slot_hold_enabled?, hidden_false: true, aria_label: "Hold a spot while someone signs up" %>
+    <div class="min-w-0 text-sm">
+      <p class="font-semibold text-gray-900">Hold a spot while someone finishes signing up</p>
+      <p class="mt-1 flex flex-wrap items-center gap-2 text-gray-600">For <%= number_field_tag :slot_hold_seconds, @sign_up_form.slot_hold_seconds || 30, min: 10, max: 300, class: number, "aria-label": "Seconds" %> seconds, so nobody else takes it.</p>
+    </div>
+  </div>
+<% end %>

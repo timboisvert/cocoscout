@@ -5,13 +5,11 @@
   <%= render partial: "shared/top_menu", locals: {
     breadcrumbs: [
       ["Sign-ups", manage_signups_path],
-      [@production.name, manage_signups_production_path(@production)],
-      ["Forms", manage_signups_forms_path(@production)],
       [@sign_up_form.name, manage_signups_form_path(@production, @sign_up_form)]
     ],
-    text: "Preview Sign-up Form",
+    text: "Preview",
     links: current_user_can_manage?(@production) ? [
-      { text: "Edit Form", path: manage_edit_signups_form_path(@production, @sign_up_form) }
+      { text: "Settings", path: manage_settings_signups_form_path(@production, @sign_up_form) }
     ] : []
   } %>
 
@@ -153,9 +151,6 @@
             <div class="p-5">
               <label class="block text-sm font-medium text-gray-700 mb-3">
                 Select a Slot
-                <% if @sign_up_form.slots_per_registration > 1 %>
-                  <span class="text-gray-500 font-normal">(up to <%= @sign_up_form.slots_per_registration %>)</span>
-                <% end %>
               </label>
               <% if @slots.any? %>
                 <div class="space-y-2">

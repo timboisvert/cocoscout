@@ -4,12 +4,14 @@ class SignUpForm < ApplicationRecord
   belongs_to :production
   belongs_to :show, optional: true
 
-  # New instance-based associations
+  # A form has a date (an instance) for its one date, or for each date of
+  # its kind; each date has its spots.
   has_many :sign_up_form_instances, dependent: :destroy
+  # Dates chosen one by one (event_matching "manual"): never used, and no
+  # longer offered (1.5.3). Kept so a move to another production clears them.
   has_many :sign_up_form_shows, dependent: :destroy
-  has_many :selected_shows, through: :sign_up_form_shows, source: :show
 
-  # Legacy direct slots (for shared_pool mode or migration)
+  # Every spot of every date (each also belongs to its instance).
   has_many :sign_up_slots, -> { order(:position) }, dependent: :destroy
   has_many :sign_up_form_holdouts, dependent: :destroy
   has_many :sign_up_registrations, through: :sign_up_slots
@@ -26,14 +28,16 @@ class SignUpForm < ApplicationRecord
   after_save :sync_single_event_instance_show, if: :saved_change_to_show_id?
 
   validates :name, presence: true
-  validates :slots_per_registration, numericality: { greater_than: 0 }, allow_nil: true
-  validates :scope, presence: true, inclusion: { in: %w[single_event repeated shared_pool] }
-  validates :event_matching, inclusion: { in: %w[all event_types manual] }, allow_nil: true
-  validates :slot_generation_mode, inclusion: { in: %w[numbered time_based named simple_capacity open_list] }, allow_nil: true
-  validates :slot_selection_mode, inclusion: { in: %w[choose_slot auto_assign admin_assigns] }, allow_nil: true
+  # One date, or every date of a kind (1.5.3: the General Waitlist, timed,
+  # named, and single-capacity spots, and the queue the team placed people
+  # from were never used and are gone; their columns stay until a later
+  # release drops them).
+  validates :scope, presence: true, inclusion: { in: %w[single_event repeated] }
+  validates :event_matching, inclusion: { in: %w[all event_types] }, allow_nil: true
+  validates :slot_generation_mode, inclusion: { in: %w[numbered open_list] }, allow_nil: true
+  validates :slot_selection_mode, inclusion: { in: %w[choose_slot auto_assign] }, allow_nil: true
   validates :url_slug, uniqueness: { scope: :production_id }, allow_blank: true
   validates :short_code, uniqueness: true, allow_blank: true
-  validates :queue_limit, numericality: { greater_than: 0 }, allow_nil: true
 
   # Default values
   attribute :scope, default: "single_event"
@@ -53,7 +57,6 @@ class SignUpForm < ApplicationRecord
   attribute :schedule_mode, default: "relative"
   attribute :opens_days_before, default: 7
   attribute :closes_hours_before, default: 2
-  attribute :queue_carryover, default: false
   attribute :slot_hold_enabled, default: true
   attribute :slot_hold_seconds, default: 30
 
@@ -63,7 +66,6 @@ class SignUpForm < ApplicationRecord
   scope :available, -> { active.open.not_closed }
   scope :repeated, -> { where(scope: "repeated") }
   scope :single_event, -> { where(scope: "single_event") }
-  scope :shared_pool, -> { where(scope: "shared_pool") }
   scope :archived, -> { where.not(archived_at: nil) }
   scope :not_archived, -> { where(archived_at: nil) }
 
@@ -77,17 +79,6 @@ class SignUpForm < ApplicationRecord
 
   def unarchive!
     update!(archived_at: nil)
-  end
-
-  # Custom setter for slot_names that accepts newline-separated text or array
-  def slot_names=(value)
-    if value.is_a?(String)
-      # Split by newlines and strip whitespace, remove blanks
-      names = value.split("\n").map(&:strip).reject(&:blank?)
-      super(names)
-    else
-      super(value)
-    end
   end
 
   # Get the status service for this form - provides unified status/timing info
@@ -113,10 +104,6 @@ class SignUpForm < ApplicationRecord
 
   def repeated?
     scope == "repeated"
-  end
-
-  def shared_pool?
-    scope == "shared_pool"
   end
 
   # Pre-registration mode enum
@@ -158,9 +145,17 @@ class SignUpForm < ApplicationRecord
     pre_reg_producers_and_talent?
   end
 
-  # Slot selection mode helpers
+  # The General Waitlist is gone (1.5.3); the Sign-ups home asks this until
+  # its own rewrite (on v1.5.3) stops. Take it out then.
+  def shared_pool?
+    false
+  end
+
+  # Slot selection mode helpers. The queue the team placed people from is
+  # gone (1.5.3), so this is never true; the performer's pages ask it until
+  # they are redrawn.
   def admin_assigns?
-    slot_selection_mode == "admin_assigns"
+    false
   end
 
   def auto_assign?
@@ -179,8 +174,6 @@ class SignUpForm < ApplicationRecord
     when "event_types"
       return true if event_type_filter.blank?
       event_type_filter.include?(show.event_type)
-    when "manual"
-      sign_up_form_shows.exists?(show_id: show.id)
     else
       false
     end
@@ -198,8 +191,6 @@ class SignUpForm < ApplicationRecord
     when "event_types"
       return base_scope if event_type_filter.blank?
       base_scope.where(event_type: event_type_filter)
-    when "manual"
-      base_scope.where(id: sign_up_form_shows.select(:show_id))
     else
       Show.none
     end
@@ -212,17 +203,11 @@ class SignUpForm < ApplicationRecord
 
   # Calculate dates based on show time
   def calculate_opens_at(show)
-    # Immediate mode: opens_at is nil (open now)
-    return nil if schedule_mode == "immediate"
     return nil unless schedule_mode == "relative" && opens_days_before.present?
     show.date_and_time - opens_days_before.days
   end
 
   def calculate_closes_at(show)
-    # Immediate mode defaults to event_start
-    if schedule_mode == "immediate"
-      return show.date_and_time
-    end
     return nil unless schedule_mode == "relative"
 
     case closes_mode
@@ -306,20 +291,7 @@ class SignUpForm < ApplicationRecord
     sign_up_form_instances.open_status.includes(:show)
   end
 
-  def available_slots
-    sign_up_slots.where(is_held: false).left_joins(:sign_up_registrations)
-                 .where("sign_up_registrations.id IS NULL OR sign_up_registrations.status = 'cancelled'")
-                 .or(sign_up_slots.where(is_held: false)
-                 .joins(:sign_up_registrations)
-                 .group("sign_up_slots.id")
-                 .having("COUNT(sign_up_registrations.id) < sign_up_slots.capacity"))
-  end
-
-  def total_capacity
-    sign_up_slots.where(is_held: false).sum(:capacity)
-  end
-
-  # Apply holdout rules to all slots (for shared_pool or legacy forms)
+  # Apply holdout rules to every spot of every date
   def apply_holdouts!
     sign_up_slots.update_all(is_held: false, held_reason: nil)
 

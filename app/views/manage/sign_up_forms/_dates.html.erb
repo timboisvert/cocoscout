@@ -1,0 +1,25 @@
+<%# A sign-up's dates, each with how full it is or when it opens: down the
+    left of its page on a computer, in a sheet on a phone. Locals: page (a SignUpPage). %>
+<% form = page.form %>
+<div class="space-y-0.5">
+  <% page.dates.each do |one| %>
+    <% current = one.id == page.instance&.id %>
+    <%= link_to manage_signups_form_path(form.production, form, instance_id: one.id, earlier: (page.earlier? ? 1 : nil)),
+          class: "block rounded-lg px-3 py-2 #{current ? 'bg-pink-50' : 'hover:bg-gray-100'}", aria: { current: current ? "page" : nil }, data: { turbo_action: "replace" } do %>
+      <span class="block text-[15px] <%= current ? 'font-semibold text-pink-800' : 'font-medium text-gray-800' %>"><%= one.show.date_and_time.strftime("%A, %B %-d") %></span>
+      <span class="block text-[13px] <%= current ? 'text-pink-800' : 'text-gray-600' %>"><%= page.date_note(one) %></span>
+    <% end %>
+  <% end %>
+  <% if page.dates.empty? %>
+    <p class="px-3 py-2 text-sm text-gray-600">No dates coming up.</p>
+  <% end %>
+</div>
+<% if page.earlier_count.positive? %>
+  <div class="mt-3 px-1">
+    <% if page.earlier? %>
+      <%= render "shared/button", text: "Hide earlier dates", variant: "ghost", size: "small", path: manage_signups_form_path(form.production, form) %>
+    <% else %>
+      <%= render "shared/button", text: "Earlier dates", variant: "ghost", size: "small", path: manage_signups_form_path(form.production, form, earlier: 1) %>
+    <% end %>
+  </div>
+<% end %>
