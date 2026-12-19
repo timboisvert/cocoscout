@@ -79,7 +79,15 @@ RSpec.describe "A sign-up's pages", type: :request do
       expect(rows.first.text).to include("Maya Chen")
       expect(rows.first.css("[role=menuitem], button, a").map { |el| el.text.squish }).to include("Move to another spot", "What they do", "Add to a talent pool", "Cast in a show", "Cancel this spot")
       expect(rows.map { |row| row["data-spot-row"] }).to eq(%w[taken open open open])
-      expect(response.body).to include("Copy the link", "Print", "Settings", "Closes when it starts")
+      expect(response.body).to include("Closes when it starts")
+      # Share the link opens a window with the link, Visit, Copy, and QR.
+      share = html.at_css("#share-sign-up")
+      expect(response.body).to include("Share the link")
+      expect(share.at_css("[data-copy-url-target=button]")["data-url"]).to end_with("/s/#{form.short_code}")
+      expect(share.text.squish).to include("Visit", "Copy", "QR")
+      # Settings and Print are in the page's dot menu.
+      menu = html.css("[role=menuitem]").map { |el| el.text.squish }
+      expect(menu).to include("Settings", "Print the list", "Preview the form")
     end
 
     # Tim, 2026-12-19: the count is the public spots, with the open held-back

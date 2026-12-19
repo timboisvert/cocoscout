@@ -14,7 +14,7 @@
     <% data = (item[:data] || {}).symbolize_keys %>
     <%= button_tag inner, type: "button", class: row, role: "menuitem", data: data.merge(controller: [ "menu-item", data[:controller] ].compact.join(" "), action: [ "click->menu-item#close", data[:action] ].compact.join(" ")) %>
   <% elsif method == :get %>
-    <%= link_to inner, item[:path], class: row, role: "menuitem", data: item[:data] || {} %>
+    <%= link_to inner, item[:path], class: row, role: "menuitem", data: item[:data] || {}, target: item[:target], rel: ("noopener" if item[:target]) %>
   <% else %>
     <%= button_to inner, item[:path], method: method, class: row, form_class: "block", role: "menuitem", data: item[:data] || {} %>
   <% end %>

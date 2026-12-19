@@ -29,26 +29,30 @@
 
   <div class="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
     <div class="flex min-w-0 items-center gap-3">
-      <h1 class="min-w-0 truncate text-[28px] sm:text-3xl leading-tight coustard-regular text-gray-900"><%= @sign_up_form.name %></h1>
+      <h1 class="min-w-0 sm:truncate text-[28px] sm:text-3xl leading-tight coustard-regular text-gray-900"><%= @sign_up_form.name %></h1>
       <span class="flex-none rounded-full px-2.5 py-0.5 text-xs font-semibold <%= pill_tone %>" data-sign-up-state><%= pill_words %></span>
     </div>
-    <div class="flex flex-wrap items-center gap-2">
+    <div class="flex items-center gap-2">
       <% if link %>
-        <span data-controller="copy-text" data-copy-text-text-value="<%= link %>" data-copy-text-done-value="Link copied">
-          <%= render "shared/button", text: "Copy the link", variant: "secondary", size: "medium", type: :button, data: { action: "click->copy-text#copy" } %>
-        </span>
+        <%= render "shared/button", text: "Share the link", variant: "secondary", size: "medium", icon: "share", type: :button,
+              data: { controller: "modal", action: "click->modal#open", modal_id: "share-sign-up" } %>
+        <%= render layout: "shared/sheet", locals: { id: "share-sign-up", title: "Share the link", size: "lg" } do %>
+          <%= render "shared/copy_url", url: link, show_qr: true, qr_title: "Scan to sign up",
+                help_text: "Anyone with this link can sign up. Print the QR code for the room." %>
+        <% end %>
       <% end %>
-      <%= render "shared/button", text: "Print", variant: "secondary", size: "medium", path: manage_print_list_signups_form_path(@production, @sign_up_form, instance_id: instance&.id), target: "_blank" %>
-      <% if can_manage %>
-        <%= render "shared/button", text: "Settings", variant: "secondary", size: "medium", path: manage_settings_signups_form_path(@production, @sign_up_form) %>
-        <%= render "shared/action_menu", id: "sign-up-actions", title: @sign_up_form.name, label: "More for #{@sign_up_form.name}", items: [
+      <%# Print is for anyone who can open the page; the rest are for who can change it. %>
+      <%= render "shared/action_menu", id: "sign-up-actions", title: @sign_up_form.name, label: "More for #{@sign_up_form.name}", items: [
+            ({ text: "Settings", path: manage_settings_signups_form_path(@production, @sign_up_form) } if can_manage),
+            { text: "Print the list", path: manage_print_list_signups_form_path(@production, @sign_up_form, instance_id: instance&.id), target: "_blank" },
+            *(can_manage ? [
               { text: "Preview the form", path: manage_preview_signups_form_path(@production, @sign_up_form) },
               ({ text: "Message everyone on this date", data: { controller: "compose-message", action: "click->compose-message#openFromScript", compose_message_script_id_value: "sign-up-people" } } if people.any?),
               { text: @sign_up_form.active? ? "Turn off sign-ups" : "Turn on sign-ups", path: manage_toggle_active_signups_form_path(@production, @sign_up_form), method: :patch },
               ({ text: "Move to another production", data: { controller: "modal", action: "click->modal#open", modal_id: "move-production" } } if others.any?),
               { text: "Archive", data: { controller: "modal", action: "click->modal#open", modal_id: "archive-sign-up" } }
-            ] %>
-      <% end %>
+            ] : [])
+          ] %>
     </div>
   </div>
 
