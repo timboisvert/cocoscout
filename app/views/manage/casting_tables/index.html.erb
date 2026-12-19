@@ -22,7 +22,9 @@
                   (table.finalized? && table.finalized_at ? "Finalized #{table.finalized_at.strftime('%B %-d')}" : "Started #{table.created_at.strftime('%B %-d')}") ].compact.join(" · ") %></p>
           </div>
           <%= board_pill(table.draft? ? "Draft" : "Finalized", good: table.finalized?) %>
-          <div class="relative z-10 flex-none <%= 'w-11 lg:w-9' unless can && table.draft? %>">
+          <%# Above the row's link. The row whose menu is open is above the
+              rows after it, or their layers would cover its menu. %>
+          <div class="relative z-10 has-[[role=menu]:not(.hidden)]:z-30 flex-none <%= 'w-11 lg:w-9' unless can && table.draft? %>">
             <% if can && table.draft? %>
               <%= render "shared/action_menu", id: "table-#{table.id}", title: table.name, label: "Actions for #{table.name}", fixed: true,
                     items: [ { text: "Delete", data: { controller: "modal", action: "click->modal#open", modal_id: "delete-table-#{table.id}" } } ] %>
