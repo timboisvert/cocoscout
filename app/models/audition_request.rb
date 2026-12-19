@@ -8,7 +8,30 @@ class AuditionRequest < ApplicationRecord
   has_many :audition_session_availabilities, as: :available_entity, dependent: :destroy
   has_many :audition_request_votes, dependent: :destroy
 
-  validates :video_url, presence: true, if: -> { audition_cycle&.video_only? }
+  # Their choice: in person or video (AuditionCycle auditions_by "choice").
+  enum :auditioning_by, { in_person: "in_person", video: "video" }, prefix: :auditioning_by, validate: { allow_nil: true }
+
+  validates :video_url, presence: true, if: :video_required?
+  validates :auditioning_by, presence: true, if: -> { audition_cycle&.auditions_by_choice? }
+
+  # Whether this request must carry a video: the audition is by video, in
+  # person asks for one, or they chose video.
+  def video_required?
+    return false unless audition_cycle
+
+    audition_cycle.video_required? || (audition_cycle.auditions_by_choice? && auditioning_by_video?)
+  end
+
+  # Whether they audition in person (invited to a session, or booking one).
+  def in_person?
+    cycle = audition_cycle
+    cycle.auditions_by_in_person? || cycle.auditions_by_self_booked? || (cycle.auditions_by_choice? && auditioning_by_in_person?)
+  end
+
+  # The decision about them in this audition, if one was saved.
+  def decision
+    @decision ||= AuditionDecision.find_by(audition_cycle_id: audition_cycle_id, person_id: requestable_id) if requestable_type == "Person"
+  end
 
   # Scopes for archived/active requests
   scope :active, -> { where(archived_at: nil) }

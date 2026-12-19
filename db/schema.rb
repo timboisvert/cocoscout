@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_18_110000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_19_153421) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -274,7 +274,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_110000) do
   end
 
   create_table "audition_cycles", force: :cascade do |t|
-    t.integer "production_id", null: false
+    t.integer "production_id"
     t.datetime "opens_at"
     t.datetime "closes_at"
     t.datetime "created_at", null: false
@@ -303,8 +303,48 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_110000) do
     t.string "signup_mode", default: "curated", null: false
     t.boolean "allow_slot_changes", default: true, null: false
     t.datetime "paused_at"
+    t.string "auditions_by", default: "in_person", null: false
+    t.string "video_with_request", default: "not_asked", null: false
+    t.bigint "organization_id", null: false
+    t.index ["organization_id"], name: "index_audition_cycles_on_organization_id"
     t.index ["production_id", "active"], name: "index_audition_cycles_on_production_id_and_active", unique: true, where: "(active = true)"
     t.index ["production_id"], name: "index_audition_cycles_on_production_id"
+  end
+
+  create_table "audition_decision_casts", force: :cascade do |t|
+    t.bigint "audition_decision_id", null: false
+    t.bigint "show_id", null: false
+    t.bigint "role_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["audition_decision_id", "show_id", "role_id"], name: "index_audition_decision_casts_unique", unique: true
+    t.index ["audition_decision_id"], name: "index_audition_decision_casts_on_audition_decision_id"
+    t.index ["role_id"], name: "index_audition_decision_casts_on_role_id"
+    t.index ["show_id"], name: "index_audition_decision_casts_on_show_id"
+  end
+
+  create_table "audition_decision_pools", force: :cascade do |t|
+    t.bigint "audition_decision_id", null: false
+    t.bigint "talent_pool_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["audition_decision_id", "talent_pool_id"], name: "index_audition_decision_pools_unique", unique: true
+    t.index ["audition_decision_id"], name: "index_audition_decision_pools_on_audition_decision_id"
+    t.index ["talent_pool_id"], name: "index_audition_decision_pools_on_talent_pool_id"
+  end
+
+  create_table "audition_decisions", force: :cascade do |t|
+    t.bigint "audition_cycle_id", null: false
+    t.bigint "person_id", null: false
+    t.string "outcome", default: "chosen", null: false
+    t.bigint "decided_by_id"
+    t.datetime "notified_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["audition_cycle_id", "person_id"], name: "index_audition_decisions_one_per_person", unique: true
+    t.index ["audition_cycle_id"], name: "index_audition_decisions_on_audition_cycle_id"
+    t.index ["decided_by_id"], name: "index_audition_decisions_on_decided_by_id"
+    t.index ["person_id"], name: "index_audition_decisions_on_person_id"
   end
 
   create_table "audition_email_assignments", force: :cascade do |t|
@@ -341,6 +381,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_110000) do
     t.string "requestable_type"
     t.integer "requestable_id"
     t.datetime "archived_at"
+    t.string "auditioning_by"
     t.index ["audition_cycle_id"], name: "index_audition_requests_on_audition_cycle_id"
     t.index ["requestable_type", "requestable_id", "created_at"], name: "index_ar_on_requestable_and_created"
     t.index ["requestable_type", "requestable_id"], name: "index_audition_requests_on_requestable_type_and_requestable_id"
@@ -7080,7 +7121,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_110000) do
   add_foreign_key "asset_requests", "productions"
   add_foreign_key "asset_requests", "users", column: "created_by_id"
   add_foreign_key "asset_specs", "organizations"
+  add_foreign_key "audition_cycles", "organizations"
   add_foreign_key "audition_cycles", "productions"
+  add_foreign_key "audition_decision_casts", "audition_decisions", on_delete: :cascade
+  add_foreign_key "audition_decision_casts", "roles", on_delete: :cascade
+  add_foreign_key "audition_decision_casts", "shows", on_delete: :cascade
+  add_foreign_key "audition_decision_pools", "audition_decisions", on_delete: :cascade
+  add_foreign_key "audition_decision_pools", "talent_pools", on_delete: :cascade
+  add_foreign_key "audition_decisions", "audition_cycles", on_delete: :cascade
+  add_foreign_key "audition_decisions", "people", on_delete: :cascade
+  add_foreign_key "audition_decisions", "users", column: "decided_by_id", on_delete: :nullify
   add_foreign_key "audition_email_assignments", "audition_cycles"
   add_foreign_key "audition_request_votes", "audition_requests"
   add_foreign_key "audition_request_votes", "users"

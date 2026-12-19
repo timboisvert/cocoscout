@@ -18,6 +18,7 @@ class AuditionCycle < ApplicationRecord
   # NOTE: cast_assignment_stages are deleted via Production before_destroy callback
   # to avoid foreign key constraint issues with casts
   has_many :cast_assignment_stages
+  has_many :audition_decisions, dependent: :destroy
 
   # Count of non-archived requests, from memory when the association is
   # preloaded (list pages) instead of a COUNT per cycle.
@@ -36,7 +37,11 @@ class AuditionCycle < ApplicationRecord
   has_rich_text :video_field_text
   has_rich_text :success_text
 
-  belongs_to :production
+  # A production's audition, or the whole organization's (no production):
+  # its decisions fill talent pools or cast in any of its shows.
+  belongs_to :organization
+  belongs_to :production, optional: true
+  before_validation { self.organization ||= production&.organization }
 
   # Collecting show & event availability is on by default for every new cycle,
   # in every sign-up mode. Overrides the (legacy false) DB column default at the
@@ -61,44 +66,70 @@ class AuditionCycle < ApplicationRecord
     video_upload: "video_upload"
   }
 
-  # How performers get into this cycle:
-  #   curated – the full pipeline: people apply (AuditionRequest), the team
-  #             reviews/votes, then managers schedule them into sessions.
-  #   open    – open-mic style: the org publishes session slots and performers
-  #             book an open slot themselves at sign-up. No application, voting,
-  #             availability step, or manual scheduling — the booked slot IS the
-  #             audition.
-  enum :signup_mode, { curated: "curated", open: "open" }, default: "curated", prefix: :signup_mode
+  # How people audition (Tim, 2026-12-19), one of five:
+  #   request      their request is enough: decided from it, no sessions
+  #   video        the video is the audition, no sessions
+  #   in_person    sessions, and the team invites people into them
+  #   choice       each person chooses in person or video on the form
+  #   self_booked  the form lists the sessions with room; choosing one books it
+  # In person can ask for a video with the request too (video_with_request).
+  AUDITIONS_BY = %w[request video in_person choice self_booked].freeze
+  enum :auditions_by, AUDITIONS_BY.index_by(&:itself), prefix: :auditions_by, validate: true
+  enum :video_with_request, { not_asked: "not_asked", optional: "optional", required: "required" },
+       prefix: :video_with_request, validate: true
 
-  # New boolean-based methods that should be used going forward
-  # These check the new columns, with fallback to the enum for existing records
+  # The switches the release before this one read, kept in step until a
+  # later release drops them.
+  enum :signup_mode, { curated: "curated", open: "open" }, default: "curated", prefix: :signup_mode
+  before_validation :keep_the_old_switches
+
+  # Whether someone can audition in person: invited into a session, or by
+  # choosing one.
+  def in_person_possible?
+    auditions_by_in_person? || auditions_by_choice? || auditions_by_self_booked?
+  end
+
+  # Sessions are made for it (and appear in its sections).
+  def has_sessions?
+    in_person_possible?
+  end
+
+  # Whether the form asks for a video link, and whether it must be there.
+  # For Their choice it is required of those who choose video.
+  def asks_for_video?
+    auditions_by_video? || auditions_by_choice? || !video_with_request_not_asked?
+  end
+
+  def video_required?
+    auditions_by_video? || (auditions_by_in_person? && video_with_request_required?)
+  end
+
   def accepts_video_submissions?
-    allow_video_submissions
+    asks_for_video?
   end
 
   def accepts_in_person_auditions?
-    allow_in_person_auditions
+    in_person_possible?
   end
 
   def video_only?
-    allow_video_submissions && !allow_in_person_auditions
+    auditions_by_video?
   end
 
   def hybrid_auditions?
-    allow_video_submissions && allow_in_person_auditions
+    auditions_by_choice?
   end
 
-  # No audition sessions to put people in: a video-only cycle, or an
-  # open-ended one that never set any up (Tim, 2026-11-17). Its decisions come
-  # straight from the sign-ups: the casting board lists everyone who sent a
-  # request, and each request can be decided (and the person notified) on
-  # its own page instead of waiting for the board's Finalize & notify.
+  # Decided from the requests themselves: nobody is invited to a session.
   def decided_from_requests?
-    video_only? || audition_sessions.none?
+    auditions_by_request? || auditions_by_video? || audition_sessions.none?
   end
 
-  # Validation: at least one format must be enabled
-  validate :at_least_one_audition_format
+  # The production's name, or the organization's for its own audition.
+  def owner_name
+    production&.name || organization.name
+  end
+
 
   serialize :availability_show_ids, type: Array, coder: YAML
 
@@ -106,6 +137,8 @@ class AuditionCycle < ApplicationRecord
   def sync_availability_shows!
     return unless include_availability_section
     return if availability_show_ids.blank? # nil/empty means "all shows" — no sync needed
+
+    return if production.nil?
 
     future_show_ids = production.shows.where("date_and_time >= ?", Time.current).pluck(:id)
     current_ids = availability_show_ids.map(&:to_i)
@@ -123,7 +156,7 @@ class AuditionCycle < ApplicationRecord
   end
 
   def production_name
-    production.name
+    owner_name
   end
 
   def counts
@@ -208,11 +241,13 @@ class AuditionCycle < ApplicationRecord
 
   def reviewer_count
     access_type = reviewer_access_type.presence || "managers"
+    return audition_reviewers.count if production.nil? && access_type != "managers"
+
     case access_type
     when "managers"
       # Count global managers/viewers + production-level managers/viewers
-      global_user_ids = production.organization.organization_roles.where(company_role: %w[manager viewer]).pluck(:user_id)
-      production_user_ids = production.production_permissions.where(role: %w[manager viewer]).pluck(:user_id)
+      global_user_ids = organization.organization_roles.where(company_role: %w[manager viewer]).pluck(:user_id)
+      production_user_ids = production.nil? ? [] : production.production_permissions.where(role: %w[manager viewer]).pluck(:user_id)
       (global_user_ids + production_user_ids).uniq.count
     when "all"
       # Everyone the production casts from
@@ -231,10 +266,11 @@ class AuditionCycle < ApplicationRecord
     self.reviewer_access_type ||= "managers"
   end
 
-  def at_least_one_audition_format
-    return if allow_video_submissions || allow_in_person_auditions
-
-    errors.add(:base, "You must enable at least one audition format (video submissions or in-person auditions)")
+  def keep_the_old_switches
+    self.allow_video_submissions = asks_for_video?
+    self.allow_in_person_auditions = in_person_possible? || auditions_by_request?
+    self.signup_mode = auditions_by_self_booked? ? "open" : "curated"
+    self.audition_type = auditions_by_video? ? "video_upload" : "in_person"
   end
 
   def invalidate_caches

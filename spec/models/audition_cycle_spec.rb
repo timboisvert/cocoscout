@@ -153,4 +153,26 @@ RSpec.describe AuditionCycle, type: :model do
       expect(call.success_text.to_s).to include('Thank you for applying!')
     end
   end
+
+  describe "how people audition" do
+    it "keeps the old switches in step for the release before this one" do
+      expect(create(:audition_cycle, :video_upload)).to have_attributes(allow_video_submissions: true, allow_in_person_auditions: false, signup_mode: "curated")
+      expect(create(:audition_cycle, :hybrid)).to have_attributes(allow_video_submissions: true, allow_in_person_auditions: true)
+      expect(create(:audition_cycle, :self_booked)).to have_attributes(signup_mode: "open", allow_in_person_auditions: true)
+      expect(create(:audition_cycle, :by_request)).to have_attributes(allow_video_submissions: false, allow_in_person_auditions: true)
+    end
+
+    it "asks for a video when the audition is by video, their choice, or in person with a video" do
+      expect(build(:audition_cycle, :by_request).asks_for_video?).to be(false)
+      expect(build(:audition_cycle, :video_upload)).to have_attributes(asks_for_video?: true, video_required?: true)
+      expect(build(:audition_cycle, video_with_request: "optional")).to have_attributes(asks_for_video?: true, video_required?: false)
+      expect(build(:audition_cycle, video_with_request: "required").video_required?).to be(true)
+    end
+
+    it "can be the organization's, with no production" do
+      cycle = create(:audition_cycle, :organizations)
+      expect(cycle.production).to be_nil
+      expect(cycle.owner_name).to eq(cycle.organization.name)
+    end
+  end
 end
