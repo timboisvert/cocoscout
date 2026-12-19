@@ -120,7 +120,10 @@ RSpec.describe "A sign-up's pages", type: :request do
       expect(share.text.squish).to include("Visit", "Copy", "QR")
       # Settings and Print are in the page's dot menu.
       menu = html.css("[role=menuitem]").map { |el| el.text.squish }
+      expect(html.css("#sign-up-actions-sheet [role=menuitem]").map { |el| el.text.squish }.first).to eq("Share the link")
       expect(menu).to include("Settings", "Print the list", "Preview the form")
+      # Nothing in the header but the name, its state, and the dot menu.
+      expect(html.at_css("[data-sign-up-header]").css("button:not([role=menuitem])").map { |button| button.text.squish }).not_to include("Share the link")
     end
 
     # Tim, 2026-12-19: the count is the public spots, with the open held-back

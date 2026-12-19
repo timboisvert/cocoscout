@@ -29,22 +29,16 @@
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
   <%= render partial: "shared/top_menu", locals: { breadcrumbs: [ [ "Sign-ups", manage_signups_path ] ], text: @production.name, links: [] } %>
 
-  <div class="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-    <div class="flex min-w-0 items-center gap-3">
-      <h1 class="min-w-0 sm:truncate text-[28px] sm:text-3xl leading-tight coustard-regular text-gray-900"><%= @sign_up_form.name %></h1>
-      <span class="flex-none rounded-full px-2.5 py-0.5 text-xs font-semibold <%= pill_tone %>" data-sign-up-state><%= pill_words %></span>
-    </div>
-    <div class="flex items-center gap-2">
-      <% if link %>
-        <%= render "shared/button", text: "Share the link", variant: "secondary", size: "medium", icon: "share", type: :button,
-              data: { controller: "modal", action: "click->modal#open", modal_id: "share-sign-up" } %>
-        <%= render layout: "shared/sheet", locals: { id: "share-sign-up", title: "Share the link", size: "lg" } do %>
-          <%= render "shared/copy_url", url: link, show_qr: true, qr_title: "Scan to sign up",
-                help_text: "Anyone with this link can sign up. Print the QR code for the room." %>
-        <% end %>
-      <% end %>
+  <%# The name, its state, and one dot menu, on one row at every size: on a
+      phone the name wraps beside them (Tim, 2026-12-19: nothing on a line
+      of its own). Sharing the link is in the menu, opening the link bar. %>
+  <div class="mb-6 flex items-center gap-3" data-sign-up-header>
+    <h1 class="min-w-0 flex-1 sm:flex-none sm:truncate text-[28px] sm:text-3xl leading-tight coustard-regular text-gray-900"><%= @sign_up_form.name %></h1>
+    <span class="flex-none rounded-full px-2.5 py-0.5 text-xs font-semibold <%= pill_tone %>" data-sign-up-state><%= pill_words %></span>
+    <div class="flex-none sm:ml-auto">
       <%# Print is for anyone who can open the page; the rest are for who can change it. %>
       <%= render "shared/action_menu", id: "sign-up-actions", title: @sign_up_form.name, label: "More for #{@sign_up_form.name}", items: [
+            ({ text: "Share the link", data: { controller: "modal", action: "click->modal#open", modal_id: "share-sign-up" } } if link),
             ({ text: "Settings", path: manage_settings_signups_form_path(@production, @sign_up_form) } if can_manage),
             { text: "Print the list", path: manage_print_list_signups_form_path(@production, @sign_up_form, instance_id: instance&.id), target: "_blank" },
             *(can_manage ? [
@@ -58,6 +52,12 @@
           ] %>
     </div>
   </div>
+  <% if link %>
+    <%= render layout: "shared/sheet", locals: { id: "share-sign-up", title: "Share the link", size: "lg" } do %>
+      <%= render "shared/copy_url", url: link, show_qr: true, qr_title: "Scan to sign up",
+            help_text: "Anyone with this link can sign up. Print the QR code for the room." %>
+    <% end %>
+  <% end %>
 
   <% if can_manage && attendance_day %>
     <div id="sign-up-attendance"><%= render "shared/attendance_modal", show: instance.show, production: instance.show.production, hide_trigger: true %></div>
