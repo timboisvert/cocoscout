@@ -19,7 +19,7 @@
     <% page_url = my_sign_up_form_path(@sign_up_form.short_code, preview: 1, instance_id: @preview_instance&.id) %>
     <p class="mb-3 text-sm text-gray-600">This is the page people see when they sign up<%= " for #{@preview_show.date_and_time.strftime('%A, %B %-d')}" if @preview_show %>. Nothing chosen here is saved.</p>
     <div class="flex flex-col gap-6 xl:flex-row xl:items-start">
-      <iframe src="<%= page_url %>" title="The sign-up page on a computer" class="min-w-0 flex-1 w-full rounded-xl border border-gray-200 bg-white" style="height: 1100px" data-sign-up-preview="computer"></iframe>
+      <iframe src="<%= page_url %>" title="The sign-up page on a computer" class="min-w-0 w-full xl:flex-1 rounded-xl border border-gray-200 bg-white" style="height: 1100px" data-sign-up-preview="computer"></iframe>
       <div class="hidden xl:block flex-none">
         <iframe src="<%= page_url %>" title="The sign-up page on a phone" class="rounded-3xl border-8 border-gray-900 bg-white" style="width: 406px; height: 860px" data-sign-up-preview="phone"></iframe>
       </div>
