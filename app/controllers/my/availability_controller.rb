@@ -26,8 +26,8 @@ module My
 
       # Add person shows if selected
       if selected_person_ids.any?
-        # The shows of every production that casts from them
-        person_shows = CastFrom.shows(selected_person_ids, each: true)
+        # The dates they're asked about (CastFrom.asked_shows)
+        person_shows = CastFrom.asked_shows(selected_person_ids)
                            .where.not(canceled: true)
                            .where("date_and_time >= ? AND date_and_time <= ?", start_date, end_date)
                            .where.not(productions: { production_type: "course" })

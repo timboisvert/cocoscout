@@ -1,6 +1,5 @@
 <%# Request availability, in one window: the dates, who it goes to, the day
     to answer by, and a note. Performers answer on My Tasks. %>
-<% missing = @not_answered.to_a %>
 <% input = "w-full rounded-lg border border-gray-300 px-3 py-2 text-[15px] text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-transparent" %>
 <%= render layout: "shared/sheet", locals: { id: "request-availability", title: "Request availability", open: params[:request].present?, footer: safe_join([
       render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }),
@@ -20,19 +19,38 @@
       </div>
     </fieldset>
 
-    <fieldset>
+    <%#
+      Who it goes to (Tim, 2026-12-19): only the people ticked are asked.
+      Ticked to begin with: whoever this production asks without a request
+      (its own pool, and pools kept for it among chosen productions) who has
+      not answered every date. Someone from a pool any production may use is
+      asked only when ticked here. A pool's button ticks all of it.
+    %>
+    <% list = @request_list %>
+    <% names = list.pools.index_by(&:id) %>
+    <fieldset data-controller="pick-people">
       <legend class="text-sm font-semibold text-gray-900">Who it goes to</legend>
-      <div class="mt-2 space-y-2">
-        <label class="flex cursor-pointer items-start gap-3">
-          <%= radio_button_tag :people, "missing", missing.any?, disabled: missing.empty?, class: "mt-1 h-4 w-4 border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500" %>
-          <span class="text-[15px] text-gray-900">People who have not answered every date
-            <span class="block text-sm text-gray-600"><%= missing.any? ? "#{missing.size} #{'person'.pluralize(missing.size)}: #{missing.size > 5 ? "#{missing.first(5).map(&:name).join(', ')}, and #{missing.size - 5} more" : missing.map(&:name).to_sentence}." : "Everyone has answered every date." %></span></span>
-        </label>
-        <label class="flex cursor-pointer items-start gap-3">
-          <%= radio_button_tag :people, "everyone", missing.empty?, class: "mt-1 h-4 w-4 border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500" %>
-          <span class="text-[15px] text-gray-900">Everyone this production casts from
-            <span class="block text-sm text-gray-600"><%= pluralize(@with_accounts, "person") %> with a CocoScout account.</span></span>
-        </label>
+      <p class="mt-1 text-sm text-gray-600"><span data-pick-people-target="count"><%= list.people.count(&:ticked) %></span> of <%= pluralize(list.people.size, "person") %> with a CocoScout account. People in a pool other productions use as well are asked only when ticked.</p>
+      <% if list.pools.many? %>
+        <div class="mt-2 flex flex-wrap gap-2">
+          <% list.pools.each do |pool| %>
+            <%= render "shared/button", text: "#{pool.own? ? "#{pool.production.name}’s pool" : pool.name} (#{list.people.count { |choice| choice.pool_ids.include?(pool.id) }})", variant: "secondary", size: "small", type: :button,
+                  data: { action: "click->pick-people#pool", pick_people_pool_param: pool.id } %>
+          <% end %>
+        </div>
+      <% end %>
+      <% if list.people.size > 8 %>
+        <input type="search" placeholder="Search by name" aria-label="Search by name" data-action="input->pick-people#search" class="<%= input %> mt-2">
+      <% end %>
+      <div class="mt-2 max-h-64 overflow-y-auto rounded-xl border border-gray-200 divide-y divide-gray-200">
+        <% list.people.each do |choice| %>
+          <label class="flex cursor-pointer items-center gap-3 px-4 py-2.5 hover:bg-gray-50" data-pick-people-target="row" data-name="<%= choice.person.name.downcase %>">
+            <%= check_box_tag "person_ids[]", choice.person.id, choice.ticked, id: "request-person-#{choice.person.id}", data: { pick_people_target: "box", pools: choice.pool_ids.join(" "), action: "change->pick-people#count" },
+                  class: "h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %>
+            <span class="min-w-0 flex-1 text-[15px] text-gray-900"><%= choice.person.name %>
+              <span class="block truncate text-sm text-gray-600"><%= choice.pool_ids.filter_map { |id| names[id] }.map { |pool| pool.own? ? "#{pool.production.name}’s pool" : pool.name }.to_sentence %></span></span>
+          </label>
+        <% end %>
       </div>
     </fieldset>
 

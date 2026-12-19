@@ -11,7 +11,7 @@ class AvailabilityRequest < ApplicationRecord
 
   validates :reply_by, presence: true
   validate { errors.add(:base, "Choose at least one date.") if show_ids.blank? }
-  validate { errors.add(:base, "Everyone has already answered these dates.") if person_ids.blank? }
+  validate { errors.add(:base, "Choose at least one person.") if person_ids.blank? }
 
   scope :newest_first, -> { order(created_at: :desc) }
 

@@ -210,7 +210,8 @@ class TaskListService
   end
 
   def upcoming_pool_shows(ids)
-    scope = CastFrom.shows(ids, each: true)
+    # Only the dates they're asked about (CastFrom.asked_shows).
+    scope = CastFrom.asked_shows(ids)
                 .where.not(canceled: true)
                 .where("date_and_time > ?", Time.current)
                 .where("date_and_time <= ?", UPCOMING_WINDOW.from_now)
