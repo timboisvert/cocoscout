@@ -15,9 +15,11 @@ class AuditionCycle < ApplicationRecord
   has_many :audition_email_assignments, dependent: :destroy
   has_many :audition_reviewers, dependent: :destroy
   has_many :reviewer_people, through: :audition_reviewers, source: :person
-  # NOTE: cast_assignment_stages are deleted via Production before_destroy callback
-  # to avoid foreign key constraint issues with casts
-  has_many :cast_assignment_stages
+  # An audition deletes its own stages. A production's before_destroy did it
+  # alone until 1.5.3, but an organization now deletes its auditions before
+  # its productions, which then found no auditions and left the stages
+  # holding their talent pools.
+  has_many :cast_assignment_stages, dependent: :delete_all
   has_many :audition_decisions, dependent: :destroy
 
   # Count of non-archived requests, from memory when the association is
