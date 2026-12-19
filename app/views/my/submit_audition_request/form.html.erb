@@ -150,14 +150,7 @@
           <% status = @availability[show.id.to_s] %>
           <div class="flex items-center justify-between gap-3 py-2.5 border-t border-gray-100 flex-wrap" role="radiogroup" aria-label="<%= show.date_and_time.strftime('%A, %B %-d') %>">
             <span class="text-sm font-medium text-gray-900"><%= show.date_and_time.strftime("%A, %B %-d") %> <span class="font-normal text-gray-600">· <%= show.date_and_time.strftime("%-I:%M %p") %></span></span>
-            <span class="inline-flex border border-gray-300 rounded-full overflow-hidden text-[13px] font-semibold">
-              <label class="px-3.5 py-[7px] bg-white text-gray-700 cursor-pointer has-[:checked]:bg-pink-500 has-[:checked]:text-white has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-pink-500">
-                <%= radio_button_tag "availability[#{show.id}]", "available", status == "available", id: "availability_#{show.id}_available", class: "sr-only", required: cycle.require_all_availability %>Available
-              </label>
-              <label class="px-3.5 py-[7px] bg-white text-gray-700 border-l border-gray-300 cursor-pointer has-[:checked]:bg-gray-700 has-[:checked]:text-white has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-pink-500">
-                <%= radio_button_tag "availability[#{show.id}]", "unavailable", status == "unavailable", id: "availability_#{show.id}_unavailable", class: "sr-only", required: cycle.require_all_availability %>Not available
-              </label>
-            </span>
+            <%= render "shared/availability_radios", name: "availability[#{show.id}]", id: "availability_#{show.id}", status: status, required: cycle.require_all_availability %>
           </div>
         <% end %>
       </div>
