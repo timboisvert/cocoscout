@@ -2,10 +2,9 @@
 <%
   show = @show
   location = show&.location
-  queued = @sign_up_form.slot_selection_mode == "admin_assigns"
-  list = @sign_up_form.slot_generation_mode == "open_list" || @sign_up_form.auto_assign? || queued
+  list = @sign_up_form.slot_generation_mode == "open_list" || @sign_up_form.auto_assign?
   default_lede = if location && show
-                   queued ? "The producers will choose your spot, and you'll be notified of it." : "See you at #{location.name}."
+                   "See you at #{location.name}."
                  else
                    "Your spot is saved."
                  end
@@ -13,7 +12,7 @@
   cutoff_hours = @sign_up_form.cancel_cutoff_hours.to_i
 %>
 <%= render layout: "public_forms/done", locals: {
-      title: (@sign_up_form.slot_generation_mode == "open_list" || queued ? "You're on the list" : "You're signed up"),
+      title: (@sign_up_form.slot_generation_mode == "open_list" ? "You're on the list" : "You're signed up"),
       lede: (@sign_up_form.success_text.presence || default_lede),
       person: Current.user.person } do %>
   <div class="flex justify-between gap-3">

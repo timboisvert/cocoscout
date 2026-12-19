@@ -122,7 +122,7 @@ module NavigationHelper
     unless has_team_access
       return [ { label: nil, items: [
         { label: "Sign-ups", path: manage_signups_path, icon: "signups",
-          active: %w[signups org_signups sign_up_forms auditions audition_cycles audition_requests audition_sessions].include?(controller_name) }
+          active: %w[signups org_signups sign_up_forms sign_up_form_settings sign_up_people auditions audition_cycles audition_requests audition_sessions].include?(controller_name) }
       ] } ]
     end
 
@@ -146,7 +146,7 @@ module NavigationHelper
       { label: "Casting", path: manage_casting_path, icon: "casting", module: "casting",
         active: %w[casting casting_availability roles talent_pools cast_from casting_labels casting_tables lineups casting_setup date_orders date_casting_settings casting_settings casting_choices org_roles org_talent_pools org_availability].include?(controller_name) },
       { label: "Sign-ups", path: manage_signups_path, icon: "signups", module: "signups",
-        active: %w[signups org_signups sign_up_forms auditions audition_people audition_sessions audition_forms audition_settings audition_notify sign_up_form_wizard org_auditions org_forms].include?(controller_name) },
+        active: %w[signups org_signups sign_up_forms sign_up_form_settings sign_up_people auditions audition_people audition_sessions audition_forms audition_settings audition_notify org_auditions org_forms].include?(controller_name) },
       { label: "Courses", path: manage_course_offerings_path, icon: "courses", module: "courses",
         active: %w[course_offerings course_offering_wizard courses_with_you course_reports].include?(controller_name) },
       { label: "Documents", path: manage_org_documents_path, icon: "documents", module: "documents",

@@ -108,7 +108,7 @@
       <%# Sign-ups (open first, then answered future ones — they stay %>
       <%# visible so people can change their mind) %>
       <%# ========================================= %>
-      <% if @open_signup_items.any? || @answered_signup_items.any? || @non_event_signups.any? %>
+      <% if @open_signup_items.any? || @answered_signup_items.any? %>
         <div class="bg-white rounded-lg border border-gray-200 overflow-hidden">
           <div class="px-5 py-4 border-b border-gray-200">
             <h3 class="font-semibold text-gray-900 flex items-center gap-2">
@@ -122,9 +122,6 @@
           <div class="p-4 space-y-1">
             <% (@open_signup_items + @answered_signup_items).each do |item| %>
               <%= render partial: "my/tasks/signup_item", locals: { item: item, several_profiles: has_multiple_entities } %>
-            <% end %>
-            <% @non_event_signups.each do |item| %>
-              <%= render partial: "my/tasks/non_event_signup", locals: { item: item, several_profiles: has_multiple_entities } %>
             <% end %>
           </div>
         </div>

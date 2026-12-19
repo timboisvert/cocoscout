@@ -73,11 +73,11 @@ RSpec.describe "Production team viewers", type: :request do
     # [page, the write controls on it]
     def pages
       [
-        [ manage_signups_forms_path(production), [ "Create a Sign-up Form" ] ],
+        [ manage_signups_forms_path(production), [ "New sign-up" ] ],
         [ manage_signups_form_path(production, form),
           [ manage_toggle_active_signups_form_path(production, form), manage_settings_signups_form_path(production, form),
-            manage_edit_signups_form_path(production, form), manage_archive_signups_form_path(production, form) ] ],
-        [ manage_preview_signups_form_path(production, form), [ manage_edit_signups_form_path(production, form) ] ],
+            manage_archive_signups_form_path(production, form) ] ],
+        [ manage_preview_signups_form_path(production, form), [ manage_settings_signups_form_path(production, form) ] ],
         [ manage_course_offering_path(course),
           [ manage_edit_course_offering_path(course), manage_close_course_offering_path(course), "Add a student" ] ],
         [ manage_casting_production_path(production), [ manage_casting_settings_path(production) ] ],
@@ -133,9 +133,9 @@ RSpec.describe "Production team viewers", type: :request do
     patch manage_update_casting_settings_path(production), params: { production: { name: "Changed" } }
     expect(response).to redirect_to(manage_path)
 
-    expect { post manage_create_signups_form_path(production), params: { sign_up_form: { name: "Open mic" } } }
+    expect { post manage_create_sign_up_path, params: { sign_up: { production_id: production.id, name: "Open mic", show_id: show.id, dates: "one" } } }
       .not_to change(SignUpForm, :count)
-    expect(response).to redirect_to(manage_path)
+    expect(response).to redirect_to(manage_signups_path)
 
     post remove_from_organization_manage_person_path(person)
     expect(response).to redirect_to(manage_path)

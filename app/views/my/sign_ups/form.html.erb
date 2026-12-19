@@ -34,7 +34,7 @@
   hold_seconds = @sign_up_form.slot_hold_seconds || 30
   form_url = @changing ? my_change_sign_up_slot_path(@code, instance_id: @instance&.id) : my_submit_sign_up_form_path(@code, instance_id: @instance&.id)
   button_text = if @changing then "Move to this spot"
-                elsif @list_mode && (@sign_up_form.slot_generation_mode == "open_list" || @sign_up_form.slot_selection_mode == "admin_assigns") then "Add me to the list"
+                elsif @list_mode && @sign_up_form.slot_generation_mode == "open_list" then "Add me to the list"
                 elsif @list_mode then "Sign up for the next spot"
                 else "Sign up"
                 end
@@ -128,10 +128,8 @@
       </div>
     <% elsif signing_up && @list_mode %>
       <div class="bg-white border border-gray-200 rounded-2xl px-4 py-3.5 text-sm text-gray-900" data-spot-list="next">
-        <% if @sign_up_form.slot_selection_mode == "admin_assigns" || @slots.any? { |s| !s.is_held? && !s.full? } %>
-          <% if @sign_up_form.slot_selection_mode == "admin_assigns" %>
-            <b>The producers choose each spot.</b> <span class="text-gray-600">Sign up and you'll be notified of yours.</span>
-          <% elsif @sign_up_form.slot_generation_mode == "open_list" %>
+        <% if @slots.any? { |s| !s.is_held? && !s.full? } %>
+          <% if @sign_up_form.slot_generation_mode == "open_list" %>
             <b>This sign-up is a list.</b> <span class="text-gray-600">Sign up and you're added in the order you came.</span>
           <% else %>
             <b>You'll get the next open spot.</b> <span class="text-gray-600">Sign up and the next spot in order is yours.</span>

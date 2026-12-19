@@ -58,14 +58,6 @@ module My
       answers = SignUpAnswers.read(SignUpAnswers.questions_for(@sign_up_form), params)
       return render_form_again(answers.problem, missing: answers.missing) if answers.problem
 
-      # The producers choose each person's spot: they join the queue.
-      if producers_assign?
-        registration = @instance.register_to_queue!(person: Current.user.person)
-        answers.save!(registration)
-        record_access_need
-        return redirect_to(my_sign_up_success_path(@code, instance_id: @instance.id), status: :see_other)
-      end
-
       slot = chosen_slot
       return render_form_again(@slot_problem) unless slot
 
@@ -222,11 +214,7 @@ module My
     # Spots are chosen one by one, or the next open one is given (the form
     # gives the next one, or keeps an open list).
     def list_mode?
-      @sign_up_form.auto_assign? || producers_assign? || @sign_up_form.slot_generation_mode == "open_list"
-    end
-
-    def producers_assign?
-      @sign_up_form.slot_selection_mode == "admin_assigns"
+      @sign_up_form.auto_assign? || @sign_up_form.slot_generation_mode == "open_list"
     end
 
     # Everything the form shows, for its first showing and again after a
@@ -351,8 +339,7 @@ module My
       return [] unless @instance && Current.user&.person
 
       person = Current.user.person
-      in_spots = @instance.sign_up_registrations.includes(:sign_up_slot).where(person: person).where.not(status: "cancelled").to_a
-      in_spots + @instance.queued_registrations.where(person: person).to_a
+      @instance.sign_up_registrations.includes(:sign_up_slot).where(person: person).where.not(status: "cancelled").to_a
     end
 
     def registrations_remaining_for_user(existing)

@@ -3,7 +3,6 @@
 class SignUpSlot < ApplicationRecord
   belongs_to :sign_up_form
   belongs_to :sign_up_form_instance, optional: true
-  belongs_to :role, optional: true  # For casting integration - links slot to a castable role
 
   has_many :sign_up_registrations, -> { order(:position) }, dependent: :destroy
   has_many :people, through: :sign_up_registrations
@@ -43,10 +42,12 @@ class SignUpSlot < ApplicationRecord
     active_registrations_count >= capacity
   end
 
-  # Register a person or guest for this slot
-  def register!(person: nil, guest_name: nil, guest_email: nil)
-    raise "Slot is held" if is_held?
-    raise "Slot is full" if full?
+  # Register a person for this slot. held_ok: the team gives a spot that's
+  # held back. (guest_name and guest_email stay until the performer's pages
+  # stop sending them: nobody signs up without an account since 1.5.3.)
+  def register!(person: nil, guest_name: nil, guest_email: nil, held_ok: false)
+    raise "That spot is held back." if is_held? && !held_ok
+    raise "That spot is taken." if full?
     raise "Must provide person or guest info" if person.nil? && guest_name.blank?
 
     # Add person to the organization if not already a member

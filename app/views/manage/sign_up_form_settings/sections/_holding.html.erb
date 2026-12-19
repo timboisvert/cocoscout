@@ -1,0 +1,25 @@
+<%
+  number = "w-20 min-h-[36px] px-2 py-1.5 bg-white border border-gray-300 rounded-lg text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500"
+  holdout = @sign_up_form.sign_up_form_holdouts.find_by(holdout_type: "every_n")
+%>
+<%= render layout: "manage/sign_up_form_settings/card", locals: { title: "Holding spots back", intro: "Spots nobody can take on the sign-up page, for your team to give, like spots for walk-ins." } do %>
+  <div class="flex items-start gap-3">
+    <%= render "shared/toggle_switch", name: "hold", checked: holdout.present?, hidden_false: true, aria_label: "Hold spots back" %>
+    <div class="min-w-0 text-sm">
+      <p class="font-semibold text-gray-900">Hold spots back</p>
+      <p class="mt-1 flex flex-wrap items-center gap-2 text-gray-600">One spot in every <%= number_field_tag :every, holdout&.holdout_value || 5, min: 2, max: 20, class: number, "aria-label": "Every how many spots" %></p>
+    </div>
+  </div>
+  <div>
+    <label for="reason" class="block text-sm font-semibold text-gray-900 mb-1.5">What they're held for</label>
+    <%= text_field_tag :reason, holdout&.reason || "Held for walk-ins", maxlength: 80,
+          class: "block w-full max-w-md min-h-[40px] px-3 py-2 bg-white border border-gray-300 rounded-lg text-[15px] text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500" %>
+  </div>
+  <div class="flex items-start gap-3">
+    <%= render "shared/toggle_switch", name: "holdback_visible", checked: @sign_up_form.holdback_visible?, hidden_false: true, aria_label: "Show held-back spots" %>
+    <div class="min-w-0 text-sm">
+      <p class="font-semibold text-gray-900">Show held-back spots on the sign-up page</p>
+      <p class="mt-1 text-gray-600">Shown as held, with what they're held for. When this is off, they aren't shown at all.</p>
+    </div>
+  </div>
+<% end %>

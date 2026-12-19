@@ -25,9 +25,11 @@ class EventAssociationService
   def analyze_event_changes
     return empty_analysis unless sign_up_form.repeated?
 
+    # The dates coming up: an earlier date is never taken off, whatever
+    # matches now (matching_shows only looks ahead).
     current_instances = sign_up_form.sign_up_form_instances
                                      .includes(show: :location, sign_up_slots: :sign_up_registrations)
-                                     .where.not(show_id: nil)
+                                     .joins(:show).where("shows.date_and_time > ?", Time.current)
                                      .to_a
     current_show_ids = current_instances.map(&:show_id).to_set
 

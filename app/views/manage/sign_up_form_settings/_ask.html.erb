@@ -1,0 +1,51 @@
+<%#
+  A change in Settings that would take someone's spot, asked first: the same
+  answers are sent again, with confirmed, once the window is accepted.
+%>
+<%
+  kind = @ask[:kind]
+  sent = request.request_parameters.except("authenticity_token", "_method", "confirmed", "affected")
+  hidden = sent.flat_map do |key, value|
+    Array(value).map { |one| hidden_field_tag(value.is_a?(Array) ? "#{key}[]" : key, one, id: nil) }
+  end
+  title, button =
+    case kind
+    when :dates then [ "Take dates off?", "Take them off" ]
+    when :move_date then [ "Move the sign-up to #{@ask[:show].date_and_time.strftime('%A, %B %-d')}?", "Move it" ]
+    else [ "Fewer spots?", "Save" ]
+    end
+%>
+<%= render layout: "shared/sheet", locals: { id: "settings-ask", title: title, open: true, footer: safe_join([
+      render("shared/button", text: "Go back", variant: "secondary", size: "medium", path: request.path),
+      render("shared/button", text: button, variant: "primary", size: "medium", type: :submit, form_id: "settings-ask-form") ]) } do %>
+  <%= form_with url: request.path, method: :patch, id: "settings-ask-form" do %>
+    <%= safe_join(hidden) %>
+    <%= hidden_field_tag :confirmed, "1", id: nil %>
+    <% case kind %>
+    <% when :dates %>
+      <% change = @ask[:change] %>
+      <p class="text-[15px] text-gray-700">These dates coming up are no longer covered, and the people signed up for them lose their spots. CocoScout does not email them.</p>
+      <ul class="mt-4 rounded-lg border border-gray-200 divide-y divide-gray-100">
+        <% change[:affected_registrations].group_by { |row| row[:show] }.each do |show, rows| %>
+          <li class="px-4 py-3 text-[15px]"><span class="font-semibold text-gray-900"><%= show.date_and_time.strftime("%A, %B %-d") %></span>: <span class="text-gray-700"><%= rows.map { |row| row[:display_name] }.to_sentence %></span></li>
+        <% end %>
+      </ul>
+    <% when :move_date %>
+      <p class="text-[15px] text-gray-700">The people signed up move with it, in the same spots. CocoScout does not email them about the new date, so let them know.</p>
+    <% else %>
+      <% losing = @ask[:losing] %>
+      <p class="text-[15px] text-gray-700">With fewer spots, these people's spots on dates coming up go:</p>
+      <ul class="mt-3 rounded-lg border border-gray-200 divide-y divide-gray-100">
+        <% losing.group_by(&:show).each do |show, rows| %>
+          <li class="px-4 py-3 text-[15px]"><span class="font-semibold text-gray-900"><%= show.date_and_time.strftime("%A, %B %-d") %></span>: <span class="text-gray-700"><%= rows.map(&:name).to_sentence %></span></li>
+        <% end %>
+      </ul>
+      <fieldset class="mt-4 space-y-2">
+        <legend class="sr-only">What happens to them</legend>
+        <label class="flex items-center gap-2 text-[15px] text-gray-900 cursor-pointer"><%= radio_button_tag :affected, "reassign", true, class: "h-4 w-4 accent-pink-500" %> Move them into open spots on the same date</label>
+        <label class="flex items-center gap-2 text-[15px] text-gray-900 cursor-pointer"><%= radio_button_tag :affected, "cancel", false, class: "h-4 w-4 accent-pink-500" %> Cancel their spots</label>
+      </fieldset>
+      <p class="mt-3 text-sm text-gray-600">Anyone with no open spot left to move into has their spot canceled. CocoScout does not email them.</p>
+    <% end %>
+  <% end %>
+<% end %>

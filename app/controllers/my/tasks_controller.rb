@@ -16,7 +16,6 @@ module My
       @answered_availability_items = service.answered_availability_items
       @open_signup_items = service.open_signup_items
       @answered_signup_items = service.answered_signup_items
-      @non_event_signups = service.non_event_signups
       @open_questionnaire_items = service.open_questionnaire_items
       @completed_questionnaire_items = service.completed_questionnaire_items
 

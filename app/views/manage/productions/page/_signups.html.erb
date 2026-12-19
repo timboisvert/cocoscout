@@ -31,7 +31,6 @@
         status = data[:form_status] || {}
         detail =
           if form.repeated? then pluralize(form.sign_up_form_instances.size, "event")
-          elsif form.shared_pool? then "Waitlist · #{pluralize(form.sign_up_slots.size, 'slot')}"
           elsif form.single_event? && form.show.present? then form.show.date_and_time.strftime("%a, %b %-d")
           end
         state = form.active? ? status[:label] : "Off"

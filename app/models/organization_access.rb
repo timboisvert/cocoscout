@@ -204,7 +204,7 @@ class OrganizationAccess
     "manage/signups" => "signups", "manage/sign_up_forms" => "signups", "manage/auditions" => "signups",
     "manage/audition_people" => "signups", "manage/audition_sessions" => "signups", "manage/audition_forms" => "signups",
     "manage/audition_settings" => "signups", "manage/audition_notify" => "signups", "manage/audition_old_addresses" => "signups",
-    "manage/sign_up_form_wizard" => "signups",
+    "manage/sign_up_form_settings" => "signups", "manage/sign_up_people" => "signups",
     "manage/course_offerings" => "courses", "manage/course_offering_wizard" => "courses", "manage/course_settings" => "courses",
     "manage/course_setups" => "courses", "manage/course_instructors" => "courses", "manage/course_approvals" => "courses", "manage/session_instructors" => "courses", "manage/course_sessions" => "courses", "manage/course_waitlists" => "courses", "manage/course_price_periods" => "courses",
     "manage/course_money" => "courses", "manage/course_offering_payouts" => "courses", "manage/course_payout_runs" => "courses",
