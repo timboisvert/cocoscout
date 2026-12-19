@@ -8,6 +8,12 @@ class SignUpPage
   # spot holding everyone) shows its people in order and one row to add.
   LIST_CAPACITY = 50
 
+  # A weekly sign-up has dates for months. The list shows about the next
+  # month (and the last, when earlier dates are shown), never fewer than
+  # four, and the rest behind Show more dates (Tim, 2026-12-19).
+  NEAR = 35.days
+  AT_LEAST = 4
+
   Row = Struct.new(:number, :kind, :slot, :registration, keyword_init: true) do
     def person = registration&.person
     def taken? = kind == :taken
@@ -15,9 +21,10 @@ class SignUpPage
 
   attr_reader :form, :instance
 
-  def initialize(form, instance_id: nil, earlier: false)
+  def initialize(form, instance_id: nil, earlier: false, more: false)
     @form = form
     @earlier = earlier
+    @more = more
     all = form.sign_up_form_instances.joins(:show).includes(:show).where.not(status: "cancelled")
               .order("shows.date_and_time ASC, sign_up_form_instances.id ASC").to_a
     cutoff = Time.current.beginning_of_day
@@ -29,8 +36,14 @@ class SignUpPage
   end
 
   # The dates in the list: those coming up, and the earlier ones when asked for.
-  def dates = @earlier ? @past.reverse + @coming : @coming
+  def dates = @earlier ? shown_past.reverse + shown_coming : shown_coming
   def earlier? = @earlier
+  def more? = @more
+
+  # How many dates Show more dates would add.
+  def more_count
+    (@coming.size - shown_coming.size) + (@earlier ? @past.size - shown_past.size : 0)
+  end
   def earlier_count = @past.size
   def coming? = @coming.any?
 
@@ -105,6 +118,25 @@ class SignUpPage
   end
 
   private
+
+  def shown_coming
+    @shown_coming ||= near(@coming) { |one| one.show.date_and_time < Time.current + NEAR }
+  end
+
+  def shown_past
+    @shown_past ||= near(@past, from_end: true) { |one| one.show.date_and_time >= Time.current - NEAR }
+  end
+
+  # The dates within about a month, at least AT_LEAST of them, and always
+  # the chosen one.
+  def near(list, from_end: false, &within)
+    return list if @more
+
+    picked = list.select(&within)
+    picked = (from_end ? list.last(AT_LEAST) : list.first(AT_LEAST)) | picked if picked.size < AT_LEAST
+    picked |= [ @instance ] if @instance && list.include?(@instance)
+    list & picked
+  end
 
   def slots
     @slots ||= instance.sign_up_slots.order(:position).includes(sign_up_registrations: [ :person, { answers: :question } ]).to_a

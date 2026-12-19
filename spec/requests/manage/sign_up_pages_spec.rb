@@ -65,6 +65,31 @@ RSpec.describe "A sign-up's pages", type: :request do
     end
   end
 
+  describe "a weekly sign-up's dates" do
+    # Twelve more Thursdays after the two above: the list shows about the
+    # next month, at least four, and Show more dates for the rest.
+    let!(:weeks) { (1..12).map { |n| create(:show, production: production, date_and_time: (10 + 7 * n).days.from_now.change(hour: 19, min: 30)) } }
+    let!(:form) { make }
+
+    it "shows about the next month, then Show more dates" do
+      get manage_signups_form_path(production, form)
+      shown = html.css("[data-sign-up-dates] a[aria-current], [data-sign-up-dates] a").map { |a| a.text.squish }.grep(/day,/).uniq
+      within = [ first_date, second_date, *weeks ].count { |one| one.date_and_time < 35.days.from_now }
+      expect(shown.size).to eq(within)
+      expect(html.at_css("[data-sign-up-dates]").text).to include("Show more dates (#{14 - within})")
+
+      get manage_signups_form_path(production, form, more: 1)
+      expect(html.css("[data-sign-up-dates] a").map { |a| a.text.squish }.grep(/day,/).uniq.size).to eq(14)
+      expect(html.at_css("[data-sign-up-dates]").text).to include("Show fewer dates")
+    end
+
+    it "keeps a far date in the list once it is chosen" do
+      far = form.sign_up_form_instances.find_by!(show: weeks.last)
+      get manage_signups_form_path(production, form, instance_id: far.id)
+      expect(html.at_css("[data-sign-up-dates] a[aria-current=page]").text).to include(weeks.last.date_and_time.strftime("%A, %B %-d"))
+    end
+  end
+
   describe "the sign-up's page" do
     let!(:form) { make }
     let(:instance) { form.sign_up_form_instances.find_by!(show: first_date) }
