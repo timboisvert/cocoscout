@@ -1,8 +1,8 @@
 <%#
-  Open sign-up slot picker: a horizontal strip of date pills, then a slim list of
-  that date's times. Uses @audition_sessions, @current_booking, @missing_slot,
-  @slot_taken. The shared venue (when there is one) is shown in the left column,
-  not here.
+  They choose a session (auditions_by self_booked): a strip of date pills, then
+  that date's times as choice rows (the findings kept this piece). Uses
+  @audition_sessions, @current_booking, @missing_slot. Where it is shows once
+  under the times when every time is in the same place.
 %>
 <%
   sessions_by_date = @audition_sessions.group_by { |s| s.start_at.to_date }
@@ -17,37 +17,25 @@
   locked = booked_session.present? && !@audition_cycle.allow_slot_changes
 %>
 <% if locked %>
-  <div class="bg-white border border-slate-200 rounded-lg shadow-sm p-5">
-    <p class="text-sm text-gray-500 mb-3">Your audition slot</p>
-    <div class="flex items-center justify-between gap-3 px-3 py-2 border rounded-lg bg-pink-50 border-pink-300">
+  <div class="flex flex-col gap-2.5">
+    <h2 class="m-0 text-base font-bold text-gray-900">Your audition</h2>
+    <div class="flex items-center justify-between gap-3 px-3.5 py-3 border rounded-xl bg-pink-50 border-pink-300">
       <div class="min-w-0">
         <div class="text-sm font-medium text-gray-900"><%= booked_session.start_at.strftime("%A, %B %-d · %l:%M %p").gsub("  ", " ") %></div>
         <% if booked_session.location.present? %>
           <div class="text-xs text-gray-500 truncate"><%= booked_session.location.name %></div>
         <% end %>
       </div>
-      <span class="text-xs font-medium text-pink-600 flex-shrink-0">Booked</span>
+      <span class="text-xs font-medium text-pink-800 flex-shrink-0">Booked</span>
     </div>
     <%# Keep the booking on submit (so they can still update other answers). %>
     <input type="hidden" name="audition_session_id" value="<%= booked_session.id %>">
-    <p class="text-xs text-gray-500 mt-3">Slot changes aren't allowed for this audition — contact the organizer if you need to move.</p>
+    <p class="m-0 text-[13px] text-gray-600">This audition's times can't be changed here. To move it, contact <%= @audition_cycle.owner_name %>.</p>
   </div>
 <% else %>
-<div class="bg-white border border-slate-200 rounded-lg shadow-sm p-5" data-controller="audition-slot-picker">
-  <p class="text-sm text-gray-500 mb-4">
-    Choose your audition slot. <span class="text-sm text-pink-500">(required)</span>
-  </p>
-
-  <% if @missing_slot %>
-    <div class="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg">
-      <p class="text-sm text-red-800">Please choose a slot before submitting.</p>
-    </div>
-  <% end %>
-  <% if @slot_taken %>
-    <div class="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg">
-      <p class="text-sm text-red-800">Sorry — that slot just filled up. Please pick another.</p>
-    </div>
-  <% end %>
+<div class="flex flex-col gap-2.5" data-controller="audition-slot-picker" data-audition-times>
+  <h2 class="m-0 text-base font-bold text-gray-900"><%= booked_session ? "Your audition time" : "Choose a time for your audition" %></h2>
+  <% if @missing_slot %><p class="m-0 text-[13px] font-medium text-pink-700">Please choose a time.</p><% end %>
 
   <%# Section 1 — Date. A single visible strip of pressable date pills that scrolls
       left/right (arrows appear only when they overflow). One date collapses to a
@@ -86,7 +74,7 @@
 
   <%# Section 2 — Times for the chosen date. Slim rows: time + how many spots are
       open (only when a slot holds more than one). Only the selected date shows. %>
-  <div class="mt-4">
+  <div class="mt-1">
     <% sessions_by_date.sort.each do |date, day_sessions| %>
       <div data-audition-slot-picker-target="timesGroup" data-date="<%= date.iso8601 %>" class="<%= 'hidden' unless date == selected_date %> space-y-2">
         <% day_sessions.sort_by(&:start_at).each do |session| %>
@@ -95,25 +83,25 @@
           <% remaining = session.spots_remaining %>
           <% multi_capacity = session.capacity.present? && session.capacity > 1 %>
           <% status_label = if currently_booked
-                              "Your slot"
+                              "Your time"
                             elsif is_full
                               "Full"
                             elsif multi_capacity
-                              "#{remaining} available"
+                              "#{remaining} left"
                             end %>
           <label class="block <%= is_full ? 'cursor-not-allowed' : 'cursor-pointer' %>">
             <%= radio_button_tag "audition_session_id", session.id, currently_booked,
-                  class: "peer sr-only", disabled: is_full %>
-            <div class="flex items-center justify-between gap-3 px-3 py-2 border rounded-lg transition-all <%= is_full ? 'opacity-60 bg-gray-50 border-gray-200' : 'bg-white border-gray-200 hover:border-pink-400 peer-checked:border-pink-500 peer-checked:bg-pink-50 peer-checked:ring-1 peer-checked:ring-pink-500' %>">
+                  class: "peer sr-only", disabled: is_full, required: true %>
+            <div class="flex items-center justify-between gap-3 px-3.5 py-3 border rounded-xl transition-all <%= is_full ? 'bg-gray-50 border-gray-100 text-gray-600' : 'bg-white border-gray-200 hover:border-pink-400 peer-checked:border-pink-500 peer-checked:bg-pink-50 peer-checked:ring-1 peer-checked:ring-pink-500 peer-focus-visible:ring-2 peer-focus-visible:ring-pink-500' %>">
               <span class="min-w-0">
-                <span class="text-sm font-medium text-gray-900"><%= session.start_at.strftime("%l:%M %p").strip %></span>
+                <span class="text-sm font-semibold text-gray-900"><%= session.start_at.strftime("%-I:%M %p") %><% if session.end_at %> to <%= session.end_at.strftime("%-I:%M %p") %><% end %></span>
                 <%# Per-row venue only when slots span different places. %>
                 <% if shared_location.nil? && session.location.present? %>
                   <span class="block text-xs text-gray-500 truncate"><%= session.location.name %></span>
                 <% end %>
               </span>
               <% if status_label %>
-                <span class="text-xs flex-shrink-0 <%= currently_booked ? 'text-pink-600 font-medium' : 'text-gray-500' %>"><%= status_label %></span>
+                <span class="text-[13px] flex-shrink-0 <%= currently_booked ? 'text-pink-800 font-medium' : 'text-gray-600' %>"><%= status_label %></span>
               <% end %>
             </div>
           </label>
@@ -121,5 +109,8 @@
       </div>
     <% end %>
   </div>
+  <% if shared_location && (venue = @audition_sessions.filter_map(&:location).first) %>
+    <p class="m-0 text-[13px] text-gray-600"><%= public_form_place(venue) %><% if (directions = public_form_directions_url(venue)) %> · <%= link_to "Directions", directions, target: "_blank", rel: "noopener", class: "text-pink-700 hover:text-pink-800" %><% end %></p>
+  <% end %>
 </div>
 <% end %>

@@ -1076,6 +1076,8 @@ Rails.application.routes.draw do
       post "/change-slot", to: "sign_ups#change_slot", as: "change_sign_up_slot"
       post "/cancel", to: "sign_ups#cancel_registration", as: "cancel_sign_up_registration"
       get "/inactive", to: "sign_ups#inactive", as: "sign_up_inactive"
+      get "/calendar", to: "sign_ups#calendar", as: "sign_up_calendar"
+      get "/reminder", to: "sign_ups#reminder", as: "sign_up_reminder"
       # Slot locking (60-second hold while user completes registration)
       post "/lock/:slot_id", to: "sign_ups#lock_slot", as: "lock_sign_up_slot"
       delete "/lock/:slot_id", to: "sign_ups#unlock_slot", as: "unlock_sign_up_slot"

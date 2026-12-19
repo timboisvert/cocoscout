@@ -1,0 +1,29 @@
+<%#
+  The one page after signing up or sending an audition request (Tim's
+  drawings P-success-computer and P-success-phone): a check, what happened,
+  the card with what they have now (the block), and their public profile.
+
+  Locals: title, lede (optional; rich text or words), person
+%>
+<div class="max-w-[560px] mx-auto px-4 sm:px-6 pt-8 flex flex-col gap-[18px]" data-public-form-done>
+  <%= render "shared/notice", notice: notice %>
+  <%= render "public_forms/problem", alert: flash[:alert] %>
+  <div class="text-center flex flex-col items-center gap-2.5">
+    <div class="w-12 h-12 rounded-full bg-green-100 text-green-800 flex items-center justify-center" aria-hidden="true">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>
+    </div>
+    <h1 class="m-0 coustard-regular text-[28px] leading-9 sm:text-[32px] sm:leading-10 text-gray-900"><%= title %></h1>
+    <% if local_assigns[:lede].present? %>
+      <div class="text-[15px] leading-[22px] text-gray-600 [&_p]:m-0"><%= lede %></div>
+    <% end %>
+  </div>
+
+  <div class="bg-white border border-gray-200 rounded-2xl px-5 py-[18px] flex flex-col gap-3.5" data-public-form-done-card>
+    <%= yield %>
+  </div>
+
+  <div class="px-4 py-3.5 rounded-xl bg-pink-50 border border-pink-300 flex gap-3 items-center flex-wrap text-sm text-gray-900">
+    <div class="flex-[1_1_220px]"><b>Finish your public profile.</b> Producers look at it when they cast.</div>
+    <%= render "shared/button", text: "Open My Profile", variant: "secondary", size: "small", path: edit_profile_path(person), classes: "min-h-10 rounded-lg" %>
+  </div>
+</div>

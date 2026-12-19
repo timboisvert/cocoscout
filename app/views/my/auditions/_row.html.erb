@@ -1,0 +1,65 @@
+<%#
+  One row of My Auditions (Tim's drawing P-my-auditions-phone): the date, the
+  audition, where it stands, and one dot menu (directions, contacting the
+  team, changing a time or an answer). An invitation waiting on them gets
+  its two answers under it. No maps.
+  Locals: row (MyAuditionRows::Row), several_profiles
+%>
+<%
+  cycle = row.cycle
+  audition = row.audition
+  session = audition&.audition_session
+  location = session&.location
+  contact = cycle.production&.contact_email.presence
+  items = []
+  if (directions = public_form_directions_url(location)) && row.upcoming
+    items << { text: "Directions", path: directions, data: { turbo: false }, target: "_blank" }
+  end
+  if row.kind == :audition && row.upcoming && !cycle.auditions_by_self_booked? && !audition.pending_response?
+    items << (audition.accepted? ? { text: "I can't make it after all", path: my_decline_audition_path(audition), method: :post } :
+                                   { text: "I'll be there after all", path: my_accept_audition_path(audition), method: :post })
+  end
+  if row.kind == :audition && row.upcoming && cycle.auditions_by_self_booked? && cycle.allow_slot_changes && cycle.editable_by_talent?
+    items << { text: "Change my time", path: my_submit_audition_request_form_path(cycle.token) }
+  end
+  if row.kind == :request && row.decision.nil? && cycle.editable_by_talent?
+    items << { text: "Change my audition request", path: my_submit_audition_request_form_path(cycle.token, requestable_id: row.request.requestable_id) }
+  end
+  items << { text: "Email the team", path: "mailto:#{contact}" } if contact
+%>
+<div class="px-4 py-3.5 border-t border-gray-200 first:border-t-0" id="<%= row.key %>" data-my-audition-row="<%= row.kind %>">
+  <div class="flex gap-3 items-center">
+    <%= render "public_forms/date_box", time: row.time, size: :small %>
+    <div class="flex-1 min-w-0">
+      <div class="text-[15px] font-semibold text-gray-900 truncate"><%= audition_title(cycle) %></div>
+      <div class="text-[13px] text-gray-600 truncate"><%= row.line %></div>
+    </div>
+    <% if local_assigns[:several_profiles] && row.person %>
+      <% headshot = row.person.safe_headshot_variant(:thumb) %>
+      <% if headshot %>
+        <%= image_tag headshot, alt: row.person.name, title: row.person.name, class: "w-8 h-8 rounded-lg object-cover flex-none" %>
+      <% else %>
+        <div class="w-8 h-8 rounded-lg bg-gray-200 flex items-center justify-center text-gray-600 font-bold text-xs flex-none" title="<%= row.person.name %>"><%= row.person.initials %></div>
+      <% end %>
+    <% end %>
+    <span class="inline-flex flex-none items-center px-2.5 py-0.5 rounded-full text-xs font-semibold <%= MyAuditionRows::TONES[row.tone] %>"><%= row.status %></span>
+    <% if items.any? %>
+      <%= render "shared/action_menu", id: "#{row.key}-actions", title: audition_title(cycle), label: "More for #{audition_title(cycle)}", fixed: true, items: items %>
+    <% else %>
+      <span class="w-11 sm:w-9 flex-none" aria-hidden="true"></span>
+    <% end %>
+  </div>
+  <% if row.decision %>
+    <p class="m-0 mt-2 ml-[60px] text-sm text-gray-900"><%= audition_decision_words(row.decision) %></p>
+  <% end %>
+  <% if row.waiting_on_them? %>
+    <div class="grid grid-cols-2 gap-2 mt-2.5 sm:ml-[60px] sm:max-w-sm">
+      <%= form_with url: my_accept_audition_path(audition), method: :post, local: true do %>
+        <%= render "shared/button", text: "I'll be there", variant: "primary", type: :submit, classes: "w-full min-h-10 rounded-lg" %>
+      <% end %>
+      <%= form_with url: my_decline_audition_path(audition), method: :post, local: true do %>
+        <%= render "shared/button", text: "Can't make it", variant: "secondary", type: :submit, classes: "w-full min-h-10 rounded-lg" %>
+      <% end %>
+    </div>
+  <% end %>
+</div>

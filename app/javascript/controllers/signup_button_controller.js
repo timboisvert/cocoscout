@@ -30,7 +30,13 @@ export default class extends Controller {
                 'Accept': 'application/json'
             },
             body: formData
-        }).then(response => {
+        }).then(async response => {
+            // A sign-up with a required question is taken on its own page.
+            const data = await response.clone().json().catch(() => null)
+            if (data && data.form_url) {
+                window.location.href = data.form_url
+                return
+            }
             if (response.ok) {
                 this.statusValue = status
                 this.updateButtons()

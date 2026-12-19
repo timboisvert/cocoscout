@@ -74,7 +74,8 @@ RSpec.describe "Backstage access", type: :request do
   end
 
   it "saves an audition's access need with the request, for the managers' eyes only" do
-    cycle = create(:audition_cycle, production: production, form_reviewed: true, token: "BACKSTAGE1")
+    cycle = create(:audition_cycle, production: production, form_reviewed: true, resume_required: false, token: "BACKSTAGE1")
+    create(:profile_headshot, :with_image, profileable: person)
     sign_in(performer)
     get my_submit_audition_request_form_path(token: cycle.token)
     expect(response.body).to include("I have an access need for this audition")
