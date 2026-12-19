@@ -48,6 +48,27 @@ RSpec.describe "A performer's audition pages", type: :request do
     expect(cycle.audition_requests.sole.video_url).to eq("https://youtu.be/abc")
   end
 
+  # "What do you do?" adds to what the team set, and goes when the team
+  # turns it off on Form (Tim, 2026-12-19).
+  it "adds what they say they do to their labels, taking none away, and asks only while it is on" do
+    cycle = cycle_for("request")
+    org.people << person
+    CastingLabels.new(org).set!(person, does: [ "Magic" ])
+    sign_in(user)
+
+    get my_submit_audition_request_form_path(token: cycle.token)
+    page = Nokogiri::HTML(response.body)
+    expect(page.css("[data-what-they-do] input[checked]").map { |box| box["value"] }).to eq([ "Magic" ])
+
+    post my_submit_submit_audition_request_form_path(token: cycle.token), params: { requestable_id: person.id, does_given: "1", does: [ "Host" ] }
+    expect(response).to redirect_to(my_submit_audition_request_success_path(token: cycle.token))
+    expect(CastingLabels.new(org).names_by_person([ person.id ], CastingLabel::DOES)[person.id]).to contain_exactly("Magic", "Host")
+
+    cycle.update!(ask_what_they_do: false)
+    get my_submit_audition_request_form_path(token: cycle.token)
+    expect(Nokogiri::HTML(response.body).at_css("[data-what-they-do]")).to be_nil
+  end
+
   it "keeps how someone chose to audition, and the sessions they can make" do
     cycle = cycle_for("choice")
     sessions = 2.times.map { |i| create(:audition_session, audition_cycle: cycle, start_at: (i + 3).days.from_now.change(hour: 18)) }

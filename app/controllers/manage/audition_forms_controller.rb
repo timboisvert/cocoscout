@@ -6,6 +6,7 @@ module Manage
   # dates people are asked about, and the questions.
   class AuditionFormsController < Manage::ManageController
     include AuditionPage
+    include TalentPoolAccess
 
     before_action :ensure_can_change_audition, except: %i[show preview]
     before_action :set_question, only: %i[update_question destroy_question]
@@ -14,11 +15,12 @@ module Manage
       @audition.sync_availability_shows! if @audition.production
       @question = @audition.questions.new
       @questions = @audition.questions.order(:position).includes(:question_options)
+      @does_choices = CastingLabel.choices(@audition.organization, CastingLabel::DOES)
       @shows = @audition.production ? @audition.production.shows.where("date_and_time >= ?", Time.current).where(canceled: false).order(:date_and_time) : Show.none
     end
 
     def update
-      fields = params.require(:audition).permit(:instruction_text, :video_field_text, :success_text, :resume_required,
+      fields = params.require(:audition).permit(:instruction_text, :video_field_text, :success_text, :resume_required, :ask_what_they_do,
                                                 :include_availability_section, :require_all_availability,
                                                 :include_audition_availability_section, :require_all_audition_availability, availability_show_ids: [])
       if fields.key?(:availability_show_ids)

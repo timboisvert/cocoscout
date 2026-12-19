@@ -126,6 +126,7 @@
       <% end %>
     <% end %>
 
+    <% if cycle.ask_what_they_do %>
     <%= hidden_field_tag :does_given, "1" %>
     <div class="flex flex-col gap-1.5" data-what-they-do>
       <span class="text-sm font-semibold text-gray-900" id="does-label">What do you do?</span>
@@ -139,6 +140,7 @@
         <% end %>
       </div>
     </div>
+    <% end %>
 
     <% if @shows.any? %>
       <div class="flex flex-col gap-1" data-when-can-you-perform>

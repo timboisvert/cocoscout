@@ -87,6 +87,22 @@
         <h2 class="text-base font-semibold text-gray-900">Questions</h2>
         <%= render "shared/button", text: "Add a question", variant: "secondary", size: "small", type: :button, data: { action: "question-modal#openForNew" } unless readonly %>
       </div>
+      <%# "What do you do?" is built in: asked unless it is turned off, its
+          choices the organization's What they do list (Tim, 2026-12-19). %>
+      <div class="flex flex-wrap items-center gap-3 border-b border-gray-200 px-5 py-3" data-question="what-they-do">
+        <%= form_with model: @audition, scope: :audition, url: manage_audition_form_path(@audition), method: :patch, class: "flex min-w-0 flex-1 items-start gap-3", data: { controller: "auto-submit" } do |form| %>
+          <%= form.hidden_field :ask_what_they_do, value: "0", id: nil %>
+          <%= form.check_box :ask_what_they_do, { class: "mt-1 #{check}", disabled: readonly, id: "ask-what-they-do", data: { action: "change->auto-submit#submit" } }, "1", nil %>
+          <label for="ask-what-they-do" class="min-w-0 flex-1">
+            <span class="block text-[15px] font-medium text-gray-900">What do you do?</span>
+            <span class="block text-sm text-gray-600"><%= @audition.ask_what_they_do ? "Built in. They choose from your What they do list: #{@does_choices.to_sentence}." : "Not asked. Turn it on to have people choose from your What they do list." %></span>
+          </label>
+        <% end %>
+        <% if !readonly && can_change_shared_pools? %>
+          <%= render "shared/button", text: "Change the list", variant: "secondary", size: "small", type: :button,
+                data: { controller: "labels-sheet", action: "click->labels-sheet#ask", labels_sheet_url_param: manage_casting_labels_path, labels_sheet_title_param: "What people do" } %>
+        <% end %>
+      </div>
       <% if @questions.any? %>
         <div class="divide-y divide-gray-200">
           <% @questions.each_with_index do |question, index| %>
@@ -114,10 +130,11 @@
           <% end %>
         </div>
       <% else %>
-        <p class="px-5 py-4 text-[15px] text-gray-600">Only the name, the headshot and résumé<%= ", and the video" if @audition.asks_for_video? %> are asked.<%= " Add a question to ask more." unless readonly %></p>
+        <p class="px-5 py-4 text-[15px] text-gray-600">No questions of your own yet.<%= " Add a question to ask more." unless readonly %></p>
       <% end %>
     </section>
     <%= render "shared/question_modal", casting: true unless readonly %>
+    <%= render "manage/casting_labels/sheets" if !readonly && can_change_shared_pools? %>
   </div>
 
   <% if @audition.include_availability_section && @shows.any? && !readonly %>

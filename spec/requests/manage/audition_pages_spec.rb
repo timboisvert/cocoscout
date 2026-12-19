@@ -156,6 +156,19 @@ RSpec.describe "An audition's page", type: :request do
       expect(audition.questions.pluck(:text)).to eq([ "What do you do?" ])
     end
 
+    it "lists What do you do? as a built-in question, with its list, and turns it off" do
+      get manage_audition_form_path(audition)
+      row = page.at_css("[data-question='what-they-do']")
+      expect(row.text.squish).to include("What do you do?", "Built in. They choose from your What they do list: Acting, Aerial")
+      expect(row.at_css("input[type=checkbox][checked]")).to be_present
+      expect(row.at_css("button[data-labels-sheet-url-param='#{manage_casting_labels_path}']").text.squish).to eq("Change the list")
+
+      patch manage_audition_form_path(audition), params: { audition: { ask_what_they_do: "0" } }
+      expect(audition.reload.ask_what_they_do).to be(false)
+      get manage_audition_form_path(audition)
+      expect(page.at_css("[data-question='what-they-do']").text.squish).to include("Not asked.")
+    end
+
     it "changes how people audition before any request, and only between request and in person after" do
       patch manage_update_audition_settings_path(audition, "how"), params: { audition: { auditions_by: "video" } }
       expect(audition.reload.auditions_by).to eq("video")

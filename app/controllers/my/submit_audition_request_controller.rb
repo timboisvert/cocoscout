@@ -260,12 +260,13 @@ module My
       end
     end
 
-    # "What do you do?": saved as what they do for this organization (the
-    # team's What they do list), so casting finds them by it.
+    # "What do you do?": added to what they do for this organization (the
+    # team's What they do list), so casting finds them by it. Nothing the
+    # team set is taken away (Tim, 2026-12-19).
     def save_what_they_do
-      return unless params.key?(:does_given)
+      return unless @audition_cycle.ask_what_they_do && params.key?(:does_given)
 
-      CastingLabels.new(@audition_cycle.organization).set!(@requestable, does: Array(params[:does]).compact_blank)
+      CastingLabels.new(@audition_cycle.organization).add!([ @requestable ], does: Array(params[:does]).compact_blank)
     end
 
     def save_show_availability
