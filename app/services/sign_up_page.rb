@@ -36,7 +36,7 @@ class SignUpPage
   end
 
   # The dates in the list: those coming up, and the earlier ones when asked for.
-  def dates = @earlier ? shown_past.reverse + shown_coming : shown_coming
+  def dates = @earlier ? shown_past + shown_coming : shown_coming
   def earlier? = @earlier
   def more? = @more
 

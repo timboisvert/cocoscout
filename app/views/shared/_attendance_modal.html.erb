@@ -6,6 +6,8 @@
     - show: The Show object
     - production: The Production object
     - variant: Button style - "secondary" (default gray) or "primary" (pink)
+    - hide_trigger: true hides the button, for a page whose dot menu opens
+      the window by pressing it (a sign-up's page)
 %>
 <%
   button_variant = local_assigns[:variant] || "secondary"
@@ -18,12 +20,12 @@
      data-attendance-modal-create-walkin-url-value="<%= manage_create_walkin_show_path(production, show, format: :json) %>">
 
   <%# Trigger Button %>
-  <%= render "shared/button",
+  <span class="<%= 'hidden' if local_assigns[:hide_trigger] %>"><%= render "shared/button",
       text: "Take Attendance",
       variant: button_variant,
       size: "small",
       type: :button,
-      data: { action: "click->attendance-modal#openModal" } %>
+      data: { action: "click->attendance-modal#openModal" } %></span>
 
   <%# Modal %>
   <div data-attendance-modal-target="modal"

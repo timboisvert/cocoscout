@@ -119,11 +119,12 @@ RSpec.describe "A sign-up's pages", type: :request do
     # ones noted after it, and a held spot keeps Add someone.
     it "counts the public spots and notes the held-back ones still open" do
       held = instance.sign_up_slots.order(:position).to_a.last(2)
-      held.each { |slot| slot.update!(is_held: true) }
+      held.each { |slot| slot.update!(is_held: true, held_reason: "Hold for walk-ins") }
       get manage_signups_form_path(production, form)
       dates = Nokogiri::HTML(response.body).at_css("[data-sign-up-dates]").text
       expect(dates).to include("1 of 2 · 2 held back")
-      expect(Nokogiri::HTML(response.body).css("[data-spot-row]").select { |row| row.text.include?("Held back") && row.text.include?("Add someone") }.size).to eq(2)
+      # The row says what the spot is held for, as the comics' page does.
+      expect(Nokogiri::HTML(response.body).css("[data-spot-row]").select { |row| row.text.squish.include?("Hold for walk-ins") && row.text.include?("Add someone") }.size).to eq(2)
 
       ada = create(:person, name: "Ada Actor")
       org.people << ada
@@ -138,6 +139,17 @@ RSpec.describe "A sign-up's pages", type: :request do
       text = Nokogiri::HTML(response.body).at_css("[data-sign-up-dates]").text
       expect(text).to include("1 of 2")
       expect(text).not_to include("held back")
+    end
+
+    it "takes attendance from the dot menu on the night and after, never ahead" do
+      get manage_signups_form_path(production, form, instance_id: instance.id)
+      expect(html.css("[role=menuitem]").map { |el| el.text.squish }).not_to include("Take attendance")
+      expect(html.at_css("#sign-up-attendance")).to be_nil
+
+      first_date.update!(date_and_time: 2.hours.ago)
+      get manage_signups_form_path(production, form, instance_id: instance.id)
+      expect(html.css("[role=menuitem]").map { |el| el.text.squish }).to include("Take attendance")
+      expect(html.at_css("#sign-up-attendance [data-attendance-modal-attendance-url-value]")).to be_present
     end
 
     it "adds someone to an open spot, moves them, and cancels the spot" do

@@ -24,6 +24,12 @@ export default class extends Controller {
     move(event) { this.point("move-spot", event.params) }
     cancel(event) { this.point("cancel-spot", event.params) }
 
+    // Take attendance: the shared attendance window on this page, whose
+    // own button is hidden; the dot menu presses it.
+    attendance() {
+        document.querySelector("#sign-up-attendance [data-action~='click->attendance-modal#openModal']")?.click()
+    }
+
     point(id, { url, name }) {
         const sheet = document.getElementById(id)
         if (!sheet) return
