@@ -79,9 +79,14 @@
       </div>
 
       <% if can %>
-        <section class="min-w-0 overflow-hidden rounded-xl border border-gray-200 bg-white lg:sticky lg:top-4" data-choose>
+        <section class="min-w-0 overflow-hidden rounded-xl border border-gray-200 bg-white lg:sticky lg:top-4" data-choose data-controller="list-find">
           <div class="border-b border-gray-200 px-5 py-4">
             <h2 class="text-base font-semibold text-gray-900"><%= open_spots.positive? ? "Choose someone for spot #{first_open}" : "This session is full" %></h2>
+            <% if list.size > 1 %>
+              <%= search_field_tag :find, nil, placeholder: "Find a person", autocomplete: "off", aria: { label: "Find a person" },
+                    data: { list_find_target: "input", action: "input->list-find#filter" },
+                    class: "mt-3 block w-full rounded-lg border border-gray-300 px-3 py-2 text-[15px] focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500" %>
+            <% end %>
             <div class="mt-3 flex gap-2">
               <%= link_to "Not in a session #{@free.size}", here.call(list: nil), class: "inline-flex h-8 items-center rounded-full border px-3 text-sm font-medium #{@list == 'free' ? 'border-pink-500 bg-pink-50 text-pink-700' : 'border-gray-300 text-gray-700'}" %>
               <%= link_to "Everyone in person #{@people.size}", here.call(list: "everyone"), class: "inline-flex h-8 items-center rounded-full border px-3 text-sm font-medium #{@list == 'everyone' ? 'border-pink-500 bg-pink-50 text-pink-700' : 'border-gray-300 text-gray-700'}" %>
@@ -95,7 +100,8 @@
                 <% inside = @sittings.any? { |s| s.auditionable_id == row.person.id } %>
                 <% can_come = { "available" => "Can make it", "unavailable" => "Can’t make it" }[@can_come[row.person.id].to_s] %>
                 <%= button_to manage_audition_session_people_path(@audition, @session, person_id: row.person.id, list: @list), method: :post, disabled: inside || open_spots.zero?,
-                      class: "flex w-full items-center gap-3 px-5 py-2.5 text-left #{inside || open_spots.zero? ? 'opacity-50' : 'cursor-pointer hover:bg-gray-50'}", form_class: "block" do %>
+                      class: "flex w-full items-center gap-3 px-5 py-2.5 text-left #{inside || open_spots.zero? ? 'opacity-50' : 'cursor-pointer hover:bg-gray-50'}",
+                      form: { data: { list_find_target: "row", name: row.person.name } } do %>
                   <%= face_for(row.person, size: 9) %>
                   <span class="min-w-0 flex-1">
                     <span class="block truncate text-[15px] font-medium text-gray-900"><%= row.person.name %></span>
@@ -103,6 +109,7 @@
                   </span>
                 <% end %>
               <% end %>
+              <p class="hidden px-5 py-4 text-[15px] text-gray-600" data-list-find-target="none">Nobody by that name.</p>
             </div>
           <% end %>
           <p class="border-t border-gray-200 px-5 py-3 text-sm text-gray-600">Pressing a name puts them in the next open spot, invited and not yet sent. Pressing a name in the session opens their card.</p>
