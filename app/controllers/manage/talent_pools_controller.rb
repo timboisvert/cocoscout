@@ -208,10 +208,8 @@ module Manage
     # The list on the left. A production's own pool is listed once it has
     # people, by the production's name.
     def load_pools
-      pools = visible_pools.includes(:production).to_a
-      @counts = TalentPoolMembership.where(talent_pool_id: pools.map(&:id), member_type: "Person").group(:talent_pool_id).count
+      pools, @counts = listed_pools
       across, own = pools.partition { |pool| !pool.own? }
-      own.select! { |pool| @counts[pool.id].to_i.positive? && pool.production.type_in_house? && pool.production.archived_at.nil? }
       @for_any, chosen = across.partition(&:any_production?)
       @chosen_counts = TalentPoolProduction.where(talent_pool_id: chosen.map(&:id)).group(:talent_pool_id).count
       by_name = ->(list) { list.sort_by { |pool| pool.display_name.downcase } }

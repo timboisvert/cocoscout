@@ -3,6 +3,7 @@
 module Manage
   class CastingController < Manage::ManageController
     include CastablePeople
+    include TalentPoolAccess
 
     before_action :set_production, except: [ :org_index ]
     before_action :check_production_access, except: [ :org_index ]
@@ -21,9 +22,11 @@ module Manage
       @filter = params[:filter] == "past" ? "past" : "upcoming"
       shown = @production_filter ? @productions.where(id: @production_filter) : @productions
       @front = CastingFrontPage.new(shown, past: @filter == "past", all: params[:all].present?)
-      pools = Current.organization.talent_pools
-      @pool_count = pools.count
-      @pool_people = TalentPoolMembership.where(talent_pool: pools, member_type: "Person").distinct.count(:member_id)
+      # What Talent pools lists (TalentPoolAccess#listed_pools), never every
+      # production's own pool, empty or not (Tim, 2026-12-19: "124 pools").
+      pools, = listed_pools
+      @pool_count = pools.size
+      @pool_people = TalentPoolMembership.where(talent_pool_id: pools.map(&:id), member_type: "Person").distinct.count(:member_id)
       # A role that is really a shift, offered to the owner and managers (StaffingOffer)
       @staffing_offer = StaffingOffer.new(Current.organization).offers.first if Current.user.superadmin? || Current.organization.manageable_by?(Current.user)
     end

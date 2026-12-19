@@ -56,6 +56,16 @@ module TalentPoolAccess
          .or(pools.where(production_id: nil, id: TalentPoolProduction.where(production_id: ids).select(:talent_pool_id)))
   end
 
+  # The pools Talent pools lists, and Casting's front page counts: in use,
+  # and a production's own only when someone is in it and the production is
+  # running. Counts are people in each, by pool id.
+  def listed_pools
+    pools = visible_pools.includes(:production).to_a
+    counts = TalentPoolMembership.where(talent_pool_id: pools.map(&:id), member_type: "Person").group(:talent_pool_id).count
+    listed = pools.select { |pool| !pool.own? || (counts[pool.id].to_i.positive? && pool.production.type_in_house? && pool.production.archived_at.nil?) }
+    [ listed, counts ]
+  end
+
   def no_pool_access
     redirect_to manage_casting_talent_pools_path, alert: "Only your organization’s owner and managers can change a talent pool that several productions use."
   end

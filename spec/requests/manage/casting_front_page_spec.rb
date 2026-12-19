@@ -53,6 +53,19 @@ RSpec.describe "Casting's front page", type: :request do
       expect(doc.text).to include("Talent Pools", "Availability", "Casting Tables", "Lineups")
     end
 
+    # Tim, 2026-12-19: Casting said "124 pools, 179 people", counting every
+    # production's own pool, empty or not, and deleted ones.
+    it "counts the talent pools that Talent pools lists" do
+      other = create(:production, organization: org, name: "Empty Revue")
+      company = create(:talent_pool, :for_any, organization: org, name: "Saturday company")
+      create(:talent_pool_membership, talent_pool: company, member: ada)
+      create(:talent_pool_membership, talent_pool: production.talent_pool, member: bo)
+      expect(other.talent_pool).to be_present # its own, with nobody in it
+
+      get manage_casting_path
+      expect(Nokogiri::HTML(response.body).text.squish).to include("2 pools, 2 people")
+    end
+
     it "shows everyone cast, in the order of the roles" do
       first = create(:role, production: production, name: "Opener", position: 0, quantity: 1)
       show = date(1)
