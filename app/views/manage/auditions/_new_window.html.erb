@@ -8,6 +8,8 @@
   input = "block w-full rounded-lg border border-gray-300 px-3 py-2.5 text-[15px] text-gray-900 focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500"
   label = "mb-1.5 block text-sm font-medium text-gray-700"
   radio = "mt-1 h-4.5 w-4.5 border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500"
+  # Each choice is a card, two to a row from a tablet's width up, as drawn.
+  card = "flex cursor-pointer items-start gap-3 rounded-xl border border-gray-200 px-4 py-3 has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50"
   busy = AuditionCycle.where(production_id: productions.map(&:id), active: true).pluck(:production_id)
   choices = productions.reject { |production| busy.include?(production.id) }
 %>
@@ -22,9 +24,9 @@
     </div>
     <fieldset>
       <legend class="<%= label %>">For</legend>
-      <div class="divide-y divide-gray-200 rounded-xl border border-gray-200">
+      <div class="grid gap-2 sm:grid-cols-2">
         <% if choices.any? %>
-          <label class="flex items-start gap-3 px-4 py-3">
+          <label class="<%= card %>">
             <%= radio_button_tag "audition[for_kind]", "production", true, class: radio, id: "new-audition-for-production", data: { action: "new-audition#for" } %>
             <span class="min-w-0 flex-1">
               <span class="block text-[15px] font-medium text-gray-900">A production</span>
@@ -35,23 +37,24 @@
           </label>
         <% end %>
         <% if local_assigns[:organization] %>
-          <label class="flex cursor-pointer items-start gap-3 px-4 py-3">
+          <label class="<%= card %>">
             <%= radio_button_tag "audition[for_kind]", "organization", choices.empty?, class: radio, id: "new-audition-for-organization", data: { action: "new-audition#for" } %>
             <span><span class="block text-[15px] font-medium text-gray-900">The organization</span>
-              <span class="block text-sm text-gray-600">For <%= Current.organization.name %> as a whole: it fills talent pools, and you can cast from it into any production.</span></span>
+              <span class="block text-sm text-gray-600">Fills talent pools, and you can cast from it into any production.</span></span>
           </label>
         <% end %>
       </div>
       <% if busy.any? %>
-        <p class="mt-1.5 text-sm text-gray-600"><%= Production.where(id: busy).order(:name).pluck(:name).to_sentence %> <%= busy.size == 1 ? "already has an audition" : "already have auditions" %>. A production has one at a time.</p>
+        <% busy_names = Production.where(id: busy).order(:name).pluck(:name) %>
+        <p class="mt-1.5 text-sm text-gray-600"><%= busy_names.size > 3 ? "#{busy_names.size} productions" : busy_names.to_sentence %> <%= busy_names.size == 1 ? "already has an audition" : "already have auditions" %>, so <%= busy_names.size == 1 ? "it isn’t" : "they aren’t" %> listed. A production has one at a time.</p>
       <% end %>
       <input type="hidden" name="audition[for]" value="organization" disabled data-new-audition-target="organization">
     </fieldset>
     <fieldset>
       <legend class="<%= label %>">How people audition</legend>
-      <div class="divide-y divide-gray-200 rounded-xl border border-gray-200">
+      <div class="grid gap-2 sm:grid-cols-2">
         <% AuditionPagesHelper::HOW.each_with_index do |(value, (words, more)), index| %>
-          <label class="flex cursor-pointer items-start gap-3 px-4 py-3">
+          <label class="<%= card %>">
             <%= form.radio_button :auditions_by, value, checked: value == "in_person", class: radio, data: { action: "new-audition#how" } %>
             <span><span class="block text-[15px] font-medium text-gray-900"><%= words %></span><span class="block text-sm text-gray-600"><%= more %></span></span>
           </label>
