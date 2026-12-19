@@ -12,6 +12,7 @@
       render("shared/button", text: "Add sessions", variant: "primary", size: "medium", type: :submit, form_id: "add-sessions-form", data: { add_sessions_target: "submit" }) ]) } do %>
   <div data-controller="location-modal">
   <%= form_with url: manage_audition_sessions_path(audition), method: :post, id: "add-sessions-form", class: "space-y-4", data: { controller: "add-sessions" } do %>
+    <div class="grid gap-4 sm:grid-cols-2">
     <div>
       <label class="<%= label %>" for="add-sessions-date">Date</label>
       <%= date_field_tag :date, (last&.start_at&.to_date || Date.current + 7).iso8601, id: "add-sessions-date", class: input, required: true %>
@@ -21,6 +22,7 @@
       <%= select_tag :location_id, options_from_collection_for_select(locations, :id, :name, last&.location_id), id: "add-sessions-location", class: input, required: true,
             prompt: (locations.empty? ? "Add a location first" : nil), data: { location_modal_target: "locationSelect", action: "change->location-modal#handleLocationChange" } %>
       <a href="#" data-action="click->location-modal#openModal" class="mt-1.5 inline-block text-sm text-gray-700 underline hover:text-gray-900">Add a location</a>
+    </div>
     </div>
     <div class="grid grid-cols-2 gap-4">
       <div>
