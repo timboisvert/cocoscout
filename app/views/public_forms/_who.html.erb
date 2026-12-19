@@ -1,0 +1,27 @@
+<%#
+  Who is signing up or sending the request: their headshot (or initials),
+  name, and email, with Change (Tim's drawings P-signup, P-audition).
+  Locals:
+    person  the Person
+    label   "Signing up as" / "Requesting as"
+    change  optional: rendered in place of the Change link (a profile switcher)
+%>
+<% headshot = person.safe_headshot_variant(:thumb) %>
+<div class="bg-white border border-gray-200 rounded-2xl px-4 py-3.5 flex items-center gap-3" data-public-form-who>
+  <% if headshot %>
+    <%= image_tag headshot, alt: person.name, class: "w-10 h-10 rounded-lg object-cover flex-none" %>
+  <% else %>
+    <div class="w-10 h-10 rounded-lg bg-gray-200 flex items-center justify-center text-gray-600 font-bold text-[13px] flex-none"><%= person.initials %></div>
+  <% end %>
+  <div class="flex-1 min-w-0">
+    <div class="text-xs text-gray-600"><%= label %></div>
+    <div class="text-[15px] font-semibold text-gray-900 truncate"><%= person.name %></div>
+    <% email = person.email.presence || person.user&.email_address %>
+    <% if email.present? %><div class="text-[13px] text-gray-600 truncate"><%= email %></div><% end %>
+  </div>
+  <% if local_assigns[:change] %>
+    <%= change %>
+  <% else %>
+    <%= render "shared/button", text: "Change", variant: "secondary", size: "small", path: edit_profile_path(person), target: "_blank", classes: "min-h-9 rounded-lg" %>
+  <% end %>
+</div>

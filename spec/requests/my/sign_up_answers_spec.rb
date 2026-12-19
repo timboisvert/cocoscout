@@ -33,27 +33,39 @@ RSpec.describe "Sign-up question answers", type: :request do
     Rack::Test::UploadedFile.new(StringIO.new("ID3 fake mp3"), "audio/mpeg", original_filename: "track.mp3")
   end
 
-  it "asks the form's questions on the sign-up page, ahead of the slots" do
+  let(:performer) { create(:user, password: password) }
+
+  def sign_in_performer
+    sign_in(performer)
+  end
+
+  it "asks the form's questions on the sign-up page, after the spots" do
+    sign_in_performer
     get my_sign_up_form_path(form.short_code)
     expect(response).to have_http_status(:ok)
     body = response.body
-    expect(body).to include("What will you perform?", "What do you need?", "First time here?", "Backing track",
-                            'id="sign-up-details"', "data-required-answer")
-    expect(body.index("What will you perform?")).to be < body.index("data-sign-up-confirmation-target=\"slotList\"")
+    expect(body).to include("What will you perform?", "What do you need?", "First time here?", "Backing track", "Choose a spot")
+    expect(body.index("Choose a spot")).to be < body.index("What will you perform?")
   end
 
-  it "saves a guest's name and answers, file too, with their registration" do
+  it "sends someone signed out to sign in first" do
+    get my_sign_up_form_path(form.short_code)
+    expect(response).to redirect_to(my_sign_up_entry_path(form.short_code))
+  end
+
+  it "saves their answers, file too, with their registration" do
+    sign_in_performer
     expect {
       post my_submit_sign_up_form_path(form.short_code, instance_id: instance.id), params: {
-        slot_id: slot.id, guest_name: "Kim Possible", guest_email: "kim@example.com",
+        slot_id: slot.id,
         question: { act.id.to_s => "Juggling", needs.id.to_s => { "Mic" => "Mic", "Piano" => "" }, first_time.id.to_s => "yes" },
         file_upload: { track.id.to_s => track_file }
       }
     }.to change(SignUpRegistration, :count).by(1)
-    expect(response).to redirect_to(my_sign_up_success_path(form.short_code))
+    expect(response).to redirect_to(my_sign_up_success_path(form.short_code, instance_id: instance.id))
 
     registration = SignUpRegistration.last
-    expect(registration.guest_name).to eq("Kim Possible")
+    expect(registration.person).to eq(performer.person)
     answers = registration.answers.includes(:question).index_by(&:question)
     expect(answers[act].value).to eq("Juggling")
     expect(answers[needs].value_as_array).to eq([ "Mic" ])
@@ -64,48 +76,38 @@ RSpec.describe "Sign-up question answers", type: :request do
       .to start_with("organizations/#{org.id}/sign_up_forms/#{form.id}/registrations/#{registration.id}/answers/")
   end
 
-  it "registers nobody while a required question is blank, and says which" do
+  it "registers nobody while a required question is blank, and says which on the page" do
+    sign_in_performer
     expect {
       post my_submit_sign_up_form_path(form.short_code, instance_id: instance.id), params: {
-        slot_id: slot.id, guest_name: "Kim Possible", question: { act.id.to_s => " " }
+        slot_id: slot.id, question: { act.id.to_s => " " }
       }
     }.not_to change(SignUpRegistration, :count)
-    expect(response).to redirect_to(my_sign_up_form_path(form.short_code, instance_id: instance.id))
-    expect(flash[:alert]).to eq("Please answer: What will you perform?")
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(response.body).to include("Please answer: What will you perform?")
   end
 
   it "registers nobody when a file isn't one we take" do
+    sign_in_performer
     bad = Rack::Test::UploadedFile.new(StringIO.new("MZ"), "application/x-msdownload", original_filename: "track.exe")
     expect {
       post my_submit_sign_up_form_path(form.short_code, instance_id: instance.id), params: {
-        slot_id: slot.id, guest_name: "Kim Possible", question: { act.id.to_s => "Juggling" }, file_upload: { track.id.to_s => bad }
+        slot_id: slot.id, question: { act.id.to_s => "Juggling" }, file_upload: { track.id.to_s => bad }
       }
     }.not_to change(SignUpRegistration, :count)
-    expect(flash[:alert]).to start_with("Backing track: File must be")
-  end
-
-  it "signs a signed-in person up as themselves on a form that doesn't require signing in" do
-    person_user = create(:user, password: password)
-    sign_in(person_user)
-
-    get my_sign_up_form_path(form.short_code)
-    expect(response.body).to include("Signing up as:")
-    expect(response.body).not_to include('id="guest_name"')
-
-    post my_submit_sign_up_form_path(form.short_code, instance_id: instance.id), params: { slot_id: slot.id, question: { act.id.to_s => "Poetry" } }
-    expect(response).to redirect_to(my_sign_up_success_path(form.short_code))
-    expect(SignUpRegistration.last).to have_attributes(person: person_user.person, guest_name: nil)
+    expect(response.body).to include("Backing track: File must be")
   end
 
   it "saves answers for someone joining the queue" do
     form.update!(slot_selection_mode: "admin_assigns")
-    person_user = create(:user, password: password)
-    sign_in(person_user)
+    sign_in_performer
 
     post my_submit_sign_up_form_path(form.short_code, instance_id: instance.id), params: { question: { act.id.to_s => "Stand-up" } }
-    registration = SignUpRegistration.find_by!(person: person_user.person)
+    registration = SignUpRegistration.find_by!(person: performer.person)
     expect(registration).to be_queued
     expect(registration.answers.map(&:value)).to eq([ "Stand-up" ])
+    follow_redirect!
+    expect(response.body).to include("On the list")
   end
 
   describe "for producers" do

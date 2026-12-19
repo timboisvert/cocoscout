@@ -1,655 +1,166 @@
 <% content_for :title, @sign_up_form.name %>
-
-<%
-  # Slot locking is only for choose_slot mode when enabled in form settings
-  use_slot_locking = @instance.present? &&
-                     @sign_up_form.slot_selection_mode == "choose_slot" &&
-                     @sign_up_form.slot_hold_enabled?
-  slot_hold_seconds = @sign_up_form.slot_hold_seconds || 30
+<%#
+  Taking a spot (Tim's drawings P-signup-computer and P-signup-phone): the
+  date in one card, then one column in the order it is done: who, the spot,
+  the questions, and one big button. No window to confirm. On a phone the
+  button stays at the bottom with the spot and its hold over it.
 %>
-<div class="min-h-screen bg-gray-50 py-8"
-     data-controller="sign-up-confirmation<%= ' slot-lock' if use_slot_locking %>"
-     data-sign-up-confirmation-submit-url-value="<%= my_submit_sign_up_form_path(@code, instance_id: @instance&.id) %>"
-     data-sign-up-confirmation-change-slot-url-value="<%= my_change_sign_up_slot_path(@code) %>"
-     data-sign-up-confirmation-change-mode-value="false"
-     <% if use_slot_locking %>
-       data-slot-lock-lock-url-value="<%= my_lock_sign_up_slot_path(@code, slot_id: ':slot_id') %>"
-       data-slot-lock-unlock-url-value="<%= my_unlock_sign_up_slot_path(@code, slot_id: ':slot_id') %>"
-       data-slot-lock-beacon-unlock-url-value="<%= my_beacon_unlock_sign_up_slot_path(@code, slot_id: ':slot_id') %>"
-       data-slot-lock-locks-url-value="<%= my_sign_up_slot_locks_path(@code, instance_id: @instance&.id) %>"
-     <% end %>>
-  <div class="max-w-6xl mx-auto px-4">
+<%= render "public_forms/heading", title: @sign_up_form.name, subtitle: "Sign up for a spot" %>
 
-    <!-- Full-Width Header -->
-    <div class="mb-8 sm:mb-10">
-      <h1 class="text-3xl sm:text-4xl font-bold text-slate-900 mb-3 coustard-regular"><%= @sign_up_form.name %></h1>
-      <%# Registration Deadline - shown when closes_at is set %>
-      <% if !@show_event_picker && @instance&.closes_at.present? && @instance.closes_at > Time.current %>
-        <p class="text-sm text-slate-500"
-           data-controller="countdown"
-           data-countdown-until-value="<%= @instance.closes_at.iso8601 %>"
-           data-countdown-expired-action-value="refresh">
-          Registration closes <span class="font-medium tabular-nums" data-countdown-target="clock">--</span>
-        </p>
+<% if @show_date_picker %>
+  <div class="max-w-[560px] mx-auto px-4 sm:px-6 pt-4 pb-6 flex flex-col gap-3">
+    <%= render "shared/notice", notice: notice %>
+    <%= render "public_forms/problem", alert: flash[:alert] %>
+    <h2 class="m-0 text-base font-bold text-gray-900">Choose a date</h2>
+    <% @open_instances.each do |instance| %>
+      <% show = instance.show %>
+      <%= link_to my_sign_up_form_path(@code, instance_id: instance.id), class: "bg-white border border-gray-200 rounded-2xl px-4 py-3.5 flex items-center gap-3.5 hover:border-pink-300", data: { sign_up_date_choice: instance.id } do %>
+        <%= render "public_forms/date_box", time: show.date_and_time, size: :small %>
+        <span class="flex-1 min-w-0">
+          <span class="block text-[15px] font-semibold text-gray-900"><%= public_form_when(show.date_and_time) %></span>
+          <% if show.location %><span class="block text-sm text-gray-600 truncate"><%= public_form_place(show.location) %></span><% end %>
+        </span>
+        <% left = instance.spots_remaining %>
+        <span class="flex-none text-[13px] text-gray-600"><%= left.positive? ? (left >= 1000 ? "Open" : "#{left} open") : "Full" %></span>
       <% end %>
+    <% end %>
+  </div>
+<% else %>
+<%
+  accepting = @is_accepting_registrations
+  my_slot_ids = @my_registrations.map(&:sign_up_slot_id)
+  signing_up = accepting && @can_register_more && !@changing
+  choosing = (signing_up || @changing) && !@list_mode
+  hold_seconds = @sign_up_form.slot_hold_seconds || 30
+  form_url = @changing ? my_change_sign_up_slot_path(@code, instance_id: @instance&.id) : my_submit_sign_up_form_path(@code, instance_id: @instance&.id)
+  button_text = if @changing then "Move to this spot"
+                elsif @list_mode && (@sign_up_form.slot_generation_mode == "open_list" || @sign_up_form.slot_selection_mode == "admin_assigns") then "Add me to the list"
+                elsif @list_mode then "Sign up for the next spot"
+                else "Sign up"
+                end
+  show_words = @show ? @show.date_and_time.strftime("%A, %B %-d") : nil
+%>
+<%= form_with url: form_url, method: :post, multipart: true, local: true, id: "sign-up-form",
+      data: { turbo: false, controller: "spot-choice",
+              spot_choice_locking_value: @use_slot_locking,
+              spot_choice_lock_url_value: my_lock_sign_up_slot_path(@code, slot_id: ":slot_id"),
+              spot_choice_unlock_url_value: my_unlock_sign_up_slot_path(@code, slot_id: ":slot_id"),
+              spot_choice_beacon_url_value: my_beacon_unlock_sign_up_slot_path(@code, slot_id: ":slot_id"),
+              spot_choice_locks_url_value: my_sign_up_slot_locks_path(@code, instance_id: @instance&.id),
+              spot_choice_date_value: show_words.to_s,
+              spot_choice_verb_value: (@changing ? "Move to" : "Sign up for") } do %>
+  <% if @changing %><%= hidden_field_tag :registration_id, @changing.id %><% end %>
+
+  <% if @instance %>
+    <div class="max-w-[928px] mx-auto px-4 sm:px-6 py-4">
+      <%= render "my/sign_ups/date_card", instance: @instance, show: @show, slots: @slots %>
     </div>
+  <% end %>
 
-    <%= render partial: "shared/notice", locals: { notice: notice, alert: flash[:alert] } %>
+  <div class="max-w-[560px] mx-auto px-4 sm:px-6 pt-2 <%= signing_up || @changing ? 'pb-36 sm:pb-0' : '' %> flex flex-col gap-5">
+    <%= render "shared/notice", notice: notice %>
+    <%= render "public_forms/problem", alert: flash[:alert] %>
 
-    <%# Event Picker - shown when multiple events are open %>
-    <% if @show_event_picker && @open_instances.present? %>
-      <div class="mb-8">
-        <h2 class="text-lg font-semibold text-slate-900 mb-2">Select an Event</h2>
-        <p class="text-sm text-slate-600 mb-4">Multiple events are currently accepting sign-ups. Please select the one you'd like to register for.</p>
+    <%= render "public_forms/about", title: "About this sign-up", body: @sign_up_form.instruction_text %>
 
-        <div class="space-y-2">
-          <% @open_instances.each do |instance| %>
-            <%= render "shared/show_row",
-                show: instance.show,
-                link_path: my_sign_up_form_path(@code, instance_id: instance.id),
-                right_panel: instance.closes_at.present? && instance.closes_at > Time.current ? :countdown : nil,
-                closes_at: instance.closes_at %>
+    <%= render "public_forms/who", person: Current.user.person, label: (@my_registrations.any? ? "Signed up as" : "Signing up as") %>
+
+    <% if @my_registrations.any? && !@changing %>
+      <div class="bg-pink-50 border border-pink-300 rounded-2xl px-4 py-3.5 flex flex-wrap items-center gap-3" data-sign-up-mine>
+        <div class="flex-[1_1_220px] text-sm text-gray-900">
+          <% if @list_mode %>
+            <b>You're on the list.</b>
+          <% else %>
+            <b>You're signed up for <%= @my_registrations.map { |r| spot_name(r.sign_up_slot).sub(/\ASpot /, "spot ") }.to_sentence %>.</b>
           <% end %>
+          <% if signing_up %> You can sign up for <%= pluralize(@registrations_remaining, "more spot") %>.<% end %>
         </div>
+        <%= render "shared/button", text: "See my spot", variant: "secondary", size: "small", path: my_sign_up_success_path(@code, instance_id: @instance&.id), classes: "min-h-9 rounded-lg" %>
       </div>
     <% end %>
 
-    <% if @my_registrations.present? %>
-      <%
-        queued_regs = @my_registrations.select(&:queued?)
-        assigned_regs = @my_registrations.reject(&:queued?)
-      %>
-      <div class="mb-8 bg-pink-50 border border-pink-200 rounded-lg p-5 sm:p-6" data-sign-up-confirmation-target="changeSlotSection">
-        <div class="flex items-start gap-4">
-          <div class="flex-shrink-0 mt-0.5">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5 text-pink-600">
-              <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
-            </svg>
-          </div>
-          <div class="flex-1">
-            <% if queued_regs.any? %>
-              <h3 class="font-semibold text-pink-900 mb-2">You're in the Queue</h3>
-              <p class="text-sm text-pink-800">
-                <% queue_position = queued_regs.first.position %>
-                Your position: <span class="font-medium">#<%= queue_position %></span>
-              </p>
-              <p class="text-sm text-pink-700">The organizer will assign you to a slot.</p>
-            <% elsif @sign_up_form.slot_generation_mode == 'open_list' %>
-              <%# Open list - don't show slot numbers %>
-              <% on_waitlist = assigned_regs.any? { |r| r.status == 'waitlisted' } %>
-              <% if on_waitlist %>
-                <h3 class="font-semibold text-pink-900 mb-2">You're on the Waitlist</h3>
-                <p class="text-sm text-pink-700">You'll be notified if a spot opens up.</p>
-              <% else %>
-                <h3 class="font-semibold text-pink-900">You're on the List</h3>
-              <% end %>
-            <% elsif assigned_regs.count == 1 %>
-              <h3 class="font-semibold text-pink-900 mb-2">You're Registered</h3>
-              <p class="text-sm text-pink-800">
-                Your position: <span class="font-medium"><%= assigned_regs.first.sign_up_slot.display_name %></span>
-              </p>
-            <% else %>
-              <h3 class="font-semibold text-pink-900 mb-2">You're Registered</h3>
-              <div class="text-sm text-pink-800">
-                <p class="mb-1">Your positions:</p>
-                <ul class="list-disc list-inside space-y-1">
-                  <% assigned_regs.each do |reg| %>
-                    <li><span class="font-medium"><%= reg.sign_up_slot.display_name %></span></li>
-                  <% end %>
-                </ul>
-              </div>
-            <% end %>
-            <% if @can_register_more %>
-              <p class="text-sm text-pink-700 mt-2">
-                You can register for <%= @registrations_remaining %> more slot<%= @registrations_remaining == 1 ? '' : 's' %>.
-              </p>
-            <% end %>
-          </div>
-          <% if @sign_up_form.allow_cancel %>
-            <div class="flex-shrink-0">
-              <button
-                type="button"
-                data-action="click->sign-up-confirmation#openCancelConfirmation"
-                class="inline-flex items-center gap-1.5 px-3 py-2 text-gray-600 text-sm font-medium rounded-md border border-gray-300 bg-white hover:bg-gray-50 transition-colors cursor-pointer"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-                </svg>
-                Cancel My Registration<%= @my_registrations.count > 1 ? 's' : '' %>
-              </button>
-            </div>
-          <% end %>
-        </div>
-      </div>
-    <% end %>
-
-    <%# Only show the form content if we're not in event picker mode %>
-    <% unless @show_event_picker %>
-    <!-- Two Column Layout: Info & Form -->
-    <div class="grid lg:grid-cols-2 gap-8 lg:gap-12">
-
-      <!-- Left Column: Instruction Text, Show Info, Map -->
-      <div class="space-y-6">
-        <% if @sign_up_form.instruction_text.present? %>
-          <div class="bg-gradient-to-br from-slate-50 to-white border border-slate-200 rounded-lg p-6 sm:p-8 shadow-sm">
-            <div class="prose prose-slate max-w-none text-slate-700">
-              <%= @sign_up_form.instruction_text %>
-            </div>
-          </div>
+    <% if @slots.any? && (choosing || (!accepting && @registrations_visible) || (@my_registrations.any? && !@list_mode)) %>
+      <div class="flex flex-col gap-2.5" data-spot-list>
+        <h2 class="m-0 text-base font-bold text-gray-900">
+          <% if @changing %>Choose a new spot<% elsif choosing %>Choose a spot<% else %>Who's signed up<% end %>
+        </h2>
+        <% if choosing && @sign_up_form.registrations_per_person.to_i > 1 && @sign_up_form.registrations_per_person < 999 %>
+          <p class="m-0 -mt-1 text-[13px] text-gray-600">Each person can take up to <%= pluralize(@sign_up_form.registrations_per_person, "spot") %>, one at a time.</p>
         <% end %>
-
-        <%# Show Info - just the show_row, no wrapper box %>
-        <% if @show.present? %>
-          <%= render "shared/show_row", show: @show, show_location: true %>
-
-          <%# Location Box with Map %>
-          <% if @show.location.present? && !@show.is_online %>
-            <% loc = @show.location %>
-            <% address = [loc.address1, loc.address2, loc.city, loc.state, loc.postal_code].compact.reject(&:blank?).join(', ') %>
-            <div class="bg-white border border-slate-200 rounded-lg shadow-sm overflow-hidden">
-              <div class="p-4 space-y-4">
-                <%# Location name and address %>
-                <div>
-                  <div class="font-semibold text-gray-900"><%= loc.name %></div>
-                  <div class="text-sm text-gray-600 mt-1">
-                    <% if loc.address1.present? %>
-                      <%= loc.address1 %><br>
-                    <% end %>
-                    <% if loc.address2.present? %>
-                      <%= loc.address2 %><br>
-                    <% end %>
-                    <% if loc.city.present? || loc.state.present? || loc.postal_code.present? %>
-                      <%= loc.city %><% if loc.city.present? && loc.state.present? %>,<% end %> <%= loc.state %> <%= loc.postal_code %>
-                    <% end %>
-                  </div>
-                </div>
-
-                <%# Full-width Map %>
-                <div class="w-full h-[200px]">
-                  <iframe
-                    width="100%"
-                    height="100%"
-                    style="border:0; border-radius: 0.5rem;"
-                    loading="lazy"
-                    allowfullscreen
-                    referrerpolicy="no-referrer-when-downgrade"
-                    src="https://www.google.com/maps?q=<%= URI.encode_www_form_component(address) %>&output=embed">
-                  </iframe>
-                </div>
-
-                <%# 50/50 buttons %>
-                <div class="grid grid-cols-2 gap-2">
-                  <a href="http://maps.apple.com/?address=<%= URI.encode_www_form_component(address) %>" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-1 px-3 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-md hover:bg-gray-200 transition-colors">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z" />
-                    </svg>
-                    Open in Maps
-                  </a>
-                  <a href="https://www.google.com/maps/search/?api=1&query=<%= URI.encode_www_form_component(address) %>" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-1 px-3 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-md hover:bg-gray-200 transition-colors">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z" />
-                    </svg>
-                    Google Maps
-                  </a>
-                </div>
-              </div>
-            </div>
-            <%= render "shared/backstage_access", owner: @show.venue_access_owner %>
-          <% end %>
-        <% end %>
-      </div>
-
-      <!-- Right Column: Form -->
-      <div class="space-y-4">
-        <% if @is_accepting_registrations || @my_registrations.present? %>
-        <%# Who's signing up and their answers to the form's questions. Never
-            submitted itself: sign-up-confirmation checks it before a slot is
-            picked and copies it into the form that goes (SignUpAnswers). %>
-        <form id="sign-up-details" class="space-y-4" data-sign-up-confirmation-target="details" data-action="submit->sign-up-confirmation#holdSubmit">
-        <!-- Profile Section -->
-        <div class="bg-white border border-slate-200 rounded-lg shadow-sm">
-          <div class="p-5">
-            <% if Current.user&.person %>
-              <% profile = Current.user.person %>
-              <label class="block text-sm font-medium text-gray-700 mb-3">Signing up as:</label>
-              <div class="flex items-center gap-3 px-4 py-3 bg-white border border-gray-300 rounded-lg">
-                <% if profile.headshot&.attached? %>
-                  <%= image_tag profile.primary_headshot.picture(resize_to_fill: [48, 48]), class: "w-12 h-12 rounded object-cover flex-shrink-0" %>
-                <% else %>
-                  <div class="w-12 h-12 rounded bg-gray-200 flex items-center justify-center flex-shrink-0">
-                    <svg class="w-6 h-6 text-gray-400" fill="currentColor" viewBox="0 0 20 20">
-                      <path fill-rule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clip-rule="evenodd"></path>
-                    </svg>
-                  </div>
-                <% end %>
-                <div class="flex-1 text-left min-w-0">
-                  <div class="font-medium text-gray-900 truncate"><%= profile.name %></div>
-                  <div class="text-sm text-gray-500 truncate">@<%= profile.public_key %></div>
-                </div>
-              </div>
-              <div class="mt-0 text-left">
-                <%= link_to profile_path, target: "_blank", class: "text-xs text-pink-500 hover:text-pink-600 underline" do %>
-                  Edit Profile
-                <% end %>
-              </div>
-            <% else %>
-              <%# Guest sign-up (require_login is false) %>
-              <label class="block text-sm font-medium text-gray-700 mb-3">Your Info:</label>
-              <div class="space-y-3">
-                <div>
-                  <label for="guest_name" class="block text-sm text-gray-600 mb-1">Name <span class="text-red-500">*</span></label>
-                  <input type="text" name="guest_name" id="guest_name" required
-                         class="block w-full rounded-lg border border-gray-300 px-3 py-2 shadow-sm focus:border-pink-500 focus:ring-pink-500"
-                         placeholder="Your name">
-                </div>
-                <div>
-                  <label for="guest_email" class="block text-sm text-gray-600 mb-1">Email <span class="text-gray-400">(optional)</span></label>
-                  <input type="email" name="guest_email" id="guest_email"
-                         class="block w-full rounded-lg border border-gray-300 px-3 py-2 shadow-sm focus:border-pink-500 focus:ring-pink-500"
-                         placeholder="your@email.com">
-                </div>
-              </div>
-            <% end %>
-          </div>
-        </div>
-
-        <!-- Questions Section (only for a new sign-up; changing a slot keeps the answers given) -->
-        <% if @questions.any? && @can_register_more && @is_accepting_registrations %>
-          <div class="bg-white border border-slate-200 rounded-lg shadow-sm p-5 space-y-5">
-            <% @questions.each do |question| %>
-              <div <%= "data-required-answer" if question.required? %>>
-                <label class="flex items-center justify-between text-sm font-medium text-gray-700 mb-2">
-                  <span>
-                    <%= question.text %>
-                    <% if question.required? %>
-                      <span class="text-gray-500 text-sm font-normal">(required)</span>
-                    <% end %>
-                  </span>
-                  <% if question.question_type == "ranking" %>
-                    <span class="hidden sm:inline text-xs text-gray-400 font-normal">Drag to reorder</span>
-                  <% end %>
-                </label>
-
-                <%= render_question_input(question, {}) %>
-                <% if question.required? %>
-                  <p class="hidden mt-2 text-sm font-medium text-pink-600" data-required-note>Please answer this one.</p>
-                <% end %>
-              </div>
-            <% end %>
-          </div>
-        <% end %>
-        </form>
-
-        <!-- Slot Selection -->
-        <% if @sign_up_form.admin_assigns? %>
-          <%# Admin Assigns mode: User joins a queue, admin assigns later %>
-          <div class="bg-white border border-slate-200 rounded-lg shadow-sm">
-            <div class="p-5">
-              <%
-                # Calculate queue position (what position they'd be in)
-                current_queue_size = @instance&.queued_registrations&.count || 0
-                queue_limit = @sign_up_form.queue_limit
-                queue_full = queue_limit.present? && current_queue_size >= queue_limit
-              %>
-              <div class="text-center space-y-4">
-                <div>
-                  <p class="text-sm text-gray-600 mb-2">Join the queue and the organizer will assign you to a slot</p>
-                  <% if current_queue_size > 0 %>
-                    <p class="text-2xl font-bold text-gray-900"><%= current_queue_size %></p>
-                    <p class="text-sm text-gray-500">people in queue</p>
-                  <% end %>
-                </div>
-                <% if queue_full %>
-                  <p class="text-sm text-gray-500 py-2">Queue is full</p>
-                <% else %>
-                  <button
-                    type="button"
-                    data-action="click->sign-up-confirmation#joinQueue"
-                    class="w-full py-3 px-4 bg-pink-600 hover:bg-pink-700 text-white font-medium rounded-lg transition-colors cursor-pointer"
-                  >
-                    Join Queue
-                  </button>
-                <% end %>
-              </div>
-            </div>
-          </div>
-        <% elsif @sign_up_form.slot_selection_mode == "auto_assign" %>
-          <%# Auto-assign mode: Single button to get next available slot %>
+        <% @slots.each do |slot| %>
           <%
-            available_slot = @slots.find { |s| !s.full? && !s.is_held? }
-            # For waitlists (open_list/simple_capacity), show total spots remaining
-            # For other modes, show count of available slots
-            is_waitlist_mode = %w[simple_capacity open_list].include?(@sign_up_form.slot_generation_mode)
-            if is_waitlist_mode
-              total_spots_remaining = @slots.sum { |s| s.is_held? ? 0 : s.spots_remaining }
-            else
-              total_spots_remaining = @slots.reject { |s| s.full? || s.is_held? }.count
-            end
-            # Only show this section if user can register or if there are no spots
-            show_auto_assign_section = @can_register_more || !available_slot
+            active = slot.sign_up_registrations.reject { |r| r.status == "cancelled" }
+            names = @registrations_visible ? active.filter_map { |r| r.person&.name }.join(", ") : ""
+            mine = my_slot_ids.include?(slot.id)
+            many = slot.capacity.to_i > 1 && slot.capacity.to_i < 1000
+            taken_words = names.presence || (many ? "Full" : "Taken")
+            open_words = many ? "#{slot.spots_remaining} of #{slot.capacity} left" : "Open"
           %>
-          <% if show_auto_assign_section %>
-          <div class="bg-white border border-slate-200 rounded-lg shadow-sm">
-            <div class="p-5">
-              <% if available_slot && @can_register_more %>
-                <div class="text-center space-y-4">
-                  <% if total_spots_remaining < 1000 %>
-                    <div>
-                      <p class="text-sm text-gray-600 mb-2">You'll be assigned the next available spot</p>
-                      <p class="text-2xl font-bold text-gray-900"><%= total_spots_remaining %></p>
-                      <p class="text-sm text-gray-500">spot<%= total_spots_remaining == 1 ? '' : 's' %> remaining</p>
-                    </div>
-                  <% end %>
-                  <button
-                    type="button"
-                    data-action="click->sign-up-confirmation#selectSlot"
-                    data-slot-id="<%= available_slot.id %>"
-                    data-slot-name="Next Available Spot"
-                    data-spots-remaining="<%= total_spots_remaining %>"
-                    data-capacity="1"
-                    class="w-full py-3 px-4 bg-pink-600 hover:bg-pink-700 text-white font-medium rounded-lg transition-colors cursor-pointer"
-                  >
-                    Sign Up Now
-                  </button>
-                </div>
-              <% elsif !available_slot %>
-                <p class="text-sm text-gray-500 text-center py-4">No spots available at this time.</p>
-              <% end %>
+          <% if slot.is_held? %>
+            <div class="flex items-center gap-3 px-3.5 py-3 border border-gray-100 bg-gray-50 rounded-xl text-base text-gray-600" data-spot="held">
+              <span class="w-[18px] flex-none"></span><b class="w-16 flex-none"><%= spot_name(slot) %></b><span class="flex-1"><%= slot.held_reason.presence || "Held by the producers" %></span>
             </div>
-          </div>
+          <% elsif mine %>
+            <div class="flex items-center gap-3 px-3.5 py-3 border border-pink-300 bg-pink-50 rounded-xl text-base text-gray-900" data-spot="mine">
+              <span class="w-[18px] flex-none text-pink-700" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>
+              </span>
+              <b class="w-16 flex-none"><%= spot_name(slot) %></b><span class="flex-1 font-medium"><%= @changing ? "Your spot now" : "Your spot" %></span>
+            </div>
+          <% elsif slot.full? || !choosing %>
+            <div class="flex items-center gap-3 px-3.5 py-3 border border-gray-100 bg-gray-50 rounded-xl text-base text-gray-600" data-spot="<%= slot.full? ? 'taken' : 'open' %>">
+              <span class="w-[18px] flex-none"></span><b class="w-16 flex-none"><%= spot_name(slot) %></b><span class="flex-1 truncate"><%= slot.full? ? taken_words : (names.presence || "Open") %></span>
+            </div>
+          <% else %>
+            <label class="group flex items-center gap-3 px-3.5 py-3 border border-gray-200 bg-white rounded-xl cursor-pointer text-base text-gray-900 has-[:checked]:border-pink-500 has-[:checked]:ring-1 has-[:checked]:ring-pink-500 has-[:checked]:bg-pink-50 has-[:disabled]:cursor-not-allowed has-[:disabled]:bg-gray-50 has-[:disabled]:border-gray-100"
+                   data-spot="open" data-spot-choice-target="row" data-slot-id="<%= slot.id %>">
+              <%= radio_button_tag :slot_id, slot.id, @chosen_slot_id == slot.id.to_s, required: true, id: "slot_#{slot.id}",
+                    class: "w-[18px] h-[18px] flex-none accent-pink-500",
+                    data: { spot_choice_target: "spot", spot_name: spot_name(slot), action: "change->spot-choice#choose" } %>
+              <b class="w-16 flex-none"><%= spot_name(slot) %></b>
+              <span class="flex-1 min-w-0 truncate">
+                <span class="text-gray-600 group-has-[:checked]:hidden" data-spot-choice-target="rowWords"><%= open_words %><% if names.present? %> · <%= names %><% end %></span>
+                <span class="hidden group-has-[:checked]:inline"><%= @changing ? "Yours, if you move" : "Yours, if you sign up" %></span>
+              </span>
+            </label>
           <% end %>
-          <%# If user is already registered and can't register more, hide the whole section - the pink box above already confirms their registration %>
-        <% else %>
-          <%# Choose slot mode: Show all slots %>
-          <div class="bg-white border border-slate-200 rounded-lg shadow-sm" data-sign-up-confirmation-target="slotList">
-            <div class="p-5">
-              <label class="block text-sm font-medium text-gray-700 mb-3">
-                <% if @my_registrations.present? && @can_register_more %>
-                  Add Another Slot
-                <% elsif @my_registrations.present? && @can_edit %>
-                  Change Your Position
-                <% else %>
-                  Select a Slot
-                <% end %>
-                <% if @sign_up_form.registrations_per_person.to_i > 1 && @sign_up_form.registrations_per_person < 999 %>
-                  <span class="text-gray-500 font-normal">(up to <%= @sign_up_form.registrations_per_person %> per person)</span>
-                <% end %>
-              </label>
-              <% if @slots.any? %>
-                <%
-                  # Build a set of slot IDs the user has registered for
-                  my_slot_ids = @my_registrations.map(&:sign_up_slot_id).to_set
-                %>
-                <div class="space-y-2">
-                  <% @slots.each do |slot| %>
-                    <% my_slot = my_slot_ids.include?(slot.id) %>
-                    <% if slot.is_held? %>
-                      <div class="relative py-3 px-4 bg-gray-100 border border-gray-200 rounded-lg">
-                        <div class="flex items-center justify-center">
-                          <span class="text-sm font-medium text-gray-500"><%= slot.held_reason.presence || "Unavailable" %></span>
-                        </div>
-                      </div>
-                    <% elsif my_slot %>
-                      <%# Current user's slot - pink with white text %>
-                      <div class="py-3 px-4 bg-pink-500 border border-pink-500 rounded-lg">
-                        <div class="flex items-center justify-between">
-                          <div class="flex items-center gap-2">
-                            <span class="text-sm font-medium text-white"><%= slot.display_name %></span>
-                            <% if @registrations_visible %>
-                              <span class="text-sm text-pink-100"><%= Current.user&.person&.name %></span>
-                            <% end %>
-                          </div>
-                          <span class="text-xs text-pink-100 font-medium">Your position</span>
-                        </div>
-                      </div>
-                    <% elsif slot.full? %>
-                      <div class="py-3 px-4 bg-gray-100 border border-gray-200 rounded-lg opacity-60">
-                        <div class="flex items-center justify-between">
-                          <div class="flex items-center gap-2">
-                            <span class="text-sm text-gray-600"><%= slot.display_name %></span>
-                            <% if @registrations_visible && slot.sign_up_registrations.any? %>
-                              <% names = slot.sign_up_registrations.filter { |r| r.status != 'cancelled' }.map { |r| r.person&.name || 'Anonymous' }.join(', ') %>
-                              <% if names.present? %>
-                                <span class="text-sm text-gray-500"><%= names %></span>
-                              <% end %>
-                            <% end %>
-                          </div>
-                          <% if slot.capacity > 1 %>
-                            <span class="text-xs text-gray-500">Full</span>
-                          <% end %>
-                        </div>
-                      </div>
-                    <% elsif @my_registrations.present? && !@can_register_more && !@can_edit %>
-                      <%# User has reached limit and can't edit - show slot as non-clickable %>
-                      <div class="py-3 px-4 bg-white border border-gray-200 rounded-lg opacity-60">
-                        <div class="flex items-center gap-2">
-                          <span class="text-sm text-gray-600"><%= slot.display_name %></span>
-                          <% if @registrations_visible && slot.sign_up_registrations.any? %>
-                            <% names = slot.sign_up_registrations.filter { |r| r.status != 'cancelled' }.map { |r| r.person&.name || 'Anonymous' }.join(', ') %>
-                            <% if names.present? %>
-                              <span class="text-sm text-gray-500"><%= names %></span>
-                            <% end %>
-                          <% end %>
-                        </div>
-                      </div>
-                    <% else %>
-                      <%# Available slot - clickable for new registration or editing %>
-                      <%
-                        # Determine if this is an edit action (changing slot) vs new registration
-                        is_change_slot = @my_registrations.present? && !@can_register_more && @can_edit
-                        base_action = is_change_slot ? "click->sign-up-confirmation#changeSlot" : "click->sign-up-confirmation#selectSlot"
-                        # Add slot-lock action for choose_slot mode
-                        action = use_slot_locking ? "click->slot-lock#selectSlot #{base_action}" : base_action
-                      %>
-                      <button
-                        type="button"
-                        data-action="<%= action %>"
-                        data-slot-id="<%= slot.id %>"
-                        data-slot-name="<%= slot.display_name %>"
-                        data-spots-remaining="<%= slot.spots_remaining %>"
-                        data-capacity="<%= slot.capacity %>"
-                        data-slot-lock-target="<%= 'slot' if use_slot_locking %>"
-                        class="w-full flex items-center justify-between py-3 px-4 bg-white border border-gray-200 rounded-lg cursor-pointer hover:border-pink-300 hover:bg-pink-50 transition-colors text-left group"
-                      >
-                        <div class="flex-1 flex items-center gap-2">
-                          <span class="text-sm font-medium text-gray-900 group-hover:text-pink-700"><%= slot.display_name %></span>
-                          <% if @registrations_visible && slot.sign_up_registrations.any? %>
-                            <% names = slot.sign_up_registrations.filter { |r| r.status != 'cancelled' }.map { |r| r.person.name rescue 'Anonymous' }.join(', ') %>
-                            <% if names.present? %>
-                              <span class="text-sm text-gray-500"><%= names %></span>
-                            <% end %>
-                          <% end %>
-                        </div>
-                        <% if slot.capacity > 1 && slot.capacity < 1000 %>
-                          <span class="text-xs text-pink-600 font-medium flex-shrink-0 ml-4"><%= slot.spots_remaining %> spot<%= slot.spots_remaining == 1 ? '' : 's' %> left</span>
-                        <% else %>
-                          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4 text-gray-400 group-hover:text-pink-500 flex-shrink-0 ml-4">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
-                          </svg>
-                        <% end %>
-                      </button>
-                    <% end %>
-                  <% end %>
-                </div>
-              <% else %>
-                <p class="text-sm text-gray-500 text-center py-4">No slots available at this time.</p>
-              <% end %>
-            </div>
-          </div>
         <% end %>
-
+      </div>
+    <% elsif signing_up && @list_mode %>
+      <div class="bg-white border border-gray-200 rounded-2xl px-4 py-3.5 text-sm text-gray-900" data-spot-list="next">
+        <% if @sign_up_form.slot_selection_mode == "admin_assigns" || @slots.any? { |s| !s.is_held? && !s.full? } %>
+          <% if @sign_up_form.slot_selection_mode == "admin_assigns" %>
+            <b>The producers choose each spot.</b> <span class="text-gray-600">Sign up and you'll be notified of yours.</span>
+          <% elsif @sign_up_form.slot_generation_mode == "open_list" %>
+            <b>This sign-up is a list.</b> <span class="text-gray-600">Sign up and you're added in the order you came.</span>
+          <% else %>
+            <b>You'll get the next open spot.</b> <span class="text-gray-600">Sign up and the next spot in order is yours.</span>
+          <% end %>
         <% else %>
-        <%# Show Line-Up when registration is closed but registrations are still visible %>
-        <% if @registrations_visible && @slots.any? %>
-          <div class="bg-white border border-slate-200 rounded-lg shadow-sm p-5">
-            <div class="flex items-center gap-3 mb-4">
-              <div class="flex-shrink-0">
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5 text-gray-500">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 6.75h12M8.25 12h12m-12 5.25h12M3.75 6.75h.007v.008H3.75V6.75Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0ZM3.75 12h.007v.008H3.75V12Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm-.375 5.25h.007v.008H3.75v-.008Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" />
-                </svg>
-              </div>
-              <div>
-                <h3 class="font-semibold text-gray-900">Line-Up</h3>
-                <p class="text-sm text-gray-500">Registration is closed · Showing who's signed up</p>
-              </div>
-            </div>
-            <div class="space-y-1">
-              <% @slots.each do |slot| %>
-                <% if slot.is_held? %>
-                  <div class="py-2 px-3 bg-gray-100 border border-gray-200 rounded-lg">
-                    <span class="text-sm text-gray-500"><%= slot.held_reason.presence || "Unavailable" %></span>
-                  </div>
-                <% else %>
-                  <% registrations = slot.sign_up_registrations.select { |r| r.status != 'cancelled' } %>
-                  <div class="py-2 px-3 bg-gray-50 border border-gray-200 rounded-lg flex items-center justify-between">
-                    <div class="flex items-center gap-2">
-                      <span class="text-sm font-medium text-gray-700"><%= slot.display_name %></span>
-                      <% if registrations.any? %>
-                        <span class="text-sm text-gray-600"><%= registrations.map { |r| r.person&.name || 'Anonymous' }.join(', ') %></span>
-                      <% else %>
-                        <span class="text-sm text-gray-400 italic">Open</span>
-                      <% end %>
-                    </div>
-                  </div>
-                <% end %>
-              <% end %>
-            </div>
-          </div>
+          <b>Every spot is taken.</b>
         <% end %>
-        <% end %> <%# end if @is_accepting_registrations || @my_registrations.present? %>
       </div>
-    </div>
-    <% end %> <%# end unless @show_event_picker %>
-  </div>
+    <% elsif accepting && @slots.empty? %>
+      <p class="m-0 text-sm text-gray-600">There are no spots to take yet.</p>
+    <% end %>
 
-  <!-- Confirmation Modal -->
-  <div data-sign-up-confirmation-target="modal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4" data-action="click->sign-up-confirmation#close keydown.esc@window->sign-up-confirmation#close">
-    <div class="relative bg-white rounded-xl shadow-2xl max-w-md w-full overflow-hidden" data-action="click->sign-up-confirmation#stopPropagation">
-      <!-- Modal Header -->
-      <div class="bg-pink-600 px-6 py-4">
-        <div class="flex items-center justify-between">
-          <h2 class="text-xl font-semibold text-white" data-sign-up-confirmation-target="modalTitle">Confirm Sign-Up</h2>
-          <button type="button" data-action="click->sign-up-confirmation#close" class="text-white/80 hover:text-white cursor-pointer">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-6 h-6">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
-      </div>
-      <% if use_slot_locking %>
-        <!-- Slot Hold Timer -->
-        <div class="hidden bg-pink-50 border-b border-pink-100 px-6 py-2" data-slot-lock-target="countdown">
-          <div class="flex items-center justify-center gap-2 text-sm text-pink-700">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
-            </svg>
-            <span>Slot held for <strong class="tabular-nums" data-slot-lock-target="countdownTime">60s</strong></span>
-          </div>
-        </div>
+    <% if signing_up %>
+      <% @questions.each do |question| %>
+        <%= render "public_forms/question", question: question, answer_value: @answers[question.id.to_s],
+              missing: Array(@missing_questions).include?(question) %>
       <% end %>
 
-      <!-- Modal Body -->
-      <div class="p-6 space-y-5">
-        <!-- Show Info -->
-        <% if @show.present? %>
-          <div class="bg-slate-50 rounded-lg p-4">
-            <div class="flex items-center gap-4">
-              <%# Date Box %>
-              <div class="flex-shrink-0 w-14 flex items-center gap-1.5">
-                <span class="text-xl leading-none font-bold text-gray-900"><%= @show.date_and_time.strftime("%-d") %></span>
-                <span class="text-[10px] leading-tight uppercase">
-                  <span class="block font-semibold text-pink-600"><%= @show.date_and_time.strftime("%b") %></span>
-                  <span class="block text-gray-500"><%= @show.date_and_time.strftime("%a") %></span>
-                </span>
-              </div>
-              <%# Show Details %>
-              <div class="flex-1 min-w-0">
-                <p class="font-medium text-gray-900"><%= @show.display_name %></p>
-                <p class="text-sm text-gray-500"><%= @show.time_range_display %></p>
-                <% if @show.location.present? %>
-                  <p class="text-sm text-gray-500"><%= @show.location.name %></p>
-                <% end %>
-              </div>
-            </div>
-          </div>
-        <% end %>
+      <%= render "public_forms/access_need", need: @access_need, label: "I have an access need for this production" %>
+    <% end %>
 
-        <!-- Selected Slot (hidden for waitlist modes) -->
-        <% unless %w[simple_capacity open_list].include?(@sign_up_form.slot_generation_mode) %>
-          <div class="border border-gray-200 rounded-lg p-4">
-            <div class="flex items-center gap-3">
-              <div class="flex-shrink-0 w-10 h-10 bg-pink-100 rounded-full flex items-center justify-center">
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5 text-pink-600">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
-                </svg>
-              </div>
-              <div class="flex-1 min-w-0">
-                <p class="text-xs text-gray-500 uppercase tracking-wide mb-0">Your Position</p>
-                <p class="font-semibold text-gray-900" data-sign-up-confirmation-target="slotName"></p>
-                <p class="text-sm text-gray-500 hidden" data-sign-up-confirmation-target="slotInfo"></p>
-              </div>
-            </div>
-          </div>
-        <% end %>
-
-        <!-- Profile Info (if logged in) -->
-        <% if Current.user&.person %>
-          <% profile = Current.user.person %>
-          <div class="border border-gray-200 rounded-lg p-4">
-            <div class="flex items-center gap-3">
-              <% if profile.headshot&.attached? %>
-                <%= image_tag profile.primary_headshot.picture(resize_to_fill: [40, 40]), class: "w-10 h-10 rounded object-cover flex-shrink-0" %>
-              <% else %>
-                <div class="w-10 h-10 rounded bg-gray-200 flex items-center justify-center flex-shrink-0">
-                  <svg class="w-5 h-5 text-gray-400" fill="currentColor" viewBox="0 0 20 20">
-                    <path fill-rule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clip-rule="evenodd"></path>
-                  </svg>
-                </div>
-              <% end %>
-              <div class="flex-1 min-w-0">
-                <p class="text-xs text-gray-500 uppercase tracking-wide mb-0">Signing up as</p>
-                <p class="font-medium text-gray-900 truncate"><%= profile.name %></p>
-                <p class="text-sm text-gray-500 truncate">@<%= profile.public_key %></p>
-              </div>
-            </div>
-          </div>
-        <% end %>
-      </div>
-
-      <!-- Modal Footer -->
-      <div class="px-6 py-4 bg-gray-50 border-t border-gray-200" data-slot-lock-target="modalFooter">
-        <%# JS may rewrite this form's action (change-slot); pass the session CSRF token — the per-form token is minted for the submit path and gets rejected elsewhere. %>
-        <%= form_with url: my_submit_sign_up_form_path(@code, instance_id: @instance&.id), method: :post, local: true, multipart: true, authenticity_token: form_authenticity_token, class: "flex gap-3 justify-end", data: { "sign-up-confirmation-target": "modalForm" } do |form| %>
-          <input type="hidden" name="slot_id" value="" data-sign-up-confirmation-target="hiddenSlotId">
-          <%= render "shared/button", text: "Cancel", type: :button, variant: "secondary", size: "large", data: { action: "click->sign-up-confirmation#close" } %>
-          <%= render "shared/button", text: "Confirm Sign-Up", variant: "primary", size: "large", id: "confirm-signup-button", data: { "sign-up-confirmation-target": "confirmButton", action: "click->sign-up-confirmation#confirm" } %>
-        <% end %>
-      </div>
-
-      <% if use_slot_locking %>
-        <!-- Expired Overlay -->
-        <div class="hidden absolute inset-0 bg-white rounded-xl flex flex-col" data-slot-lock-target="expiredOverlay">
-          <div class="bg-amber-500 px-6 py-4">
-            <h2 class="text-xl font-semibold text-white">Time Expired</h2>
-          </div>
-          <div class="flex-1 flex flex-col items-center justify-center p-8 text-center">
-            <div class="w-16 h-16 bg-amber-100 rounded-full flex items-center justify-center mb-4">
-              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-8 h-8 text-amber-600">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
-              </svg>
-            </div>
-            <h3 class="text-lg font-semibold text-gray-900 mb-2">Your hold has expired</h3>
-            <p class="text-gray-600 mb-6">The slot was held for <%= slot_hold_seconds %> seconds. Please select a slot again to continue.</p>
-            <button type="button"
-                    class="inline-flex items-center gap-2 px-5 py-2.5 bg-pink-600 text-white font-medium rounded-lg hover:bg-pink-700 transition-colors cursor-pointer"
-                    data-action="click->slot-lock#closeExpiredModal">
-              Select a Slot
-            </button>
-          </div>
-        </div>
+    <% if signing_up || @changing %>
+      <% can_take = @list_mode ? @slots.any? { |s| !s.is_held? && !s.full? } : true %>
+      <%= render "public_forms/submit_bar", text: button_text, disabled: !can_take,
+            data: { spot_choice_target: "button" }, note_data: { spot_choice_target: "note" } %>
+      <% if @changing %>
+        <%= link_to "Keep my spot", my_sign_up_success_path(@code, instance_id: @instance&.id), class: "-mt-2 text-center text-sm text-gray-600 hover:text-gray-900" %>
       <% end %>
-    </div>
+    <% end %>
   </div>
-</div>
+<% end %>
+<% end %>

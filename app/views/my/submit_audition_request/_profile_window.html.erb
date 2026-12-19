@@ -1,0 +1,76 @@
+<%#
+  The window for adding what the audition needs from a profile: a headshot,
+  and a résumé (PDF, JPG, or PNG). Pink header like every window; uploads
+  save straight to the profile (audition-request-form), and Done reloads the
+  form with them.
+%>
+<% person = @requestable %>
+<div class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
+     data-audition-request-form-target="profileSetupModal"
+     data-action="click->audition-request-form#closeProfileSetup keydown.esc@window->audition-request-form#closeProfileSetup">
+  <div class="bg-white rounded-xl shadow-xl max-w-xl w-full max-h-[90vh] overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="profile-window-title"
+       data-action="click->audition-request-form#stopPropagation">
+    <div class="sticky top-0 bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4 flex items-center justify-between">
+      <h2 id="profile-window-title" class="text-lg font-semibold text-white">Add to your profile</h2>
+      <button type="button" data-action="click->audition-request-form#closeProfileSetup" class="text-white/90 hover:text-white cursor-pointer" aria-label="Close">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+
+    <%= form_with(model: person, url: update_profile_path(person), method: :patch, scope: :person,
+          data: { turbo: false, audition_request_form_target: "profileForm", action: "submit->audition-request-form#submitProfileForm" }, class: "p-6 flex flex-col gap-5") do |person_form| %>
+      <p class="m-0 text-sm text-gray-600">These go on <%= person.name %>'s public profile, and producers see them with the audition request.</p>
+      <div class="grid grid-cols-2 gap-4">
+        <div>
+          <div class="text-sm font-semibold text-gray-900 mb-2">Headshot</div>
+          <div data-audition-request-form-target="headshotContainer">
+            <% headshot = person.primary_headshot %>
+            <% if headshot&.image&.attached? %>
+              <div class="relative" data-audition-request-form-target="headshotPreview">
+                <%= image_tag headshot.picture(resize_to_fill: [ 300, 400 ]), alt: person.name, class: "w-full aspect-[3/4] rounded-lg object-cover border border-gray-200" %>
+                <%= render "shared/button", text: "Remove", variant: "secondary", size: "small", type: :button, classes: "absolute bottom-2 right-2",
+                      data: { action: "click->audition-request-form#removeHeadshot", headshot_id: headshot.id } %>
+              </div>
+            <% else %>
+              <label class="block cursor-pointer">
+                <input type="file" accept="image/jpeg,image/jpg,image/png" class="hidden" id="headshot-upload" data-action="change->audition-request-form#uploadHeadshot">
+                <span class="w-full aspect-[3/4] border-2 border-dashed border-gray-300 rounded-lg hover:border-pink-400 bg-gray-50 hover:bg-pink-50 flex flex-col items-center justify-center text-center px-2">
+                  <span class="text-sm font-medium text-gray-700">Choose a headshot</span>
+                  <span class="text-xs text-gray-500 mt-1">JPG or PNG</span>
+                </span>
+              </label>
+            <% end %>
+          </div>
+        </div>
+        <div>
+          <div class="text-sm font-semibold text-gray-900 mb-2">Résumé<% unless @audition_cycle.resume_required? %> <span class="font-normal text-gray-500">(optional)</span><% end %></div>
+          <div data-audition-request-form-target="resumeContainer">
+            <% resume = person.profile_resumes.detect { |r| r.file.attached? } %>
+            <% if resume %>
+              <div class="relative" data-audition-request-form-target="resumePreview">
+                <div class="w-full aspect-[3/4] rounded-lg border border-gray-200 bg-gray-50 flex flex-col items-center justify-center p-4 text-center">
+                  <span class="text-sm font-medium text-gray-900">Résumé</span>
+                  <span class="text-xs text-gray-500 mt-1 break-all"><%= resume.file.filename %></span>
+                </div>
+                <%= render "shared/button", text: "Remove", variant: "secondary", size: "small", type: :button, classes: "absolute bottom-2 right-2",
+                      data: { action: "click->audition-request-form#removeResume", resume_id: resume.id } %>
+              </div>
+            <% else %>
+              <label class="block cursor-pointer">
+                <input type="file" accept=".pdf,.jpg,.jpeg,.png" class="hidden" id="resume-upload" data-action="change->audition-request-form#uploadResume">
+                <span class="w-full aspect-[3/4] border-2 border-dashed border-gray-300 rounded-lg hover:border-pink-400 bg-gray-50 hover:bg-pink-50 flex flex-col items-center justify-center text-center p-4">
+                  <span class="text-sm font-medium text-gray-700">Choose a résumé</span>
+                  <span class="text-xs text-gray-500 mt-1">PDF, JPG, or PNG</span>
+                </span>
+              </label>
+            <% end %>
+          </div>
+        </div>
+      </div>
+      <div class="flex gap-3 justify-end">
+        <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->audition-request-form#closeProfileSetup" } %>
+        <%= render "shared/button", text: "Done", variant: "primary", size: "medium", type: :button, data: { action: "click->audition-request-form#done" } %>
+      </div>
+    <% end %>
+  </div>
+</div>

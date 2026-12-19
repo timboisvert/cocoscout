@@ -99,6 +99,19 @@ RSpec.describe "My::Tasks", type: :request do
       expect(registration.reload.status).to eq("confirmed")
       expect(registration.cancelled_at).to be_nil
     end
+
+    it "sends them to the sign-up page when the sign-up has a required question, and signs nobody up" do
+      form.update!(short_code: "TASKQ1")
+      create(:question, questionable: form, text: "What will you perform?", question_type: "text", required: true, position: 1)
+
+      expect {
+        post my_task_sign_up_path(show_id: show.id), params: { person_id: person.id }
+      }.not_to change(SignUpRegistration, :count)
+      expect(response).to redirect_to(my_sign_up_form_path("TASKQ1", instance_id: instance.id))
+
+      post my_task_sign_up_path(show_id: show.id), params: { person_id: person.id }, as: :json
+      expect(response.parsed_body["form_url"]).to eq(my_sign_up_form_path("TASKQ1", instance_id: instance.id))
+    end
   end
 
   describe "POST /my/tasks/decline/:show_id" do

@@ -1,66 +1,32 @@
 <% content_for :title, "My Auditions" %>
-
+<%#
+  My Auditions (Tim's drawing P-my-auditions-phone): one list of what's
+  coming up and what happened lately, each row with where it stands and one
+  dot menu. No maps on this page.
+%>
 <div class="w-full">
-
   <%= render partial: "shared/notice", locals: { notice: notice } %>
 
   <%= render "shared/module_header", title: "My Auditions",
         actions: [ { icon: "clipboard-list", text: "Find an audition", path: my_auditions_directory_path, variant: "secondary" },
                    { icon: "calendar", text: "Sync my calendar", path: my_calendar_sync_path, variant: "secondary" } ] %>
 
-  <%# ========================================= %>
-  <%# Section 1: Scheduled Auditions %>
-  <%# ========================================= %>
-  <%
-    auditions_view_filters = [
-      { text: "Upcoming", path: my_auditions_path(auditions_filter: 'upcoming'), active: @auditions_filter == 'upcoming' },
-      { text: "Past", path: my_auditions_path(auditions_filter: 'past'), active: @auditions_filter == 'past' }
-    ]
-  %>
-  <div class="mb-8">
-    <div class="mb-4">
-      <%= render "shared/filters/filter_bar",
-          toggle_label: "Filters",
-          filter_groups: [
-            {
-              label: "Show",
-              filters: auditions_view_filters
-            }
-          ]
-      %>
-    </div>
-
-    <% if @auditions.any? %>
-      <div class="grid grid-cols-1 gap-1">
-        <% @auditions.each do |audition| %>
-          <% if audition.audition_session.start_at < Time.current %>
-            <%= render partial: "audition_past", locals: { audition: audition } %>
-          <% else %>
-            <%= render partial: "audition_upcoming", locals: { audition: audition } %>
-          <% end %>
+  <div class="flex flex-col gap-2.5 mb-8" data-my-auditions>
+    <h2 class="m-0 text-base font-bold text-gray-900"><%= @earlier ? "Earlier" : "Coming up and recent" %></h2>
+    <% if @rows.any? %>
+      <div class="bg-white border border-gray-200 rounded-2xl">
+        <% @rows.each do |row| %>
+          <%= render "my/auditions/row", row: row, several_profiles: @people.many? %>
         <% end %>
       </div>
     <% else %>
-      <%= render "shared/empty_state", icon: "calendar", title: "No #{@auditions_filter == 'past' ? 'past' : 'upcoming'} auditions",
-            body: (@auditions_filter == 'upcoming' ? "You don't have any auditions scheduled yet." : "No past auditions found.") %>
+      <%= render "shared/empty_state", icon: "calendar", title: (@earlier ? "Nothing earlier" : "No auditions yet"),
+            body: (@earlier ? "Auditions and audition requests from before the last month show here." : "When you send an audition request or are invited to audition, it shows here.") %>
+    <% end %>
+    <% if @earlier %>
+      <%= link_to "Back to coming up and recent", my_auditions_path, class: "text-sm text-gray-600 hover:text-gray-900 w-fit" %>
+    <% else %>
+      <%= link_to "See earlier auditions", my_auditions_path(auditions_filter: "past"), class: "text-sm text-gray-600 hover:text-gray-900 w-fit" %>
     <% end %>
   </div>
-
-  <%# ========================================= %>
-  <%# Section 2: Audition Requests & Video Auditions %>
-  <%# ========================================= %>
-  <% if @audition_requests.any? %>
-    <div class="bg-white border border-gray-200 rounded-lg overflow-hidden mb-6">
-      <%= render "shared/section_heading", padding: "px-4 py-3", title: "Audition Requests" %>
-      <div class="p-4">
-        <p class="text-sm text-gray-600 mb-4">These are open audition requests you've submitted. You'll be notified when audition times are scheduled.</p>
-
-        <div class="space-y-1">
-          <% @audition_requests.each do |audition_request| %>
-            <%= render partial: "audition_request", locals: { audition_request: audition_request } %>
-          <% end %>
-        </div>
-      </div>
-    </div>
-  <% end %>
 </div>

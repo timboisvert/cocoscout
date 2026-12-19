@@ -1,17 +1,15 @@
-<% content_for :title, "Audition - #{@production.name}" %>
+<% content_for :title, audition_title(@cycle) %>
 
 <%= render partial: "shared/top_menu", locals: {
-  breadcrumbs: [
-    ["My Auditions", my_auditions_path]
-  ],
-  text: "#{@production.name} Audition",
+  breadcrumbs: [ [ "My Auditions", my_auditions_path ] ],
+  text: audition_title(@cycle),
   links: []
 } %>
 
 <%= render partial: "shared/notice", locals: { notice: notice } %>
 
-<div class="mt-6">
-  <%= render partial: "my/auditions/audition_upcoming", locals: { audition: @audition, show_change_buttons: true } %>
+<div class="mt-6 bg-white border border-gray-200 rounded-2xl">
+  <%= render "my/auditions/row", row: @row, several_profiles: @people.many? %>
 </div>
 
 <%# An audition has a location, no room: its answers for performers (accessibility plan §3). %>

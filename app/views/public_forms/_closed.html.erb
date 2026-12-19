@@ -1,0 +1,22 @@
+<%#
+  The one page for a sign-up or an audition that isn't open (Tim's drawing
+  P-not-open-phone): what it is, one card saying when it opens or that it
+  has closed, and a way on.
+
+  Locals: title, subtitle, headline, body (optional), action (optional block html), more_path (optional)
+%>
+<%= render "public_forms/heading", title: title, subtitle: subtitle %>
+<div class="max-w-[560px] mx-auto px-4 sm:px-6 py-2 flex flex-col gap-4" data-public-form-closed>
+  <div class="bg-white border border-gray-200 rounded-2xl px-5 py-[22px] text-center flex flex-col gap-1.5 items-center">
+    <div class="text-[17px] font-bold text-gray-900"><%= headline %></div>
+    <% if local_assigns[:body].present? %>
+      <div class="text-sm leading-[21px] text-gray-600"><%= body %></div>
+    <% end %>
+    <% if local_assigns[:action].present? %>
+      <div class="mt-2"><%= action %></div>
+    <% end %>
+  </div>
+  <% if local_assigns[:more_path].present? %>
+    <%= link_to local_assigns[:more_text] || "More from #{@public_form_organization.name}", more_path, class: "text-center text-sm text-pink-700 hover:text-pink-800" %>
+  <% end %>
+</div>

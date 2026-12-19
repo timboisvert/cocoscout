@@ -1,139 +1,41 @@
-<% content_for :title, @audition_cycle.signup_mode_open? ? "You've Got an Audition" : "Audition Request Submitted" %>
-
-<div class="min-h-screen bg-gray-50 py-12">
-  <div class="max-w-2xl mx-auto px-4">
-    <!-- Success Header -->
-    <div class="mb-8">
-      <div class="flex items-center gap-4 mb-3">
-        <div class="flex-shrink-0 flex items-center justify-center h-12 w-12 rounded-full bg-pink-100">
-          <svg class="h-6 w-6 text-pink-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/>
-          </svg>
-        </div>
-        <h1 class="text-2xl font-bold text-gray-900 coustard-regular">You're All Set!</h1>
-      </div>
-      <% if @audition_cycle.success_text.present? %>
-        <div class="text-gray-600"><%= @audition_cycle.success_text %></div>
-      <% elsif @audition_cycle.signup_mode_open? %>
-        <p class="text-gray-600">You've got an audition — your slot is booked.</p>
+<% content_for :title, audition_title(@audition_cycle) %>
+<%
+  cycle = @audition_cycle
+  booking = @current_booking
+  session_booked = booking&.audition_session
+  title = session_booked ? "Your audition is booked" : "Your audition request is in"
+  default_lede =
+    if session_booked
+      "See you there."
+    elsif @audition_request.in_person? && !cycle.auditions_by_self_booked?
+      "The #{cycle.owner_name} team will look at it and invite you to a session if it's a fit. You'll see it on My Auditions."
+    else
+      "The #{cycle.owner_name} team will look at it, and you'll see what's decided on My Auditions."
+    end
+%>
+<%= render layout: "public_forms/done", locals: { title: title, lede: (cycle.success_text.presence || default_lede), person: @requestable } do %>
+  <div class="flex justify-between gap-3">
+    <div class="min-w-0">
+      <div class="text-[15px] font-semibold text-gray-900"><%= audition_title(cycle) %></div>
+      <% if session_booked %>
+        <div class="text-sm text-gray-600"><%= audition_session_when(session_booked) %></div>
+        <% if session_booked.location %><div class="text-sm text-gray-600"><%= public_form_place(session_booked.location) %></div><% end %>
       <% else %>
-        <p class="text-gray-600">Your audition request has been received.</p>
+        <div class="text-sm text-gray-600"><%= @audition_request.auditioning_by_video? || cycle.auditions_by_video? ? "Video audition request" : "Audition request" %></div>
       <% end %>
     </div>
-
-    <!-- Production Details Card -->
-    <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
-      <div class="mb-5">
-        <p class="text-xs font-medium text-pink-500 uppercase tracking-wide mb-1">Production</p>
-        <p class="text-lg font-semibold text-gray-900"><%= @production.name %></p>
-        <p class="text-gray-600 mt-1">
-          <% if @audition_cycle.signup_mode_open? %>
-            Open sign-up · your slot is booked
-          <% elsif @audition_cycle.hybrid_auditions? %>
-            Audition sign-up
-          <% elsif @audition_cycle.video_only? %>
-            Video audition submission
-          <% else %>
-            In-person audition
-          <% end %>
-        </p>
-      </div>
-
-      <% if @audition_cycle.signup_mode_open? && @current_booking&.audition_session %>
-        <%# Open sign-up: show the confirmed slot and let them change it if allowed. %>
-        <% slot = @current_booking.audition_session %>
-        <div class="bg-gray-50 rounded-lg p-4 border border-gray-100">
-          <p class="text-xs font-medium text-gray-500 uppercase tracking-wide mb-3">Your audition slot</p>
-          <div class="flex items-center gap-3">
-            <div class="flex-shrink-0 w-12 flex items-center gap-1">
-              <span class="text-lg leading-none font-bold text-gray-900"><%= slot.start_at.strftime("%-d") %></span>
-              <span class="text-[9px] leading-tight font-semibold text-pink-600 uppercase"><%= slot.start_at.strftime("%b") %></span>
-            </div>
-            <div class="min-w-0">
-              <div class="text-sm font-medium text-gray-900"><%= slot.start_at.strftime("%A · %l:%M %p").gsub("  ", " ") %></div>
-              <% if slot.location.present? %>
-                <div class="text-xs text-gray-500 truncate"><%= slot.location.name %></div>
-              <% end %>
-            </div>
-          </div>
-          <% if @audition_cycle.allow_slot_changes %>
-            <div class="mt-4">
-              <%= link_to my_submit_audition_request_form_path(token: @audition_cycle.token) do %>
-                <%= render "shared/button", text: "Change my slot", variant: "secondary", size: "small", icon: "pencil" %>
-              <% end %>
-            </div>
-          <% else %>
-            <p class="text-xs text-gray-500 mt-3">This slot is final. Contact the organizer if you need to change it.</p>
-          <% end %>
-        </div>
-      <% else %>
-        <!-- What's Next -->
-        <div class="bg-gray-50 rounded-lg p-4 border border-gray-100">
-          <p class="text-xs font-medium text-gray-500 uppercase tracking-wide mb-3">What happens next?</p>
-          <ul class="space-y-2">
-            <li class="flex items-start gap-2">
-              <svg class="w-4 h-4 text-pink-500 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-              </svg>
-              <span class="text-sm text-gray-600">You'll receive updates about your audition via email</span>
-            </li>
-            <li class="flex items-start gap-2">
-              <svg class="w-4 h-4 text-pink-500 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-              </svg>
-              <span class="text-sm text-gray-600">View your audition status anytime in your dashboard</span>
-            </li>
-          </ul>
-        </div>
-      <% end %>
-    </div>
-
-    <!-- Profile CTA -->
-    <%= link_to edit_profile_path(Current.user.person), class: "block mt-6 group" do %>
-      <div class="bg-white rounded-xl border border-gray-200 p-5 hover:border-pink-300 hover:shadow-sm transition-all">
-        <div class="flex items-center gap-4">
-          <div class="flex-shrink-0 h-10 w-10 rounded-full bg-pink-100 flex items-center justify-center group-hover:bg-pink-200 transition-colors">
-            <svg class="h-5 w-5 text-pink-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
-            </svg>
-          </div>
-          <div class="flex-1">
-            <p class="font-medium text-gray-900 group-hover:text-pink-600 transition-colors">While you're here, polish your profile</p>
-            <p class="text-gray-500 text-sm mt-0.5">Fresh headshots and an updated bio help you stand out</p>
-          </div>
-          <svg class="h-5 w-5 text-gray-300 group-hover:text-pink-400 group-hover:translate-x-1 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
-          </svg>
-        </div>
-      </div>
-    <% end %>
-
-    <!-- Dashboard CTA -->
-    <%= link_to my_dashboard_path, class: "block mt-4 group" do %>
-      <div class="bg-white rounded-xl border border-gray-200 p-5 hover:border-pink-300 hover:shadow-sm transition-all">
-        <div class="flex items-center gap-4">
-          <div class="flex-shrink-0 h-10 w-10 rounded-full bg-gray-100 flex items-center justify-center group-hover:bg-gray-200 transition-colors">
-            <svg class="h-5 w-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>
-            </svg>
-          </div>
-          <div class="flex-1">
-            <p class="font-medium text-gray-900 group-hover:text-pink-600 transition-colors">Go to Dashboard</p>
-            <p class="text-gray-500 text-sm mt-0.5">View your auditions, shows, and messages</p>
-          </div>
-          <svg class="h-5 w-5 text-gray-300 group-hover:text-pink-400 group-hover:translate-x-1 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
-          </svg>
-        </div>
-      </div>
-    <% end %>
-
-    <!-- CocoScout Footer -->
-    <div class="mt-8 pb-8 text-center">
-      <%= link_to root_path, class: "inline-flex items-center gap-2 text-gray-400 hover:text-pink-500 transition-colors" do %>
-        <%= image_tag "cocoscoutsmall.png", class: "h-5 w-5", alt: "CocoScout" %>
-        <span class="text-sm font-medium">CocoScout</span>
-      <% end %>
-    </div>
+    <span class="inline-flex self-start items-center px-2.5 py-0.5 rounded-full text-xs font-semibold <%= session_booked ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-700' %>"><%= session_booked ? "Booked" : "Received" %></span>
   </div>
-</div>
+  <div class="flex flex-col sm:flex-row gap-2 sm:flex-wrap">
+    <%= render "shared/button", text: "Go to My Auditions", variant: "secondary", path: my_auditions_path, classes: "min-h-10 rounded-lg" %>
+    <% if session_booked && (directions = public_form_directions_url(session_booked.location)) %>
+      <%= render "shared/button", text: "Directions", variant: "secondary", path: directions, target: "_blank", rel: "noopener", classes: "min-h-10 rounded-lg" %>
+    <% end %>
+    <% if cycle.editable_by_talent? && (!session_booked || cycle.allow_slot_changes) %>
+      <%= render "shared/button", text: (session_booked ? "Change my time" : "Change my request"), variant: "secondary", path: my_submit_audition_request_form_path(cycle.token), classes: "min-h-10 rounded-lg" %>
+    <% end %>
+  </div>
+  <% if cycle.closes_at && cycle.closes_at > Time.current %>
+    <div class="text-[13px] text-gray-600">You can change your request until <%= cycle.closes_at.strftime("%A, %B %-d") %>.</div>
+  <% end %>
+<% end %>

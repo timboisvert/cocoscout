@@ -55,6 +55,19 @@ module My
         end
       end
 
+      # A form with a required question is signed up for on its own page,
+      # where the questions are: a tap here used to sign people up past them.
+      already = SignUpRegistration.where(person: person).where.not(status: "cancelled")
+                                  .where(sign_up_slot_id: instance.sign_up_slots.select(:id)).exists?
+      if !already && form.questions.where(required: true).exists?
+        form_url = my_sign_up_form_path(form.short_code, instance_id: instance.id)
+        respond_to do |format|
+          format.json { render json: { status: "form", form_url: form_url } }
+          format.any { redirect_to form_url }
+        end
+        return
+      end
+
       # Helper to check if slot has capacity
       slot_has_capacity = ->(s) {
         current = s.sign_up_registrations.where(status: %w[confirmed waitlisted]).count
@@ -64,7 +77,7 @@ module My
       # Find first available slot
       slot = instance.sign_up_slots.order(:position).find { |s| slot_has_capacity.call(s) }
 
-      if slot.nil? && instance.sign_up_form.slot_generation_mode != "simple_capacity"
+      if slot.nil?
         return redirect_to my_tasks_path, alert: "No spots available for this event."
       end
 
@@ -81,14 +94,14 @@ module My
       )
 
       if registration.new_record?
-        registration.status = slot_has_capacity.call(slot) ? "confirmed" : "waitlisted"
+        registration.status = "confirmed"
         registration.registered_at = Time.current
         registration.position = slot.sign_up_registrations.maximum(:position).to_i + 1
         registration.save!
       elsif registration.status == "cancelled"
         # Re-activate cancelled registration
         registration.update!(
-          status: slot_has_capacity.call(slot) ? "confirmed" : "waitlisted",
+          status: "confirmed",
           registered_at: Time.current,
           cancelled_at: nil
         )

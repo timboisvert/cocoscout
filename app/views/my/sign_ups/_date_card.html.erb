@@ -1,0 +1,49 @@
+<%#
+  The date being signed up for, with where it is and how many spots are open
+  (Tim's drawing P-signup: one card, Directions instead of a map).
+  Locals: instance, show, slots
+%>
+<%
+  open_slots = slots.reject(&:is_held?)
+  total = open_slots.sum { |s| s.capacity.to_i }
+  left = open_slots.sum(&:spots_remaining)
+  big_list = total >= 1000
+  location = show&.location
+  closes_at = instance&.closes_at
+  closes_words =
+    if closes_at.nil? then nil
+    elsif closes_at <= Time.current then "Sign-ups are closed"
+    elsif show && (closes_at - show.date_and_time).abs < 60 then "Closes when the show starts"
+    else "Closes #{closes_at.strftime('%A, %B %-d')} at #{closes_at.strftime('%-I:%M %p')}"
+    end
+%>
+<div class="bg-white border border-gray-200 rounded-2xl flex flex-wrap overflow-hidden" data-sign-up-date>
+  <div class="flex-[1_1_300px] px-5 py-[18px] flex gap-3.5 items-center">
+    <% if show %>
+      <%= render "public_forms/date_box", time: show.date_and_time %>
+      <div class="min-w-0">
+        <div class="text-[15px] font-semibold text-gray-900"><%= public_form_when(show.date_and_time) %></div>
+        <% if show.is_online %>
+          <div class="text-sm text-gray-600">Online</div>
+        <% elsif location %>
+          <div class="text-sm text-gray-600"><%= public_form_place(location) %></div>
+          <% if (directions = public_form_directions_url(location)) %>
+            <%= link_to "Directions", directions, target: "_blank", rel: "noopener", class: "text-[13px] text-pink-700 underline hover:text-pink-800" %>
+          <% end %>
+        <% end %>
+      </div>
+    <% end %>
+  </div>
+  <% if slots.any? %>
+    <div class="flex-[1_1_200px] px-5 py-[18px] bg-gray-50 border-t sm:border-t-0 sm:border-l border-gray-200 flex flex-col justify-center gap-1">
+      <div class="text-[15px] font-bold text-gray-900">
+        <% if big_list %>
+          <%= left.positive? ? "Spots are open" : "Every spot is taken" %>
+        <% else %>
+          <%= left %> of <%= pluralize(total, "spot") %> open
+        <% end %>
+      </div>
+      <% if closes_words %><div class="text-[13px] text-gray-600"><%= closes_words %></div><% end %>
+    </div>
+  <% end %>
+</div>
