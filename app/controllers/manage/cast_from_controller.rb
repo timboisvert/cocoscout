@@ -29,7 +29,7 @@ module Manage
     def use_pool
       pool = TalentPool.open_to(@production).find_by(id: params[:pool_id]) || @production.used_pools.find(params[:pool_id])
       if params[:use] == "1"
-        @production.talent_pool_shares.create_or_find_by!(talent_pool: pool)
+        @production.talent_pool_shares.find_or_create_by!(talent_pool: pool)
         notice = "#{@production.name} casts from #{pool.name}."
       else
         @production.talent_pool_shares.where(talent_pool: pool).destroy_all

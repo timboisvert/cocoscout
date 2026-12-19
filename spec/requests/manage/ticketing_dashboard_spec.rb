@@ -51,7 +51,9 @@ RSpec.describe "Ticketing dashboard", type: :request do
     # with its numbers, no drawers and no Just played beside it.
     get manage_ticketing_path(period: "all_time", dates: "past")
     expect(response.body).to include(manage_ticket_listing_path(played), "4 sold")
-    expect(response.body).not_to include(manage_ticket_listing_path(upcoming), "Just played", "more date")
+    # The dates list itself; the card of how the next dates are selling links the upcoming date on its own.
+    past_list = Nokogiri::HTML(response.body).tap { |doc| doc.css("[data-pace]").remove }.to_html
+    expect(past_list).not_to include(manage_ticket_listing_path(upcoming), "Just played", "more date")
   end
 
   it "shows each production once, at its next date, soonest first, with its later dates behind a drawer" do

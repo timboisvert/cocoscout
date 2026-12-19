@@ -4,7 +4,6 @@
   profile = ticketing_profile
   summary = d.summary
   money = ->(cents) { number_to_currency(cents / 100.0) }
-  series = d.daily_tickets
   box_office_url = short_link_url(code: ShortLink.canonical_for!(profile).code)
   coming_up = d.coming_up
   just_played = d.just_played
@@ -83,11 +82,7 @@
         </div>
       <% end %>
     </div>
-    <% if series.values.sum.positive? %>
-      <div class="mt-4 h-36" data-controller="line-chart" data-line-chart-data-value="<%= series.to_json %>" data-line-chart-label-value="tickets" data-line-chart-singular-value="ticket">
-        <canvas data-line-chart-target="canvas"></canvas>
-      </div>
-    <% end %>
+    <%= render "manage/ticketing/sales_chart", view: @chart_view, chart: @chart, pace: @pace, timing: @timing, period: d.period if @trends.sales.any? %>
   </div>
 
   <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_20rem] gap-6">

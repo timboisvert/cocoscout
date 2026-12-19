@@ -101,7 +101,7 @@ module My
           @production.talent_pool.talent_pool_memberships.where(member: person).destroy_all
           next unless @production.casts_from?([ person.id ])
 
-          @production.production_left_outs.create_or_find_by!(person: person).update!(left_themselves: true)
+          @production.production_left_outs.find_or_create_by!(person: person).update!(left_themselves: true)
         end
       end
 

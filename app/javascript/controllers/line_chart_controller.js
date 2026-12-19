@@ -10,10 +10,17 @@ export default class extends Controller {
         singular: { type: String, default: "" },
         // How a value reads: "money" ($25.00) or "percent" (70%); a count with its label when not given.
         format: { type: String, default: "" },
-        // "month": one point per month, labeled "Dec 2026"; a day ("Jan 15") when not given.
+        // "month": one point per month, labeled "Dec 2026"; "week": a week, by its Monday ("Week of
+        // December 14"); "monthday": a day of the month (1 to 31), for two months set side by side;
+        // a day ("Jan 15") when not given.
         unit: { type: String, default: "" },
         // A date key: the line from it on is dashed, as a projection rather than what happened.
-        projectedFrom: { type: String, default: "" }
+        projectedFrom: { type: String, default: "" },
+        // "bar": a column per point (a week's total). A bar from projectedFrom on is paler: not over yet.
+        kind: { type: String, default: "line" },
+        // A second line to set this one against, by the same keys (last month beside this one), dotted and gray.
+        compare: { type: Object, default: {} },
+        compareLabel: { type: String, default: "" }
     }
 
     async connect() {
@@ -42,6 +49,9 @@ export default class extends Controller {
         const labels = entries.map(([date]) => this.formatLabel(date))
         const values = entries.map(([, value]) => value)
         const projected = this.projectedFromValue ? entries.findIndex(([date]) => date >= this.projectedFromValue) : -1
+        const bars = this.kindValue === "bar"
+        const compare = entries.map(([date]) => this.compareValue[date] ?? null)
+        const comparing = this.compareLabelValue && compare.some((value) => value !== null)
 
         // Destroy existing chart if it exists
         if (this.chart) {
@@ -51,10 +61,16 @@ export default class extends Controller {
         const ctx = canvas.getContext("2d")
 
         this.chart = new this.Chart(ctx, {
-            type: "line",
+            type: bars ? "bar" : "line",
             data: {
                 labels: labels,
-                datasets: [{
+                datasets: [bars ? {
+                    label: this.labelValue,
+                    data: values,
+                    backgroundColor: values.map((_, i) => (projected >= 0 && i >= projected ? this.colorValue + "55" : this.colorValue)),
+                    borderRadius: 4,
+                    maxBarThickness: 24
+                } : {
                     label: this.labelValue,
                     data: values,
                     borderColor: this.colorValue,
@@ -70,7 +86,19 @@ export default class extends Controller {
                     pointHoverBorderColor: "#fff",
                     pointHoverBorderWidth: 2,
                     segment: projected > 0 ? { borderDash: (ctx) => (ctx.p1DataIndex >= projected ? [6, 5] : undefined) } : undefined
-                }]
+                }, ...(comparing ? [{
+                    label: this.compareLabelValue,
+                    data: compare,
+                    borderColor: "#9ca3af",
+                    borderWidth: 2,
+                    borderDash: [2, 4],
+                    borderCapStyle: "round",
+                    fill: false,
+                    tension: 0.3,
+                    pointRadius: 0,
+                    pointHoverRadius: 4,
+                    pointHoverBackgroundColor: "#9ca3af"
+                }] : [])]
             },
             options: {
                 responsive: true,
@@ -89,16 +117,19 @@ export default class extends Controller {
                         bodyColor: "#fff",
                         padding: 12,
                         displayColors: false,
+                        filter: (item) => item.parsed.y !== null,
                         callbacks: {
                             title: (items) => {
                                 if (items.length > 0) {
                                     const idx = items[0].dataIndex
-                                    return this.unitValue === "month" ? this.monthTitle(entries[idx][0]) : entries[idx][0]
+                                    return this.titleFor(entries[idx][0])
                                 }
                                 return ""
                             },
                             label: (context) => {
                                 if (this.formatValue) return this.formatted(context.parsed.y, 2)
+                                // Two lines: each says whose it is ("December: 361").
+                                if (comparing) return `${context.dataset.label}: ${context.parsed.y}`
                                 const one = context.parsed.y === 1 && this.singularValue
                                 return `${context.parsed.y} ${(one ? this.singularValue : this.labelValue).toLowerCase()}`
                             }
@@ -152,8 +183,18 @@ export default class extends Controller {
     formatLabel(dateStr) {
         const date = new Date(dateStr + "T00:00:00")
         if (this.unitValue === "month") return date.toLocaleDateString("en-US", { month: "short", year: "numeric" })
+        if (this.unitValue === "monthday") return String(date.getDate())
         // Format as "Jan 15" or similar
         return date.toLocaleDateString("en-US", { month: "short", day: "numeric" })
+    }
+
+    // The tooltip's title for a point.
+    titleFor(dateStr) {
+        const date = new Date(dateStr + "T00:00:00")
+        if (this.unitValue === "month") return this.monthTitle(dateStr)
+        if (this.unitValue === "week") return `Week of ${date.toLocaleDateString("en-US", { month: "long", day: "numeric" })}`
+        if (this.unitValue === "monthday") return `Day ${date.getDate()}`
+        return dateStr
     }
 
     // "December 2026", for a month's tooltip.
