@@ -35,7 +35,7 @@ RSpec.describe "A sign-up's pages", type: :request do
       expect(response).to have_http_status(:ok)
       window = html.at_css("#new-signup")
       expect(window.text).to include("Which dates", "Every date of a kind", "One date", "A number of spots", "An open list",
-                                     "They choose a spot", "They get the next one", "Change that, and everything else, in its Settings.")
+                                     "They choose a spot", "They get the next one", "Hold back one spot in every", "Change that, and everything else, in its Settings.")
       expect(window.css("select[name='sign_up[event_type]'] option").map { |o| o["value"] }).to include("all", "show", "rehearsal")
       expect(window.css("select[name='sign_up[show_id]'] option").map { |o| o["value"] }).to eq([ first_date, rehearsal, second_date ].map { |s| s.id.to_s })
     end
@@ -50,6 +50,14 @@ RSpec.describe "A sign-up's pages", type: :request do
       expect(form.short_code).to be_present
       follow_redirect!
       expect(response.body).to include("Open mic was created")
+    end
+
+    it "holds one spot in every few back for walk-ins when asked" do
+      form = make(spot_count: 10, hold: "1", hold_every: 5)
+      expect(form.sign_up_form_holdouts.sole).to have_attributes(holdout_type: "every_n", holdout_value: 5, reason: "Held for walk-ins")
+      slots = form.sign_up_form_instances.first.sign_up_slots.order(:position)
+      expect(slots.select(&:is_held?).map(&:position)).to eq([ 5, 10 ])
+      expect(slots.find(&:is_held?).held_reason).to eq("Held for walk-ins")
     end
 
     it "makes a sign-up for one date as an open list, where people get the next place" do
@@ -139,6 +147,19 @@ RSpec.describe "A sign-up's pages", type: :request do
       text = Nokogiri::HTML(response.body).at_css("[data-sign-up-dates]").text
       expect(text).to include("1 of 2")
       expect(text).not_to include("held back")
+    end
+
+    it "previews the page people really get, where nothing is saved" do
+      get manage_preview_signups_form_path(production, form)
+      frame = html.at_css("iframe[data-sign-up-preview=computer]")
+      expect(frame["src"]).to include("/my/signups/#{form.short_code}/form", "preview=1")
+
+      get frame["src"]
+      expect(response).to have_http_status(:ok)
+      page = Nokogiri::HTML(response.body)
+      expect(page.text).to include("Choose a spot", "This is a preview. Nothing chosen here is saved.")
+      expect(page.at_css("[data-public-form-submit] button[type=submit]")["disabled"]).to be_present
+      expect(page.at_css("#sign-up-form")["data-spot-choice-locking-value"]).to eq("false")
     end
 
     it "takes attendance from the dot menu on the night and after, never ahead" do

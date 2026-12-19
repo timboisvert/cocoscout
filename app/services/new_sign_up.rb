@@ -125,7 +125,16 @@ class NewSignUp
 
       form.slot_generation_mode = "numbered"
       form.slot_count = count
+      hold!(form)
     end
+  end
+
+  # One spot in every few held back for walk-ins, as Settings, Holding spots
+  # back, does; the spots are made with it.
+  def hold!(form)
+    return unless @values[:hold] == "1"
+
+    form.sign_up_form_holdouts.build(holdout_type: "every_n", holdout_value: @values[:hold_every].to_i.clamp(2, 20), reason: "Held for walk-ins")
   end
 
   def fail!(words)

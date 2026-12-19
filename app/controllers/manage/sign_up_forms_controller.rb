@@ -128,9 +128,7 @@ module Manage
                                        .where(shows: { canceled: false })
                                        .order("shows.date_and_time ASC, sign_up_form_instances.id ASC")
                                        .first
-      @slots = @preview_instance&.sign_up_slots&.order(:position) || []
       @preview_show = @preview_instance&.show
-      @questions = SignUpAnswers.questions_for(@sign_up_form)
     end
 
     def print_list
@@ -203,7 +201,7 @@ module Manage
     end
 
     def sign_up_params
-      params.require(:sign_up).permit(:name, :production_id, :dates, :event_type, :show_id, :spots, :spot_count, :selection)
+      params.require(:sign_up).permit(:name, :production_id, :dates, :event_type, :show_id, :spots, :spot_count, :selection, :hold, :hold_every)
     end
 
     def question_params

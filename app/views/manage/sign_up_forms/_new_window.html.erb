@@ -85,6 +85,16 @@
             <span><span class="block text-[15px] font-semibold text-gray-900">An open list</span><span class="block text-sm text-gray-600">No limit</span></span>
           </label>
         </div>
+        <%# Holding spots back, for walk-ins or the team to give (numbered spots only). %>
+        <div class="mt-2.5 flex flex-wrap items-center gap-2 text-sm text-gray-700 <%= 'hidden' if spots == 'open' %>" data-new-sign-up-target="hold">
+          <label class="flex items-center gap-2">
+            <%= f.check_box :hold, { checked: window.value(:hold) == "1", class: "h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" }, "1", "0" %>
+            Hold back one spot in every
+          </label>
+          <%= f.number_field :hold_every, value: window.value(:hold_every, 5), min: 2, max: 20, "aria-label": "Hold back one spot in every",
+                class: "w-14 min-h-[32px] px-2 py-1 bg-white border border-gray-300 rounded-md text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500" %>
+          <span>for walk-ins</span>
+        </div>
       </fieldset>
 
       <fieldset>

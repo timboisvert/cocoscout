@@ -4,7 +4,7 @@ import { Controller } from "@hotwired/stimulus"
 // of dates, its dates, and a name (unless one was typed). An open list gives
 // the next place, so "They choose a spot" is only for a number of spots.
 export default class extends Controller {
-    static targets = ["production", "name", "kind", "date", "choose", "next", "chooseCard"]
+    static targets = ["production", "name", "kind", "date", "choose", "next", "chooseCard", "hold"]
     static values = { choices: Object }
 
     connect() { this.named = this.nameTarget.value !== this.defaultName(); this.spots() }
@@ -24,6 +24,8 @@ export default class extends Controller {
         this.chooseTarget.disabled = open
         this.chooseCardTarget.classList.toggle("opacity-60", open)
         if (open) this.nextTarget.checked = true
+        // Holding spots back is for numbered spots only.
+        if (this.hasHoldTarget) this.holdTarget.classList.toggle("hidden", open)
     }
 
     defaultName() { return this.choicesValue[this.productionTarget.value]?.name || "" }
