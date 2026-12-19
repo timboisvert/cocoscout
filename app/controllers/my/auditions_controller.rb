@@ -90,7 +90,10 @@ module My
         return redirect_to my_auditions_path, alert: "This session can't be canceled here. Email the team instead."
       end
 
+      person = @audition.auditionable
+      session = @audition.audition_session
       @audition.destroy!
+      AuditionSessionCanceledNotice.deliver(person: person, session: session)
       notice = cycle.editable_by_talent? ? "Your session is canceled. You can choose another time from your audition request." : "Your session is canceled."
       redirect_to my_auditions_path, notice: notice
     end

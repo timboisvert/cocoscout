@@ -178,6 +178,11 @@ RSpec.describe "A performer's audition pages", type: :request do
       expect(request.reload).to be_persisted
       expect(session.auditions.count).to eq(0)
 
+      notice = owner.notifications.find_by!(kind: "audition_session_canceled")
+      expect(notice.title).to include("Maya Chen canceled their", "audition on", "Their place is open again")
+      expect(notice.path).to eq(manage_audition_sessions_path(cycle))
+      expect(user.notifications.where(kind: "audition_session_canceled")).to be_empty
+
       get my_auditions_path
       expect(response.body).to include("Your session is canceled")
       expect(Nokogiri::HTML(response.body).css("[data-my-audition-row='request']")).to be_present
@@ -199,6 +204,16 @@ RSpec.describe "A performer's audition pages", type: :request do
       expect(response.body).not_to include("Cancel my session")
       post my_cancel_audition_path(audition)
       expect(Audition.exists?(audition.id)).to be(true)
+    end
+
+    it "tells the owner and managers of the organization's own audition" do
+      org_cycle = create(:audition_cycle, :organizations, organization: org, auditions_by: "self_booked", form_reviewed: true,
+                                                          resume_required: false, token: "ORGSELFBOOK1")
+      org_session = create(:audition_session, audition_cycle: org_cycle, start_at: 2.days.from_now.change(hour: 18))
+      booked = Audition.create!(auditionable: person, audition_session: org_session, accepted_at: Time.current)
+      sign_in(user)
+      post my_cancel_audition_path(booked)
+      expect(owner.notifications.where(kind: "audition_session_canceled").count).to eq(1)
     end
 
     it "can't be done to someone else's session" do
