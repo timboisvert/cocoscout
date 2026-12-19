@@ -40,7 +40,7 @@ module Manage
         pool.keep_for!(chosen) unless pool.any_production?
         # Made from a production's own page: it casts from it.
         starting = params[:use_in].present? && Current.organization.productions.find_by(id: params[:use_in])
-        pool.talent_pool_shares.create_or_find_by!(production: starting) if starting && pool.any_production?
+        pool.talent_pool_shares.find_or_create_by!(production: starting) if starting && pool.any_production?
       end
       TalentPoolFill.new(pool).call
       redirect_to(starting_path || manage_casting_pool_path(pool), notice: "#{pool.name} was created.")
@@ -101,7 +101,7 @@ module Manage
 
       names = people.size > 3 ? "#{people.size} people" : people.map(&:name).to_sentence
       if params[:how] == "production" && (production = @pool.all_productions.find_by(id: params[:production_id]))
-        people.each { |person| production.production_left_outs.create_or_find_by!(person: person) }
+        people.each { |person| production.production_left_outs.find_or_create_by!(person: person) }
         redirect_to manage_casting_pool_path(@pool), notice: "#{names} #{people.one? ? 'is' : 'are'} left out of #{production.name}."
       else
         TalentPool.transaction { people.each { |person| @pool.remove!(person) } }

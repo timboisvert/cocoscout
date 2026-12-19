@@ -58,11 +58,14 @@ class TalentPool < ApplicationRecord
   def in_a_sentence = own? ? "#{production.name}’s talent pool" : "the #{name} talent pool"
 
   # Kept for these productions and no others; all of them cast from it.
+  # Each row is looked for before it's made: create_or_find_by! runs the
+  # model's own "already taken" check first, so saving a pool with a
+  # production it already had raised (Tim, 2026-12-19, renaming pool 131).
   def keep_for!(productions)
     ids = productions.map(&:id)
     [ talent_pool_productions, talent_pool_shares ].each do |rows|
       rows.where.not(production_id: ids).destroy_all
-      productions.each { |production| rows.create_or_find_by!(production: production) }
+      productions.each { |production| rows.find_or_create_by!(production: production) }
     end
   end
 
@@ -73,7 +76,7 @@ class TalentPool < ApplicationRecord
       talent_pool_left_outs.where(person: person).destroy_all
       TalentPoolFill.new(self).call
     else
-      talent_pool_memberships.create_or_find_by!(member: person)
+      talent_pool_memberships.find_or_create_by!(member: person)
     end
     # Someone put in a production's own pool is wanted there.
     ProductionLeftOut.where(production_id: production_id, person: person).destroy_all if own?
@@ -81,7 +84,7 @@ class TalentPool < ApplicationRecord
 
   def remove!(person)
     talent_pool_memberships.where(member: person).destroy_all
-    talent_pool_left_outs.create_or_find_by!(person: person) if fills_itself?
+    talent_pool_left_outs.find_or_create_by!(person: person) if fills_itself?
   end
 
   # Deleted, and never the people in it. The row stays: for the auditions

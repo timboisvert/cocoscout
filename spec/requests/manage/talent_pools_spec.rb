@@ -29,6 +29,26 @@ RSpec.describe "Talent pools", type: :request do
       expect(circus.used_pools).to include(pool)
     end
 
+    # Tim, 2026-12-19: renaming pool 131 on cocoscout.com gave an error. Saving
+    # a pool kept for chosen productions put back the productions it already
+    # had, and the model's own "already taken" check stopped it.
+    it "renames a pool kept for chosen productions, keeping the ones it had and adding one" do
+      post manage_casting_talent_pools_path, params: { name: "Saturday company", who: "hand", productions: "chosen", production_ids: [ circus.id, cabaret.id ] }
+      pool = pool_named("Saturday company")
+      variety = create(:production, organization: org, name: "Variety Hour")
+      pool.add!(ana)
+
+      patch manage_casting_pool_path(pool), params: { name: "Saturday 2PM Company", productions: "chosen", production_ids: [ circus.id, cabaret.id, variety.id ] }
+      expect(response).to redirect_to(manage_casting_pool_path(pool))
+      expect(pool.reload.name).to eq("Saturday 2PM Company")
+      expect(pool.chosen_productions).to contain_exactly(circus, cabaret, variety)
+      expect(pool.shared_productions).to contain_exactly(circus, cabaret, variety)
+
+      # Adding someone already in it, or choosing a pool a production already casts from, is no error either.
+      expect { pool.add!(ana) }.not_to change { pool.talent_pool_memberships.count }
+      expect { circus.talent_pool_shares.find_or_create_by!(talent_pool: pool) }.not_to change(TalentPoolShare, :count)
+    end
+
     it "creates a pool that fills itself, with everyone who matches already in it" do
       CastingLabels.new(org).set!(ana, does: [ "Stand-up" ], good_for: [ "Family shows" ])
       get manage_casting_pool_match_path, params: { does: [ "Stand-up" ], good_for: [ "Family shows" ] }

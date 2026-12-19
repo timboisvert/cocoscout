@@ -51,6 +51,6 @@ class CastingLabel < ApplicationRecord
   def self.start_list!(organization, kind)
     return if organization.casting_labels.where(kind: kind).exists?
 
-    STARTERS.fetch(kind).each { |name| organization.casting_labels.create_or_find_by!(kind: kind, name: name) }
+    STARTERS.fetch(kind).each { |name| organization.casting_labels.find_or_create_by!(kind: kind, name: name) }
   end
 end
