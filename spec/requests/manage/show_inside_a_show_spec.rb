@@ -180,6 +180,28 @@ RSpec.describe "A show inside a show, and times", type: :request do
     )
   end
 
+  # Tim, 2026-12-20: a date with every act cast and its show still to choose
+  # said "Every spot is cast" and "11 of 11 cast".
+  it "counts a spot kept for a show as open until its show is chosen" do
+    create(:show_person_role_assignment, show: show, role: act("Magic"), assignable: ada)
+    post manage_casting_show_order_add_show_path(production, show), params: { guest_show_id: "later", starts_at: "21:00" }
+    expect(show.reload.casting_progress.values_at(:filled, :total)).to eq([ 1, 2 ])
+    expect(show).not_to be_fully_cast
+
+    get manage_casting_production_path(production)
+    expect(page.at_css("[data-front-row='#{show.id}']").text.squish).to include("1 of 2")
+
+    get manage_casting_show_cast_path(production, show)
+    expect(page.text.squish).to include("1 of 2 cast")
+    expect(page.css("[data-guest-show] [data-choose-show]").size).to eq(1)
+
+    # A chosen show fills it
+    spot = show.available_roles.find(&:show_to_choose?)
+    spot.update!(guest_show: guest, show_spot: nil)
+    expect(show.reload.casting_progress.values_at(:filled, :total)).to eq([ 2, 2 ])
+    expect(show).to be_fully_cast
+  end
+
   it "notifies a contracted show's contract only as a ticked line in the Notify window, once" do
     contract = create(:contract, organization: org)
     ContractPerson.create!(contract: contract, person: bo)

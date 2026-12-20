@@ -19,7 +19,13 @@ export default class extends Controller {
   // --- the spot being chosen for ---
 
   choose(event) { this.chooseFor(this.spotOf(event.currentTarget)) }
-  start() { const first = this.openSpots[0]; if (first) this.chooseFor(first) }
+  start() {
+    const first = this.openSpots[0]
+    if (!first) return
+    // A spot kept for a show opens the shows that can go in it.
+    if (first.matches("[data-guest-show]")) first.querySelector("[data-choose-show]").click()
+    else this.chooseFor(first)
+  }
   chooseGuest(event) { this.chooseFor(this.spotOf(event.currentTarget)); this.openGuest() }
 
   async chooseFor(row) {
@@ -58,7 +64,12 @@ export default class extends Controller {
   }
 
   get markedRow() { return this.rowsTarget.querySelector("[data-chosen]") }
-  get openSpots() { return [...this.rowsTarget.querySelectorAll("[data-spot]")].filter(row => !row.dataset.assignmentId) }
+  // Empty spots in the order's order, a spot kept for a show that has none
+  // chosen among them.
+  get openSpots() {
+    return [...this.rowsTarget.querySelectorAll("[data-spot], [data-guest-show]")]
+      .filter(row => row.matches("[data-guest-show]") ? row.querySelector("[data-choose-show]") : !row.dataset.assignmentId)
+  }
   get wide() { return window.matchMedia("(min-width: 1024px)").matches }
   spotOf(element) { return element.closest("[data-spot]") }
 

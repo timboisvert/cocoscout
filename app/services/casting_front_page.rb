@@ -38,11 +38,13 @@ class CastingFrontPage
       shows.map do |show|
         # In the order of the roles or the running order, show roles after the acts
         mine = held[show.id].to_a.sort_by { |one| [ one.role&.standing? ? 1 : 0, one.role&.position || 0, one.position || 0, one.id ] }
-        total = show.available_roles.castable.sum(:quantity)
+        # A spot kept for a show is open until its show is chosen (Show#casting_progress).
+        all_roles = show.available_roles.to_a
+        total = all_roles.reject(&:break?).sum(&:quantity) + all_roles.count(&:show_spot?)
         vacancy = vacancies[show.id]&.first
         # What each person plays on this date, for the name under the pointer
         parts = mine.select { |one| one.assignable_type == "Person" }.group_by(&:assignable_id).transform_values { |all| ActAssignmentLabeler.labels(all, show: show).to_sentence }
-        row = Row.new(show: show, parts: parts, filled: [ mine.size, total ].min, total: total, vacancy: vacancy,
+        row = Row.new(show: show, parts: parts, filled: [ mine.size + all_roles.count(&:guest_show?), total ].min, total: total, vacancy: vacancy,
                       people: mine.filter_map { |one| people[one.assignable_id] if one.assignable_type == "Person" }.uniq)
         # The faces in order, with a show that sits in the order in its
         # place among them (a Role that holds a show, chosen or not).
