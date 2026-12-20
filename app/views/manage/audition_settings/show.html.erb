@@ -84,7 +84,7 @@
             <legend class="<%= label %>">Who reviews</legend>
             <div class="divide-y divide-gray-200 rounded-xl border border-gray-200">
               <% [ [ "managers", "Owners and managers", "And anyone who manages #{@audition.production&.name || 'Sign-ups'}." ],
-                   ([ "all", "Everyone on the production team", "Everyone who can open #{@audition.production.name}." ] if @audition.production),
+                   ([ "all", "Everyone in the talent pool", "Every performer in #{@audition.production.name}'s talent pool, with its team. They see the audition requests and can vote." ] if @audition.production),
                    [ "specific", "Chosen people", "Only the people you choose, with the owners and managers." ] ].compact.each do |value, words, more| %>
                 <label class="flex cursor-pointer items-start gap-3 px-4 py-3">
                   <%= form.radio_button :reviewer_access_type, value, class: "mt-1 h-4.5 w-4.5 border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500" %>

@@ -112,7 +112,11 @@ class CourseRegistration < ApplicationRecord
   # What the student chose for the course: all in, the course and its tax;
   # shown before taxes and fees, the course alone.
   def pwyc_amount_cents
-    course_offering.production.organization.course_prices_before_extras? ? amount_cents.to_i : amount_cents.to_i + tax_cents.to_i
+    return amount_cents.to_i + tax_cents.to_i unless course_offering.production.organization.course_prices_before_extras?
+
+    # Before taxes and fees the tax goes on top, unless the organization's
+    # own tax rule holds it inside the price: then it was inside the amount.
+    CourseTax.quote(course_offering, amount_cents.to_i).mode == "included" ? amount_cents.to_i + tax_cents.to_i : amount_cents.to_i
   end
 
   # Cover the fees is asked when the amount holds them: all in, something

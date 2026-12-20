@@ -10,7 +10,7 @@
   radio = "mt-1 h-4.5 w-4.5 border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500"
   # Each choice is a card, two to a row from a tablet's width up, as drawn.
   card = "flex cursor-pointer items-start gap-3 rounded-xl border border-gray-200 px-4 py-3 has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50"
-  busy = AuditionCycle.where(production_id: productions.map(&:id), active: true).pluck(:production_id)
+  busy = AuditionCycle.holding_production.where(production_id: productions.map(&:id)).pluck(:production_id)
   choices = productions.reject { |production| busy.include?(production.id) }
 %>
 <%= render layout: "shared/sheet", locals: { id: "new-audition", title: "New audition", size: "lg", open: local_assigns[:open], footer: safe_join([

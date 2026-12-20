@@ -98,7 +98,7 @@ class TicketListingSync
   # (PricingWay). Only while the box office allows it.
   def sync_pay_what_you_can(setup)
     way = ContractTicketsAnswer.way_of(@contract.draft_ticketing)
-    PricingWay.switch!(setup, to: "pay_what_you_can") unless setup.ticket_tiers.active.pay_what_you_can.exists?
+    PricingWay.switch!(setup, to: "pay_what_you_can", agreed: true) unless setup.ticket_tiers.active.pay_what_you_can.exists?
     setup.ticket_tiers.active.pay_what_you_can.first.update!(price_cents: way[:minimum_cents], quantity: way[:quantity])
   rescue PricingWay::Error => e
     Rails.logger.warn("[TicketListingSync] contract #{@contract.id}: #{e.message}")
@@ -124,7 +124,9 @@ class TicketListingSync
   # The setup's types follow the contract's, matched by name. A type the
   # contract dropped goes; its copies on the dates retire on sync.
   def sync_tiers(setup, tiers)
-    # Fixed-price types only: a Pay what you can ticket is put away below.
+    # Back to a fixed price first, so its types never sit beside the Pay
+    # what you can ticket (a date is priced one way).
+    PricingWay.switch!(setup, to: "fixed") if setup.persisted? && setup.ticket_tiers.active.pay_what_you_can.exists?
     existing = setup.ticket_tiers.where(pricing: "fixed").to_a.index_by { |tier| tier.name.downcase }
     tiers.each_with_index do |tier, position|
       record = existing.delete(tier.name.downcase)
@@ -135,7 +137,6 @@ class TicketListingSync
       end
     end
     existing.each_value(&:destroy!)
-    PricingWay.switch!(setup, to: "fixed") if setup.ticket_tiers.active.pay_what_you_can.exists?
   end
 
   # The contract's nights join the setup. A setup already covering them (by

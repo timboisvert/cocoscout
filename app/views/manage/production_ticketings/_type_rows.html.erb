@@ -8,7 +8,9 @@
 <%
   rows = saved.sort_by { |t| [ t.position.to_i, t.id ] }
   next_position = rows.map { |t| t.position.to_i }.max.to_i + 1
-  sold_by_tier = Ticket.where(ticket_tier_id: rows.map(&:id), status: Ticket::SOLD_STATUSES).group(:ticket_tier_id).count
+  # Tickets are sold on each date's copy of a type, so they are counted there.
+  sold_by_tier = Ticket.joins(:ticket_tier).where(ticket_tiers: { source_tier_id: rows.map(&:id) }, status: Ticket::SOLD_STATUSES)
+                       .group("ticket_tiers.source_tier_id").count
 %>
 <%= form_with url: url, method: :patch, data: { turbo_action: "replace" }, id: "type-order-#{production.id}" do %>
   <div class="divide-y divide-gray-100" data-controller="reorderable" data-reorderable-handle-value=".type-grip" data-type-rows>

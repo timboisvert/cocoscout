@@ -179,7 +179,7 @@ module Api
           { id: row.tier.id, name: row.tier.name, pricing: row.tier.pay_what_you_can? ? "pay_what_you_can" : "fixed",
             sold: row.sold, comps: row.comps, sold_elsewhere: row.outside, seats_left: row.remaining, gross_cents: row.gross_cents,
             # Pay what you can: what each paid ticket brought in on average.
-            average_paid_cents: (row.sold_here.positive? ? (row.gross_cents.to_f / row.sold_here).round : nil if row.tier.pay_what_you_can?) }.compact
+            average_paid_cents: (row.average_paid_cents if row.tier.pay_what_you_can?) }.compact
         end
       }
     end
@@ -201,6 +201,7 @@ module Api
         max_per_order: setup&.max_per_order || profile&.default_max_per_order,
         ticket_types: tiers.map do |tier|
           { id: tier.id, name: tier.name, description: tier.description.presence, price_cents: tier.price_cents, quantity: tier.quantity,
+            pricing: tier.pricing, minimum_cents: (tier.price_cents if tier.pay_what_you_can?),
             hidden: tier.hidden == true, sold_where: tier.sells_at }
         end,
         shows_on_sale: selling ? setup.listings.where(status: "on_sale").joins(:show).where("shows.date_and_time > ?", Time.current).count : 0,
@@ -344,7 +345,8 @@ module Api
     def course(offering)
       current = offering.current_price
       zone = CoursePrices.zone(offering.production.organization)
-      quote = CoursePricing.quote(offering, current.price_cents)
+      # Pay what you can: what a student who chooses the minimum pays.
+      quote = offering.pay_what_you_can? ? CoursePricing.pwyc_quote(offering, current.price_cents) : CoursePricing.quote(offering, current.price_cents)
       {
         id: offering.id,
         title: offering.title,
@@ -358,7 +360,7 @@ module Api
         pay_what_you_can: (pay_what_you_can(PricingOptions.for_course(offering)) if offering.pay_what_you_can?),
         current_price_cents: current.price_cents,
         current_price: { name: current.name, price_cents: current.price_cents, through: current.last_day&.iso8601 },
-        prices: CoursePrices.schedule(offering).map { |row| { name: row.period.name, price_cents: row.period.price_cents, from: row.first_day&.iso8601, through: row.last_day&.iso8601 } },
+        prices: offering.pay_what_you_can? ? [] : CoursePrices.schedule(offering).map { |row| { name: row.period.name, price_cents: row.period.price_cents, from: row.first_day&.iso8601, through: row.last_day&.iso8601 } },
         fees: Api::TicketingSetup::FEE_WORDS[offering.effective_fee_mode],
         student_pays_cents: quote.total_cents,
         tax_cents: quote.tax_cents,

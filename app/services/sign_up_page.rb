@@ -117,7 +117,7 @@ class SignUpPage
   # How many more an open list takes (nil when it has no limit).
   def room_left
     left = slots.reject(&:is_held?).sum { |slot| slot.capacity - taken_in(slot).size }
-    left > LIST_CAPACITY * 10 ? nil : left
+    left > LIST_CAPACITY * 10 ? nil : [ left, 0 ].max
   end
 
   private

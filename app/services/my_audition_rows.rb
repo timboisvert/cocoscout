@@ -64,8 +64,10 @@ class MyAuditionRows
     scope = Audition.includes(audition_session: [ :location, { audition_cycle: %i[production organization] } ], audition_request: [])
                     .joins(audition_session: :audition_cycle)
                     .where(auditionable_type: "Person", auditionable_id: @person_ids)
-    told = "audition_cycles.finalize_audition_invitations = TRUE OR audition_cycles.auditions_by = 'self_booked'"
-    told = "auditions.invited_at IS NOT NULL OR #{told}" if Audition.column_names.include?("invited_at")
+    # invited_at alone says it: Notify sets it, booking a time yourself sets
+    # it, and the sittings from before it were marked when it was added. A
+    # place a manager just put someone in shows only after Notify.
+    told = "auditions.invited_at IS NOT NULL"
     scope.where(told).to_a
   end
 

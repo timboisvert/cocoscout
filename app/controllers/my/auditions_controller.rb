@@ -32,6 +32,7 @@ module My
       @cycles = AuditionCycle
         .currently_open
         .listed
+        .where.not(token: nil)
         .includes(:organization, :production)
         .order(created_at: :desc)
 

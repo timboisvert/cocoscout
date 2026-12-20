@@ -130,7 +130,8 @@ RSpec.describe "A performer's audition pages", type: :request do
     let!(:request) { AuditionRequest.create!(audition_cycle: cycle, requestable: person) }
 
     it "lists an invitation waiting on them, and takes their answer" do
-      audition = Audition.create!(auditionable: person, audition_session: session, audition_request: request)
+      # Notify sent the invitation: a place nobody was told of isn't listed.
+      audition = Audition.create!(auditionable: person, audition_session: session, audition_request: request, invited_at: Time.current)
       sign_in(user)
       get my_auditions_path
       expect(response.body).to include("Coming up and recent", "Comic-Tease!", "Waiting on you", "I&#39;ll be there", "Can&#39;t make it")

@@ -27,6 +27,8 @@ module Manage
       if params[:vote].blank? || (params[:vote] == vote.vote && comment == vote.comment.presence)
         vote.destroy if vote.persisted?
       else
+        return head(:unprocessable_content) unless AuditionRequestVote.votes.key?(params[:vote].to_s)
+
         vote.vote = params[:vote]
         vote.comment = comment if params.key?(:comment)
         vote.save!
@@ -39,14 +41,14 @@ module Manage
     end
 
     def save_decision
-      result = AuditionDecide.new(@audition, @person, by: Current.user).save!(**decision_params)
+      result = decider(@person).save!(**decision_params)
       flash[:notice] = decision_words(result)
       back_to_person
     end
 
     def undo_decision
-      AuditionDecide.new(@audition, @person, by: Current.user).undo!
-      flash[:notice] = "#{@person.name} is undecided again, and the pools and dates the decision added are taken away."
+      decider(@person).undo!
+      flash[:notice] = "#{@person.name} is undecided again. The pools and dates the decision added are taken away, and any they already had stay."
       back_to_person
     end
 
@@ -77,7 +79,7 @@ module Manage
         # Several at once add What they do and Good for; nobody loses one.
         labels = { does: (Array(fields[:does]) + CastingLabels.new(@audition.organization).names_by_person([ person.id ], CastingLabel::DOES)[person.id].to_a).uniq,
                    good_for: (Array(fields[:good_for]) + CastingLabels.new(@audition.organization).names_by_person([ person.id ], CastingLabel::GOOD_FOR)[person.id].to_a).uniq }
-        AuditionDecide.new(@audition, person, by: Current.user).save!(**fields.merge(labels))
+        decider(person).save!(**fields.merge(labels), adding: true)
       end
       redirect_to manage_audition_path(@audition), notice: "#{helpers.pluralize(people.size, 'decision')} saved. Nobody is notified until you press Notify.", status: :see_other
     end
@@ -110,6 +112,14 @@ module Manage
           @audition.organization.casting_labels.create!(kind: kind, name: name)
         end
       end
+    end
+
+    # Decide changes only the pools and the productions' casts this person
+    # may change anywhere else (TalentPoolAccess).
+    def decider(person)
+      AuditionDecide.new(@audition, person, by: Current.user,
+                         may_pool: ->(pool) { can_change_pool?(pool) },
+                         may_cast: ->(show) { can_change_shared_pools? || managed_production_ids.include?(show.production_id) })
     end
 
     def decision_params

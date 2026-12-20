@@ -15,6 +15,7 @@
   good_for = one ? labels.names_by_person([ one.id ], CastingLabel::GOOD_FOR)[one.id].to_a : []
   pools = TalentPool.in_use.where(organization: organization).includes(:production, :casting_labels).to_a
             .reject { |pool| pool.own? && pool.production.nil? }
+            .select { |pool| can_change_pool?(pool) || decision&.audition_decision_pools&.any? { |row| row.talent_pool_id == pool.id } }
             .sort_by { |pool| [ pool.production_id == audition.production_id ? 0 : 1, pool.display_name.downcase ] }
   chosen_pools = decision&.not_this_time? ? [] : decision&.audition_decision_pools&.map(&:talent_pool_id).to_a
   casts = decision&.not_this_time? ? [] : decision&.audition_decision_casts&.includes(:show, :role).to_a

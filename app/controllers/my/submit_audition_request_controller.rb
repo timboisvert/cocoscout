@@ -145,6 +145,8 @@ module My
       @questions = @audition_cycle.questions.includes(:question_options).order(:position)
       @production = @audition_cycle.production
       @public_form_organization = @audition_cycle.organization
+      # Session times on the page are the organization's, not the server's.
+      use_time_zone_of(@public_form_organization)
     end
 
     def ensure_audition_cycle_is_open
@@ -294,7 +296,7 @@ module My
     # Row-locks the session so two people can never take its last place.
     def book_session!(request)
       target = @audition_cycle.audition_sessions.find_by(id: params[:audition_session_id])
-      raise SlotFull if target.nil?
+      raise SlotFull if target.nil? || target.start_at.past?
 
       slot = AuditionSession.lock.find(target.id)
       existing = existing_booking

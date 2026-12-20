@@ -95,8 +95,9 @@ class SignUpFormInstance < ApplicationRecord
     available_slots.none?
   end
 
+  # Spots a performer can take: a spot held back is the team's to give.
   def spots_remaining
-    sign_up_slots.sum { |slot| slot.spots_remaining }
+    sign_up_slots.reject(&:is_held?).sum { |slot| slot.spots_remaining }
   end
 
   def total_capacity

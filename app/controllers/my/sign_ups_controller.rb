@@ -52,7 +52,7 @@ module My
 
       if @sign_up_form.repeated? && params[:instance_id].present?
         @instance = @sign_up_form.sign_up_form_instances.joins(:show)
-                                 .where(status: "open").where("shows.date_and_time > ?", Time.current)
+                                 .where(status: "open").where("COALESCE(sign_up_form_instances.closes_at, shows.date_and_time) > ?", Time.current)
                                  .find_by(id: params[:instance_id])
         return redirect_to(my_sign_up_form_path(@code), alert: "Sign-ups for that date are closed.") unless @instance
       end
@@ -100,11 +100,18 @@ module My
       end
 
       new_slot = @instance.sign_up_slots.find_by(id: params[:slot_id])
-      if new_slot.nil? || new_slot.is_held? || new_slot.full? || held_by_someone_else?(new_slot)
+      # Locked, as taking a spot is: two people changing to the same spot at
+      # once can't both land in it.
+      moved = new_slot && !new_slot.is_held? && !held_by_someone_else?(new_slot) && new_slot.with_lock do
+        next false if new_slot.sign_up_registrations.active.count >= new_slot.capacity
+
+        registration.update!(sign_up_slot: new_slot)
+        true
+      end
+      unless moved
         return redirect_to(my_sign_up_form_path(@code, instance_id: @instance.id, change: registration.id), alert: "That spot was just taken. Please choose another.")
       end
 
-      registration.update!(sign_up_slot: new_slot)
       SlotLockService.release(new_slot.id, lock_holder)
       SignUpRegistrantNotificationJob.perform_later(registration.id, :slot_changed)
       redirect_to my_sign_up_success_path(@code, instance_id: @instance.id),
@@ -222,6 +229,8 @@ module My
       @sign_up_form = SignUpForm.find_by!(short_code: @code)
       @production = @sign_up_form.production
       @public_form_organization = @production.organization
+      # Dates and times on the page are the organization's, not the server's.
+      use_time_zone_of(@public_form_organization)
     end
 
     # Spots are chosen one by one, or the next open one is given (the form
@@ -235,13 +244,16 @@ module My
     def load_form
       if @sign_up_form.repeated?
         @open_instances = open_instances
-        @instance ||= instance_from_param(@open_instances) ||
-                      (@sign_up_form.show_registrations && instance_from_param)
+        # `presence` each time: a hidden list answers false, never nil, and a
+        # false date crashed the page and skipped Choose a date.
+        @instance ||= instance_from_param(@open_instances)
+        @instance ||= instance_from_param if @sign_up_form.show_registrations
         if @instance.nil? && @open_instances.size > 1
           @show_date_picker = true
           return
         end
-        @instance ||= @open_instances.first || (@sign_up_form.show_registrations && last_past_instance)
+        @instance ||= @open_instances.first
+        @instance ||= last_past_instance if @sign_up_form.show_registrations
       else
         @instance ||= current_instance
       end
@@ -309,7 +321,7 @@ module My
 
     def open_instances
       @sign_up_form.sign_up_form_instances.joins(:show)
-                   .where(status: "open").where("shows.date_and_time > ?", Time.current)
+                   .where(status: "open").where("COALESCE(sign_up_form_instances.closes_at, shows.date_and_time) > ?", Time.current)
                    .order("shows.date_and_time ASC, sign_up_form_instances.id ASC")
                    .includes(show: :location).to_a
     end
@@ -336,7 +348,7 @@ module My
         @sign_up_form.sign_up_form_instances.first
       when "repeated"
         @sign_up_form.sign_up_form_instances.joins(:show)
-                     .where(status: "open").where("shows.date_and_time > ?", Time.current)
+                     .where(status: "open").where("COALESCE(sign_up_form_instances.closes_at, shows.date_and_time) > ?", Time.current)
                      .order("shows.date_and_time ASC, sign_up_form_instances.id ASC").first
       end
     end

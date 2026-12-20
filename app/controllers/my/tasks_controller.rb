@@ -74,7 +74,7 @@ module My
       }
 
       # Find first available slot
-      slot = instance.sign_up_slots.order(:position).find { |s| slot_has_capacity.call(s) }
+      slot = instance.sign_up_slots.order(:position).find { |s| !s.is_held? && slot_has_capacity.call(s) }
 
       if slot.nil?
         return redirect_to my_tasks_path, alert: "No spots available for this event."

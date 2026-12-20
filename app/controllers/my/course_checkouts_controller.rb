@@ -68,6 +68,10 @@ module My
         return render(json: { error: "Choose what you would like to pay first." }, status: :unprocessable_content)
       end
 
+      if (problem = CourseCheckout.amount_problem(@registration))
+        return render(json: { error: problem }, status: :unprocessable_content)
+      end
+
       remember_boxes
       if CourseApproval.requesting?(@registration)
         if @registration.total_cents.positive?
@@ -101,7 +105,7 @@ module My
       if @registration.stripe_payment_intent_id.present? && !@registration.confirmed?
         intent = Stripe::PaymentIntent.retrieve(@registration.stripe_payment_intent_id)
         if intent.status == "succeeded"
-          CourseCheckoutSettlement.settle!(@registration, payment_intent_id: intent.id, charge_id: intent.latest_charge)
+          CourseCheckoutSettlement.settle!(@registration, payment_intent_id: intent.id, charge_id: intent.latest_charge, paid_cents: intent.amount)
         elsif intent.status == "requires_payment_method"
           return redirect_to(my_course_checkout_show_path(code: @course_offering.short_code, token: @registration.token),
                              alert: "That payment didn't go through. Please try another way to pay.")

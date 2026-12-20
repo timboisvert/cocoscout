@@ -131,7 +131,7 @@ RSpec.describe "An audition's page", type: :request do
       session = create(:audition_session, audition_cycle: audition, location: location, start_at: 1.week.from_now.change(hour: 10))
       sitting = Audition.create!(audition_session: session, audition_request: dana_request, auditionable: dana)
 
-      post manage_audition_notify_path(audition), params: { keys: [ "invitation:#{dana.id}" ] }
+      post manage_audition_notify_path(audition), params: { keys: [ "invitation:#{sitting.id}" ] }
 
       expect(sitting.reload.invited_at).to be_present
       expect(Notification.where(user: dana.user).last.body).to include("10:00 AM", "The Backroom")

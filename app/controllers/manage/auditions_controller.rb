@@ -19,6 +19,7 @@ module Manage
     def create
       choice = params.dig(:audition, :for).to_s
       production = Current.user.accessible_productions.find_by(id: choice) unless choice == "organization"
+      return send_home("Choose who the audition is for.") if production.nil? && choice != "organization"
       allowed = production ? Current.user.manager_for_production?(production) : (Current.user.manager? || OrganizationAccess.allows?(Current.user, Current.organization, "signups", :manage))
       return send_home("You do not have permission to start an audition.") unless allowed
 
@@ -62,8 +63,11 @@ module Manage
       changes = { paused_at: nil }
       changes[:closes_at] = nil if @audition.closes_at&.past?
       changes[:active] = true
-      @audition.update!(changes)
-      redirect_back_or_to manage_audition_path(@audition), notice: "Open again.", status: :see_other
+      if @audition.update(changes)
+        redirect_back_or_to manage_audition_path(@audition), notice: "Open again.", status: :see_other
+      else
+        redirect_back_or_to manage_audition_path(@audition), alert: @audition.errors.full_messages.to_sentence, status: :see_other
+      end
     end
 
     def close

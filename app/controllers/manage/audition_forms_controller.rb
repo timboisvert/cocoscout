@@ -36,7 +36,7 @@ module Manage
 
     # The performer's own form, as they see it, with sending turned off.
     def preview
-      redirect_to submit_audition_request_form_path(token: @audition.token, preview: 1)
+      redirect_to my_submit_audition_request_form_path(token: @audition.token, preview: 1)
     end
 
     def create_question

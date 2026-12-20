@@ -16,7 +16,9 @@
 # one sending.
 class AuditionNotify
   Line = Data.define(:group, :person, :words, :record) do
-    def key = "#{group}:#{person.id}"
+    # An invitation is one sitting's: someone in two sessions has two lines,
+    # each ticked or not on its own.
+    def key = group == "invitation" ? "invitation:#{record.id}" : "#{group}:#{person.id}"
   end
 
   GROUPS = {
@@ -73,9 +75,15 @@ class AuditionNotify
   end
 
   # A group's paragraph as plain text, for the window's Change text.
+  # The invitation's greeting, its accept or decline link, and the
+  # organization's name are not part of the words changed: they are put
+  # back around them, so a changed invitation still has its link.
   def self.text_for(group)
     body = ContentTemplate.active.find_by(key: GROUP_TEMPLATE.fetch(group))&.body.to_s
-    body.gsub(%r{</p>\s*<p>}, "\n\n").gsub(/<[^>]+>/, "").strip
+    paragraphs = body.scan(%r{<p>(.*?)</p>}m).flatten
+    paragraphs = [ body ] if paragraphs.empty?
+    paragraphs = paragraphs.reject { |para| para.include?("{{recipient_name}}") || para.include?("{{audition_url}}") || para.strip == "{{organization_name}}" } if group == "invitation"
+    paragraphs.map { |para| para.gsub(/<[^>]+>/, "").strip }.reject(&:blank?).join("\n\n")
   end
 
   def initialize(audition)
@@ -123,16 +131,32 @@ class AuditionNotify
         [ Line.new(group: "not_this_time", person: decision.person, words: nil, record: decision) ]
       else
         found = []
-        pools = decision.audition_decision_pools.map { |row| row.talent_pool.display_name }
+        pools = pools_to_tell(decision).map { |row| row.talent_pool.display_name }
         found << Line.new(group: "pools", person: decision.person, words: pools.to_sentence, record: decision) if pools.any?
-        found << Line.new(group: "cast", person: decision.person, words: cast_words(decision), record: decision) if decision.audition_decision_casts.any?
+        found << Line.new(group: "cast", person: decision.person, words: cast_words(decision), record: decision) if casts_to_tell(decision).any?
         found
       end
     end
   end
 
+  # The pools and parts whose news is still to send, and still true: a pool
+  # they were since taken out of, or a part they were since taken off, is
+  # never announced.
+  def pools_to_tell(decision)
+    decision.audition_decision_pools.select do |row|
+      row.notified_at.nil? && (row.talent_pool.fills_itself? || row.talent_pool.talent_pool_memberships.exists?(member: decision.person))
+    end
+  end
+
+  def casts_to_tell(decision)
+    decision.audition_decision_casts.select do |row|
+      row.notified_at.nil? &&
+        ShowPersonRoleAssignment.exists?(show_id: row.show_id, role_id: row.role_id, assignable_type: "Person", assignable_id: decision.person_id)
+    end
+  end
+
   def cast_words(decision)
-    decision.audition_decision_casts.group_by(&:role).map do |role, rows|
+    casts_to_tell(decision).group_by(&:role).map do |role, rows|
       dates = rows.map(&:show).sort_by(&:date_and_time).map { |show| show.date_and_time.strftime("%A, %B %-d") }
       "#{dates.to_sentence} as #{role.name}"
     end.join("; ")
@@ -165,7 +189,11 @@ class AuditionNotify
       audition_url: Rails.application.routes.url_helpers.my_audition_url(sitting, **url_options)
     )
     rendered = ContentTemplateService.render("audition_session_invitation", vars)
-    body = text.to_s.strip.present? ? "<p>Hi #{vars[:recipient_name]},</p>#{paragraph('invitation', vars, { 'invitation' => text })}" : rendered[:body]
+    body = rendered[:body]
+    if text.to_s.strip.present?
+      body = "<p>Hi #{vars[:recipient_name]},</p>#{paragraph('invitation', vars, { 'invitation' => text })}" \
+             "<p>Please let us know whether you can come: <a href=\"#{ERB::Util.h(vars[:audition_url])}\">accept or decline</a>.</p><p>#{vars[:organization_name]}</p>"
+    end
     sent = send_message(line.person, rendered[:subject], body, rendered[:push_body], sender, "audition_session_invitation", text.present?)
     sitting.update!(invited_at: Time.current) if sent
     sent
@@ -174,7 +202,7 @@ class AuditionNotify
   def decide!(person, theirs, sender, texts)
     decision = theirs.first.record
     vars = base_vars(person).merge(
-      talent_pools: ERB::Util.h(decision.audition_decision_pools.map { |row| row.talent_pool.in_a_sentence }.to_sentence),
+      talent_pools: ERB::Util.h(pools_to_tell(decision).map { |row| row.talent_pool.in_a_sentence }.to_sentence),
       cast_dates: ERB::Util.h(cast_words(decision))
     )
     news = theirs.map { |line| paragraph(line.group, vars, texts) }.join
@@ -182,17 +210,29 @@ class AuditionNotify
     sent = send_message(person, rendered[:subject], rendered[:body], rendered[:push_body], sender, "audition_decision", theirs.any? { |line| texts[line.group].present? })
     return false unless sent
 
+    # Only what the ticked lines said is marked sent: a cast line left
+    # unticked is still to send, and still shows as not notified on the
+    # cast page.
     now = Time.current
-    decision.update!(notified_at: now)
-    decision.audition_decision_casts.each do |cast|
-      note = ShowCastNotification.find_or_initialize_by(show_id: cast.show_id, assignable_type: "Person", assignable_id: person.id, role_id: cast.role_id)
-      note.update!(notification_type: :cast, notified_at: now)
+    groups = theirs.map(&:group)
+    pools_to_tell(decision).each { |row| row.update!(notified_at: now) } if groups.include?("pools")
+    if groups.include?("cast")
+      casts_to_tell(decision).each do |cast|
+        cast.update!(notified_at: now)
+        note = ShowCastNotification.find_or_initialize_by(show_id: cast.show_id, assignable_type: "Person", assignable_id: person.id, role_id: cast.role_id)
+        note.update!(notification_type: :cast, notified_at: now)
+      end
     end
+    decision.reload
+    decision.update!(notified_at: now) if decision.not_this_time? || (pools_to_tell(decision).empty? && casts_to_tell(decision).empty?)
     true
   end
 
   def send_message(person, subject, body, push_body, sender, template_key, custom)
     return false if person.email.blank? || person.user.nil?
+
+    # The names were escaped for the message's HTML; a subject is plain text.
+    subject = CGI.unescapeHTML(subject.to_s)
 
     MessageService.send_direct(sender: sender, recipient_person: person, subject: subject, body: body, template_key: template_key,
                                push_body: push_body, production: @audition.production, organization: @audition.organization,

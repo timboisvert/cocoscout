@@ -4,7 +4,8 @@
     and pressing "In it" takes them out. %>
 <%
   can = can_change_audition?
-  waiting = Audition.where(audition_session_id: @sessions.map(&:id), invited_at: nil).count
+  # What Notify would send: never a past session's invitation.
+  waiting = @notify ? @notify.by_group["invitation"].to_a.size : 0
   free = @people.count { |row| @sessions.none? { |s| @in.include?([ row.person.id, s.id ]) } }
   cell = "inline-flex h-8 w-full items-center justify-center rounded-lg px-2 text-[13px] font-medium whitespace-nowrap"
 %>

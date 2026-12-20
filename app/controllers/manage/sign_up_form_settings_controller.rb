@@ -125,6 +125,10 @@ module Manage
           holdout.update!(holdout_value: interval, reason: params[:reason].to_s.squish.presence || "Held for walk-ins")
         else
           @sign_up_form.sign_up_form_holdouts.destroy_all
+          # Each holdout re-applies the others as it goes, itself among them
+          # while the list is still loaded: cleared again once all are gone.
+          @sign_up_form.sign_up_form_holdouts.reset
+          @sign_up_form.apply_holdouts!
         end
         @sign_up_form.update!(holdback_visible: params[:holdback_visible] == "1")
       end

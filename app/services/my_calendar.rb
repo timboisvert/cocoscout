@@ -207,8 +207,10 @@ class MyCalendar
     # The sittings they've been told of, as on My Auditions (MyAuditionRows):
     # invited, or booked themselves. An organization's own audition has no
     # production, so it goes by the audition's name.
-    told = "audition_cycles.finalize_audition_invitations = TRUE OR audition_cycles.auditions_by = 'self_booked'"
-    told = "auditions.invited_at IS NOT NULL OR #{told}" if Audition.column_names.include?("invited_at")
+    # invited_at alone says it: Notify sets it, booking a time yourself sets
+    # it, and the sittings from before it were marked when it was added. A
+    # place a manager just put someone in shows only after Notify.
+    told = "auditions.invited_at IS NOT NULL"
     Audition
       .joins(audition_session: :audition_cycle)
       .where(told)

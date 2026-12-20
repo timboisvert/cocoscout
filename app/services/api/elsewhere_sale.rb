@@ -30,7 +30,7 @@ module Api
       if requests.keys.any?(&:pay_what_you_can?)
         raise TicketCheckout::Error, "A Pay what you can ticket needs price_cents: what the buyer paid for each ticket." if amount_cents.nil?
 
-        error = PricingOptions.for(listing).amount_error(amount_cents)
+        error = PricingOptions.for(listing).amount_error(amount_cents, any_amount: true)
         raise TicketCheckout::Error, error if error
       end
 

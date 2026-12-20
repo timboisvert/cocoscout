@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_20_160000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_20_170000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -319,6 +319,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_160000) do
     t.bigint "role_id", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.boolean "already", default: false, null: false
+    t.datetime "notified_at"
     t.index ["audition_decision_id", "show_id", "role_id"], name: "index_audition_decision_casts_unique", unique: true
     t.index ["audition_decision_id"], name: "index_audition_decision_casts_on_audition_decision_id"
     t.index ["role_id"], name: "index_audition_decision_casts_on_role_id"
@@ -330,6 +332,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_160000) do
     t.bigint "talent_pool_id", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.boolean "already", default: false, null: false
+    t.datetime "notified_at"
     t.index ["audition_decision_id", "talent_pool_id"], name: "index_audition_decision_pools_unique", unique: true
     t.index ["audition_decision_id"], name: "index_audition_decision_pools_on_audition_decision_id"
     t.index ["talent_pool_id"], name: "index_audition_decision_pools_on_talent_pool_id"

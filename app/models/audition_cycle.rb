@@ -32,6 +32,8 @@ class AuditionCycle < ApplicationRecord
     end
   end
 
+  # Still its production's audition: not archived, and not closed.
+  scope :holding_production, -> { where(active: true).where("closes_at IS NULL OR closes_at > ?", Time.current) }
   scope :listed, -> { where(listed_in_directory: true) }
   scope :currently_open, -> { where(active: true, form_reviewed: true, paused_at: nil).where("opens_at <= ?", Time.current).where("closes_at IS NULL OR closes_at > ?", Time.current) }
 
@@ -103,7 +105,9 @@ class AuditionCycle < ApplicationRecord
   end
 
   def video_required?
-    auditions_by_video? || (auditions_by_in_person? && video_with_request_required?)
+    # Required wherever the audition asks for a video with the request and
+    # says it must come: "Their request is enough" too.
+    auditions_by_video? || (!auditions_by_choice? && video_with_request_required?)
   end
 
   def accepts_video_submissions?
@@ -181,6 +185,8 @@ class AuditionCycle < ApplicationRecord
   # :paused is an open cycle a manager has paused: its dates are untouched
   # (an open-ended one stays open-ended), and nobody new can send a request
   # until it's resumed.
+  def closed_for_good? = closes_at.present? && closes_at <= Time.current
+
   def timeline_status
     if opens_at > Time.current
       :upcoming
@@ -233,13 +239,12 @@ class AuditionCycle < ApplicationRecord
   end
 
   def only_one_active_per_production
-    return unless active && production_id.present?
-    return unless new_record? || will_save_change_to_active? || will_save_change_to_production_id?
+    # One audition at a time for a production: a closed one no longer
+    # holds it, so the next can be made without deleting the last.
+    return unless active && production_id.present? && !closed_for_good?
+    return unless new_record? || will_save_change_to_active? || will_save_change_to_production_id? || will_save_change_to_closes_at?
 
-    existing = AuditionCycle.where(production_id: production_id, active: true)
-                            .where.not(id: id)
-                            .exists?
-    return unless existing
+    return unless AuditionCycle.holding_production.where(production_id: production_id).where.not(id: id).exists?
 
     errors.add(:base, "#{production.name} already has an audition. Close that one first.")
   end

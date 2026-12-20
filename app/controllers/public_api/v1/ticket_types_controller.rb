@@ -15,19 +15,24 @@ module PublicApi
       def create
         return create_pay_what_you_can if body[:pricing].to_s == "pay_what_you_can"
 
-        tier = if body[:production_id].present?
-          setup = production_ticketing(body[:production_id])
-          setup.ticket_tiers.new(position: setup.ticket_tiers.maximum(:position).to_i + 1)
-        elsif body[:show_id].present?
-          listing = own_priced_listing(body[:show_id])
-          listing.ticket_tiers.new(position: listing.ticket_tiers.maximum(:position).to_i + 1)
-        else
-          raise Error.new("missing_parameter", "production_id or show_id is required.", status: :bad_request)
+        owner = if body[:production_id].present? then production_ticketing(body[:production_id])
+        elsif body[:show_id].present? then own_priced_listing(body[:show_id])
+        else raise Error.new("missing_parameter", "production_id or show_id is required.", status: :bad_request)
         end
-        tier.assign_attributes(attributes)
-        tier.save!
+        tier = nil
+        TicketTier.transaction do
+          # A fixed-price type on dates priced Pay what you can prices them
+          # at a fixed price again: its fixed types come back, and this one
+          # joins them. Never both ways at once.
+          PricingWay.switch!(owner, to: "fixed") if owner.ticket_tiers.active.pay_what_you_can.exists?
+          tier = owner.ticket_tiers.new(position: owner.ticket_tiers.maximum(:position).to_i + 1)
+          tier.assign_attributes(attributes)
+          tier.save!
+        end
         after_change(tier)
         render_one present(tier), status: :created
+      rescue PricingWay::Error => e
+        raise Error.new("pay_what_you_can", e.message)
       end
 
       def update
@@ -43,7 +48,12 @@ module PublicApi
       # Gone, or archived when tickets were sold on it (they keep their type).
       def destroy
         tier = find_tier
-        tier.retire!
+        TicketTier.transaction do
+          # The Pay what you can ticket removed: its dates are priced at a
+          # fixed price again, with the fixed types they had.
+          PricingWay.switch!(tier.production_ticketing || tier.ticket_listing, to: "fixed") if tier.pay_what_you_can? && tier.live?
+          tier.retire!
+        end
         after_change(tier)
         render_one({ id: tier.id, deleted: true })
       end
@@ -70,6 +80,8 @@ module PublicApi
 
         cents = body.key?(:minimum_cents) ? body[:minimum_cents] : (body[:price_cents] if body.key?(:price_cents))
         return {} if cents.nil? && !body.key?(:minimum_cents)
+
+        raise Error.new("invalid_minimum", "minimum_cents is 0 for no minimum, or 100 ($1.00) or more.") unless cents.nil? || cents.to_s.match?(/\A\d+\z/)
 
         cents = cents.to_i
         raise Error.new("invalid_minimum", "minimum_cents is 0 for no minimum, or 100 ($1.00) or more.") if cents.negative? || (cents.positive? && cents < TicketTier::PWYC_LEAST_PAID_CENTS)

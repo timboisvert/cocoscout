@@ -56,13 +56,24 @@ class CourseCheckout
   # priced again, and Cover the fees is asked again.
   def self.choose_amount!(registration, amount_cents)
     offering = registration.course_offering
-    raise Error, "This course isn't Pay what you can." unless registration.pay_what_you_can?
+    raise Error, "This course isn't Pay what you can." unless registration.pay_what_you_can? && offering.pay_what_you_can?
     raise Error, "Your hold on your seat ran out. Please start again." unless registration.pending? && !registration.hold_expired?
     if (error = PricingOptions.for_course(offering).amount_error(amount_cents))
       raise Error, error
     end
 
     registration.update!(pwyc_chosen: true, pwyc_cover_fees: nil, **CoursePricing.pwyc_quote(offering, amount_cents).attributes)
+  end
+
+  # Why a held Pay what you can registration can't be paid as it stands
+  # (the minimum is checked again when they pay, plan section 5), or nil.
+  def self.amount_problem(registration)
+    return unless registration.pay_what_you_can? && registration.pwyc_chosen
+
+    offering = registration.course_offering
+    return "#{offering.title} is no longer Pay what you can. Please start again." unless offering.pay_what_you_can?
+
+    PricingOptions.for_course(offering).amount_error(registration.pwyc_amount_cents)
   end
 
   # Cover the fees, or not: one of two buttons.

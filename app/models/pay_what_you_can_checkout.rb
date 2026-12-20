@@ -74,6 +74,11 @@ class PayWhatYouCanCheckout
     return "Choose what you would like to pay for each ticket above." if state == :choose
     return "Choose one of the two buttons above." if state == :fees
 
+    # Checked again when they pay (plan section 5): the way or the minimum
+    # may have changed while the tickets were held.
+    return "These tickets are no longer sold as Pay what you can. Please start again." unless tickets.all? { |ticket| ticket.ticket_tier.live? }
+    return "The minimum is now #{ActiveSupport::NumberHelper.number_to_currency(options.minimum_cents / 100.0)} for each ticket. Please choose again." if amount_cents < options.minimum_cents && !order.channel.to_s.start_with?("door_")
+
     nil
   end
 end

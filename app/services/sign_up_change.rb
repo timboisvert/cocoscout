@@ -27,9 +27,15 @@ class SignUpChange
   def losing_spots
     service = SlotManagementService.new(@form)
     coming_instances.includes(:show, sign_up_slots: { sign_up_registrations: :person }).flat_map do |instance|
-      keep = service.build_slot_template(show: instance.show).size
-      gone = instance.sign_up_slots.sort_by(&:position).drop(keep)
-      gone.flat_map { |slot| slot.sign_up_registrations.reject(&:cancelled?).map { |registration| Losing.new(registration: registration, show: instance.show) } }
+      template = service.build_slot_template(show: instance.show)
+      slots = instance.sign_up_slots.sort_by(&:position)
+      gone = slots.drop(template.size).flat_map { |slot| slot.sign_up_registrations.reject(&:cancelled?) }
+      # And whoever a kept spot no longer has room for: an open list made
+      # "Up to 20" keeps its first 20.
+      over = slots.first(template.size).each_with_index.flat_map do |slot, i|
+        slot.sign_up_registrations.reject(&:cancelled?).sort_by { |r| [ r.created_at, r.id ] }.drop(template[i][:capacity].to_i)
+      end
+      (gone + over).map { |registration| Losing.new(registration: registration, show: instance.show) }
     end
   end
 end

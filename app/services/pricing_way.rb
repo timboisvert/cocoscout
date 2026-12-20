@@ -22,14 +22,17 @@ class PricingWay
          .includes(:show).sort_by { |listing| listing.show.date_and_time }
   end
 
-  def self.switch!(owner, to:)
+  # agreed: a signed contract's nights are priced as it says, whatever the
+  # box office allows for new choices now.
+  def self.switch!(owner, to:, agreed: false)
     raise Error, "Choose Fixed price or Pay what you can." unless WAYS.include?(to)
 
     organization = owner.organization
-    raise Error, "Your box office doesn't allow Pay what you can. Switch it on in Ticketing settings, Fees and taxes." if to == "pay_what_you_can" && !TicketingProfile.for(organization).pwyc_enabled?
+    raise Error, "Your box office doesn't allow Pay what you can. Switch it on in Ticketing settings, Fees and taxes." if to == "pay_what_you_can" && !agreed && !TicketingProfile.for(organization).pwyc_enabled?
 
     kept = []
-    TicketTier.transaction do
+    # Locked, so two people switching at once can't each make a ticket.
+    owner.with_lock do
       if owner.is_a?(ProductionTicketing)
         kept = keeping(owner)
         kept.each(&:take_own_prices!)
@@ -72,7 +75,12 @@ class PricingWay
     tiers.where(pricing: to).update_all(put_away: false, updated_at: Time.current)
     return unless to == "pay_what_you_can" && !tiers.where(pricing: to).exists?
 
-    owner.ticket_tiers.create!(name: TicketTier::PWYC_NAME, pricing: "pay_what_you_can", price_cents: 0,
-                               position: 0, sells_at: "everywhere")
+    ticket = owner.ticket_tiers.create!(name: TicketTier::PWYC_NAME, pricing: "pay_what_you_can", price_cents: 0,
+                                        position: 0, sells_at: "everywhere")
+    # By the seat, the one ticket sells every section the fixed types
+    # sold, so the room isn't sold out until someone paints it.
+    TicketTierZone.where(ticket_tier_id: tiers.where.not(pricing: to).select(:id)).distinct.pluck(:seat_section_id).each do |section_id|
+      ticket.zones.create!(seat_section_id: section_id)
+    end
   end
 end

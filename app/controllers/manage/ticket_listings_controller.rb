@@ -438,7 +438,8 @@ module Manage
     # Back to the production's: this date's own types go (kept only where a
     # ticket was sold on one), and fresh copies of the production's take over.
     def use_production_prices!(setup)
-      own = @listing.ticket_tiers.active.to_a
+      # Its put-away types too, or they'd come back beside the production's.
+      own = @listing.ticket_tiers.where(archived_at: nil).to_a
       @listing.update!(inherits_tiers: true)
       own.each(&:retire!)
       ProductionTicketingSync.sync!(@listing, setup)

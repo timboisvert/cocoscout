@@ -14,7 +14,7 @@
     <h2 class="m-0 text-base font-bold text-gray-900">Choose a date</h2>
     <% @open_instances.each do |instance| %>
       <% show = instance.show %>
-      <%= link_to my_sign_up_form_path(@code, instance_id: instance.id), class: "bg-white border border-gray-200 rounded-2xl px-4 py-3.5 flex items-center gap-3.5 hover:border-pink-300", data: { sign_up_date_choice: instance.id } do %>
+      <%= link_to my_sign_up_form_path(@code, instance_id: instance.id, preview: (1 if @preview)), class: "bg-white border border-gray-200 rounded-2xl px-4 py-3.5 flex items-center gap-3.5 hover:border-pink-300", data: { sign_up_date_choice: instance.id } do %>
         <%= render "public_forms/date_box", time: show.date_and_time, size: :small %>
         <span class="flex-1 min-w-0">
           <span class="block text-[15px] font-semibold text-gray-900"><%= public_form_when(show.date_and_time) %></span>
@@ -82,10 +82,10 @@
         </div>
         <% if (@can_change && !@list_mode) || @can_cancel %>
           <div class="flex flex-wrap gap-2">
-            <% if @can_change && !@list_mode %>
+            <% if @can_change && !@list_mode && !@preview %>
               <%= render "shared/button", text: "Change spot", variant: "secondary", size: "small", path: my_sign_up_form_path(@code, instance_id: @instance&.id, change: @my_registrations.first.id), classes: "min-h-9 rounded-lg" %>
             <% end %>
-            <% if @can_cancel %>
+            <% if @can_cancel && !@preview %>
               <%= render "shared/button", text: (@my_registrations.many? ? "Cancel my spots" : "Cancel my spot"), variant: "secondary", size: "small", type: :button, classes: "min-h-9 rounded-lg",
                     data: { controller: "modal", action: "click->modal#open", modal_id: "cancel-my-spot-#{@instance&.id}" } %>
             <% end %>
@@ -111,7 +111,9 @@
             taken_words = names.presence || (many ? "Full" : "Taken")
             open_words = many ? "#{slot.spots_remaining} of #{slot.capacity} left" : "Open"
           %>
-          <% if slot.is_held? %>
+          <% if slot.is_held? && !@sign_up_form.holdback_visible? %>
+            <%# Settings, Holding: off means held-back spots aren't shown at all. %>
+          <% elsif slot.is_held? %>
             <div class="flex items-center gap-3 px-3.5 py-3 border border-gray-100 bg-gray-50 rounded-xl text-base text-gray-600" data-spot="held">
               <span class="w-[18px] flex-none"></span><b class="w-16 flex-none"><%= spot_name(slot) %></b><span class="flex-1"><%= slot.held_reason.presence || "Held by the producers" %></span>
             </div>

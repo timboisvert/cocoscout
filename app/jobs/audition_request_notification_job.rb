@@ -15,11 +15,11 @@ class AuditionRequestNotificationJob < ApplicationJob
     # Check if notifications are enabled for this audition cycle
     return unless audition_cycle.notify_on_submission?
 
+    # The organization's own audition has no production: its owner and
+    # managers are who hear of each new audition request.
     production = audition_cycle.production
-    return unless production
-
-    # Find all team members (producers) with notifications enabled for this production
-    recipients = find_notifiable_producers(production)
+    organization = audition_cycle.organization
+    recipients = production ? find_notifiable_producers(production) : organization.contract_notification_manager_users.to_a
     return if recipients.empty?
 
     # Send notification to each recipient
@@ -29,7 +29,7 @@ class AuditionRequestNotificationJob < ApplicationJob
       rendered = ContentTemplateService.render("audition_request_submitted", {
         recipient_name: user.person.first_name || "there",
         requestable_name: audition_request.person&.name || "An applicant",
-        production_name: production.name,
+        production_name: audition_cycle.display_name,
         review_url: Rails.application.routes.url_helpers.manage_audition_url(
           audition_request.audition_cycle, person: audition_request.requestable_id,
           **Rails.application.config.action_mailer.default_url_options
@@ -43,7 +43,7 @@ class AuditionRequestNotificationJob < ApplicationJob
         subject: rendered[:subject],
         body: rendered[:body],
         production: production,
-        organization: production.organization
+        organization: organization
       )
     end
   end

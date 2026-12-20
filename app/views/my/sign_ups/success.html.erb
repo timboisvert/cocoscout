@@ -47,10 +47,19 @@
   </div>
   <% if @can_cancel || @can_change %>
     <div class="text-[13px] text-gray-600">
-      <% if cutoff_hours.positive? %>
-        You can <%= @can_change && !list ? "change or cancel" : "cancel" %> until <%= pluralize(cutoff_hours, "hour") %> before sign-ups close.
+      <%# Changing and canceling each have their own deadline. %>
+      <%
+        until_words = ->(hours) { hours.positive? ? "until #{pluralize(hours, 'hour')} before sign-ups close" : "until sign-ups close" }
+        change_hours = @sign_up_form.edit_cutoff_hours.to_i
+      %>
+      <% if @can_change && !list && @can_cancel && change_hours != cutoff_hours %>
+        You can change your spot <%= until_words.call(change_hours) %>, and cancel <%= until_words.call(cutoff_hours) %>.
+      <% elsif @can_change && !list && @can_cancel %>
+        You can change or cancel <%= until_words.call(cutoff_hours) %>.
+      <% elsif @can_change && !list %>
+        You can change your spot <%= until_words.call(change_hours) %>.
       <% else %>
-        You can <%= @can_change && !list ? "change or cancel" : "cancel" %> until sign-ups close.
+        You can cancel <%= until_words.call(cutoff_hours) %>.
       <% end %>
     </div>
   <% end %>

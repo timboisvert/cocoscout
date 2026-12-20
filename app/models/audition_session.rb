@@ -24,8 +24,9 @@ class AuditionSession < ApplicationRecord
   # In open-signup mode each session is a bookable slot. maximum_auditionees is
   # the capacity (nil means unlimited).
 
+  # size, not count: one query for a list that preloaded its sittings.
   def signups_count
-    auditions.count
+    auditions.size
   end
 
   def capacity

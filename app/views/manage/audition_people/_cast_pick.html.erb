@@ -5,6 +5,8 @@
 <%
   productions = audition.production ? [ audition.production ] : []
   productions += audition.organization.productions.where.not(id: audition.production_id).castable.order(:name).to_a
+  # Only the productions this person may cast in.
+  productions = productions.select { |production| can_change_shared_pools? || managed_production_ids.include?(production.id) }
   data = productions.filter_map do |production|
     shows = production.shows.where("date_and_time >= ?", Time.current).where(canceled: false).order(:date_and_time).limit(120).to_a
     next if shows.empty?

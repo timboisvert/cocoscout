@@ -13,6 +13,11 @@
 # membership is made here (30 pending rows in production on 2026-12-19, on
 # three open auditions). The stages table stays for the release before this
 # one and goes in a later release. Runs no app code.
+#
+# Decisions that were cleared from the list ("Clear decided" set
+# archived_at) are decisions still: the person was told, and My Auditions
+# went on showing the result. They come across too, so nobody already
+# answered reads as new again.
 class CreateAuditionDecisions < ActiveRecord::Migration[8.1]
   def up
     create_table :audition_decisions do |t|
@@ -47,7 +52,7 @@ class CreateAuditionDecisions < ActiveRecord::Migration[8.1]
              min(s.created_at), max(s.updated_at)
       FROM cast_assignment_stages s
       JOIN people p ON p.id = s.assignable_id
-      WHERE s.assignable_type = 'Person' AND s.archived_at IS NULL
+      WHERE s.assignable_type = 'Person'
       GROUP BY s.audition_cycle_id, s.assignable_id
     SQL
     execute <<~SQL
@@ -55,7 +60,7 @@ class CreateAuditionDecisions < ActiveRecord::Migration[8.1]
       SELECT DISTINCT d.id, s.talent_pool_id, d.created_at, d.updated_at
       FROM cast_assignment_stages s
       JOIN audition_decisions d ON d.audition_cycle_id = s.audition_cycle_id AND d.person_id = s.assignable_id
-      WHERE s.assignable_type = 'Person' AND s.archived_at IS NULL AND s.decision_type = 0
+      WHERE s.assignable_type = 'Person' AND s.decision_type = 0
     SQL
     execute <<~SQL
       INSERT INTO talent_pool_memberships (talent_pool_id, member_type, member_id, created_at, updated_at)

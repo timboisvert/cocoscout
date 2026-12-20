@@ -44,6 +44,8 @@ module Api
 
           attrs = { pricing: "pay_what_you_can", name: row["name"].to_s.squish.presence || TicketTier::PWYC_NAME, price_cents: minimum.to_i }
           attrs[:quantity] = row["quantity"].presence&.to_i if row.key?("quantity")
+          attrs[:description] = row["description"] if row.key?("description")
+          attrs[:sells_at] = row["sells_at"] if row.key?("sells_at")
           next attrs
         end
         name = row["name"].to_s.squish
@@ -94,7 +96,9 @@ module Api
           PricingWay.switch!(setup, to: "pay_what_you_can") unless setup.ticket_tiers.active.pay_what_you_can.exists?
           setup.ticket_tiers.active.pay_what_you_can.first.update!(pwyc.except(:pricing))
         else
-          PricingWay.switch!(setup, to: "fixed") if setup.persisted? && setup.ticket_tiers.active.pay_what_you_can.exists?
+          # Only fixed-price types sent switch it back: an update with no
+          # ticket_types (the fees, the dates) leaves the way as it is.
+          PricingWay.switch!(setup, to: "fixed") if rows.any? && setup.persisted? && setup.ticket_tiers.active.pay_what_you_can.exists?
           upsert_tiers!(setup.ticket_tiers, rows)
         end
         TicketsAnswer.apply!(production, mode: "cocoscout")
@@ -152,7 +156,7 @@ module Api
       end
 
       if pay_what_you_can_row(rows) && !setup.ticket_tiers.active.pay_what_you_can.exists?
-        raise error("one_way", "#{production.name} is priced at a fixed price. To price this date Pay what you can, use POST /v1/ticket_types with show_id and pricing: \"pay_what_you_can\".")
+        raise error("one_way", "#{production.name} is priced at a fixed price. To price this date Pay what you can, give it its own prices (PUT /v1/shows/#{show.id}/ticketing with own_prices: true), then POST /v1/ticket_types with show_id and pricing: \"pay_what_you_can\".")
       end
       own_types!(listing, rows) if rows.any? && !pay_what_you_can_row(rows) && !same_types?(setup.ticket_tiers.select { |t| t.live? }, rows)
       listing.update!(fee_mode: mode) if mode && listing.effective_fee_mode != mode

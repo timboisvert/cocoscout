@@ -156,7 +156,7 @@
           <%= link_to "Not you?", signout_path, class: "text-xs text-pink-700 hover:text-pink-800 flex-shrink-0" %>
         </div>
         <%= form_with url: my_course_checkout_path(code: offering.short_code), method: :post, data: { turbo: false } do %>
-          <%= render "shared/button", text: (offering.approval_required? ? "Request a seat · #{ticket_price(breakdown.total_cents)}" : "Register · #{ticket_price(breakdown.total_cents)}"),
+          <%= render "shared/button", text: [ (offering.approval_required? ? "Request a seat" : "Register"), (ticket_price(breakdown.total_cents) unless offering.pay_what_you_can?) ].compact.join(" · "),
                 variant: "primary", size: "jumbo", type: :submit, classes: "w-full" %>
         <% end %>
         <% if offering.approval_required? %>

@@ -62,6 +62,9 @@ class TicketTier < ApplicationRecord
   PWYC_MOST_CENTS = 1_000_000
   validates :pricing, inclusion: { in: PRICINGS }
   validate :pay_what_you_can_shape, if: :pay_what_you_can?
+  # One way per production or date (Tim, 2026-12-19): a new type can't go
+  # on sale beside a live type priced the other way. PricingWay switches.
+  validate :one_way_for_its_owner, on: :create, if: -> { source_tier_id.nil? && live? }
   before_validation(if: :pay_what_you_can?) do
     self.price_floor_cents = nil
     self.price_ceiling_cents = nil
@@ -284,6 +287,14 @@ class TicketTier < ApplicationRecord
   def pay_what_you_can_shape
     errors.add(:base, "Pay what you can can't be a bundle") if bundle?
     errors.add(:price_cents, "Enter a minimum amount of at least $1.00, or turn off the minimum.") if price_cents.to_i.between?(1, PWYC_LEAST_PAID_CENTS - 1)
+  end
+
+  def one_way_for_its_owner
+    owner = production_ticketing || ticket_listing
+    return unless owner&.persisted?
+    return unless owner.ticket_tiers.where(archived_at: nil, put_away: false).where.not(pricing: pricing).exists?
+
+    errors.add(:base, pay_what_you_can? ? "These dates are priced at a fixed price. Switch them to Pay what you can first." : "These dates are priced Pay what you can now, so a fixed-price type can't be added. Reload the page to see how they are priced.")
   end
 
   def bundles_a_plain_type_of_its_own

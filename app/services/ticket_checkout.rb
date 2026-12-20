@@ -348,6 +348,7 @@ class TicketCheckout
 
     tickets = order.tickets.includes(:ticket_tier).select { |ticket| ticket.ticket_tier.pay_what_you_can? }
     raise Error, "These tickets have a fixed price." if tickets.empty?
+    raise Error, "These tickets are no longer sold as Pay what you can. Please start again." unless tickets.all? { |ticket| ticket.ticket_tier.live? }
 
     cents = cents.to_i
     error = PricingOptions.for(order.ticket_listing).amount_error(cents)

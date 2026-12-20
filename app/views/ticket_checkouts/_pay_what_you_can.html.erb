@@ -42,6 +42,12 @@
       <p class="mt-2 text-xs text-gray-500"><%= options.minimum? ? "Enter #{money.call(options.minimum_cents)} or more." : "Enter any amount." %></p>
       </div>
     </div>
+  <% elsif !box.fees_asked? %>
+    <%# No fee question here (prices before taxes and fees, fees absorbed,
+        or sold while working the door): the amount is all there is to say. %>
+    <div class="px-5 py-4" data-pwyc-chosen>
+      <p class="font-semibold text-gray-900">You chose <%= money.call(box.amount_cents) %> for each ticket.</p>
+    </div>
   <% else %>
     <% plain, covered = box.choices.values_at(:plain, :covered) %>
     <div class="px-5 py-4 space-y-2">

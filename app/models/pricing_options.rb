@@ -105,13 +105,15 @@ class PricingOptions
   def offered = amounts.presence || (another_amount? ? [] : [ minimum_cents ])
 
   # Why an amount can't be paid for one ticket, or nil when it can.
-  def amount_error(cents)
+  # any_amount: a sale already made somewhere else was for whatever it
+  # was for, so only the minimum and the limits are held to.
+  def amount_error(cents, any_amount: false)
     cents = cents.to_i
     return "Choose what you would like to pay for each ticket." if cents.negative?
     return "Enter an amount of at least #{money(minimum_cents)}." if cents < minimum_cents
     return "Enter $0.00 or an amount of at least #{money(LEAST_PAID_CENTS)}." if cents.between?(1, LEAST_PAID_CENTS - 1)
     return "Enter an amount of #{money(MOST_CENTS)} or less." if cents > MOST_CENTS
-    return "Choose one of the amounts offered." unless another_amount? || offered.include?(cents)
+    return "Choose one of the amounts offered." unless any_amount || another_amount? || offered.include?(cents)
 
     nil
   end

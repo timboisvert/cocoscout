@@ -115,7 +115,7 @@
 
       tier.price_cents.to_i.positive? ? "From #{money.call(tier.price_cents)}" : "Any amount"
     end
-    average_line = ->(row) { row.tier.pay_what_you_can? && row.sold_here.positive? ? "Average paid #{money.call((row.gross_cents.to_f / row.sold_here).round)}" : nil }
+    average_line = ->(row) { row.tier.pay_what_you_can? && row.sold_here.positive? ? "Average paid #{money.call(row.average_paid_cents)}" : nil }
     breakdown = lambda do |row|
       sites = row.tier.bundle? ? [] : stats.outside_by_site(tier: row.tier)
       sold = []

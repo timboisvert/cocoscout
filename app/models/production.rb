@@ -363,11 +363,9 @@ class Production < ApplicationRecord
   end
 
   def active_audition_cycle
-    if audition_cycles.loaded?
-      audition_cycles.detect(&:active)
-    else
-      audition_cycles.find_by(active: true)
-    end
+    # The one still running, else the latest that closed.
+    cycles = audition_cycles.loaded? ? audition_cycles.select(&:active) : audition_cycles.where(active: true).to_a
+    cycles.reject(&:closed_for_good?).first || cycles.max_by(&:created_at)
   end
 
   # For backwards compatibility during transition

@@ -133,6 +133,28 @@ class SlotManagementService
       end
 
       apply_holdouts_to_instance!(instance)
+      settle_overfull_slots!(instance)
+    end
+  end
+
+  # A spot with room, counted fresh each time (a slot remembers its count)
+  # and never one held back for the team to give out.
+  def open_slot_among(slots)
+    slots.find { |slot| !slot.is_held? && slot.sign_up_registrations.active.count < slot.capacity }
+  end
+
+  # A spot that now holds more people than it has room for (an open list
+  # made "Up to 20" was one spot for everyone): the first to sign up keep
+  # it, and the rest move into open spots, or lose theirs when none is left
+  # or the team chose to release them.
+  def settle_overfull_slots!(instance)
+    slots = instance.sign_up_slots.reload.order(:position).to_a
+    slots.each do |slot|
+      people = slot.sign_up_registrations.active.order(:created_at, :id).to_a
+      people.drop(slot.capacity).each do |registration|
+        target = @affected_registration_action == :cancel ? nil : open_slot_among(slots - [ slot ])
+        target ? registration.update!(sign_up_slot: target) : registration.update!(status: "cancelled")
+      end
     end
   end
 
@@ -251,7 +273,7 @@ class SlotManagementService
             when :reassign
               # Find available slots and reassign registrations
               active_registrations.each do |reg|
-                available_slot = remaining_slots.find { |s| !s.full? }
+                available_slot = open_slot_among(remaining_slots)
                 if available_slot
                   reg.update!(sign_up_slot: available_slot)
                 else

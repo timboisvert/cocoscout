@@ -614,7 +614,8 @@ module Manage
 
     def suggested_tiers
       last = Current.organization.ticket_listings.where(production: @production).order(created_at: :desc).first
-      return last.ticket_tiers.active.map { |t| { name: t.name, price_cents: t.price_cents, quantity: t.quantity } } if last
+      fixed = last&.ticket_tiers.to_a.select { |t| t.archived_at.nil? && !t.pay_what_you_can? }
+      return fixed.map { |t| { name: t.name, price_cents: t.price_cents, quantity: t.quantity } } if fixed.present?
 
       contract = @production.contracts.order(created_at: :desc).find { |c| c.draft_ticketing["tiers"].present? && c.draft_ticketing["pricing"] != "pay_what_you_can" }
       tiers = contract&.draft_ticketing&.dig("tiers").to_a.map do |tier|

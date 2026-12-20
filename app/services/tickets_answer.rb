@@ -37,7 +37,9 @@ class TicketsAnswer
 
     way = (way || {}).to_h.stringify_keys
     pwyc = nil
-    if way["pricing"] == "pay_what_you_can" && TicketingProfile.for(organization).pwyc_enabled?
+    if way["pricing"] == "pay_what_you_can"
+      raise Error, "Your box office doesn't allow Pay what you can. Switch it on in Ticketing settings, Fees and taxes." unless TicketingProfile.for(organization).pwyc_enabled?
+
       pwyc, problem = ContractTicketsAnswer.way_from(tickets_pricing: "pay_what_you_can", pwyc_minimum_on: way["pwyc_minimum_on"],
                                                      pwyc_minimum: way["pwyc_minimum"], pwyc_quantity: way["pwyc_quantity"])
       raise Error, problem if problem
@@ -60,7 +62,12 @@ class TicketsAnswer
 
     ProductionTicketing.transaction do
       setup.update!(attrs)
-      if setup.ticket_tiers.active.none? && pwyc
+      if pwyc && setup.ticket_tiers.active.any?
+        # Types already there (first setup made them): the way is switched,
+        # never left at their fixed prices.
+        PricingWay.switch!(setup, to: "pay_what_you_can") unless setup.ticket_tiers.active.pay_what_you_can.exists?
+        setup.ticket_tiers.active.pay_what_you_can.first.update!(price_cents: pwyc[:minimum_cents], quantity: pwyc[:quantity])
+      elsif pwyc
         setup.ticket_tiers.create!(name: TicketTier::PWYC_NAME, pricing: "pay_what_you_can", price_cents: pwyc[:minimum_cents], quantity: pwyc[:quantity],
                                    position: 0, sells_at: "everywhere")
       elsif setup.ticket_tiers.active.none?

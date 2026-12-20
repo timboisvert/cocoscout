@@ -101,7 +101,7 @@ class SegmentChoices
   # Kinds of ticket by name: each date has its own, so "VIP" is every
   # date's VIP.
   def tiers
-    names = TicketTier.where(ticket_listing_id: @organization.ticket_listings.select(:id)).where(archived_at: nil)
+    names = TicketTier.where(ticket_listing_id: @organization.ticket_listings.select(:id)).where(archived_at: nil, put_away: false)
                       .distinct.order(:name).limit(300).pluck(:name)
     names.uniq { |name| name.downcase }.map { |name| { value: name, label: name } }
   end

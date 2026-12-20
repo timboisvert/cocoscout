@@ -240,7 +240,7 @@ module ApiReference
                   f("hidden", "boolean", "Shown only with its unlock code."), f("sold_where", "string", "everywhere, online, or door.") ],
         example: { id: 912, name: "General", pricing: "fixed", price_cents: 2000, quantity: 60, hidden: false, sold_where: "everywhere", archived: false, production_id: 77, show_id: nil },
         endpoints: [
-          ep("POST", "/ticket_types", "Add a ticket type", "To a production (production_id) or to a date with its own prices (show_id). A date is priced one way: with pricing: \"pay_what_you_can\", the production or date is priced Pay what you can, its one ticket is returned, and its fixed-price types are put away (they come back if you add a fixed-price type with pricing: \"fixed\" in CocoScout). Dates that have sold keep their way. The amounts buyers choose from are set in Ticketing settings.",
+          ep("POST", "/ticket_types", "Add a ticket type", "To a production (production_id) or to a date with its own prices (show_id). A date is priced one way: with pricing: \"pay_what_you_can\", the production or date is priced Pay what you can, its one ticket is returned, and its fixed-price types are put away (they come back when you add a fixed-price type or delete the Pay what you can ticket). Dates that have sold keep their way. The amounts buyers choose from are set in Ticketing settings.",
              body: [ f("production_id or show_id", "integer", "Where it goes.", required: true), f("name", "string", "Its name.", required: true),
                      f("price_cents", "integer", "Its price.", required: true), f("pricing", "string", "fixed (the default) or pay_what_you_can."),
                      f("minimum_cents", "integer", "Pay what you can only: 0 for no minimum, or 100 ($1.00) or more. Takes the place of price_cents."),
@@ -354,7 +354,7 @@ module ApiReference
                   f("current_price_cents", "integer", "The price today, before tax and fees: the regular price, or a period's. For Pay what you can, the minimum."),
                   f("pricing", "string", "fixed, or pay_what_you_can: each student chooses what they pay, and pay_what_you_can gives minimum_cents, amounts_cents, and another_amount."),
                   f("current_price", "object", "Today's price with its name (null for the regular price) and the last day it holds (null for the regular price)."),
-                  f("prices", "array", "Prices by period, each with a name, price_cents, and the days it holds for this run. Every other day costs price_cents."),
+                  f("prices", "array", "Prices by period, each with a name, price_cents, and the days it holds for this run. Every other day costs price_cents. Empty for a Pay what you can course."),
                   f("fees", "string", "buyer when students pay our fee and card processing on top, organization when they come out of the price."),
                   f("student_pays_cents", "integer", "What a student pays today in all: the price, tax_cents, and fees_cents."),
                   f("spots_left", "integer or null", "Null for no limit. A seat held for someone offered it from the waitlist counts as taken."),

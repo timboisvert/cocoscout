@@ -319,9 +319,10 @@ class TicketOrderExchange
     # its tax and fees, when that meets the new date's minimum. Paying more
     # than the minimum is allowed, so nothing is refunded.
     if tier.pay_what_you_can?
-      if ticket.price_cents < tier.price_cents
+      paid = ticket.price_cents - ticket.discount_cents.to_i
+      if paid < tier.price_cents
         raise Error, "#{tier.name} on #{target.show.date_and_time.strftime('%a %b %-d')} has a minimum of #{money(tier.price_cents)}, " \
-                     "more than their #{money(ticket.price_cents)} ticket. Refund them instead and let them buy again."
+                     "more than the #{money(paid)} they paid. Refund them instead and let them buy again."
       end
       return Row.new(ticket: ticket, tier: tier, price_cents: ticket.price_cents, discount_cents: ticket.discount_cents, tax_lines: original_tax(ticket))
     end

@@ -63,14 +63,14 @@ class SignUpFormStatusService
         # Callers that preloaded the instances (org signups list, dashboard)
         # filter in memory — no per-form query.
         sign_up_form.sign_up_form_instances
-          .select { |i| i.show && i.show.date_and_time > @now && i.status != "cancelled" && i.show.canceled == false }
+          .select { |i| i.show && (i.closes_at || i.show.date_and_time) > @now && i.status != "cancelled" && i.show.canceled == false }
           .sort_by { |i| [ i.show.date_and_time, i.id ] }
           .map { |instance| build_instance_status(instance) }
       else
         sign_up_form.sign_up_form_instances
           .includes(:show, sign_up_slots: :sign_up_registrations)
           .joins(:show)
-          .where("shows.date_and_time > ?", @now)
+          .where("COALESCE(sign_up_form_instances.closes_at, shows.date_and_time) > ?", @now)
           .where.not(status: "cancelled")
           .where.not("shows.canceled = ?", true)
           .order("shows.date_and_time ASC, sign_up_form_instances.id ASC")
