@@ -149,7 +149,8 @@ class CocoScoutProjection
   # The last full month's building and running, vendor by vendor, most
   # first: [["Amazon", cents], ...] (the bills on the Costs page).
   def building_lines
-    @building_lines ||= CompanyExpense.counted_in(base[:month].in_time_zone.all_month).group(:vendor).sum(:amount_cents)
+    month = base[:month].in_time_zone.all_month
+    @building_lines ||= CompanyExpense.counted_in(month).each_with_object(Hash.new(0)) { |bill, by| by[bill.vendor] += bill.cents_in(month) }
                                       .reject { |_, cents| cents.zero? }.sort_by { |vendor, cents| [ -cents, vendor ] }
   end
 

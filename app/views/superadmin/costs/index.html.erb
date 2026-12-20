@@ -1,7 +1,7 @@
 <% content_for :title, "Costs" %>
-<% total = @bills.sum(&:amount_cents) %>
-<% month_totals = @months.to_h { |month| [ month, @by_month.fetch(month, []).sum(&:amount_cents) ] } %>
-<% busy_months = month_totals.select { |month, _| @by_month.key?(month) } %>
+<% total = @spread.values.sum %>
+<% month_totals = @months.to_h { |month| [ month, @vendors.sum { |vendor| @spread[[ month, vendor ]] } ] } %>
+<% busy_months = month_totals.select { |month, _| @busy.include?(month) } %>
 <% latest, latest_cents = busy_months.max_by { |month, _| month } %>
 <% before = latest && busy_months.select { |month, _| month < latest }.max_by { |month, _| month } %>
 
@@ -122,7 +122,7 @@
   <%# Month by month, a column for each vendor: how the costs have grown. %>
   <div class="mt-4 rounded-lg border border-gray-200 bg-white overflow-x-auto">
     <h2 class="px-4 py-3 border-b border-gray-200 text-sm font-semibold text-gray-900">Month by month</h2>
-    <% if @bills.empty? %>
+    <% if @spread.empty? %>
       <p class="px-4 py-3 text-sm text-gray-500">No bills for <%= @year %> yet. Upload the year's Amazon invoices and Claude receipts to start.</p>
     <% else %>
       <table class="min-w-full text-sm">
@@ -135,14 +135,12 @@
         </thead>
         <tbody class="divide-y divide-gray-100">
           <% @months.reverse_each do |month| %>
-            <% bills = @by_month.fetch(month, []) %>
             <tr>
               <td class="px-4 py-2 text-gray-900"><%= month.strftime("%B") %></td>
               <% @vendors.each do |vendor| %>
-                <% from_vendor = bills.select { |bill| bill.vendor == vendor } %>
-                <td class="px-4 py-2 text-right tabular-nums text-gray-700"><%= from_vendor.any? ? usd(from_vendor.sum(&:amount_cents)) : "—" %></td>
+                <td class="px-4 py-2 text-right tabular-nums text-gray-700"><%= @spread.key?([ month, vendor ]) ? usd(@spread[[ month, vendor ]]) : "—" %></td>
               <% end %>
-              <td class="px-4 py-2 text-right tabular-nums font-medium text-gray-900"><%= bills.any? ? usd(month_totals[month]) : "—" %></td>
+              <td class="px-4 py-2 text-right tabular-nums font-medium text-gray-900"><%= @busy.include?(month) ? usd(month_totals[month]) : "—" %></td>
             </tr>
           <% end %>
         </tbody>
@@ -150,7 +148,7 @@
           <tr>
             <td class="px-4 py-2 text-gray-900"><%= @year %></td>
             <% @vendors.each do |vendor| %>
-              <td class="px-4 py-2 text-right tabular-nums text-gray-900"><%= usd(@bills.select { |bill| bill.vendor == vendor }.sum(&:amount_cents)) %></td>
+              <td class="px-4 py-2 text-right tabular-nums text-gray-900"><%= usd(@spread.sum { |(_, from), cents| from == vendor ? cents : 0 }) %></td>
             <% end %>
             <td class="px-4 py-2 text-right tabular-nums text-gray-900"><%= usd(total) %></td>
           </tr>
@@ -197,6 +195,7 @@
               <td class="px-4 py-2 text-right tabular-nums text-gray-900 whitespace-nowrap">
                 <%= usd(bill.amount_cents) %>
                 <% if bill.partial_share? %><div class="text-xs text-gray-500"><%= number_with_precision(bill.share_percent, strip_insignificant_zeros: true) %>% of <%= usd(bill.bill_total_cents) %></div><% end %>
+                <% if bill.a_year? %><div class="text-xs text-gray-500">For a year: <%= usd(bill.months_and_cents.last.last) %> a month through <%= bill.months_and_cents.last.first.strftime("%B %Y") %></div><% end %>
               </td>
               <td class="px-4 py-2 text-gray-700"><%= bill.paid_by == "reimbursed" ? "Tim, reimbursed" : "The company" %></td>
               <td class="px-4 py-2">

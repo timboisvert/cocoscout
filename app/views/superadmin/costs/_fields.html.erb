@@ -36,6 +36,11 @@
   <div>
     <%= label_tag "#{key}-month", "Month it's for", class: label %>
     <%= month_field_tag "company_expense[period_month]", expense.period_month&.strftime("%Y-%m"), id: "#{key}-month", required: true, class: input %>
+    <p class="mt-1 text-xs text-gray-500">The month the service is for, not the month it was paid. A bill that starts mid-month is for the month it starts.</p>
+  </div>
+  <div>
+    <%= label_tag "#{key}-covers", "It pays for", class: label %>
+    <%= select_tag "company_expense[covers_months]", options_for_select([ [ "One month", 1 ], [ "A year, spread over 12 months", 12 ] ], expense.covers_months || 1), id: "#{key}-covers", class: input %>
   </div>
   <div>
     <%= label_tag "#{key}-paid-by", "Who paid", class: label %>

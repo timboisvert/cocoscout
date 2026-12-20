@@ -12,7 +12,11 @@
 #                     receipt is 50%)
 #   amount_cents      the cost to CocoScout: the total times the share
 #   period_month      the month it's for (the 1st), which is the month it
-#                     counts in; paid_on is the day the money left
+#                     counts in; paid_on is the day the money left. A bill
+#                     billed mid-month counts in the month it starts.
+#   covers_months     1, or 12 for a bill that pays for a year (a domain, a
+#                     developer program), which is spread evenly over the
+#                     twelve months from period_month (Tim, 2026-12-20)
 #   confirmed_at      nil while it's only been read off an uploaded PDF;
 #                     a bill counts once someone has checked it
 #
@@ -46,6 +50,7 @@ class CompanyExpense < ApplicationRecord
   validates :category, inclusion: { in: CATEGORIES.keys }
   validates :paid_by, inclusion: { in: PAID_BY.keys }
   validates :bill_total_cents, numericality: { only_integer: true, greater_than_or_equal_to: 0 }, allow_nil: true
+  validates :covers_months, inclusion: { in: [ 1, 12 ], message: "is a month or a year" }
   validates :share_percent, numericality: { greater_than: 0, less_than_or_equal_to: 100 }
   validates :bill_number, uniqueness: { scope: :vendor, allow_nil: true, message: "is already here for this vendor" }
   # A bill that counts needs its amount and its month.
@@ -60,12 +65,40 @@ class CompanyExpense < ApplicationRecord
   scope :newest_first, -> { order(Arel.sql("period_month DESC NULLS FIRST, COALESCE(paid_on, billed_on) DESC NULLS LAST, id DESC")) }
   scope :oldest_first, -> { order(Arel.sql("period_month ASC, COALESCE(paid_on, billed_on) ASC NULLS LAST, id ASC")) }
 
-  # Confirmed bills for the months a time range touches (nil: all of them).
+  # Confirmed bills that count in any month a time range touches (nil: all
+  # of them), a year's bill in each of its twelve.
   def self.counted_in(range)
     return confirmed unless range
 
-    confirmed.where(period_month: range.first.to_date.beginning_of_month..range.last.to_date)
+    first = range.first.to_date.beginning_of_month
+    confirmed.where(period_month: ..range.last.to_date)
+             .where("period_month + make_interval(months => covers_months - 1) >= ?", first)
   end
+
+  # What the bills count for in each month: { month (the 1st) => cents }.
+  def self.cents_by_month(bills)
+    bills.each_with_object(Hash.new(0)) { |bill, sums| bill.months_and_cents.each { |month, cents| sums[month] += cents } }
+  end
+
+  # Each month this bill counts in, and how much: a month's bill all in its
+  # month, a year's spread evenly, the cents left over in its first month.
+  def months_and_cents
+    return [] unless period_month
+
+    count = [ covers_months.to_i, 1 ].max
+    each, left = amount_cents.to_i.divmod(count)
+    (0...count).map { |back| [ period_month >> back, each + (back.zero? ? left : 0) ] }
+  end
+
+  # What it counts for in a time range's months (nil: all of it).
+  def cents_in(range)
+    return amount_cents.to_i unless range
+
+    first = range.first.to_date.beginning_of_month
+    months_and_cents.sum { |month, cents| month.between?(first, range.last.to_date) ? cents : 0 }
+  end
+
+  def a_year? = covers_months.to_i > 1
 
   def self.part_of(category)
     BUILDING_CATEGORIES.include?(category.to_s) ? :building : :running

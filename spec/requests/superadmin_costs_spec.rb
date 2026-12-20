@@ -151,6 +151,30 @@ RSpec.describe "Superadmin Finances - Costs", type: :request do
       expect(response.body).not_to include("Missing from")
     end
 
+    # Tim, 2026-12-20: a bill for a year is spread over the twelve months it pays for.
+    it "spreads a year's bill over its twelve months, the cents left over in the first" do
+      travel_to Time.zone.local(2026, 12, 20, 10) do
+        patch finances_cost_path(CompanyExpense.create!(vendor: "Vercel", category: "hosting", bill_total_cents: 1_190, period_month: Date.new(2026, 12, 1))),
+              params: { company_expense: { covers_months: "12" }, confirm: "1" }
+        bill = CompanyExpense.find_by!(vendor: "Vercel")
+        bill.update!(confirmed_at: Time.current) unless bill.confirmed?
+        expect(bill.covers_months).to eq(12)
+        expect(bill.months_and_cents.first).to eq([ Date.new(2026, 12, 1), 101 ])
+        expect(bill.months_and_cents.last).to eq([ Date.new(2027, 11, 1), 99 ])
+        expect(bill.months_and_cents.sum(&:last)).to eq(1_190)
+
+        expect(CocoScoutFinances.new("2026-12", give_back: []).outside_cost_cents).to eq(101)
+        expect(CocoScoutFinances.new("this_year", give_back: []).outside_cost_cents).to eq(101)
+        expect(CocoScoutFinances.new("all_time", give_back: []).outside_cost_cents).to eq(1_190)
+        expect(CocoScoutFinances.monthly(give_back: []).find { |row| row[:month] == Date.new(2026, 12, 1) }).to include(fixed_cents: 101)
+        expect(CompanyExpense.counted_in(Date.new(2027, 6, 1).in_time_zone.all_month)).to eq([ bill ])
+        expect(CompanyExpense.counted_in(Date.new(2027, 12, 1).in_time_zone.all_month)).to be_empty
+
+        get finances_costs_path(year: 2026)
+        expect(response.body).to include("For a year: $0.99 a month through November 2027", "It pays for")
+      end
+    end
+
     it "counts confirmed bills on the CocoScout page as building and running, apart from Stripe's fees, in the month each is for" do
       this_month = Date.current.beginning_of_month
       CocoScoutLedgerEntry.create!(entry_type: "subscription", amount_cents: 100_000, occurred_at: Time.current)

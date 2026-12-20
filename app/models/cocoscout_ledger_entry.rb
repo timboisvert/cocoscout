@@ -5,6 +5,11 @@
 # Together the two account for the whole balance, which the daily check
 # (PlatformReconciliation) compares with Stripe's.
 #
+# Two dates: occurred_at, when the money moved (or, for a bill, the month it
+# covers), and applies_on, the day it's for, which Finances counts it by: a
+# ticket's show, a course's first session, a membership's start (Tim,
+# 2026-12-20: "I want to see the views of when the money was for").
+#
 # Rows are posted by CocoScoutLedgerPoster from the record that caused them,
 # idempotent per (source, entry_type), and restated when the record changes.
 class CocoScoutLedgerEntry < ApplicationRecord
@@ -40,6 +45,9 @@ class CocoScoutLedgerEntry < ApplicationRecord
   validates :entry_type, inclusion: { in: TYPES.keys }
   validates :amount_cents, numericality: { only_integer: true }
 
+  # With no day of its own, it's for the day it happened.
+  before_validation { self.applies_on ||= occurred_at&.in_time_zone&.to_date }
+
   scope :income, -> { where(entry_type: types_in(:income)) }
   scope :costs, -> { where(entry_type: types_in(:cost)) }
   scope :bank, -> { where(entry_type: types_in(:bank)) }
@@ -57,14 +65,15 @@ class CocoScoutLedgerEntry < ApplicationRecord
   end
 
   # Idempotently record (or restate) one entry for a source. Zero removes it.
-  def self.post!(source:, entry_type:, amount_cents:, occurred_at:, organization: nil, description: nil)
+  def self.post!(source:, entry_type:, amount_cents:, occurred_at:, organization: nil, description: nil, applies_on: nil)
     entry = find_or_initialize_by(source_type: source.class.polymorphic_name, source_id: source.id, entry_type: entry_type)
     if amount_cents.to_i.zero?
       entry.destroy! if entry.persisted?
       return nil
     end
 
-    entry.assign_attributes(amount_cents: amount_cents.to_i, occurred_at: occurred_at, organization: organization, description: description)
+    entry.assign_attributes(amount_cents: amount_cents.to_i, occurred_at: occurred_at, organization: organization, description: description,
+                            applies_on: applies_on || occurred_at&.in_time_zone&.to_date)
     entry.save! if entry.changed?
     entry
   end

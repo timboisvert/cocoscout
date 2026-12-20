@@ -47,18 +47,22 @@ class CocoScoutFinances
       return @range ||= first..first.end_of_month
     end
 
+    # This month and this year are whole: tickets already sold for a show
+    # later this month are this month's money.
     @range ||= case period
     when "last_month" then (@now - 1.month).beginning_of_month..(@now - 1.month).end_of_month
     when "last_30_days" then (@now - 30.days)..@now
-    when "this_year" then @now.beginning_of_year..@now
+    when "this_year" then @now.beginning_of_year..@now.end_of_year
     when "all_time" then nil
-    else @now.beginning_of_month..@now
+    else @now.beginning_of_month..@now.end_of_month
     end
   end
 
+  # By the day each dollar is for, not the day it moved (Tim, 2026-12-20):
+  # a ticket's fee is its show's, whenever it sold.
   def entries
     scope = CocoScoutLedgerEntry.all
-    range ? scope.where(occurred_at: range) : scope
+    range ? scope.where(applies_on: range.first.to_date..range.last.to_date) : scope
   end
 
   def by_type(group)
@@ -98,7 +102,7 @@ class CocoScoutFinances
   end
 
   def outside_cost_cents
-    @outside_cost_cents ||= outside_costs.sum(:amount_cents) + commission_cents
+    @outside_cost_cents ||= outside_costs.sum { |bill| bill.cents_in(range) } + commission_cents
   end
 
   # What sales reps earned (Superadmin, Sales), each month whole: a cost in
@@ -116,7 +120,7 @@ class CocoScoutFinances
   # Positive cents; a part with nothing in it is left out.
   def fixed_costs
     @fixed_costs ||= begin
-      sums = outside_costs.group(:vendor, :category).sum(:amount_cents)
+      sums = outside_costs.each_with_object(Hash.new(0)) { |bill, by| by[[ bill.vendor, bill.category ]] += bill.cents_in(range) }.reject { |_, cents| cents.zero? }
       CompanyExpense::PARTS.filter_map do |key, name|
         lines = sums.select { |(_, category), _| CompanyExpense.part_of(category) == key }.sort_by { |_, cents| -cents }
                     .map { |(vendor, category), cents| [ "#{vendor} (#{CompanyExpense.category_label(category).downcase})", cents ] }
@@ -199,22 +203,23 @@ class CocoScoutFinances
   end
 
   # Earned, spent and kept, month by month, newest first, from the first
-  # month with any money (at least twelve), the current one so far. Earned
+  # month with any money (at least twelve), the current one so far. Each
+  # dollar is in the month it's for (applies_on), whenever it moved. Earned
   # counts bills sent and not yet paid; unpaid_cents says how much of it.
   # Spent is in two parts: stripe_cents (fees tied to payments) and
   # fixed_cents (building and running, each bill in the month it's for);
   # after_stripe_cents is what payments left before building and running.
   def self.monthly(months: nil, now: Time.current, give_back: nil)
-    first = [ CocoScoutLedgerEntry.minimum(:occurred_at), CompanyExpense.confirmed.minimum(:period_month)&.in_time_zone ].compact.min
+    first = [ CocoScoutLedgerEntry.minimum(:applies_on), CompanyExpense.confirmed.minimum(:period_month) ].compact.min
     months ||= [ first ? ((now.year * 12 + now.month) - (first.year * 12 + first.month) + 1) : 1, 12 ].max
     from = (now - (months - 1).months).beginning_of_month
     by_month = bill_adjustments(give_back: give_back).group_by { |at, *| at.to_date.beginning_of_month }
-    zone = ActiveRecord::Base.connection.quote(Time.zone.tzinfo.name)
-    month = Arel.sql("DATE_TRUNC('month', occurred_at AT TIME ZONE 'UTC' AT TIME ZONE #{zone})::date")
-    income = CocoScoutLedgerEntry.where(occurred_at: from..now, entry_type: CocoScoutLedgerEntry.types_in(:income)).group(month).sum(:amount_cents)
-    costs = CocoScoutLedgerEntry.where(occurred_at: from..now, entry_type: CocoScoutLedgerEntry.types_in(:cost)).group(month).sum(:amount_cents)
-    fees = CocoScoutLedgerEntry.where(occurred_at: from..now, entry_type: "ticket_fee").group(month).sum(:amount_cents)
-    outside = CompanyExpense.confirmed.where(period_month: from.to_date..now.to_date).group(:period_month).sum(:amount_cents)
+    month = Arel.sql("DATE_TRUNC('month', applies_on)::date")
+    days = from.to_date..now.to_date.end_of_month
+    income = CocoScoutLedgerEntry.where(applies_on: days, entry_type: CocoScoutLedgerEntry.types_in(:income)).group(month).sum(:amount_cents)
+    costs = CocoScoutLedgerEntry.where(applies_on: days, entry_type: CocoScoutLedgerEntry.types_in(:cost)).group(month).sum(:amount_cents)
+    fees = CocoScoutLedgerEntry.where(applies_on: days, entry_type: "ticket_fee").group(month).sum(:amount_cents)
+    outside = CompanyExpense.cents_by_month(CompanyExpense.counted_in(days))
     commissions = CommissionEntry.where(month: from.to_date..now.to_date).group(:month).sum(:commission_cents)
     (0...months).map do |back|
       day = (now - back.months).to_date.beginning_of_month

@@ -244,6 +244,36 @@ RSpec.describe "CocoScout's money" do
     expect(CocoScoutFinances.new("all_time").income_cents).to eq(15_900)
   end
 
+  # Tim, 2026-12-20: "I want to see the views of when the money was for."
+  it "counts a ticket's fees, processing, and refund in its show's month, and keeps the day it sold beside it" do
+    travel_to Time.zone.local(2026, 11, 20, 10) do
+      listing.show.update!(date_and_time: Time.zone.local(2026, 12, 5, 20))
+      order = sell_two_tickets
+      entries = CocoScoutLedgerEntry.where(source: order)
+      expect(entries.map(&:entry_type)).to contain_exactly("ticket_fee", "ticket_processing", "processing_cost")
+      expect(entries.map(&:applies_on).uniq).to eq([ Date.new(2026, 12, 5) ])
+      expect(entries.map { |entry| entry.occurred_at.to_date }.uniq).to eq([ Date.new(2026, 11, 20) ])
+
+      refund = TicketRefund.create!(organization: org, ticket_order: order, status: "succeeded", amount_cents: order.total_cents,
+                                    org_debit_cents: order.org_net_cents, platform_fee_waived_cents: 100, stripe_refund_id: "re_dec")
+      OrgCashEntry.post!(organization: org, entry_type: "ticket_refund", amount_cents: -order.org_net_cents, source: refund, description: "Refund")
+      expect(CocoScoutLedgerEntry.find_by(source: refund).applies_on).to eq(Date.new(2026, 12, 5))
+
+      expect(CocoScoutFinances.new("2026-11", give_back: []).by_type(:income)).to be_empty
+      expect(CocoScoutFinances.new("2026-12", give_back: []).by_type(:income).to_h["ticket_fee"]).to eq(100)
+      # This month is the whole month: November's own shows, not December's
+      expect(CocoScoutFinances.new("this_month", give_back: []).entries).to be_empty
+    end
+  end
+
+  # A 9 PM show on the last night of a month is that month's, wherever the server's clock is.
+  it "dates a show by its own time zone" do
+    org.update!(time_zone: "Pacific Time (US & Canada)")
+    show = listing.show
+    show.update!(date_and_time: Time.find_zone("Pacific Time (US & Canada)").local(2026, 11, 30, 21))
+    expect(CocoScoutLedgerPoster.show_day(show)).to eq(Date.new(2026, 11, 30))
+  end
+
   it "gives back the fees a ticket refund returned to the buyer" do
     order = sell_two_tickets
     refund = TicketRefund.create!(organization: org, ticket_order: order, status: "succeeded", amount_cents: order.total_cents,

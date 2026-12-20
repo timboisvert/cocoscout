@@ -54,12 +54,13 @@ class CocoScoutLedgerPoster
 
     wanted = record.destroyed? ? {} : entries_for(record)
     occurred_at = occurred_at_for(record)
+    applies_on = applies_on_for(record)
     organization = record.is_a?(StripeBalanceTransaction) ? record.organization : StripeTransactionMatcher.organization_for(record)
     CocoScoutLedgerEntry.transaction do
       types.each do |type|
         CocoScoutLedgerEntry.post!(source: record, entry_type: type, amount_cents: wanted.fetch(type, 0),
                                    occurred_at: occurred_at, organization: organization,
-                                   description: description_for(record))
+                                   description: description_for(record), applies_on: applies_on)
       end
     end
     # The sales rep's share of our fee, worked out from the same record.
@@ -282,6 +283,34 @@ class CocoScoutLedgerPoster
       fee_period_end(record) || (record.matched.earned_at if record.category.in?(%w[billing billing_refund]) && record.matched.is_a?(BillingInvoice)) || record.occurred_at
     else record.created_at
     end || Time.current
+  end
+
+  # Sales whose money is for a day of their own, not the day they were paid.
+  DATED_SOURCES = %w[TicketOrder TicketRefund TicketGroupBooking TicketDonation TicketMembership TicketMembershipRefund CourseRegistration].freeze
+
+  # The day a sale's money is for, which Finances counts it by (Tim,
+  # 2026-12-20): a ticket's show (its processing and any refund go with it),
+  # a donation's show when it came with one, a membership's start, a course's
+  # first session. nil for everything else, which is for the day it happened
+  # (a bill's occurred_at is already the month it covers; a multi-show pass
+  # starts when it's purchased).
+  def self.applies_on_for(record)
+    case record
+    when TicketOrder, TicketGroupBooking then show_day(record.ticket_listing&.show)
+    when TicketRefund then show_day(record.ticket_order&.ticket_listing&.show)
+    when TicketDonation then show_day((record.ticket_listing || record.ticket_order&.ticket_listing)&.show)
+    when TicketMembership then record.starts_on
+    when TicketMembershipRefund then record.ticket_membership&.starts_on
+    when CourseRegistration then show_day(record.course_offering&.sessions&.first)
+    end
+  end
+
+  # The show's own date, where it is: a 9 PM show on November 30 is November's.
+  def self.show_day(show)
+    return nil unless show&.date_and_time
+
+    zone = show.production&.organization&.time_zone.presence || Time.zone.name
+    show.date_and_time.in_time_zone(zone).to_date
   end
 
   # Stripe charges its monthly fees (Connect's active accounts and payouts,
