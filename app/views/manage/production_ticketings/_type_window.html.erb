@@ -1,0 +1,79 @@
+<%# The Add a ticket type window, and Change, filled in (Tim, 2026-12-19:
+    "it's getting a little too busy on that ticket types box"): one field
+    under another, fixed price only, since the way is already chosen. A
+    bundle also says how many people it admits and of which type. Saves one
+    row through the Tickets form's own update (ticket_tiers_attributes).
+    Locals: id, tier (a TicketTier, new or saved), url, bases ([[name, id]]),
+    bundle (a new bundle), position (for a new one). %>
+<%
+  input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
+  bundle = local_assigns[:bundle] || tier.bundle?
+  key = tier.persisted? ? "t#{tier.id}" : (bundle ? "new_bundle" : "new_type")
+  scope = "production_ticketing[ticket_tiers_attributes][0]"
+  title = tier.persisted? ? "Change #{tier.name}" : (bundle ? "Add a bundle" : "Add a ticket type")
+  bases = local_assigns[:bases] || []
+%>
+<div id="<%= id %>" class="hidden fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center sm:p-4"
+     data-controller="modal" data-action="click->modal#closeOnBackdrop" data-type-window="<%= key %>">
+  <div class="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full sm:max-w-md sm:mx-4 overflow-hidden max-h-[90vh] flex flex-col" data-action="click->modal#stopPropagation">
+    <div class="flex items-center justify-between bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4">
+      <h3 class="text-lg font-semibold text-white"><%= title %></h3>
+      <button type="button" data-action="click->modal#close" aria-label="Close" class="rounded-full p-1 text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+      </button>
+    </div>
+    <%= form_with url: url, method: :patch, class: "flex flex-col min-h-0", data: { turbo_action: "replace" } do %>
+      <% if tier.persisted? %>
+        <%= hidden_field_tag "#{scope}[id]", tier.id, id: nil %>
+      <% else %>
+        <%= hidden_field_tag "#{scope}[position]", local_assigns[:position].to_i, id: nil %>
+      <% end %>
+      <div class="px-6 py-5 space-y-4 overflow-y-auto">
+        <div>
+          <label for="<%= key %>_name" class="block text-sm font-medium text-gray-700 mb-1.5">Name</label>
+          <%= text_field_tag "#{scope}[name]", tier.name, id: "#{key}_name", required: true, placeholder: (bundle ? "4-pack, or Swag Bag Ticket" : "General"), class: input_class %>
+        </div>
+        <div>
+          <label for="<%= key %>_price" class="block text-sm font-medium text-gray-700 mb-1.5">Price</label>
+          <div class="relative w-40">
+            <span class="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-500 pointer-events-none">$</span>
+            <%= text_field_tag "#{scope}[price]", (format("%.2f", tier.price_cents / 100.0) if tier.persisted? && tier.price_cents), id: "#{key}_price", required: true,
+                  inputmode: "decimal", placeholder: "0.00", class: "#{input_class} pl-7 tabular-nums" %>
+          </div>
+          <p class="text-xs text-gray-500 mt-1">Enter 0 for a ticket that costs nothing.</p>
+        </div>
+        <% if bundle %>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="<%= key %>_admits" class="block text-sm font-medium text-gray-700 mb-1.5">People it admits</label>
+              <%= number_field_tag "#{scope}[admits]", (tier.admits if tier.persisted?), id: "#{key}_admits", min: 1, max: 20, required: true, class: input_class %>
+            </div>
+            <div>
+              <label for="<%= key %>_of" class="block text-sm font-medium text-gray-700 mb-1.5">Of which ticket</label>
+              <%= select_tag "#{scope}[bundle_of_tier_id]", options_for_select(bases, tier.bundle_of_tier_id), id: "#{key}_of", required: true, class: input_class %>
+            </div>
+          </div>
+        <% else %>
+          <div>
+            <label for="<%= key %>_seats" class="block text-sm font-medium text-gray-700 mb-1.5">Seats</label>
+            <%= number_field_tag "#{scope}[quantity]", tier.quantity, id: "#{key}_seats", min: 1, class: "#{input_class} !w-40" %>
+            <p class="text-xs text-gray-500 mt-1">Leave empty for no limit beyond the room.</p>
+          </div>
+        <% end %>
+        <div>
+          <label for="<%= key %>_sells_at" class="block text-sm font-medium text-gray-700 mb-1.5">Where it sells</label>
+          <%= select_tag "#{scope}[sells_at]", options_for_select(TicketTier::SELLS_AT_LABELS.map { |value, label| [ label, value ] }, tier.sells_at || "everywhere"),
+                id: "#{key}_sells_at", class: input_class %>
+        </div>
+        <div>
+          <label for="<%= key %>_description" class="block text-sm font-medium text-gray-700 mb-1.5">Description <span class="font-normal text-gray-500">(optional)</span></label>
+          <%= text_field_tag "#{scope}[description]", tier.description, id: "#{key}_description", placeholder: "Front row and a drink", class: input_class %>
+        </div>
+      </div>
+      <div class="px-4 sm:px-6 pt-3 pb-[calc(env(safe-area-inset-bottom)+12px)] sm:py-4 bg-gray-50 border-t border-gray-200 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 [&>*]:w-full sm:[&>*]:w-auto [&_button]:w-full sm:[&_button]:w-auto">
+        <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>
+        <%= render "shared/button", text: (tier.persisted? ? "Save" : (bundle ? "Add bundle" : "Add ticket type")), variant: "primary", size: "medium", type: :submit %>
+      </div>
+    <% end %>
+  </div>
+</div>

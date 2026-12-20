@@ -42,23 +42,43 @@ RSpec.describe "Production ticketing", type: :request do
                     selected_show_ids: attrs[:selected_show_ids] }
   end
 
-  # Tim, 2026-10-11: the X on a saved ticket type looked like it did nothing
-  # (a hidden checkbox). It's a button that dims the row and says it goes on
-  # save, with Undo; saving removes it.
-  it "removes a saved ticket type with its X, on save, with Undo before then" do
+  # Tim, 2026-12-19: saved ticket types read as rows, each with one dot
+  # menu; Change and Add open a window that saves one row, a move saves the
+  # order, and Remove asks first. Nothing else on the other rows changes.
+  it "shows saved types as rows, changes one in its window, moves one, and removes one" do
     save_tickets("0" => { name: "General", price: "20", quantity: "60", position: "0" },
                  "1" => { name: "Student", price: "15", quantity: "", position: "1" })
-    student = production.reload.production_ticketing.ticket_tiers.find_by!(name: "Student")
+    tiers = production.reload.production_ticketing.ticket_tiers
+    general = tiers.find_by!(name: "General")
+    student = tiers.find_by!(name: "Student")
 
     get manage_edit_production_ticketing_path(production, section: "tickets")
-    rows = response.body.split('data-nested-form-target="template"').first
-    expect(rows.scan('data-action="nested-form#toggleRemove"').size).to eq(4) # X and Undo on each saved row
-    expect(rows).to include("Removed when you save.", 'class="hidden" data-removal-note')
-    expect(rows).not_to include('type="checkbox" value="1" name="production_ticketing[ticket_tiers_attributes]')
+    page = Nokogiri::HTML(response.body)
+    expect(page.css("[data-type-row]").map { |row| row.css("[data-row-actions]").each(&:remove); row.text.squish }).to eq(
+      [ "General Online and at the door $20.00 60 seats", "Student Online and at the door $15.00 No limit" ]
+    )
+    expect(page.at_css("[data-add-type]").text.squish).to eq("+ Add a ticket type")
+    expect(page.at_css("[data-type-window='t#{student.id}']").text.squish).to include("Change Student", "Price", "Seats", "Where it sells", "Description (optional)")
+    expect(page.css("input[type=text][name*='ticket_tiers_attributes']").select { |i| i.ancestors("[data-type-rows]").any? }).to be_empty
 
-    save_tickets("0" => { id: student.production_ticketing.ticket_tiers.find_by!(name: "General").id, name: "General", price: "20", quantity: "60", position: "0", _destroy: "0" },
-                 "1" => { id: student.id, name: "Student", price: "15", quantity: "", position: "1", _destroy: "1" })
-    expect(production.reload.production_ticketing.ticket_tiers.map(&:name)).to eq([ "General" ])
+    # Change one: the other keeps its price.
+    save_tickets("0" => { id: student.id, name: "Student", price: "12", quantity: "30", sells_at: "door", description: "With a student card" })
+    expect([ student.reload.price_cents, student.quantity, student.sells_at, student.description ]).to eq([ 1_200, 30, "door", "With a student card" ])
+    expect(general.reload.price_cents).to eq(2_000)
+
+    # A move sends ids and positions only.
+    save_tickets("0" => { id: student.id, position: "0" }, "1" => { id: general.id, position: "1" })
+    expect([ general.reload, student.reload ].map { |t| [ t.position, t.price_cents ] }).to eq([ [ 1, 2_000 ], [ 0, 1_200 ] ])
+
+    # Add one.
+    save_tickets("0" => { name: "Front row", price: "40", quantity: "12", position: "2", sells_at: "online" })
+    expect(tiers.reload.find_by!(name: "Front row").price_cents).to eq(4_000)
+
+    # Remove asks first, then sends the one row.
+    get manage_edit_production_ticketing_path(production, section: "tickets")
+    expect(response.body).to include("Remove Student?")
+    save_tickets("0" => { id: student.id, _destroy: "1" })
+    expect(production.reload.production_ticketing.ticket_tiers.map(&:name)).to contain_exactly("General", "Front row")
   end
 
   it "goes straight to the production when there's only one, and asks which when there are several" do

@@ -50,6 +50,37 @@
         intro: "One ticket. Each buyer chooses what they pay#{pricing.minimum? ? ", at least #{number_to_currency(pricing.minimum_cents / 100.0)}" : ''}. Every date of #{production.name} uses this unless it has its own prices." %>
 <% elsif @choosing_set %>
   <%= render "manage/production_ticketings/sections/ticket_set_choice", production: production, sets: @ticket_sets, room: @set_room, saved: saved %>
+<% elsif saved.any? && !from_set %>
+  <%# Saved types read as rows, each changed in its own window (Tim, 2026-12-19). %>
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="tickets">
+    <div class="px-6 py-4 border-b border-gray-200">
+      <h2 class="text-lg font-semibold text-gray-900">Ticket types</h2>
+      <p class="text-sm text-gray-600 mt-1">
+        Every date uses these unless it has its own<%= " (#{pluralize(inheriting, 'date')} #{inheriting == 1 ? 'uses' : 'use'} them now)" if inheriting.positive? %>.
+        A new price applies to sales from now on.
+        <% if started_from %><span data-started-from-set>Started from <span class="font-semibold text-gray-900"><%= started_from.name %></span>.</span><% end %>
+      </p>
+      <% if setup.persisted? && (seat_charts = setup.charts_in_play).any? %>
+        <div class="mt-3 flex flex-wrap items-center gap-3" data-seating-pointer>
+          <p class="text-sm text-gray-600">Dates sell by the seat on <%= seat_charts.map(&:name).to_sentence %>. The rows each ticket type covers are chosen on the chart.</p>
+          <%= link_to manage_edit_production_ticketing_path(production, section: "seating") do %><%= render "shared/button", text: "Seating and prices", variant: "secondary", size: "xs", type: :button %><% end %>
+        </div>
+      <% end %>
+    </div>
+    <%= render "manage/production_ticketings/type_rows", setup: setup, production: production, saved: saved, bases: bases,
+          url: manage_update_production_ticketing_path(production, section: "tickets") %>
+    <% if (@ticket_sets.to_a.any? && @sets_replaceable) || saved.any? %>
+      <div class="px-6 py-4 border-t border-gray-200 bg-gray-50 flex flex-wrap items-center gap-2">
+        <% if @ticket_sets.to_a.any? && @sets_replaceable %>
+          <%= render "shared/button", text: "Use a different set", variant: "secondary", size: "small",
+                path: manage_edit_production_ticketing_path(production, section: "tickets", choose: 1) %>
+        <% end %>
+        <%= render "shared/button", text: "Save as a ticket set", variant: "secondary", size: "small", type: :button,
+              data: { controller: "modal", action: "click->modal#open", modal_id: save_set_id } %>
+      </div>
+    <% end %>
+  </div>
+  <%= yield :type_windows %>
 <% else %>
 <%= form_with model: setup, scope: :production_ticketing, url: manage_update_production_ticketing_path(production, section: "tickets"), method: :patch do |f| %>
   <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="tickets">
@@ -126,6 +157,7 @@
   </div>
   </div>
 <% end %>
+<% end %>
 <% if saved.any? && !from_set %>
   <%# Save as a ticket set: a name, and the room when the production plays in one. %>
   <div id="<%= save_set_id %>" class="hidden fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center sm:p-4"
@@ -161,5 +193,4 @@
       <% end %>
     </div>
   </div>
-<% end %>
 <% end %>

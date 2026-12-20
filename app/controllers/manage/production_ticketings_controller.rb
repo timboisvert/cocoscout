@@ -588,12 +588,16 @@ module Manage
 
       rows.each_pair.to_h do |key, row|
         row = row.permit(:id, :name, :price, :quantity, :admits, :bundle_of_tier_id, :description, :position, :sells_at, :_destroy).to_h
-        price = row.delete("price").to_s.delete("$,").strip
-        row["price_cents"] = price.empty? ? 0 : (BigDecimal(price) * 100).round.to_i
-        row["quantity"] = row["quantity"].presence
+        # A row sent with its id and position alone (a move, or Remove) changes only those.
+        only_order = row["id"].present? && !row.key?("name")
+        unless only_order
+          price = row.delete("price").to_s.delete("$,").strip
+          row["price_cents"] = price.empty? ? 0 : (BigDecimal(price) * 100).round.to_i
+          row["quantity"] = row["quantity"].presence
+          row["description"] = row["description"].presence
+        end
         row["admits"] = row["admits"].presence || 1 if row.key?("admits")
         row["bundle_of_tier_id"] = row["bundle_of_tier_id"].presence if row.key?("bundle_of_tier_id")
-        row["description"] = row["description"].presence
         [ key, row ]
       end
     rescue ArgumentError
