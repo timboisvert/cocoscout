@@ -74,27 +74,45 @@ RSpec.describe "A sign-up's pages", type: :request do
   end
 
   describe "a weekly sign-up's dates" do
-    # Twelve more Thursdays after the two above: the list shows about the
-    # next month, at least four, and Show more dates for the rest.
+    # Twelve more Thursdays after the two above. Four show at first, from the
+    # next one coming; Earlier and Later show four more each, in the page,
+    # and every date but the one open now is gray (Tim, 2026-12-19).
     let!(:weeks) { (1..12).map { |n| create(:show, production: production, date_and_time: (10 + 7 * n).days.from_now.change(hour: 19, min: 30)) } }
     let!(:form) { make }
 
-    it "shows about the next month, then Show more dates" do
-      get manage_signups_form_path(production, form)
-      shown = html.css("[data-sign-up-dates] a[aria-current], [data-sign-up-dates] a").map { |a| a.text.squish }.grep(/day,/).uniq
-      within = [ first_date, second_date, *weeks ].count { |one| one.date_and_time < 35.days.from_now }
-      expect(shown.size).to eq(within)
-      expect(html.at_css("[data-sign-up-dates]").text).to include("Show more dates (#{14 - within})")
+    def rows = html.at_css("[data-sign-up-dates]").css("[data-date-window-target=row]")
+    def shown = rows.reject { |row| row.key?("hidden") }.map { |row| row.at_css("a span").text }
 
-      get manage_signups_form_path(production, form, more: 1)
-      expect(html.css("[data-sign-up-dates] a").map { |a| a.text.squish }.grep(/day,/).uniq.size).to eq(14)
-      expect(html.at_css("[data-sign-up-dates]").text).to include("Show fewer dates")
+    it "shows the next four dates, with Later for the rest and gray for those not open" do
+      get manage_signups_form_path(production, form)
+      expect(rows.size).to eq(14)
+      expect(shown).to eq([ first_date, second_date, *weeks.first(2) ].map { |show| show.date_and_time.strftime("%A, %B %-d") })
+      list = html.at_css("[data-sign-up-dates]")
+      expect(list.at_css("[data-date-window-target=earlier]")).to be_key("hidden")
+      expect(list.at_css("[data-date-window-target=later]")).not_to be_key("hidden")
+      expect(list.at_css("[data-controller=date-window]").to_h.slice("data-date-window-start-value", "data-date-window-end-value", "data-date-window-step-value")).to eq("data-date-window-start-value" => "0", "data-date-window-end-value" => "3", "data-date-window-step-value" => "4")
+      expect(rows.first["data-date-tone"]).to eq("chosen")
+      expect(rows.drop(1).map { |row| row["data-date-tone"] }).to all(eq("gray"))
     end
 
-    it "keeps a far date in the list once it is chosen" do
+    it "starts from a far date once it is chosen" do
       far = form.sign_up_form_instances.find_by!(show: weeks.last)
       get manage_signups_form_path(production, form, instance_id: far.id)
+      expect(shown).to eq([ weeks.last.date_and_time.strftime("%A, %B %-d") ])
       expect(html.at_css("[data-sign-up-dates] a[aria-current=page]").text).to include(weeks.last.date_and_time.strftime("%A, %B %-d"))
+      expect(html.at_css("[data-sign-up-dates] [data-date-window-target=earlier]")).not_to be_key("hidden")
+    end
+
+    it "keeps past dates above the coming ones, behind Earlier, with a Today line between" do
+      past = create(:show, production: production, date_and_time: 6.days.ago.change(hour: 19, min: 30))
+      form.sign_up_form_instances.find_or_create_by!(show: past)
+      get manage_signups_form_path(production, form)
+      expect(rows.first.at_css("a span").text).to eq(past.date_and_time.strftime("%A, %B %-d"))
+      expect(rows.first).to be_key("hidden")
+      today = html.at_css("[data-sign-up-dates] [data-date-window-target=today]")
+      expect(today.text.squish).to eq("Today")
+      expect(today).to be_key("hidden")
+      expect(html.at_css("[data-sign-up-dates] [data-date-window-target=earlier]")).not_to be_key("hidden")
     end
   end
 

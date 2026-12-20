@@ -8,11 +8,10 @@ class SignUpPage
   # spot holding everyone) shows its people in order and one row to add.
   LIST_CAPACITY = 50
 
-  # A weekly sign-up has dates for months. The list shows about the next
-  # month (and the last, when earlier dates are shown), never fewer than
-  # four, and the rest behind Show more dates (Tim, 2026-12-19).
-  NEAR = 35.days
-  AT_LEAST = 4
+  # A weekly sign-up has dates for months. The list shows four dates at a
+  # time, from the next one coming (or the chosen one), and Earlier and
+  # Later show four more each (Tim, 2026-12-19).
+  STEP = 4
 
   Row = Struct.new(:number, :kind, :slot, :registration, keyword_init: true) do
     def person = registration&.person
@@ -21,10 +20,8 @@ class SignUpPage
 
   attr_reader :form, :instance
 
-  def initialize(form, instance_id: nil, earlier: false, more: false)
+  def initialize(form, instance_id: nil)
     @form = form
-    @earlier = earlier
-    @more = more
     all = form.sign_up_form_instances.joins(:show).includes(:show).where.not(status: "cancelled")
               .order("shows.date_and_time ASC, sign_up_form_instances.id ASC").to_a
     cutoff = Time.current.beginning_of_day
@@ -32,20 +29,25 @@ class SignUpPage
     @all = all
     @instance = all.find { |one| one.id.to_s == instance_id.to_s } if instance_id.present?
     @instance ||= @coming.find(&:open?) || @coming.first || @past.last
-    @earlier ||= @instance && @past.include?(@instance)
   end
 
-  # The dates in the list: those coming up, and the earlier ones when asked for.
-  def dates = @earlier ? shown_past + shown_coming : shown_coming
-  def earlier? = @earlier
-  def more? = @more
-
-  # How many dates Show more dates would add.
-  def more_count
-    (@coming.size - shown_coming.size) + (@earlier ? @past.size - shown_past.size : 0)
-  end
-  def earlier_count = @past.size
+  # Every date, earliest first; the page shows the window below of them.
+  def dates = @all
   def coming? = @coming.any?
+
+  # The first date that has not happened yet, where the list's Today line goes.
+  def first_coming = @coming.first
+
+  # The dates shown at first, as a range of positions in dates: four from
+  # the next one coming, or from the chosen one when it is not among them.
+  def window
+    return 0...0 if @all.empty?
+
+    start = @coming.any? ? @all.index(@coming.first) : [ @all.size - STEP, 0 ].max
+    chosen = @all.index(@instance)
+    start = chosen if chosen && (chosen < start || chosen >= start + STEP)
+    start...[ start + STEP, @all.size ].min
+  end
 
   # "7 of 12", "7 signed up", or "Opens December 29". The count is the
   # public spots, the ones the form offers (Tim, 2026-12-19), so a held spot
@@ -119,25 +121,6 @@ class SignUpPage
   end
 
   private
-
-  def shown_coming
-    @shown_coming ||= near(@coming) { |one| one.show.date_and_time < Time.current + NEAR }
-  end
-
-  def shown_past
-    @shown_past ||= near(@past, from_end: true) { |one| one.show.date_and_time >= Time.current - NEAR }
-  end
-
-  # The dates within about a month, at least AT_LEAST of them, and always
-  # the chosen one.
-  def near(list, from_end: false, &within)
-    return list if @more
-
-    picked = list.select(&within)
-    picked = (from_end ? list.last(AT_LEAST) : list.first(AT_LEAST)) | picked if picked.size < AT_LEAST
-    picked |= [ @instance ] if @instance && list.include?(@instance)
-    list & picked
-  end
 
   def slots
     @slots ||= instance.sign_up_slots.order(:position).includes(sign_up_registrations: [ :person, { answers: :question } ]).to_a

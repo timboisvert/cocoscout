@@ -52,7 +52,7 @@ module Manage
     end
 
     def show
-      @page = SignUpPage.new(@sign_up_form, instance_id: params[:instance_id], earlier: params[:earlier].present?, more: params[:more].present?)
+      @page = SignUpPage.new(@sign_up_form, instance_id: params[:instance_id])
     end
 
     def destroy
