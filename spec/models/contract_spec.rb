@@ -812,6 +812,36 @@ RSpec.describe Contract, type: :model do
         expect(html).to include("Fri Mar 6, 2026", "6:00 PM", "11:00 PM", "The Mainstage")
       end
 
+      it "names the money column We pay when we pay them, not Rent" do
+        contract = create(:contract, organization: org,
+          draft_data: { "bookings" => [ booking(date: "2026-03-06") ], "payment_structure" => "per_event",
+                        "payment_config" => { "per_event_amount" => 100, "per_event_direction" => "outgoing" } })
+
+        html = contract.send(:license_schedule_html)
+        expect(html).to include("<th>We pay</th>", "<td>$100.00</td>")
+        expect(html).not_to include("<th>Rent</th>")
+      end
+
+      it "keeps Rent when they pay us" do
+        contract = create(:contract, organization: org,
+          draft_data: { "bookings" => [ booking(date: "2026-03-06") ], "payment_structure" => "per_event",
+                        "payment_config" => { "per_event_amount" => 100, "per_event_direction" => "incoming" } })
+
+        expect(contract.send(:license_schedule_html)).to include("<th>Rent</th>", "<td>$100.00</td>")
+      end
+
+      it "says who pays each amount when the dates go both ways" do
+        contract = create(:contract, organization: org,
+          draft_data: { "bookings" => [ booking(date: "2026-03-06"), booking(date: "2026-03-05", event_type: "rehearsal") ],
+                        "payment_structure" => "per_event",
+                        "payment_config" => { "per_event_amount" => 100, "per_event_direction" => "outgoing",
+                                              "event_rates" => [ { "event_type" => "rehearsal", "unit" => "per_event", "amount" => 25,
+                                                                   "direction" => "incoming", "settlement" => "direct" } ] } })
+
+        html = contract.send(:license_schedule_html)
+        expect(html).to include("<th>Payment</th>", "<td>We pay $100.00</td>", "<td>They pay $25.00</td>")
+      end
+
       it "gives the show's own time its own column, and says when a show fills its booking" do
         plain = booking(date: "2026-03-07").except("event_starts_at", "event_ends_at")
         contract = create(:contract, organization: org,

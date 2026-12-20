@@ -31,7 +31,7 @@ class ContractTemplate < ApplicationRecord
     "contract_start_date" => "Contract start date",
     "contract_end_date"   => "Contract end date",
     "current_date"        => "Today's date",
-    "license_schedule"    => "The dates/stage/rent grid — drop it inside a section to place the schedule inline (otherwise the Deal Terms schedule is appended automatically)",
+    "license_schedule"    => "The grid of dates, stages, and money (its money column reads Rent when they pay you and We pay when you pay them) — drop it inside a section to place the schedule inline (otherwise the Deal Terms schedule is appended automatically)",
     "services"            => "The service line items on the deal (name, quantity, rate) — renders nothing if the contract has no services"
   }.freeze
 
