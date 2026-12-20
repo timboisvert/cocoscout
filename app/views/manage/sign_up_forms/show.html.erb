@@ -78,7 +78,7 @@
               class="w-full flex items-center justify-between gap-3 px-4 min-h-[48px] bg-white border border-gray-300 rounded-lg shadow-sm text-sm font-medium text-gray-900 cursor-pointer">
         <span class="flex items-center gap-2 min-w-0">
           <span class="text-xs text-gray-500 flex-shrink-0">Date</span>
-          <span class="text-left py-2"><%= date_words.call(instance) %> · <%= page.date_note(instance) %></span>
+          <span class="text-left py-2"><%= date_words.call(instance) %> · <%= instance.show.date_and_time.strftime("%-l:%M %p").strip %></span>
         </span>
         <svg class="w-4 h-4 text-gray-400 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
       </button>
@@ -93,9 +93,16 @@
       </nav>
 
       <section class="min-w-0 flex-1" aria-label="Spots">
-        <%# The date's own buttons sit by its heading. %>
-        <div class="mb-1 flex items-center gap-3" data-sign-up-date-tools>
-          <h2 class="min-w-0 flex-1 text-lg font-semibold text-gray-900"><%= date_words.call(instance) %> · <%= instance.show.date_and_time.strftime("%-l:%M %p").strip %></h2>
+        <%# The date's heading: its name and time, one line of how it stands,
+            and its own buttons at the right. On a phone the date row above
+            already names the date, so only the line and the buttons show
+            (Tim, 2026-12-19: nothing said twice). %>
+        <% held_reasons = page.rows.select { |row| row.kind == :held }.map { |row| row.slot.held_reason.to_s.strip }.reject(&:blank?).uniq %>
+        <div class="mb-3 flex items-center gap-3" data-sign-up-date-tools>
+          <div class="min-w-0 flex-1">
+            <h2 class="hidden md:block text-lg font-semibold text-gray-900"><%= date_words.call(instance) %> · <%= instance.show.date_and_time.strftime("%-l:%M %p").strip %></h2>
+            <p class="text-sm text-gray-600"><%= page.closing_words %><% if held_reasons.any? %><span class="hidden md:inline"> · <span data-held-reasons>Held back: <%= held_reasons.to_sentence %></span></span><% end %></p>
+          </div>
           <div class="flex-none flex items-center gap-2">
             <%= render "manage/sign_up_forms/tool", text: "Print", icon: "print", path: manage_print_list_signups_form_path(@production, @sign_up_form, instance_id: instance.id), target: "_blank" %>
             <% if can_manage && people.any? %>
@@ -105,14 +112,6 @@
               <%= render "manage/sign_up_forms/tool", text: "Take attendance", icon: "check-circle", data: { action: "signup-page#attendance" } %>
             <% end %>
           </div>
-        </div>
-        <div class="mb-2 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-          <p class="text-sm text-gray-600"><%= page.closing_words %></p>
-          <%# Why spots are held, said once here rather than on every held row. %>
-          <% held_reasons = page.rows.select { |row| row.kind == :held }.map { |row| row.slot.held_reason.to_s.strip }.reject(&:blank?).uniq %>
-          <% if held_reasons.any? %>
-            <p class="basis-full text-sm text-gray-600" data-held-reasons>Held back: <%= held_reasons.to_sentence %></p>
-          <% end %>
         </div>
         <div class="rounded-xl border border-gray-200 bg-white divide-y divide-gray-200" data-sign-up-spots>
           <% page.rows.each_with_index do |row, i| %>

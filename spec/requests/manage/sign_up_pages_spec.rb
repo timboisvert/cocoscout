@@ -150,7 +150,8 @@ RSpec.describe "A sign-up's pages", type: :request do
       expect(page.css("#move-spot [data-move-spots=held] label").map { |label| label.text.squish }).to all(include("Hold for walk-ins"))
       expect(page.css("#move-spot [data-move-spots=held] input[checked]")).to be_empty
       # On a phone, the date is a row with its label and an arrow.
-      expect(page.at_css("[data-sign-up-date-row]").text.squish).to start_with("Date ")
+      # It names the date and its time, and nothing else (Tim, 2026-12-19).
+      expect(page.at_css("[data-sign-up-date-row]").text.squish).to eq("Date #{instance.show.date_and_time.strftime('%A, %B %-d')} · #{instance.show.date_and_time.strftime('%-l:%M %p').strip}")
 
       ada = create(:person, name: "Ada Actor")
       org.people << ada
