@@ -7,7 +7,13 @@
 <%
   inventory = listing.inventory
   own = setup.nil? || !listing.inherits_tiers
-  rows = listing.ticket_tiers.active.to_a
+  # How the date is priced (Pay what you can, Tim 2026-12-19): its own way
+  # while it has its own prices, else its production's.
+  pricing = PricingOptions.for(listing)
+  pwyc = pricing.pay_what_you_can?
+  show_ways = pricing.allowed? || pwyc
+  sold_any = listing.tickets.sold.exists?
+  rows = listing.ticket_tiers.active.reject(&:pay_what_you_can?)
   rows = [ TicketTier.new(position: 0) ] if rows.empty?
   bases = rows.select { |t| t.persisted? && !t.bundle? }.map { |t| [ t.name, t.id ] }
 %>
@@ -17,12 +23,24 @@
     <% if setup %>
       <%# The one override control (manage/ticketing/own_switch): off, the
           production's types and prices show greyed; on, they're this date's. %>
-      <%= render "manage/ticketing/own_switch", title: "Ticket types and prices", what: "ticket types and prices", follows: listing.production.name, settings_path: manage_edit_production_ticketing_path(listing.production, section: "tickets"),
+      <%= render "manage/ticketing/own_switch", title: (show_ways ? "How tickets are priced" : "Ticket types and prices"), what: (show_ways ? "prices" : "ticket types and prices"), follows: listing.production.name, settings_path: manage_edit_production_ticketing_path(listing.production, section: "tickets"),
             intro: "Once this date has its own, changes to the production's won't reach it. Stop overriding and it goes back to the production's; tickets already sold keep theirs.",
             only: "this date", name: "ticket_listing[own_prices]", id: "ticket_listing_own_prices", checked: own %>
     <% else %>
-      <%= render "shared/section_heading", title: "Ticket types and prices", intro: "This date's own." %>
+      <%= render "shared/section_heading", title: (show_ways ? "How tickets are priced" : "Ticket types and prices"), intro: "This date's own." %>
     <% end %>
+  <% if show_ways %>
+    <fieldset <%= "disabled" unless own %> data-fieldset-toggle-target="fields" class="min-w-0 px-6 pt-5 <%= pwyc ? 'pb-5' : '' %> disabled:opacity-50 disabled:pointer-events-none transition-opacity">
+      <%= render "manage/pricing/way_radios", way: pricing.pricing, name: "ticket_listing[pricing_way]",
+            locked: (sold_any ? "This date has sold tickets, so it keeps the way it's priced." : nil) %>
+      <% if pwyc && !own %>
+        <p class="mt-3 text-sm text-gray-600" data-follows-pwyc><%= pricing.from_words %>, as <%= listing.production.name %> is.</p>
+      <% elsif pwyc %>
+        <p class="mt-3 text-sm text-gray-600">The minimum and the amounts for this date are below.</p>
+      <% end %>
+    </fieldset>
+  <% end %>
+  <% unless pwyc %>
   <fieldset <%= "disabled" unless own %> data-fieldset-toggle-target="fields"
             class="min-w-0 px-6 py-5 space-y-3 disabled:opacity-50 disabled:pointer-events-none transition-opacity"
             data-controller="reorderable nested-form" data-reorderable-handle-value=".tier-drag-handle" data-reorderable-auto-save-value="false">
@@ -51,8 +69,19 @@
       <p class="text-xs text-gray-500">A type that has sold is kept for its buyers when you remove it. Leave seats blank for no limit.</p>
     </div>
   </fieldset>
+  <% end %>
     <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
       <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
     </div>
+  </div>
+<% end %>
+<% if pwyc && own %>
+  <div class="mt-6">
+    <% setup_own = setup&.pwyc_amounts.present? %>
+    <%= render "manage/pricing/pwyc_box", tier: pricing.tier, options: pricing, own_amounts: listing.pwyc_amounts.present?,
+          url: manage_ticket_listing_path(listing),
+          follows: (setup_own ? listing.production.name : "your box office"),
+          follows_path: (setup_own ? manage_edit_production_ticketing_path(listing.production, section: "tickets") : manage_ticketing_settings_section_path(section: "tax")),
+          only: "this date", intro: "For this date only." %>
   </div>
 <% end %>

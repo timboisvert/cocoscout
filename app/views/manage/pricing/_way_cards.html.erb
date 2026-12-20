@@ -1,0 +1,59 @@
+<%# How tickets are priced (Pay what you can, Tim 2026-12-19): two cards,
+    Fixed price and Pay what you can, shown only when the box office allows
+    Pay what you can. The chosen one is lit; choosing the other asks first
+    in a window (shared/confirm_modal), which names the dates that keep
+    their way because they've sold. Locals: way ("fixed" or
+    "pay_what_you_can"), url (the switch's form), intro, name (whose way:
+    the production's name, or "this date"), keeping (dates that keep their
+    way), locked (the switch can't be used, and why). %>
+<%
+  cards = [
+    [ "fixed", "Fixed price", "One or more ticket types, each with its own price." ],
+    [ "pay_what_you_can", "Pay what you can", "One ticket. Each buyer chooses what they pay." ]
+  ]
+  keeping = local_assigns[:keeping] || []
+  locked = local_assigns[:locked]
+  modal_id = "switch-pricing-way-#{SecureRandom.hex(4)}"
+  to = way == "fixed" ? "pay_what_you_can" : "fixed"
+  to_name = to == "fixed" ? "Fixed price" : "Pay what you can"
+  message = if way == "fixed"
+    "#{name.upcase_first}#{name == 'this date' ? '' : "'s dates that haven't sold a ticket"} #{name == 'this date' ? 'switches' : 'switch'} to Pay what you can, and #{name == 'this date' ? 'its' : 'their'} ticket types are put away. They come back if you switch back to Fixed price."
+  else
+    "#{name.upcase_first}#{name == 'this date' ? '' : "'s dates that haven't sold a ticket"} #{name == 'this date' ? 'switches' : 'switch'} to a fixed price, with #{name == 'this date' ? 'its' : 'the'} ticket types you had before, if any. The Pay what you can ticket is put away, and comes back if you switch back."
+  end
+  if keeping.any?
+    items = safe_join(keeping.map { |listing| content_tag(:li, "#{listing.show.date_and_time.strftime('%A, %B %-d at %-l:%M %p')} (#{pluralize(listing.tickets.sold.count, 'ticket')} sold)") })
+    message = safe_join([ content_tag(:p, message), content_tag(:p, "These dates have sold tickets, so they keep #{way == 'fixed' ? 'their fixed prices' : 'Pay what you can'}:", class: "mt-3"),
+                          content_tag(:ul, items, class: "mt-1 list-disc pl-5") ])
+  end
+%>
+<div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="pricing-way">
+  <div class="px-6 py-4 border-b border-gray-200">
+    <h2 class="text-lg font-semibold text-gray-900">How tickets are priced</h2>
+    <p class="text-sm text-gray-600 mt-1"><%= intro %></p>
+  </div>
+  <div class="px-6 py-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
+    <% cards.each do |value, title, words| %>
+      <% chosen = value == way %>
+      <% classes = "flex items-start gap-3 rounded-lg border px-4 py-3 text-left w-full #{chosen ? 'border-pink-500 bg-pink-50' : 'border-gray-200 bg-white'}" %>
+      <% inner = capture do %>
+        <span class="mt-0.5 h-4 w-4 flex-shrink-0 rounded-full border <%= chosen ? 'border-pink-500 border-[5px]' : 'border-gray-300' %>" aria-hidden="true"></span>
+        <span>
+          <span class="block text-sm font-medium text-gray-900"><%= title %></span>
+          <span class="block text-xs text-gray-600 mt-0.5"><%= words %></span>
+        </span>
+      <% end %>
+      <% if chosen || locked %>
+        <div class="<%= classes %> <%= 'opacity-60' if locked && !chosen %>" data-pricing-card="<%= value %>" <%= "data-chosen" if chosen %>><%= inner %></div>
+      <% else %>
+        <button type="button" class="<%= classes %> cursor-pointer hover:border-pink-300" data-pricing-card="<%= value %>"
+                data-controller="modal" data-action="click->modal#open" data-modal-id="<%= modal_id %>"><%= inner %></button>
+      <% end %>
+    <% end %>
+  </div>
+  <% if locked %><p class="px-6 pb-4 -mt-2 text-xs text-gray-600" data-pricing-locked><%= locked %></p><% end %>
+</div>
+<% unless locked %>
+  <%= render "shared/confirm_modal", id: modal_id, title: "Switch to #{to_name}?", message: message, confirm_text: "Switch",
+        url: url, method: :patch, params: { section: "tickets", pricing_way: to } %>
+<% end %>

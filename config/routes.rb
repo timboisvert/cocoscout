@@ -1806,6 +1806,7 @@ Rails.application.routes.draw do
     patch "ticketing/settings/tax",               to: "ticketing_settings#update_tax",   as: "ticketing_settings_tax"
     patch "ticketing/settings/refunds",           to: "ticketing_settings#update_refunds", as: "ticketing_settings_refunds"
     patch "ticketing/settings/donations",         to: "ticketing_settings#update_donations", as: "ticketing_settings_donations"
+    patch "ticketing/settings/pricing",           to: "ticketing_settings#update_pricing", as: "ticketing_settings_pricing"
     patch "ticketing/settings/notifications",     to: "ticketing_settings#update_notifications", as: "ticketing_settings_notifications"
     patch "ticketing/settings/sharing",           to: "ticketing_settings#update_sharing", as: "ticketing_settings_sharing"
     # Seat charts (advanced ticketing §1), drawn for a room from Rooms and seating.

@@ -16,6 +16,10 @@ export default class extends Controller {
         if (!this.hasSwitchTarget) return
 
         const on = this.switchTarget.checked
-        this.fieldsTargets.forEach((fieldset) => { fieldset.disabled = !on })
+        this.fieldsTargets.forEach((fieldset) => {
+            fieldset.disabled = !on
+            // A fieldset marked data-hide-when-off is out of sight while off.
+            if (fieldset.dataset.hideWhenOff !== undefined) fieldset.hidden = !on
+        })
     }
 }

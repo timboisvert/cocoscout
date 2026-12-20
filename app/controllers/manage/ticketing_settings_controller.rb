@@ -154,6 +154,31 @@ module Manage
       end
     end
 
+    # How tickets can be priced (Pay what you can, Tim 2026-12-19): whether
+    # productions and dates may choose Pay what you can, and the amounts
+    # buyers choose from unless a production has its own. Switching it off
+    # is refused while a production or a date still uses it.
+    def update_pricing
+      raw = params.require(:ticketing_profile)
+      if raw[:pwyc_enabled] == "1"
+        attrs = { pwyc_enabled: true, pwyc_amounts: PricingOptions.amounts_from(raw[:pwyc_amounts]).presence || PricingOptions::DEFAULT_AMOUNTS,
+                  pwyc_another_amount: raw[:pwyc_another_amount] == "1" }
+      else
+        if (users = PricingOptions.users(Current.organization)).any?
+          return redirect_to(section_path("tax"), alert: "Change #{users.first(5).to_sentence}#{" and #{users.size - 5} more" if users.size > 5} to a fixed price first. Pay what you can can't be switched off while they use it.")
+        end
+
+        attrs = { pwyc_enabled: false }
+      end
+      ticketing_profile.update!(attrs)
+      notice = if ticketing_profile.pwyc_enabled?
+        "Saved. Productions and dates can choose Pay what you can, from #{PricingOptions.for_organization(Current.organization).all_amounts.map { |c| helpers.number_to_currency(c / 100.0).delete_suffix('.00') }.to_sentence}#{', or another amount' if ticketing_profile.pwyc_another_amount?}."
+      else
+        "Saved. Tickets are priced at a fixed price."
+      end
+      redirect_to section_path("tax"), notice: notice
+    end
+
     # Who sees sales: what a production team manager, a production team
     # viewer and the cast see of a production's sales (TicketSalesAccess).
     def update_sharing

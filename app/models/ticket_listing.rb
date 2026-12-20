@@ -229,6 +229,27 @@ class TicketListing < ApplicationRecord
     starts_at && starts_at + (show.duration_minutes.to_i.positive? ? show.duration_minutes.minutes : DEFAULT_RUNTIME)
   end
 
+  # This date takes its own prices (the Tickets tab's override, or a
+  # production switching ways while this date has sold): its copies of the
+  # production's types become its own, each keeping its seats on the chart
+  # (a lower price stays good in the same types).
+  def take_own_prices!
+    copies = ticket_tiers.includes(:source_tier).to_a
+    by_source = copies.index_by(&:source_tier_id)
+    copies.each do |copy|
+      source = copy.source_tier
+      next if source.nil? || copy.zones.exists?
+
+      if source.good_in_tier_ids.any?
+        copy.update_columns(good_in_tier_ids: source.good_in_tier_ids.filter_map { |id| by_source[id]&.id })
+      else
+        source.zone_parts.each { |part| copy.zones.create!(seat_section_id: part.seat_section_id, row_labels: part.row_labels) }
+      end
+    end
+    update!(inherits_tiers: false)
+    ticket_tiers.update_all(source_tier_id: nil, updated_at: Time.current)
+  end
+
   def effective_fee_mode
     fee_mode.presence || production_ticketing&.fee_mode.presence || profile&.default_fee_mode || "buyer"
   end

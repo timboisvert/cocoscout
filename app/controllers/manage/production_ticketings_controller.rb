@@ -74,7 +74,11 @@ module Manage
       @setup = ProductionTicketing.for(@production)
       case @section
       when "dates" then update_dates
-      when "tickets" then update_tickets
+      when "tickets"
+        if params[:pricing_way].present? then switch_pricing_way
+        elsif params[:pwyc_box].present? then update_pwyc_box
+        else update_tickets
+        end
       when "sales" then update_sales
       when "refunds" then update_refunds
       when "donations" then update_donations
@@ -277,6 +281,31 @@ module Manage
       set&.paint!(@setup.reload)
       flash[:alert] = "#{helpers.pluralize(sync.skipped.size, 'date')} kept more seats than you set, because they've already sold more." if sync.skipped.any?
       finish(result)
+    end
+
+    # How tickets are priced (Pay what you can, Tim 2026-12-19): Fixed price
+    # or Pay what you can, for every date that follows the production. Dates
+    # that have sold keep their way (PricingWay).
+    def switch_pricing_way
+      to = params[:pricing_way].to_s
+      kept = PricingWay.switch!(@setup, to: to)
+      notice = "Saved. #{@production.name} is priced #{to == 'fixed' ? 'at a fixed price' : 'Pay what you can'}."
+      notice += " #{helpers.pluralize(kept.size, 'date')} that #{kept.one? ? 'has' : 'have'} sold #{kept.one? ? 'keeps its' : 'keep their'} own way." if kept.any?
+      redirect_to section_path("tickets"), notice: notice
+    rescue PricingWay::Error => e
+      redirect_to section_path("tickets"), alert: e.message
+    end
+
+    # The Pay what you can box: the minimum, the amounts, the tickets to
+    # sell, where it sells, and the description.
+    def update_pwyc_box
+      tier = @setup.ticket_tiers.active.pay_what_you_can.first
+      return redirect_to(section_path("tickets"), alert: "#{@production.name} isn't priced Pay what you can.") unless tier
+
+      PricingWay.save_box!(@setup, tier, params.fetch(:pwyc, {}))
+      redirect_to section_path("tickets"), notice: "Saved. #{PricingOptions.for_production(@setup.reload).from_words}."
+    rescue PricingWay::Error => e
+      redirect_to section_path("tickets"), alert: e.message
     end
 
     # The Seating tab: how every date sells seats (the override switch off,

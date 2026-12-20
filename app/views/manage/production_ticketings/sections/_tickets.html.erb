@@ -11,13 +11,17 @@
     ProductionTicketingsController#load_ticket_sets: @ticket_sets,
     @set_room, @from_set, @choosing_set, @sets_replaceable. %>
 <%
-  saved = setup.ticket_tiers.select { |t| t.persisted? && t.archived_at.nil? }
+  # Only the fixed-price types: the Pay what you can ticket, and whichever
+  # way is put away, are never rows here (PricingWay).
+  saved = setup.ticket_tiers.select { |t| t.persisted? && t.archived_at.nil? && !t.put_away && !t.pay_what_you_can? }
+  pricing = PricingOptions.for_production(setup)
+  show_ways = pricing.allowed? || pricing.pay_what_you_can?
   from_set = @from_set
   set_rows = from_set ? from_set.rows : []
   rows = if from_set
     set_rows.map { |row| TicketTier.new(row.except(:bundle_of_name)) }
   else
-    setup.ticket_tiers.to_a.sort_by { |t| [ t.position, t.id.to_i ] }
+    setup.ticket_tiers.reject { |t| t.put_away || t.pay_what_you_can? }.sort_by { |t| [ t.position, t.id.to_i ] }
   end
   rows = [ TicketTier.new(position: 0) ] if rows.empty?
   inheriting = setup.persisted? ? setup.listings.where(inherits_tiers: true).count : 0
@@ -30,7 +34,21 @@
   tickets_path = manage_edit_production_ticketing_path(production, section: "tickets")
   save_set_id = "save-ticket-set-#{production.id}"
 %>
-<% if @choosing_set %>
+<% if show_ways && !from_set %>
+  <div class="mb-6">
+    <%= render "manage/pricing/way_cards", way: pricing.pricing, name: production.name,
+          url: manage_update_production_ticketing_path(production, section: "tickets"),
+          intro: "Every date of #{production.name} is priced this way, unless a date overrides it.",
+          keeping: setup.persisted? ? PricingWay.keeping(setup) : [],
+          locked: (setup.persisted? ? nil : "Save your ticket types first, then you can switch to Pay what you can.") %>
+  </div>
+<% end %>
+<% if pricing.pay_what_you_can? %>
+  <%= render "manage/pricing/pwyc_box", tier: pricing.tier, options: pricing, own_amounts: setup.pwyc_amounts.present?,
+        url: manage_update_production_ticketing_path(production, section: "tickets"),
+        follows: "your box office", follows_path: manage_ticketing_settings_section_path(section: "tax"), only: production.name,
+        intro: "One ticket. Each buyer chooses what they pay#{pricing.minimum? ? ", at least #{number_to_currency(pricing.minimum_cents / 100.0)}" : ''}. Every date of #{production.name} uses this unless it has its own prices." %>
+<% elsif @choosing_set %>
   <%= render "manage/production_ticketings/sections/ticket_set_choice", production: production, sets: @ticket_sets, room: @set_room, saved: saved %>
 <% else %>
 <%= form_with model: setup, scope: :production_ticketing, url: manage_update_production_ticketing_path(production, section: "tickets"), method: :patch do |f| %>

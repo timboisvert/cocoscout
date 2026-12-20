@@ -96,6 +96,19 @@ class PricingOptions
 
   def minimum_words = minimum? ? "The minimum is #{money(minimum_cents)} for each ticket." : nil
 
+  # Who uses Pay what you can now, by name: productions ("Community
+  # Night") and dates of other productions ("Hamlet in the Park, March 15").
+  def self.users(organization)
+    tiers = TicketTier.active.pay_what_you_can
+    productions = ProductionTicketing.where(organization_id: organization.id, id: tiers.select(:production_ticketing_id))
+                                     .includes(:production).map { |setup| setup.production.name }
+    dates = TicketListing.where(organization_id: organization.id, inherits_tiers: false, id: tiers.select(:ticket_listing_id))
+                         .where.not(status: "canceled").includes(show: :production)
+                         .select { |listing| listing.show.date_and_time&.future? }
+                         .map { |listing| "#{listing.show.production.name}, #{listing.show.date_and_time.strftime('%B %-d')}" }
+    (productions + dates).uniq
+  end
+
   # Whole-dollar amounts from $1 to $10,000, each once, smallest first.
   def self.clean_amounts(raw)
     Array(raw).filter_map { |cents| cents.to_i if cents.to_i.between?(100, 1_000_000) }
