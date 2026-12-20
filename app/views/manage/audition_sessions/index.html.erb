@@ -29,7 +29,10 @@
         <%= link_to session.start_at.strftime("%b %-d, %-l:%M %p"), here.call(session: session.id),
               class: "inline-flex h-9 flex-none items-center rounded-full border px-3.5 text-sm font-medium #{session.id == @session.id ? 'border-pink-500 bg-pink-50 text-pink-700' : 'border-gray-300 bg-white text-gray-700'}" %>
       <% end %>
-      <% if can %><button type="button" class="inline-flex h-9 flex-none cursor-pointer items-center rounded-full border border-gray-300 bg-white px-3.5 text-sm font-medium text-pink-700" data-controller="modal" data-action="click->modal#open" data-modal-id="add-sessions">Add sessions</button><% end %>
+      <% if can %>
+        <%= render "shared/button", text: "Add sessions", variant: "secondary", size: "small", type: :button, classes: "h-9 flex-none !rounded-full",
+              data: { controller: "modal", action: "click->modal#open", modal_id: "add-sessions" } %>
+      <% end %>
     </div>
 
     <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">

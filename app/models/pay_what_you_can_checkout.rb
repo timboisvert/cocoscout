@@ -27,9 +27,19 @@ class PayWhatYouCanCheckout
   # The tax on a Pay what you can ticket: inside the amount on an all-in
   # page, or in cash when cash holds it inside; otherwise the type's rule.
   def self.tax_mode(listing, order)
-    return listing.cash_tax_mode if order.money_path == "cash"
+    return cash_tax_mode(listing, in_all: false) if order.money_path == "cash"
 
     listing.prices_before_extras? ? nil : "included"
+  end
+
+  # Cash at the door. in_all: the person working the door entered what the
+  # buyer paid in all, so the tax is inside it. An amount for each ticket
+  # reads as the page's prices read: all in, the tax is inside it; on a
+  # "+ taxes & fees" page it follows the cash setting.
+  def self.cash_tax_mode(listing, in_all:)
+    return "included" if in_all || !listing.prices_before_extras?
+
+    listing.cash_tax_mode
   end
 
   def listing = order.ticket_listing

@@ -92,7 +92,7 @@ module Manage
       end
 
       order = Ticketing::SeatPlan.with(ids) { TicketDoor.new(@listing, Current.user).sell(quantities, kind: "cash", buyer_name: params[:buyer_name], buyer_email: params[:buyer_email],
-                                                                                  pwyc_total_cents: (each * pwyc_count if each && pwyc_count.positive?)) }
+                                                                                  pwyc_total_cents: (each * pwyc_count if each && pwyc_count.positive?), pwyc_in_all: false) }
       redirect_to manage_ticket_listing_seats_path(@listing),
                   notice: "#{helpers.pluralize(ids.size, 'seat')} sold. Collect #{helpers.number_to_currency(order.total_cents / 100.0)} in cash."
     rescue TicketCheckout::Error => e

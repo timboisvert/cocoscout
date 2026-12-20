@@ -391,6 +391,9 @@ module Manage
       unless set&.painted? && @setup.charts_in_play.include?(set.seat_chart)
         return redirect_to(section_path("seating"), alert: "That ticket set isn't for a chart #{@production.name} sells on.")
       end
+      if TicketSet.pay_what_you_can?(@setup)
+        return redirect_to(section_path("seating"), alert: "#{@production.name} is priced Pay what you can. Switch it to Fixed price on the Tickets tab to start from a ticket set.")
+      end
       if Ticket.where(ticket_listing_id: @setup.listings.select(:id)).exists?
         return redirect_to(section_path("seating"), alert: "Tickets are already held for #{@production.name}, so its ticket types stay as they are.")
       end

@@ -259,10 +259,20 @@
           <% added_tax = tier.seat_prices(price_now).sum { |cents| TaxCalculator.for_ticket(@listing, tier.base_tier, cents).added_cents } %>
           <%# What cash adds: nothing when the box office holds cash's tax included in the price. %>
           <% cash_tax = tier.seat_prices(price_now).sum { |cents| TaxCalculator.for_ticket(@listing, tier.base_tier, cents, mode: @listing.cash_tax_mode).added_cents } %>
-          <% if tier.pay_what_you_can? then price_now = 0; added_tax = 0; cash_tax = 0 end %>
+          <%# Pay what you can on a "+ taxes & fees" page: the tax goes on top of
+              the amount chosen, so the buttons work it out from the rates. %>
+          <% pwyc_rates = pwyc_cash_rates = [] %>
+          <% if tier.pay_what_you_can? %>
+            <% price_now = 0; added_tax = 0; cash_tax = 0 %>
+            <% if @listing.prices_before_extras? %>
+              <% added_rates = ->(mode) { tax = TaxCalculator.for_ticket(@listing, tier.base_tier, 10_000, mode: mode); tax.mode == "added" ? tax.lines.reject(&:exempt).map(&:rate_bps) : [] } %>
+              <% pwyc_rates = added_rates.(nil) %>
+              <% pwyc_cash_rates = added_rates.(PayWhatYouCanCheckout.cash_tax_mode(@listing, in_all: false)) %>
+            <% end %>
+          <% end %>
           <li class="flex items-center gap-3 py-3" data-door-sell-target="row" data-tier-id="<%= tier.id %>" data-tier-name="<%= tier.name %>"
               data-price="<%= price_now %>" data-tax="<%= added_tax %>" data-cash-tax="<%= cash_tax %>" data-max="<%= [ most, 0 ].max %>" data-admits="<%= tier.admits %>"
-              <%= "data-pwyc=1" if tier.pay_what_you_can? %>>
+              <% if tier.pay_what_you_can? %>data-pwyc="1" data-pwyc-rates="<%= pwyc_rates.to_json %>" data-pwyc-cash-rates="<%= pwyc_cash_rates.to_json %>"<% end %>>
             <%# How many of this type are left, kept current by the stats poll. %>
             <div class="min-w-0 flex-1">
               <div class="font-medium text-gray-900"><%= tier.name %></div>

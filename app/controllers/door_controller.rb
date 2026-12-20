@@ -255,7 +255,8 @@ class DoorController < ApplicationController
     # would show an error over tickets that are already in.
     Ticketing::Donations.check_cash!(@listing, donation_cents) if donation_cents.positive?
     sale = -> { door.sell(quantities, kind: kind, buyer_name: params[:buyer_name], buyer_email: params[:buyer_email], products: products,
-                                pwyc_total_cents: pwyc_cash || (pwyc_each && pwyc_tier && pwyc_each * quantities[pwyc_tier.id.to_s].to_i)) }
+                                pwyc_total_cents: pwyc_cash || (pwyc_each && pwyc_tier && pwyc_each * quantities[pwyc_tier.id.to_s].to_i),
+                                pwyc_in_all: pwyc_cash.present?) }
     order = seats ? Ticketing::SeatPlan.with(seats, accessible: accessible, &sale) : sale.call
     Ticketing::Donations.record_cash!(listing: @listing, amount_cents: donation_cents, by: Current.user, order: order) if donation_cents.positive?
     count = order.tickets.size

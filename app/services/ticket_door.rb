@@ -133,8 +133,11 @@ class TicketDoor
   # pwyc_total_cents: on a Pay what you can date, what the buyer paid in
   # cash for all its tickets, split evenly with the odd cents on the first
   # (Tim, 2026-12-19: "Enter what they paid in all"). Each share is held to
-  # the minimum; a share under it is a comp.
-  def sell(quantities, kind:, buyer_name: nil, buyer_email: nil, products: {}, already_in: false, at: nil, pwyc_total_cents: nil)
+  # the minimum; a share under it is a comp. pwyc_in_all: that total is all
+  # the buyer handed over, so its tax is inside it; false when it is the
+  # amount for each ticket times the count, whose tax follows the cash
+  # setting (PayWhatYouCanCheckout.cash_tax_mode).
+  def sell(quantities, kind:, buyer_name: nil, buyer_email: nil, products: {}, already_in: false, at: nil, pwyc_total_cents: nil, pwyc_in_all: true)
     raise ArgumentError, "kind must be cash or comp" unless %w[cash comp].include?(kind)
     raise TicketCheckout::Error, "This show was canceled." if @listing.status == "canceled" || @listing.show.canceled
 
@@ -185,8 +188,7 @@ class TicketDoor
           prices.each do |cents|
             ticket = order.tickets.create!(ticket_tier: tier.base_tier, bundle_tier: (tier if tier.bundle?), ticket_listing: @listing,
                                            **checked_in, price_cents: cents, discount_cents: kind == "comp" ? cents : 0)
-            # What they paid for Pay what you can holds its tax.
-            record_tax(order, ticket, mode: tier.pay_what_you_can? ? "included" : @listing.cash_tax_mode) if kind == "cash"
+            record_tax(order, ticket, mode: tier.pay_what_you_can? ? PayWhatYouCanCheckout.cash_tax_mode(@listing, in_all: pwyc_in_all) : @listing.cash_tax_mode) if kind == "cash"
           end
         end
       end
@@ -209,7 +211,8 @@ class TicketDoor
   end
 
   # A cash total for count Pay what you can tickets, split evenly, the odd
-  # cents on the first. Each share at or above the minimum; with no
+  # cents on the first. Each share at or above the minimum, and $0.00 or
+  # $1.00 or more; with no
   # connection (already_in) the people are in, so a missing total is the
   # minimum and nothing is refused.
   def self.pwyc_shares(tier, count, total_cents, already_in: false)
@@ -220,9 +223,13 @@ class TicketDoor
       raise TicketCheckout::Error, "Enter what they paid in all."
     end
     each, odd = total_cents.divmod(count)
+    money = ->(cents) { ActiveSupport::NumberHelper.number_to_currency(cents / 100.0) }
     if each < minimum && !already_in
-      money = ->(cents) { ActiveSupport::NumberHelper.number_to_currency(cents / 100.0) }
       raise TicketCheckout::Error, "The minimum is #{money.(minimum)} for each ticket#{", #{money.(minimum * count)} for #{count}" if count > 1}. Issue a comp for less."
+    end
+    # Any paid amount is at least $1.00, as it is everywhere else.
+    if each.between?(1, TicketTier::PWYC_LEAST_PAID_CENTS - 1) && !already_in
+      raise TicketCheckout::Error, "Enter $0.00 or at least #{money.(TicketTier::PWYC_LEAST_PAID_CENTS)} for each ticket#{", #{money.(TicketTier::PWYC_LEAST_PAID_CENTS * count)} for #{count}" if count > 1}."
     end
     Array.new(count) { |index| index.zero? ? each + odd : each }
   end

@@ -166,13 +166,22 @@ export default class extends Controller {
         // office shows prices all in), so it goes on top of each way as is.
         let pwycCount = 0
         let pwycSum = 0
+        // On a "+ taxes & fees" page: the amounts with cash's tax on top.
+        let pwycCashPart = 0
         const pwycEach = this.pwycCents()
+        // Tax added to an amount: each rate rounded half up, as the server does.
+        const taxOn = (cents, rates) => JSON.parse(rates || "[]").reduce((sum, bps) => sum + Math.floor((cents * bps + 5000) / 10000), 0)
         this.rowTargets.forEach((row) => {
             const n = Number(row.querySelector("[data-door-sell-target='input']").value)
-            if (row.dataset.pwyc) row.dataset.price = pwycEach ?? 0
+            if (row.dataset.pwyc) {
+                row.dataset.price = pwycEach ?? 0
+                row.dataset.tax = taxOn(pwycEach ?? 0, row.dataset.pwycRates)
+                row.dataset.cashTax = taxOn(pwycEach ?? 0, row.dataset.pwycCashRates)
+            }
             const price = Number(row.dataset.price)
             if (row.dataset.pwyc) {
                 pwycCount += n
+                if (!this.pwycInsideValue) pwycCashPart += n * (price + Number(row.dataset.cashTax))
                 if (this.pwycInsideValue) {
                     pwycSum += n * price
                     count += n
@@ -207,9 +216,12 @@ export default class extends Controller {
         const card = orderTotalCents({ base, paid, feeMode: this.feeModeValue, platformFee: this.platformFeeValue,
             perMille: this.perMilleValue, fixed: this.fixedValue }) + pwycSum
         const pwycCash = this.pwycCashCents()
-        if (pwycCount > 0 && pwycCash !== null) cash += pwycCash - (this.pwycInsideValue ? 0 : pwycCount * (pwycEach ?? 0))
+        if (pwycCount > 0 && pwycCash !== null) cash += pwycCash - pwycCashPart
         else if (this.pwycInsideValue) cash += pwycSum
-        if (this.hasPwycTotalTarget) this.pwycTotalTarget.value = pwycCount > 0 ? (pwycCash ?? (pwycEach === null ? "" : pwycCount * pwycEach)) : ""
+        // What cash comes to for these tickets, tax inside it: what a sale
+        // with no connection records.
+        const pwycAll = this.pwycInsideValue ? pwycCount * (pwycEach ?? 0) : pwycCashPart
+        if (this.hasPwycTotalTarget) this.pwycTotalTarget.value = pwycCount > 0 ? (pwycCash ?? (pwycEach === null ? "" : pwycAll)) : ""
         this.renderPwyc(pwycEach)
         const pwycOpen = pwycCount > 0 && pwycEach === null
         // What each way comes to, for selling with no connection (door#savedCash, door#savedCard).

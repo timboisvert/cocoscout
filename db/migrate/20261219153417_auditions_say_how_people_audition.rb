@@ -14,8 +14,10 @@
 # way they chose (auditioning_by).
 #
 # Today's audition becomes the way it already worked: open mode is
-# self_booked; video and in person is choice (each request that sent a video
-# chose video); video alone is video; in person with no sessions was already
+# self_booked; video and in person is choice (a request that sent a video
+# chose video, unless it was placed in a session or said which sessions it
+# could make: a video could come along with an in-person audition); video
+# alone is video; in person with no sessions was already
 # decided from its requests (AuditionCycle#decided_from_requests?), so it is
 # request. The old columns stay for the release before this one, which reads
 # them while this runs, and go in a later release. Runs no app code.
@@ -36,7 +38,13 @@ class AuditionsSayHowPeopleAudition < ActiveRecord::Migration[8.1]
     SQL
     execute <<~SQL
       UPDATE audition_requests r SET auditioning_by =
-        CASE WHEN COALESCE(r.video_url, '') <> '' THEN 'video' ELSE 'in_person' END
+        CASE WHEN COALESCE(r.video_url, '') <> ''
+                  AND NOT EXISTS (SELECT 1 FROM auditions a WHERE a.audition_request_id = r.id)
+                  AND NOT EXISTS (SELECT 1 FROM audition_session_availabilities v
+                                  JOIN audition_sessions s ON s.id = v.audition_session_id
+                                  WHERE s.audition_cycle_id = r.audition_cycle_id AND v.status = 1
+                                    AND v.available_entity_type = r.requestable_type AND v.available_entity_id = r.requestable_id)
+             THEN 'video' ELSE 'in_person' END
       FROM audition_cycles c
       WHERE c.id = r.audition_cycle_id AND c.auditions_by = 'choice'
     SQL

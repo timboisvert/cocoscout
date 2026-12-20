@@ -47,6 +47,47 @@ RSpec.describe "Pay what you can at the door", type: :request do
     expect(listing.ticket_orders).to be_empty
   end
 
+  it "refuses a cash amount under $1.00 for each ticket when there is no minimum" do
+    tier.update!(price_cents: 0)
+    post door_sell_path(listing), params: { quantities: { tier.id.to_s => "2" }, kind: "cash", pwyc_cash_total: "1.50" }
+    expect(flash[:alert]).to eq("Enter $0.00 or at least $1.00 for each ticket, $2.00 for 2.")
+    expect(listing.ticket_orders).to be_empty
+  end
+
+  context "when prices are shown before taxes and fees, and tickets are taxed 10% on top" do
+    before do
+      profile.update!(price_display: "base")
+      rate = org.tax_rates.create!(name: "City", rate_bps: 1_000)
+      org.tax_rules.create!(money_kind: "tickets", mode: "added", tax_rate_ids: [ rate.id ])
+    end
+
+    it "adds cash's tax to an amount for each ticket, and gives the buttons the rate" do
+      get door_path(listing)
+      row = doc.at_css("[data-door-sell-target='row']")
+      expect([ row["data-pwyc-rates"], row["data-pwyc-cash-rates"] ]).to eq([ "[1000]", "[1000]" ])
+
+      post door_sell_path(listing), params: { quantities: { tier.id.to_s => "2" }, kind: "cash", pwyc_amount: "20" }
+      order = listing.ticket_orders.last
+      expect(order.tickets.pluck(:price_cents, :tax_cents)).to eq([ [ 2_000, 200 ], [ 2_000, 200 ] ])
+      expect(order.total_cents).to eq(4_400)
+    end
+
+    it "holds the tax inside what they paid in all" do
+      post door_sell_path(listing), params: { quantities: { tier.id.to_s => "2" }, kind: "cash", pwyc_cash_total: "44" }
+      order = listing.ticket_orders.last
+      expect(order.tickets.pluck(:price_cents, :tax_cents)).to eq([ [ 2_200, 200 ], [ 2_200, 200 ] ])
+      expect(order.total_cents).to eq(4_400)
+    end
+
+    it "holds the tax inside an amount for each ticket when cash holds its tax" do
+      profile.update!(cash_tax: "included")
+      get door_path(listing)
+      expect(doc.at_css("[data-door-sell-target='row']")["data-pwyc-cash-rates"]).to eq("[]")
+      post door_sell_path(listing), params: { quantities: { tier.id.to_s => "1" }, kind: "cash", pwyc_amount: "22" }
+      expect(listing.ticket_orders.last.total_cents).to eq(2_200)
+    end
+  end
+
   it "asks for an amount before a cash sale" do
     post door_sell_path(listing), params: { quantities: { tier.id.to_s => "1" }, kind: "cash" }
     expect(flash[:alert]).to eq("Enter what they paid in all.")
