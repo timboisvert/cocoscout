@@ -216,7 +216,7 @@ export default class extends Controller {
     this.foundSeatsTarget.textContent = `We found ${this.describe(choice.seats, { lower: true })}.`
     this.foundWhereTarget.textContent = this.where(choice, this.findIndex % choices.length === 0)
     const cents = this.totalCents(choice.seats)
-    this.foundTotalTarget.textContent = `${tier?.name || ""} · $${(cents / 100).toFixed(2)}`
+    this.foundTotalTarget.textContent = tier?.pwyc ? (tier?.name || "") : `${tier?.name || ""} · $${(cents / 100).toFixed(2)}`
     if (this.hasFindOthersTarget) this.findOthersTarget.hidden = choices.length < 2
   }
 
@@ -405,7 +405,9 @@ export default class extends Controller {
     if (this.hasCountTarget) this.countTarget.textContent = list.length
     if (this.hasTotalTarget) {
       const cents = this.totalCents(list)
-      this.totalTarget.textContent = list.length ? `$${(cents / 100).toFixed(2)}` : ""
+      // Pay what you can: the amount is chosen at checkout.
+      const pwyc = list.some(({ seat, section }) => this.tiers.get(this.tierId(seat, section))?.pwyc)
+      this.totalTarget.textContent = !list.length ? "" : pwyc ? "Pay what you can" : `$${(cents / 100).toFixed(2)}`
     }
     this.dispatch("change", { detail: { seats: list.map(({ seat, section }) => ({ id: seat.id, label: seat.label, section_id: section.id, tier_id: this.tierId(seat, section) })) } })
   }

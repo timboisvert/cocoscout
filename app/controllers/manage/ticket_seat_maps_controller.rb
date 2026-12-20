@@ -80,14 +80,19 @@ module Manage
       return redirect_to(manage_ticket_listing_seats_path(@listing), alert: "One of those seats isn't sold as any ticket type.") if by_tier.key?(nil)
 
       quantities = by_tier.to_h { |tier, seat_ids| [ tier.id.to_s, seat_ids.size.to_s ] }
+      # Pay what you can: the amount for each ticket, chosen with the buyer.
+      each = PricingOptions.cents_from(params[:pwyc_other]) || PricingOptions.cents_from(params[:pwyc_amount])
+      pwyc_count = by_tier.sum { |tier, seat_ids| tier.pay_what_you_can? ? seat_ids.size : 0 }
       if params[:pay] == "card"
         buyer = TicketDoor.buyer!(@listing, params[:buyer_name], params[:buyer_email])
-        order = TicketCheckout.start!(listing: @listing, quantities: quantities, channel: "door_card", at_door: true, client_ip: request.remote_ip, seats: ids)
+        order = TicketCheckout.start!(listing: @listing, quantities: quantities, channel: "door_card", at_door: true, client_ip: request.remote_ip, seats: ids,
+                                      amount_cents: (each if pwyc_count.positive?))
         order.update!(**buyer, issued_by: Current.user)
         return redirect_to(door_card_path(@listing, token: order.token))
       end
 
-      order = Ticketing::SeatPlan.with(ids) { TicketDoor.new(@listing, Current.user).sell(quantities, kind: "cash", buyer_name: params[:buyer_name], buyer_email: params[:buyer_email]) }
+      order = Ticketing::SeatPlan.with(ids) { TicketDoor.new(@listing, Current.user).sell(quantities, kind: "cash", buyer_name: params[:buyer_name], buyer_email: params[:buyer_email],
+                                                                                  pwyc_total_cents: (each * pwyc_count if each && pwyc_count.positive?)) }
       redirect_to manage_ticket_listing_seats_path(@listing),
                   notice: "#{helpers.pluralize(ids.size, 'seat')} sold. Collect #{helpers.number_to_currency(order.total_cents / 100.0)} in cash."
     rescue TicketCheckout::Error => e

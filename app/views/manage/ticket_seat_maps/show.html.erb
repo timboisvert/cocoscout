@@ -292,6 +292,28 @@
               </label>
             </div>
           </fieldset>
+          <% pwyc = PricingOptions.for(@listing) %>
+          <% if pwyc.pay_what_you_can? %>
+            <%# Pay what you can (Tim, 2026-12-19): chosen with the buyer, from
+                the same amounts. With Card and none chosen, they choose on
+                their own phone. %>
+            <fieldset data-seat-desk-pwyc>
+              <legend class="block text-xs font-medium text-gray-700 mb-1.5">Pay what you can: how much for each ticket?</legend>
+              <div class="flex flex-wrap gap-2">
+                <% pwyc.offered.each do |cents| %>
+                  <label class="cursor-pointer rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-900 tabular-nums has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50 has-[:checked]:text-pink-700">
+                    <%= radio_button_tag :pwyc_amount, format("%.2f", cents / 100.0), false, id: "seat_desk_pwyc_#{cents}", class: "sr-only" %><%= number_to_currency(cents / 100.0).delete_suffix(".00") %>
+                  </label>
+                <% end %>
+              </div>
+              <% if pwyc.another_amount? %>
+                <label class="mt-2 flex items-center gap-2 text-xs text-gray-700">Another amount
+                  <span class="relative w-28"><span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-gray-500">$</span><%= text_field_tag :pwyc_other, nil, id: "seat_desk_pwyc_other", inputmode: "decimal", placeholder: "0.00", class: input + " !pl-7" %></span>
+                </label>
+              <% end %>
+              <p class="mt-1.5 text-xs text-gray-600"><%= pwyc.minimum? ? "The minimum is #{number_to_currency(pwyc.minimum_cents / 100.0)} for each ticket; less is a comp. " : "" %>With Card and no amount chosen, they choose it on their own phone.</p>
+            </fieldset>
+          <% end %>
           <label class="block text-xs font-medium text-gray-700">Name <span class="font-normal text-gray-500"><%= @listing.door_ahead? ? "" : "(optional)" %></span><%= text_field_tag :buyer_name, nil, id: "seat_desk_buyer_name", class: input + " mt-1" %></label>
           <label class="block text-xs font-medium text-gray-700">Email <span class="font-normal text-gray-500"><%= @listing.door_ahead? ? "(their tickets are sent here)" : "(optional)" %></span><%= email_field_tag :buyer_email, nil, id: "seat_desk_buyer_email", class: input + " mt-1" %></label>
         </div>
