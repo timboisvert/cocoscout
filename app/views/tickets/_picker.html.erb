@@ -52,6 +52,10 @@
     <% end %>
   <% elsif tiers.empty? %>
     <p class="px-5 py-6 text-center text-gray-700">No tickets are on sale right now.</p>
+  <% elsif (pwyc_tier = tiers.find(&:pay_what_you_can?)) && local_assigns[:seat_payload].blank? %>
+    <%# A date priced Pay what you can: one ticket, the amount chosen here. %>
+    <%= render "tickets/pwyc_picker", listing: listing, tier: pwyc_tier, inventory: inventory, profile: profile, pad: pad,
+          checkout_page: local_assigns[:checkout_page], card: local_assigns[:card], submit_label: local_assigns[:submit_label] %>
   <% else %>
     <% seated = local_assigns[:seat_payload].present? && seat_payload[:sections].any? { |s| s[:tier_id] } %>
     <% if seated %>

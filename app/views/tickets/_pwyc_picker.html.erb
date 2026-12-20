@@ -1,0 +1,98 @@
+<%# A date priced Pay what you can (Tim, 2026-12-19): one ticket, so the
+    buyer chooses how many and what they pay for each right here, and the
+    total is exact. Nothing is chosen for the buyer: Continue waits for an
+    amount. No code field, since nothing here can be discounted.
+    Locals: listing, tier, inventory, profile, pad, checkout_page, submit_label. %>
+<%
+  options = PricingOptions.for(listing)
+  max_per_order = listing.effective_max_per_order
+  left = tier.marked_sold_out? ? 0 : tier.units_for(inventory.remaining(tier: tier))
+  most = [ left || max_per_order, max_per_order ].min
+  money = ->(cents) { number_to_currency(cents / 100.0) }
+  all_in = !listing.prices_before_extras?
+  extras = ticket_price_extras(listing, tax_added: true)
+  after_total = all_in ? "taxes and fees included" : (extras ? "+ #{extras}" : nil)
+  pad = local_assigns[:pad] || "px-5"
+%>
+<%= form_with url: tickets_start_checkout_path(org: profile.slug, event: listing.slug), method: :post,
+      html: (local_assigns[:checkout_page] ? { target: "_blank" } : {}),
+      data: { turbo: false, controller: "pwyc-picker", pwyc_picker_max_value: [ most, 0 ].max, pwyc_picker_listing_id_value: listing.id,
+              pwyc_picker_after_value: after_total.to_s, pwyc_picker_minimum_value: options.minimum_cents,
+              pwyc_picker_another_value: options.another_amount? } do %>
+  <%= hidden_field_tag :hold, nil, id: nil, data: { pwyc_picker_target: "hold" } %>
+  <%= hidden_field_tag :embed, "1" if embed? && !local_assigns[:checkout_page] %>
+  <%= hidden_field_tag :card, "1" if local_assigns[:card] && !local_assigns[:checkout_page] %>
+  <%= hidden_field_tag :sheet, "1" if sheet? && !local_assigns[:checkout_page] %>
+  <% unless local_assigns[:checkout_page] %>
+    <% embed_color_params.each do |name, value| %><%= hidden_field_tag name, value, id: nil %><% end %>
+  <% end %>
+  <%= render "tickets/bot_trap", id: "event_website" %>
+  <%= hidden_field_tag "quantities[#{tier.id}]", 0, id: nil, data: { pwyc_picker_target: "quantity" } %>
+  <%= hidden_field_tag :pwyc_amount, nil, id: nil, data: { pwyc_picker_target: "amount" } %>
+
+  <div class="<%= pad %> pt-5 pb-1" data-pwyc-picker-box>
+    <h2 class="font-semibold text-gray-900"><span class="sm:hidden"><%= TicketTier::PWYC_NAME %></span><span class="hidden sm:inline">Tickets: pay what you can</span></h2>
+    <% if tier.description.present? %><p class="text-sm text-gray-600 mt-0.5"><%= tier.description %></p><% end %>
+  </div>
+
+  <% if most.positive? %>
+    <div class="<%= pad %> py-3 flex items-center justify-between gap-3">
+      <span class="text-sm font-semibold text-gray-900"><span class="sm:hidden">Tickets</span><span class="hidden sm:inline">How many tickets?</span></span>
+      <div class="flex items-center gap-2">
+        <%= render "shared/button", text: "−", variant: "secondary", size: "xs", type: :button, title: "One fewer ticket",
+              classes: "w-11 h-11 !p-0 !rounded-full !text-xl disabled:opacity-40 disabled:cursor-default",
+              data: { pwyc_picker_target: "minus", action: "pwyc-picker#fewer" } %>
+        <span class="w-6 text-center text-lg font-semibold tabular-nums" data-pwyc-picker-target="count" aria-live="polite">0</span>
+        <%= render "shared/button", text: "+", variant: "outline-pink", size: "xs", type: :button, title: "One more ticket",
+              classes: "w-11 h-11 !p-0 !rounded-full !text-xl disabled:opacity-40 disabled:cursor-default",
+              data: { pwyc_picker_target: "plus", action: "pwyc-picker#more" } %>
+      </div>
+    </div>
+    <% if (low = listing.low_stock_note(left)) %><p class="<%= pad %> -mt-1 text-xs font-semibold text-amber-700"><%= low %></p><% end %>
+
+    <fieldset class="<%= pad %> pt-2 pb-4">
+      <legend class="text-sm font-semibold text-gray-900">What would you like to pay for each ticket?</legend>
+      <div class="mt-2 grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
+        <% options.offered.each do |cents| %>
+          <%= render "shared/button", text: money.call(cents).delete_suffix(".00"), variant: "secondary", size: "medium", type: :button,
+                classes: "!px-4 sm:min-w-[4.5rem] justify-center tabular-nums aria-pressed:!bg-pink-600 aria-pressed:!text-white aria-pressed:!border-pink-600",
+                data: { pwyc_picker_target: "choice", action: "pwyc-picker#choose", cents: cents } %>
+        <% end %>
+        <% if options.another_amount? %>
+          <%= render "shared/button", text: "Another amount", variant: "secondary", size: "medium", type: :button,
+                classes: "!px-4 justify-center aria-pressed:!bg-pink-600 aria-pressed:!text-white aria-pressed:!border-pink-600",
+                data: { pwyc_picker_target: "anotherButton", action: "pwyc-picker#another" } %>
+        <% end %>
+      </div>
+      <% if options.another_amount? %>
+        <div class="mt-3" data-pwyc-picker-target="anotherBox" hidden>
+          <label for="pwyc_other_<%= listing.id %>" class="block text-xs text-gray-600 mb-1"><%= options.minimum? ? "Enter #{money.call(options.minimum_cents)} or more." : "Enter any amount." %></label>
+          <div class="relative w-40">
+            <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-gray-500">$</span>
+            <input type="text" id="pwyc_other_<%= listing.id %>" name="pwyc_other" inputmode="decimal" autocomplete="off"
+                   placeholder="<%= options.minimum? ? format('%.2f', options.minimum_cents / 100.0) : '0.00' %>"
+                   class="block w-full pl-7 pr-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+                   data-pwyc-picker-target="other" data-action="input->pwyc-picker#typed" disabled>
+          </div>
+        </div>
+      <% end %>
+      <% if options.minimum_words %><p class="mt-2 text-xs text-gray-600"><%= options.minimum_words %></p><% end %>
+      <% if options.amounts.empty? && !options.another_amount? %>
+        <p class="mt-2 text-xs text-gray-600">Each ticket is <%= money.call(options.minimum_cents) %>.</p>
+      <% end %>
+      <p class="mt-2 hidden text-xs font-medium text-red-600" data-pwyc-picker-target="error" role="alert"></p>
+    </fieldset>
+
+    <div class="<%= pad %> py-4 border-t border-gray-100 space-y-3">
+      <p class="hidden text-sm text-center text-pink-700 bg-pink-50 rounded-lg px-3 py-2" data-pwyc-picker-target="holdNote" aria-live="polite"></p>
+      <div class="flex items-baseline justify-between gap-3">
+        <span class="text-sm text-gray-700" data-pwyc-picker-target="summary">Choose how many and what you would like to pay</span>
+        <span class="text-lg font-bold tabular-nums text-gray-900" data-pwyc-picker-target="total"></span>
+      </div>
+      <%= render "shared/button", text: local_assigns[:submit_label].presence || "Continue to checkout", variant: "primary", size: "jumbo", type: :submit,
+            classes: "disabled:opacity-50", data: { pwyc_picker_target: "submit" } %>
+    </div>
+  <% else %>
+    <p class="<%= pad %> py-6 text-center text-gray-700">Sold out</p>
+  <% end %>
+<% end %>

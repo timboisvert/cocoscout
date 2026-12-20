@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_19_235900) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_20_150000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -3712,6 +3712,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_235900) do
     t.string "donation_cover_rounding"
     t.integer "access_wheelchair_places"
     t.integer "access_companion_places"
+    t.integer "pwyc_amounts", array: true
+    t.boolean "pwyc_another_amount"
     t.index ["organization_id", "page_key"], name: "index_production_ticketings_on_org_and_page_key", unique: true, where: "(page_key IS NOT NULL)"
     t.index ["organization_id"], name: "index_production_ticketings_on_organization_id"
     t.index ["production_id"], name: "index_production_ticketings_on_production_id", unique: true
@@ -5941,6 +5943,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_235900) do
     t.integer "access_wheelchair_places"
     t.integer "access_companion_places"
     t.datetime "first_public_at"
+    t.integer "pwyc_amounts", array: true
+    t.boolean "pwyc_another_amount"
     t.index ["contract_id"], name: "index_ticket_listings_on_contract_id"
     t.index ["organization_id", "slug"], name: "index_ticket_listings_on_organization_id_and_slug", unique: true
     t.index ["organization_id", "status"], name: "index_ticket_listings_on_organization_id_and_status"
@@ -6117,6 +6121,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_235900) do
     t.integer "gift_certificate_cents", default: 0, null: false
     t.boolean "waitlist_offer", default: false, null: false
     t.bigint "ticket_membership_id"
+    t.integer "pwyc_amount_cents"
+    t.boolean "pwyc_cover_fees"
     t.index ["api_key_id"], name: "index_ticket_orders_on_api_key_id"
     t.index ["buyer_email"], name: "index_ticket_orders_on_buyer_email"
     t.index ["code"], name: "index_ticket_orders_on_code", unique: true
@@ -6563,6 +6569,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_235900) do
     t.integer "price_floor_cents"
     t.integer "price_ceiling_cents"
     t.bigint "good_in_tier_ids", default: [], null: false, array: true
+    t.string "pricing", default: "fixed", null: false
+    t.boolean "put_away", default: false, null: false
     t.index ["bundle_of_tier_id"], name: "index_ticket_tiers_on_bundle_of_tier_id"
     t.index ["production_ticketing_id"], name: "index_ticket_tiers_on_production_ticketing_id"
     t.index ["source_tier_id"], name: "index_ticket_tiers_on_source_tier_id"
@@ -6704,6 +6712,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_235900) do
     t.boolean "donation_page", default: true, null: false
     t.boolean "donation_tax_receipts", default: false, null: false
     t.jsonb "ticketed_event_types", default: ["show"], null: false
+    t.boolean "pwyc_enabled", default: false, null: false
+    t.integer "pwyc_amounts", default: [1000, 2000, 3000], null: false, array: true
+    t.boolean "pwyc_another_amount", default: true, null: false
     t.index ["organization_id"], name: "index_ticketing_profiles_on_organization_id", unique: true
     t.index ["previous_slugs"], name: "index_ticketing_profiles_on_previous_slugs", using: :gin
     t.index ["slug"], name: "index_ticketing_profiles_on_slug", unique: true

@@ -757,6 +757,7 @@ Rails.application.routes.draw do
     get  "checkout/:token/hold",       to: "ticket_checkouts#hold",   as: "checkout_hold", defaults: { format: :json }
     patch "checkout/:token/items",     to: "ticket_checkouts#items",  as: "checkout_items", defaults: { format: :json }
     patch "checkout/:token/donation",  to: "ticket_checkouts#donation", as: "checkout_donation", defaults: { format: :json }
+    patch "checkout/:token/amount",    to: "ticket_checkouts#amount", as: "checkout_amount", defaults: { format: :json }
     post   "checkout/:token/gift-certificate", to: "ticket_checkouts#apply_gift_certificate",  as: "checkout_gift_certificate", defaults: { format: :json }
     delete "checkout/:token/gift-certificate", to: "ticket_checkouts#remove_gift_certificate", defaults: { format: :json }
     get  "v/:code",                    to: "tickets#ticket",          as: "ticket"

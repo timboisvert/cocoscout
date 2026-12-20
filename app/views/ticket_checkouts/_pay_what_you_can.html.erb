@@ -1,0 +1,59 @@
+<%# The Pay what you can box on the checkout page (PayWhatYouCanCheckout):
+    the amount for each ticket when the buyer arrived without one (a link
+    from the API or the MCP tools, a waitlist offer), then, when the
+    organization passes fees on and prices are shown all in, the two fee
+    buttons, neither chosen for the buyer. Drawn again over JSON after
+    every choice (TicketCheckoutsController#amount). Locals: box. %>
+<%
+  state = box.state
+  options = box.options
+  money = ->(cents) { number_to_currency(cents / 100.0) }
+  amount_class = "!px-4 min-w-[4.5rem] justify-center tabular-nums"
+  organization = box.order.organization
+%>
+<div class="rounded-2xl border border-gray-200 bg-white overflow-hidden" data-pwyc-state="<%= state %>">
+  <% if state == :choose %>
+    <div class="px-5 py-4">
+      <h2 class="font-semibold text-gray-900">What would you like to pay for each ticket?</h2>
+      <% if options.minimum_words %><p class="text-sm text-gray-600 mt-0.5"><%= options.minimum_words %></p><% end %>
+    </div>
+    <div class="border-t border-gray-100 px-5 py-4">
+      <div class="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
+        <% options.offered.each do |cents| %>
+          <%= render "shared/button", text: money.call(cents).delete_suffix(".00"), variant: "secondary", size: "medium", type: :button, classes: amount_class,
+                data: { action: "checkout#choosePwyc", amount: format("%.2f", cents / 100.0) } %>
+        <% end %>
+        <% if options.another_amount? %>
+          <%= render "shared/button", text: "Another amount", variant: "secondary", size: "medium", type: :button,
+                classes: "!px-4 justify-center", data: { action: "checkout#otherPwyc" } %>
+        <% end %>
+      </div>
+      <div class="hidden" data-checkout-target="pwycOther"><div class="mt-3 flex items-center gap-2">
+        <label for="pwyc_other_amount" class="sr-only">Another amount for each ticket</label>
+        <div class="relative w-36">
+          <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-gray-500">$</span>
+          <input type="text" id="pwyc_other_amount" inputmode="decimal" autocomplete="off"
+                 placeholder="<%= options.minimum? ? format('%.2f', options.minimum_cents / 100.0) : '0.00' %>"
+                 class="block w-full pl-7 pr-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+                 data-checkout-target="pwycAmount" data-action="keydown.enter->checkout#typedPwyc">
+        </div>
+        <%= render "shared/button", text: "Pay this amount", variant: "secondary", size: "medium", type: :button, data: { action: "checkout#typedPwyc" } %>
+      </div>
+      <p class="mt-2 text-xs text-gray-500"><%= options.minimum? ? "Enter #{money.call(options.minimum_cents)} or more." : "Enter any amount." %></p>
+      </div>
+    </div>
+  <% else %>
+    <% plain, covered = box.choices.values_at(:plain, :covered) %>
+    <div class="px-5 py-4 space-y-2">
+      <p class="font-semibold text-gray-900">Would you like to cover the fees?</p>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <%= render "shared/button", text: "Pay #{money.call(plain)}", variant: (box.order.pwyc_cover_fees == false ? "primary" : "secondary"), size: "medium", type: :button,
+              classes: "justify-center tabular-nums", data: { action: "checkout#coverPwyc", covered: "0" } %>
+        <%= render "shared/button", text: "Pay #{money.call(covered)} and cover the fees", variant: (box.order.pwyc_cover_fees ? "primary" : "secondary"), size: "medium", type: :button,
+              classes: "justify-center tabular-nums", data: { action: "checkout#coverPwyc", covered: "1" } %>
+      </div>
+      <p class="text-xs text-gray-500">Covering the fees means none of them come out of what <%= organization.name %> receives.<%= " Neither is chosen for you." if state == :fees %></p>
+    </div>
+  <% end %>
+  <p data-checkout-target="pwycError" class="hidden px-5 pb-4 text-sm text-red-600" role="alert"></p>
+</div>

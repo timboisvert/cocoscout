@@ -17,7 +17,7 @@ class TicketCheckoutsController < ApplicationController
   # Buying never rides on a signed-in session: the order's secret token is the
   # key. And inside a theater's own website (the embed) browsers don't send
   # our session cookie, so a forgery token could never verify there.
-  skip_forgery_protection only: %i[create pay items donation apply_gift_certificate remove_gift_certificate]
+  skip_forgery_protection only: %i[create pay items donation amount apply_gift_certificate remove_gift_certificate]
 
   # Nobody loads checkout, types their details and pays this fast; a script
   # posting straight through does.
@@ -49,7 +49,8 @@ class TicketCheckoutsController < ApplicationController
                                   client_ip: request.remote_ip, referrer: request.referer, replacing: params[:hold],
                                   via: cookies[ShortLinksController::COOKIE], campaign: cookies[TicketsController::CAMPAIGN_COOKIE],
                                   seats: seat_ids.presence, accessible: params[:accessible] == "1", access_places: access_places_param,
-                                  membership: current_membership(listing.organization))
+                                  membership: current_membership(listing.organization),
+                                  amount_cents: pwyc_amount_param)
     redirect_to tickets_checkout_path(token: order.token, **embed_params)
   rescue TicketCheckout::Error => e
     redirect_to tickets_event_path(org: params[:org], event: params[:event], code: params[:code].presence, **embed_params), alert: e.message
@@ -109,6 +110,29 @@ class TicketCheckoutsController < ApplicationController
     render json: { error: e.message }, status: :unprocessable_content
   end
 
+  # The Pay what you can box on the checkout page (PayWhatYouCanCheckout):
+  # an amount for each ticket, or the answer to "cover the fees?". The page
+  # gets the box again with the new summary and total.
+  def amount
+    return render(json: { error: "This order can't be changed anymore." }, status: :unprocessable_content) unless @order.pending? && !@order.hold_expired?
+
+    if params.key?(:covered)
+      TicketCheckout.choose_fees!(@order, ActiveModel::Type::Boolean.new.cast(params[:covered]))
+    else
+      cents = PricingOptions.cents_from(params[:amount])
+      raise TicketCheckout::Error, "Enter an amount, like 15 or 15.50." if cents.nil?
+
+      TicketCheckout.choose_amount!(@order, cents)
+    end
+    @order.reload
+    box = PayWhatYouCanCheckout.new(@order)
+    render json: checkout_state.merge(pwyc_html: render_to_string(partial: "ticket_checkouts/pay_what_you_can", formats: [ :html ], locals: { box: box }),
+                                      pwyc_waiting: box.waiting_words.to_s,
+                                      donation_html: render_to_string(partial: "ticket_checkouts/donation", formats: [ :html ], locals: { box: DonationCheckout.new(@order) }))
+  rescue TicketCheckout::Error => e
+    render json: { error: e.message }, status: :unprocessable_content
+  end
+
   # A gift certificate's code, typed on the checkout page: it pays as much
   # of the total as it has, and the card pays the rest (TicketGiftCertificates).
   def apply_gift_certificate
@@ -156,6 +180,10 @@ class TicketCheckoutsController < ApplicationController
     if boxes.any?
       chosen = FollowCheckout.chosen_ids(params, boxes)
       @order.assign_attributes(follow_list_ids: chosen, marketing_opt_in: chosen.any?)
+    end
+    # A Pay what you can amount, or the fee question, isn't answered yet.
+    if (waiting = PayWhatYouCanCheckout.new(@order).waiting_words)
+      return render(json: { error: waiting.sub(" above.", " first.") }, status: :unprocessable_content)
     end
     # A donation is requested here and the choice isn't made yet (DonationCheckout).
     if (waiting = DonationCheckout.new(@order).waiting_words)
@@ -207,6 +235,15 @@ class TicketCheckoutsController < ApplicationController
   end
 
   private
+
+  # The amount a Pay what you can buyer chose on the ticket page, for each
+  # ticket: an offered amount's button, or another amount typed in dollars.
+  def pwyc_amount_param
+    raw = params[:pwyc_other].presence || params[:pwyc_amount].presence
+    return nil unless raw
+
+    PricingOptions.cents_from(raw) || raise(TicketCheckout::Error, "Enter an amount, like 15 or 15.50.")
+  end
 
   # { tier_id => count } from the ticket page's pickers — plain strings only.
   # Seats picked on the map: one ticket of the type that sells each seat.

@@ -187,7 +187,7 @@ module TicketingHelper
     end
     singles.group_by { |t| [ t.ticket_listing, t.bundle_tier || t.ticket_tier ] }.each do |(listing, tier), rows|
       count = rows.size / [ tier.admits.to_i, 1 ].max
-      lines << [ "#{count} × #{tier.name} · #{listing.display_title}#{seat_words(rows)}", rows.sum(&:price_cents), false ]
+      lines << [ "#{ticket_line_words(tier, count, rows)} · #{listing.display_title}#{seat_words(rows)}", rows.sum(&:price_cents), false ]
     end
     items.each { |item| lines << [ "#{item.quantity} × #{item.name}", item.price_cents, false ] }
     discount = singles.sum(&:discount_cents)
@@ -238,12 +238,23 @@ module TicketingHelper
     "#{'Table'.pluralize(tables.size)} #{tables.map { |label| label.sub(/\AT(?=\d)/, '') }.to_sentence}"
   end
 
+  # "2 × General", or for Pay what you can "2 × Pay what you can, $20.00
+  # each" (one amount for every ticket), before it's chosen "2 × Pay what
+  # you can, amount not chosen yet".
+  def ticket_line_words(tier, count, rows, order: nil)
+    return "#{count} × #{tier.name}" unless tier.pay_what_you_can?
+    return "#{count} × #{TicketTier::PWYC_NAME}, amount not chosen yet" if order && order.pending? && order.pwyc_amount_cents.nil?
+
+    cents = rows.first.price_cents
+    "#{count} × #{TicketTier::PWYC_NAME}, #{number_to_currency(cents / 100.0)}#{' each' if count > 1}"
+  end
+
   def ticket_summary_lines(order)
     tickets = order.tickets.to_a
     items = order.ticket_order_items.to_a
     lines = tickets.group_by { |t| t.bundle_tier || t.ticket_tier }.map do |tier, rows|
       count = rows.size / [ tier.admits.to_i, 1 ].max
-      [ "#{count} × #{tier.name}#{seat_words(rows)}", rows.sum(&:price_cents), false ]
+      [ "#{ticket_line_words(tier, count, rows, order: order)}#{seat_words(rows)}", rows.sum(&:price_cents), false ]
     end
     items.each { |item| lines << [ "#{item.quantity} × #{item.name}", item.price_cents, false ] }
     if order.discount_cents.positive?
