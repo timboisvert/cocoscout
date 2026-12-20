@@ -51,15 +51,14 @@
       <%# A show in this spot: read from that show, never cast here. Or a
           spot kept for a show nobody has chosen yet. %>
       <% guest = role.guest_show %>
-      <% theirs = guest ? guest.show_person_role_assignments.includes(:assignable).filter_map { |one| one.assignable&.name || one.guest_name }.uniq : [] %>
-      <div class="relative flex items-center gap-3 border-b border-gray-200 last:border-b-0 py-2.5 pl-3.5 pr-3 data-[chosen]:bg-pink-50 data-[chosen]:shadow-[inset_0_0_0_2px_var(--color-pink-500)] <%= fades %>" data-role-heading="<%= role.id %>" data-label="<%= role.name %>" data-guest-show="<%= guest&.id || 'to-choose' %>">
+      <div class="relative flex items-center gap-3 border-b border-gray-200 last:border-b-0 py-2.5 pl-3.5 pr-3 data-[chosen]:bg-pink-50 data-[chosen]:shadow-[inset_0_0_0_2px_var(--color-pink-500)] <%= fades %>" data-role-heading="<%= role.id %>" data-label="<%= role.spot_title %>" data-guest-show="<%= guest&.id || 'to-choose' %>">
         <% if acts %><span class="<%= lead %>"><%= numbers[role.id] %></span><% end %>
         <div class="min-w-0 flex-1 lg:flex lg:items-center lg:gap-2.5">
-          <span class="<%= named %>"><%= small_time.call(role) %><%= role.name %><% if !timed && SpotTimes.words(role) %><span class="lg:block lg:text-sm lg:font-normal lg:text-gray-600 tabular-nums"><span class="lg:hidden"> · </span><%= SpotTimes.words(role) %></span><% end %></span>
+          <%# On the left it's a show; which one is on the right, by its name as it is now (Tim, 2026-12-20). %>
+          <span class="<%= named %>"><%= small_time.call(role) %><%= Role::SHOW_SPOT_NAMES.fetch("later") %><% if !timed && SpotTimes.words(role) %><span class="lg:block lg:text-sm lg:font-normal lg:text-gray-600 tabular-nums"><span class="lg:hidden"> · </span><%= SpotTimes.words(role) %></span><% end %></span>
           <span class="block min-w-0 flex-1 text-[15px] text-gray-700">
             <% if guest %>
-              <span class="block text-gray-900"><%= guest_show_words(guest) %></span>
-              <span class="block text-sm text-gray-600"><%= theirs.any? ? "In it: #{theirs.first(6).join(', ')}#{", and #{theirs.size - 6} more" if theirs.size > 6}." : "Its cast is set on the show itself." %></span>
+              <span class="block text-gray-900" data-guest-show-name><%= guest.display_name %></span>
             <% elsif casting %>
               <%# The same box an empty spot has, for a show instead of a person. %>
               <button type="button" data-action="click->casting-board#chooseShow" data-casting-board-slot-param="<%= role.id %>" data-choose-show

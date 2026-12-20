@@ -46,7 +46,7 @@ module GuestShowNotice
           template_key: TEMPLATE[:key], sender: nil, recipients: [ person ], organization: host.production.organization, production: guest.production,
           notification: { category: "casting", path: "/my/contracts" },
           variables: { recipient_name: person.first_name.presence || "there", organization_name: host.production.organization.name,
-                       host_name: host.display_name.presence || host.production.name, show_name: role.name,
+                       host_name: host.display_name.presence || host.production.name, show_name: role.spot_title,
                        date: host.date_and_time.strftime("%A, %B %-d"), times: SpotTimes.words(role) }
         )
       end

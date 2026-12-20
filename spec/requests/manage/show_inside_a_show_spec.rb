@@ -45,9 +45,19 @@ RSpec.describe "A show inside a show, and times", type: :request do
 
     create(:show_person_role_assignment, show: guest, role: create(:role, production: other_production, name: "Host"), assignable: bo)
     get manage_casting_show_cast_path(production, show)
+    # On the left, "Show" and its time; on the right, the show's own name, and
+    # nobody in it (Tim, 2026-12-20)
     row = page.at_css("[data-guest-show='#{guest.id}']").text.squish
-    expect(row).to include("Existing show from What A Year!", "In it: Bo Finch.")
+    expect(row).to include("Show", guest.display_name)
+    expect(row).not_to include("Existing show", "In it:", "Bo Finch")
     expect(page.at_css("[data-role-heading='#{spot.id}']").text.squish).to include("8:15 to 8:45 PM")
+
+    # Renamed, it reads the show's new name everywhere it's listed
+    guest.update!(secondary_name: "Laugh-Along, Live!")
+    get manage_casting_show_cast_path(production, show)
+    expect(page.at_css("[data-guest-show='#{guest.id}'] [data-guest-show-name]").text.squish).to eq("Laugh-Along, Live!")
+    get manage_casting_show_order_path(production, show)
+    expect(page.at_css("[data-guest-show='#{guest.id}']").text.squish).to include("Laugh-Along, Live!")
 
     # A show that is not on during it cannot be placed
     elsewhere = create(:show, production: other_production, date_and_time: night + 3.days)
@@ -66,7 +76,7 @@ RSpec.describe "A show inside a show, and times", type: :request do
     # By times, the order sorts itself: 7:45, the 8:15 show, 9:00
     patch manage_casting_show_order_times_path(production, show), params: { own_times: "1" }
     get manage_casting_show_order_path(production, show)
-    expect(show.reload.available_roles.map(&:name)).to eq([ "Magic", guest.display_name.presence || "What A Year!", "Clown" ])
+    expect(show.reload.available_roles.map(&:spot_title)).to eq([ "Magic", guest.display_name, "Clown" ])
 
     # A time changed later moves its spot
     patch manage_update_casting_show_role_path(production, show, act("Clown")), params: { role: { starts_at: "19:00" } }, xhr: true
@@ -96,7 +106,7 @@ RSpec.describe "A show inside a show, and times", type: :request do
 
     post manage_casting_show_order_add_show_path(production, show), params: { guest_show_id: guest.id, slot: spot.id, return_to: "cast" }
     expect(response).to redirect_to(manage_casting_show_cast_path(production, show))
-    expect([ spot.reload.guest_show_id, spot.show_to_choose?, spot.name, spot.starts_minute ]).to eq([ guest.id, false, guest.display_name.presence || "What A Year!", nil ])
+    expect([ spot.reload.guest_show_id, spot.show_to_choose?, spot.spot_title, spot.starts_minute ]).to eq([ guest.id, false, guest.display_name, nil ])
   end
 
   # Tim, 2026-12-18: "there won't be a choice on the Casting settings anymore
@@ -161,9 +171,9 @@ RSpec.describe "A show inside a show, and times", type: :request do
     post manage_casting_show_order_add_show_path(production, show), params: { guest_show_id: guest.id }
     LinkedCastSync.new(show.reload).push!
 
-    theirs = second.reload.available_roles.index_by(&:name)
+    theirs = second.reload.available_roles.index_by(&:spot_title)
     expect(SpotTimes.words(theirs["Magic"])).to eq("9:45 to 10:00 PM")
-    spot = theirs[guest.display_name.presence || "What A Year!"]
+    spot = theirs["Show"]
     # The 8:15 show is not on during the 9:30 date, so its spot waits for one
     expect([ spot.show_spot?, spot.show_to_choose?, spot.intermission? ]).to eq([ true, true, false ])
   end
@@ -176,7 +186,7 @@ RSpec.describe "A show inside a show, and times", type: :request do
     get manage_casting_production_path(production)
     stack = page.at_css("[data-face-stack]")
     expect(stack.css("[data-front-face], [data-front-show]").map { |one| one["data-tooltip-text"] }).to eq(
-      [ "Ada Lark - Magic (Act 1)", "#{guest.display_name.presence || 'What A Year!'} - a show - 8:15 to 8:45 PM" ] # a spot nobody has chosen a show for is not drawn, like a spot nobody is cast in
+      [ "Ada Lark - Magic (Act 1)", "#{guest.display_name} - a show - 8:15 to 8:45 PM" ] # a spot nobody has chosen a show for is not drawn, like a spot nobody is cast in
     )
   end
 

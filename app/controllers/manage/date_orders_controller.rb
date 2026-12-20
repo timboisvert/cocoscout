@@ -32,15 +32,15 @@ module Manage
       if (slot = params[:slot].presence && ordered_roles.find_by(id: params[:slot])) && slot.show_to_choose?
         return redirect_to(order_path, alert: "Choose which show goes there.", status: :see_other) unless guest
 
-        named = Role::SHOW_SPOT_NAMES.value?(slot.name) ? (guest.display_name.presence || guest.production.name) : slot.name
-        slot.update!(guest_show: guest, name: named, starts_minute: nil, ends_minute: nil)
+        # The spot keeps its own name; the show's is read from the show (Role#spot_title).
+        slot.update!(guest_show: guest, starts_minute: nil, ends_minute: nil)
         keep_time_order
         # Chosen from the cast page, it goes back there
         back = params[:return_to] == "cast" ? manage_casting_show_cast_path(@production, @show) : order_path
-        return redirect_to(back, notice: "#{slot.name} is in this #{helpers.front_kind(@show)} at #{guest.date_and_time.strftime('%-l:%M %p')}.", status: :see_other)
+        return redirect_to(back, notice: "#{guest.display_name} is in this #{helpers.front_kind(@show)} at #{guest.date_and_time.strftime('%-l:%M %p')}.", status: :see_other)
       end
 
-      @role = new_role(name: guest ? (guest.display_name.presence || guest.production.name) : Role::SHOW_SPOT_NAMES[kind],
+      @role = new_role(name: Role::SHOW_SPOT_NAMES.fetch(kind || "later"),
                        category: Role::BREAK_CATEGORY, quantity: 1, guest_show: guest, show_spot: (kind unless guest))
       unless guest
         @role.starts_minute = SpotTimes.minute(params[:starts_at])

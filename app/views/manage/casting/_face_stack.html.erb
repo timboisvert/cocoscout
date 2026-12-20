@@ -24,7 +24,7 @@
     <% if person.is_a?(Role) %>
       <%# A show in the order, in its place: its poster, and its name and time under the pointer. %>
       <span class="-ml-2 -mt-1.5 flex rounded-lg ring-2 ring-white hover:z-10" data-front-show data-controller="tooltip"
-            data-tooltip-text="<%= [ person.name, "a show", SpotTimes.words(person) ].compact.join(' - ') %>"><%= show_tile_for(person, size: size) %></span>
+            data-tooltip-text="<%= [ person.spot_title, "a show", SpotTimes.words(person) ].compact.join(' - ') %>"><%= show_tile_for(person, size: size) %></span>
     <% elsif out.key?(person.id) %>
       <span class="relative -ml-2 -mt-1.5 flex rounded-lg ring-2 ring-amber-400 hover:z-10" data-front-out data-front-face data-controller="tooltip" data-tooltip-text="<%= words.call(person, row.parts[person.id]) %>"><%= face_for(person, size: size) %><%= mark %></span>
     <% else %>

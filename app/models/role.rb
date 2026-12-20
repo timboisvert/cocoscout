@@ -100,6 +100,11 @@ class Role < ApplicationRecord
   def show_spot? = guest_show? || self[:show_spot].present?
   def show_to_choose? = self[:show_spot].present? && !guest_show?
 
+  # What a spot is called where it's listed: a chosen show by its own name
+  # as it is now, never one copied when it was chosen (Tim, 2026-12-20: "I
+  # renamed ... but the old name still shows").
+  def spot_title = guest_show ? guest_show.display_name : name
+
   # Whether this spot has a time of its own: its segment's answer, or the
   # date's when the order is one stretch. Show roles never do.
   def timed?(show: nil)
