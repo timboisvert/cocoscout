@@ -41,6 +41,12 @@ module Api
 
         value.to_i
       end
+      # One amount for the order: two lines that say different amounts are
+      # refused, never the first one taken.
+      if amounts.uniq.size > 1
+        raise PublicApi::V1::BaseController::Error.new("bad_parameter", "An order has one #{keys.first} for each ticket: send the same amount on every line.", status: :bad_request)
+      end
+
       amounts.first
     end
 

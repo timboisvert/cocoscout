@@ -158,6 +158,11 @@ module Api
       if pay_what_you_can_row(rows) && !setup.ticket_tiers.active.pay_what_you_can.exists?
         raise error("one_way", "#{production.name} is priced at a fixed price. To price this date Pay what you can, give it its own prices (PUT /v1/shows/#{show.id}/ticketing with own_prices: true), then POST /v1/ticket_types with show_id and pricing: \"pay_what_you_can\".")
       end
+      # A date that follows its production has the production's minimum:
+      # another one given here is refused, never quietly dropped.
+      if (pwyc = pay_what_you_can_row(rows)) && (theirs = setup.ticket_tiers.active.pay_what_you_can.first) && theirs.price_cents.to_i != pwyc[:price_cents].to_i
+        raise error("one_way", "#{production.name} has a minimum of #{format('$%.2f', theirs.price_cents.to_i / 100.0)} on every date. To give this date another, give it its own prices (PUT /v1/shows/#{show.id}/ticketing with own_prices: true), then PATCH its Pay what you can ticket type.")
+      end
       own_types!(listing, rows) if rows.any? && !pay_what_you_can_row(rows) && !same_types?(setup.ticket_tiers.select { |t| t.live? }, rows)
       listing.update!(fee_mode: mode) if mode && listing.effective_fee_mode != mode
       listing.update!(status: status) if listing.status != status && !(status == "on_sale" && listing.status == "on_sale")
