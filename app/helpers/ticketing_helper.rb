@@ -220,9 +220,10 @@ module TicketingHelper
     crumbs
   end
 
-  # A party's table is named once, however many of them sit at it.
+  # A party's table is named once, however many of them sit at it. Seats go
+  # in order along the row, "B 3, B 4", as the door says them.
   def seat_words(tickets)
-    labels = tickets.filter_map(&:seat_label).uniq
+    labels = tickets.sort_by { |t| [ t.seat&.row_label.to_s, t.seat&.number.to_i, t.id.to_i ] }.filter_map(&:seat_label).uniq
     labels.any? ? " · #{labels.join(', ')}" : ""
   end
 
