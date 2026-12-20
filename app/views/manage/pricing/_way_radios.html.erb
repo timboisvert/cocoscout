@@ -1,0 +1,26 @@
+<%# A date's way, chosen in its own Tickets form (Tim, 2026-12-19: "A date
+    overrides its production's way"): the same two cards as a production's,
+    as radios saved with the form. A date that has sold can't change its
+    way. Locals: way, name (the param), locked (why it can't change, or nil). %>
+<%
+  cards = [
+    [ "fixed", "Fixed price", "This date's own ticket types." ],
+    [ "pay_what_you_can", "Pay what you can", "One ticket. Each buyer chooses what they pay." ]
+  ]
+  locked = local_assigns[:locked]
+%>
+<div data-pricing-ways>
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+    <% cards.each do |value, title, words| %>
+      <label class="flex items-start gap-3 rounded-lg border border-gray-200 bg-white px-4 py-3 has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50 <%= locked ? 'cursor-default' : 'cursor-pointer' %>" data-pricing-card="<%= value %>">
+        <%= radio_button_tag name, value, way == value, disabled: locked.present? && way != value, id: "#{name.parameterize(separator: '_')}_#{value}",
+              class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500" %>
+        <span>
+          <span class="block text-sm font-medium text-gray-900"><%= title %></span>
+          <span class="block text-xs text-gray-600 mt-0.5"><%= words %></span>
+        </span>
+      </label>
+    <% end %>
+  </div>
+  <% if locked %><p class="mt-2 text-xs text-gray-600" data-pricing-locked><%= locked %></p><% end %>
+</div>

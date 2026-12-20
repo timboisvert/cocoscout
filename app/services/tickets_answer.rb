@@ -19,18 +19,34 @@ class TicketsAnswer
 
   # ticket_set: the production wizard's "Start from a ticket set": the set's
   # types are made as they are, in place of the rows.
-  def self.apply!(production, mode:, url: nil, tiers: [], fee_mode: nil, schedule_mode: nil, opens_days_before: nil, ticket_set: nil)
+  def self.apply!(production, mode:, url: nil, tiers: [], fee_mode: nil, schedule_mode: nil, opens_days_before: nil, ticket_set: nil, way: nil)
     case mode.to_s
-    when "cocoscout" then sell_here!(production, tiers: tiers, fee_mode: fee_mode, schedule_mode: schedule_mode, opens_days_before: opens_days_before, ticket_set: ticket_set)
+    when "cocoscout" then sell_here!(production, tiers: tiers, fee_mode: fee_mode, schedule_mode: schedule_mode, opens_days_before: opens_days_before, ticket_set: ticket_set, way: way)
     when "elsewhere" then elsewhere!(production, url)
     when "none" then none!(production)
     else raise Error, "Pick where people get tickets."
     end
   end
 
-  def self.sell_here!(production, tiers:, fee_mode:, schedule_mode:, opens_days_before:, ticket_set: nil)
+  # way: "How are they priced?" (Pay what you can, Tim 2026-12-19):
+  # { "pricing", "pwyc_minimum_on", "pwyc_minimum", "pwyc_quantity" }. Pay
+  # what you can makes the one ticket in place of the rows.
+  def self.sell_here!(production, tiers:, fee_mode:, schedule_mode:, opens_days_before:, ticket_set: nil, way: nil)
     organization = production.organization
     raise Error, "Selling tickets on CocoScout is part of Pro." unless organization.feature_available?(:ticketing)
+
+    way = (way || {}).to_h.stringify_keys
+    pwyc = nil
+    if way["pricing"] == "pay_what_you_can"
+      raise Error, "Your box office doesn't allow Pay what you can. Switch it on in Ticketing settings, Fees and taxes." unless TicketingProfile.for(organization).pwyc_enabled?
+
+      pwyc, problem = ContractTicketsAnswer.way_from(tickets_pricing: "pay_what_you_can", pwyc_minimum_on: way["pwyc_minimum_on"],
+                                                     pwyc_minimum: way["pwyc_minimum"], pwyc_quantity: way["pwyc_quantity"])
+      raise Error, problem if problem
+
+      tiers = []
+      ticket_set = nil
+    end
 
     setup = ProductionTicketing.for(production)
     attrs = { enabled: true }
@@ -41,12 +57,20 @@ class TicketsAnswer
     rows = ticket_set ? [] : tier_rows(tiers)
     # Without prices yet (the production's Tickets tab sends them to Ticketing
     # for that), the setup is made but stays off until the prices are set.
-    needs_prices = setup.ticket_tiers.active.none? && rows.empty? && ticket_set.nil?
+    needs_prices = setup.ticket_tiers.active.none? && rows.empty? && ticket_set.nil? && pwyc.nil?
     attrs[:enabled] = false if needs_prices
 
     ProductionTicketing.transaction do
       setup.update!(attrs)
-      if setup.ticket_tiers.active.none?
+      if pwyc && setup.ticket_tiers.active.any?
+        # Types already there (first setup made them): the way is switched,
+        # never left at their fixed prices.
+        PricingWay.switch!(setup, to: "pay_what_you_can") unless setup.ticket_tiers.active.pay_what_you_can.exists?
+        setup.ticket_tiers.active.pay_what_you_can.first.update!(price_cents: pwyc[:minimum_cents], quantity: pwyc[:quantity])
+      elsif pwyc
+        setup.ticket_tiers.create!(name: TicketTier::PWYC_NAME, pricing: "pay_what_you_can", price_cents: pwyc[:minimum_cents], quantity: pwyc[:quantity],
+                                   position: 0, sells_at: "everywhere")
+      elsif setup.ticket_tiers.active.none?
         ticket_set ? ticket_set.start!(setup) : rows.each_with_index { |row, i| setup.ticket_tiers.create!(row.merge(position: i)) }
       end
       production.update!(tickets_mode: "cocoscout", tickets_url: nil)

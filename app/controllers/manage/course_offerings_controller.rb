@@ -82,6 +82,15 @@ module Manage
         # The course's only run that has not finished: what was saved in a
         # box with no override line is the course's (prices_and_spots_params).
         CourseSetup.ensure!(@production).update!(@course_changes) if @course_changes.present?
+        if @pricing_way
+          record = @pricing_way == :run ? @course_offering : CourseSetup.ensure!(@production)
+          result = CoursePricingWay.save!(record, params[:course_offering])
+          if result.is_a?(String)
+            @course_offering.errors.add(:base, result)
+            raise ActiveRecord::Rollback
+          end
+          @course_offering.reload
+        end
         true
       end
       if saved
@@ -478,11 +487,12 @@ module Manage
 
     def create_student
       registration = CourseStudents.add!(offering: @course_offering, name: params[:name], email: params[:email], paid_via: params[:paid_via],
-                                         by: Current.user, email_them: params[:email_them] == "1")
+                                         by: Current.user, email_them: params[:email_them] == "1", amount: params[:amount])
       redirect_to manage_new_course_offering_student_path(@course_offering, paid_via: params[:paid_via]),
                   notice: "#{registration.person.name} is registered#{', ' + registration.paid_words.downcase if registration.paid_via != 'free'}#{' (free)' if registration.paid_via == 'free'}. Add the next one, or go back."
     rescue CourseStudents::Error => e
       @name, @email, @paid_via, @email_them = params[:name], params[:email], params[:paid_via].presence || "cash", params[:email_them] == "1"
+      @amount = params[:amount]
       flash.now[:alert] = e.message
       render :new_student, status: :unprocessable_content
     end
@@ -763,9 +773,27 @@ module Manage
         dollars = raw[:price_dollars].to_s.strip
         if own && dollars.present? && !dollars.to_f.negative?
           attrs[:price_cents] = (dollars.to_f * 100).round
+          attrs[:pricing] = "fixed"
+          attrs[:pwyc_amounts] = nil
         elsif !own && setup&.price_cents
           attrs[:price_cents] = setup.price_cents
         end
+        attrs.merge!(pricing: setup.pricing, pwyc_amounts: nil, pwyc_another_amount: nil) unless own
+      end
+      # Pay what you can (Tim, 2026-12-19): saved after the run's other
+      # changes (CoursePricingWay), on the run when it has its own prices,
+      # else on the course for its only run.
+      @pricing_way = nil
+      if raw[:pricing] == "pay_what_you_can"
+        if raw[:own_prices] == "1"
+          @pricing_way = :run
+        elsif only_run && raw[:course_prices] == "1" && !@course_offering.own_prices?
+          @pricing_way = :course
+        end
+        attrs.except!(:price_cents, :pricing, :pwyc_amounts) if @pricing_way
+        @course_changes.delete(:price_cents) if @pricing_way
+      elsif raw[:pricing] == "fixed" && only_run && raw[:course_prices] == "1" && !@course_offering.own_prices?
+        @course_changes[:pricing] = "fixed"
       end
       if raw.key?(:own_capacity)
         own = raw[:own_capacity] == "1"

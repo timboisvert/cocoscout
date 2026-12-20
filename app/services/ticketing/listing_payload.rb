@@ -103,6 +103,9 @@ module Ticketing
       {
         id: tier.id,
         name: tier.name,
+        # "fixed", or "pay_what_you_can" (each buyer chooses what they pay;
+        # the prices are then the minimum, 0 with none).
+        pricing: tier.pricing,
         description: tier.description,
         price_cents: tier.current_price_cents(@listing),
         list_price_cents: tier.price_cents,

@@ -110,7 +110,7 @@ module Manage
       TicketPass.transaction do
         row&.destroy!
         if listing
-          tier = listing.ticket_tiers.select { |one| one.archived_at.nil? && !one.bundle? }.min_by { |one| [ one.lower_price? ? 1 : 0, one.position, one.id ] }
+          tier = listing.ticket_tiers.select { |one| one.live? && !one.bundle? && !one.pay_what_you_can? }.min_by { |one| [ one.lower_price? ? 1 : 0, one.position, one.id ] }
           raise ActiveRecord::RecordInvalid.new(@pass.tap { |pass| pass.errors.add(:base, "That date has no ticket types yet.") }) unless tier
 
           @pass.pass_shows.create!(series: series, ticket_listing: listing, ticket_tier: tier, position: (@pass.pass_shows.maximum(:position) || 0) + 1)

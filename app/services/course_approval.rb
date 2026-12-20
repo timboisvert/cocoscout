@@ -64,7 +64,7 @@ class CourseApproval
       intent = charge(registration)
       case intent&.status
       when "succeeded"
-        CourseCheckoutSettlement.settle!(registration, payment_intent_id: intent.id, charge_id: intent.latest_charge)
+        CourseCheckoutSettlement.settle!(registration, payment_intent_id: intent.id, charge_id: intent.latest_charge, paid_cents: intent.amount)
         :confirmed
       when "processing"
         # Still going through: it is neither paid nor refused. The request

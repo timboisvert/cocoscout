@@ -124,6 +124,8 @@ module PublicProfilesHelper
     return [ nil, link.label ] unless link.state == :on_sale
 
     from = date.listing && listing_from_price_cents(date.listing)
+    return [ listing_pwyc_words(date.listing), nil ] if date.listing && listing_pwyc_words(date.listing)
+
     [ (from && from.positive? ? listing_from_price_text(date.listing, from, word: "Tickets from") : "Get tickets"), nil ]
   end
 end

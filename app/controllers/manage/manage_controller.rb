@@ -174,7 +174,7 @@ module Manage
                    action: { path: manage_casting_path } }
       end
       if @total_audition_signups.positive?
-        items << { key: "signups", topic: "Sign-ups", tone: :pink, text: "#{@total_audition_signups} audition #{'sign-up'.pluralize(@total_audition_signups)} to review",
+        items << { key: "signups", topic: "Sign-ups", tone: :pink, text: "#{@total_audition_signups} #{'audition request'.pluralize(@total_audition_signups)} to review",
                    action: { path: manage_signups_path } }
       end
       if @home.staffing_on?

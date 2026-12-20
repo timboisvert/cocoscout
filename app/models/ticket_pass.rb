@@ -84,8 +84,8 @@ class TicketPass < ApplicationRecord
     if listing_ids.empty? || sells_choice?
       listing_ids += organization.ticket_listings.where(production_id: coverages.select(:production_id)).pluck(:id)
     end
-    tiers = TicketTier.where(ticket_listing_id: listing_ids.uniq, archived_at: nil).order(:position, :id).to_a
-    tiers.reject { |tier| tier.bundle? || tier.lower_price? || tier.hidden? }.map(&:name).uniq(&:downcase)
+    tiers = TicketTier.where(ticket_listing_id: listing_ids.uniq, archived_at: nil, put_away: false).order(:position, :id).to_a
+    tiers.reject { |tier| tier.bundle? || tier.lower_price? || tier.hidden? || tier.pay_what_you_can? }.map(&:name).uniq(&:downcase)
   end
 
   # A season is priced by zone once any zone has a price; before that it is

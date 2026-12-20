@@ -228,6 +228,9 @@
   <% if can_sell %>
     <%# Selling to someone in front of you: pick the tickets, then how they pay. %>
     <% max_per_order = @listing.effective_max_per_order %>
+    <%# Pay what you can (Tim, 2026-12-19): the amount is chosen with the buyer. %>
+    <% pwyc = PricingOptions.for(@listing) %>
+    <% pwyc = nil unless pwyc.pay_what_you_can? && @tiers.any?(&:pay_what_you_can?) %>
     <%= form_with url: door_sell_path(@listing), method: :post, class: "peer/sell hidden mt-4 #{'md:mt-0.5 md:!block' if @ahead} scroll-mt-3 md:scroll-mt-48 rounded-xl border border-gray-200 bg-white p-4",
           data: { controller: "door-sell", door_target: "sellPanel", action: ("submit->door#sellSubmit" if saved),
                   door_sell_fee_mode_value: @listing.effective_fee_mode,
@@ -238,6 +241,7 @@
                   door_sell_tap_fixed_value: TicketPricing::IN_PERSON_FIXED_CENTS,
                   door_sell_card_label_value: card_label,
                   door_sell_buyer_required_value: @ahead,
+                  door_sell_pwyc_inside_value: !@listing.prices_before_extras?,
                   door_sell_tap_label_value: (tap_to_pay_name if can_tap) } do %>
       <%# No heading or Close: the Sell tab above already says where you are. %>
       <% if @ahead && @tiers.empty? %>
@@ -255,12 +259,24 @@
           <% added_tax = tier.seat_prices(price_now).sum { |cents| TaxCalculator.for_ticket(@listing, tier.base_tier, cents).added_cents } %>
           <%# What cash adds: nothing when the box office holds cash's tax included in the price. %>
           <% cash_tax = tier.seat_prices(price_now).sum { |cents| TaxCalculator.for_ticket(@listing, tier.base_tier, cents, mode: @listing.cash_tax_mode).added_cents } %>
+          <%# Pay what you can on a "+ taxes & fees" page: the tax goes on top of
+              the amount chosen, so the buttons work it out from the rates. %>
+          <% pwyc_rates = pwyc_cash_rates = [] %>
+          <% if tier.pay_what_you_can? %>
+            <% price_now = 0; added_tax = 0; cash_tax = 0 %>
+            <% if @listing.prices_before_extras? %>
+              <% added_rates = ->(mode) { tax = TaxCalculator.for_ticket(@listing, tier.base_tier, 10_000, mode: mode); tax.mode == "added" ? tax.lines.reject(&:exempt).map(&:rate_bps) : [] } %>
+              <% pwyc_rates = added_rates.(nil) %>
+              <% pwyc_cash_rates = added_rates.(PayWhatYouCanCheckout.cash_tax_mode(@listing, in_all: false)) %>
+            <% end %>
+          <% end %>
           <li class="flex items-center gap-3 py-3" data-door-sell-target="row" data-tier-id="<%= tier.id %>" data-tier-name="<%= tier.name %>"
-              data-price="<%= price_now %>" data-tax="<%= added_tax %>" data-cash-tax="<%= cash_tax %>" data-max="<%= [ most, 0 ].max %>" data-admits="<%= tier.admits %>">
+              data-price="<%= price_now %>" data-tax="<%= added_tax %>" data-cash-tax="<%= cash_tax %>" data-max="<%= [ most, 0 ].max %>" data-admits="<%= tier.admits %>"
+              <% if tier.pay_what_you_can? %>data-pwyc="1" data-pwyc-rates="<%= pwyc_rates.to_json %>" data-pwyc-cash-rates="<%= pwyc_cash_rates.to_json %>"<% end %>>
             <%# How many of this type are left, kept current by the stats poll. %>
             <div class="min-w-0 flex-1">
               <div class="font-medium text-gray-900"><%= tier.name %></div>
-              <div class="text-sm text-gray-500"><%= ticket_price(price_now) %><% unless left.nil? %> · <span class="<%= 'text-red-700 font-medium' if left.zero? %>" data-door-target="tierLeft" data-tier-id="<%= tier.id %>"><%= left.zero? ? "Sold out" : "#{left} left" %></span><% end %></div>
+              <div class="text-sm text-gray-500"><%= tier.pay_what_you_can? ? (tier.price_cents.positive? ? "Minimum #{number_to_currency(tier.price_cents / 100.0)}" : "Any amount") : ticket_price(price_now) %><% unless left.nil? %> · <span class="<%= 'text-red-700 font-medium' if left.zero? %>" data-door-target="tierLeft" data-tier-id="<%= tier.id %>"><%= left.zero? ? "Sold out" : "#{left} left" %></span><% end %></div>
             </div>
             <%= hidden_field_tag "quantities[#{tier.id}]", 0, id: nil, data: { door_sell_target: "input" } %>
             <div class="flex items-center gap-2">
@@ -275,6 +291,50 @@
           </li>
         <% end %>
       </ul>
+      <% if pwyc %>
+        <%# How much for each ticket: the same amounts the ticket page offers.
+            Cash can be entered as what they paid in all, split evenly. %>
+        <div class="border-t border-gray-100 pt-3" data-door-pwyc>
+          <div class="flex items-baseline justify-between gap-3">
+            <div class="font-medium text-gray-900">How much for each ticket?</div>
+            <div class="text-sm text-gray-500 tabular-nums" data-door-sell-target="pwycWords">Not chosen</div>
+          </div>
+          <%= hidden_field_tag :pwyc_amount, "", id: nil, data: { door_sell_target: "pwycAmount" } %>
+          <%= hidden_field_tag :pwyc_total_cents, "", id: nil, data: { door_sell_target: "pwycTotal" } %>
+          <div class="mt-2 flex flex-wrap gap-2">
+            <% pwyc.offered.each do |cents| %>
+              <%= render "shared/button", text: number_to_currency(cents / 100.0).delete_suffix(".00"), variant: "secondary", size: "medium", type: :button,
+                    classes: "!px-4 min-w-[4.5rem] #{big} justify-center tabular-nums aria-pressed:!border-pink-500 aria-pressed:!bg-pink-50 aria-pressed:!text-pink-700",
+                    data: { door_sell_target: "pwycButton", amount: format("%.2f", cents / 100.0), action: "door-sell#choosePwyc" } %>
+            <% end %>
+            <% if pwyc.another_amount? %>
+              <%= render "shared/button", text: "Another amount", variant: "secondary", size: "medium", type: :button,
+                    classes: "!px-4 #{big} justify-center aria-pressed:!border-pink-500 aria-pressed:!bg-pink-50 aria-pressed:!text-pink-700",
+                    data: { door_sell_target: "pwycOtherButton", action: "door-sell#otherPwyc" } %>
+            <% end %>
+          </div>
+          <div class="hidden" data-door-sell-target="pwycOther">
+            <div class="mt-2 flex items-center gap-2">
+              <label for="door_pwyc_amount" class="sr-only">Another amount for each ticket</label>
+              <div class="relative w-36">
+                <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-gray-500">$</span>
+                <input type="text" id="door_pwyc_amount" inputmode="decimal" autocomplete="off" placeholder="0.00"
+                       class="<%= input_class %> !pl-7" data-door-sell-target="pwycTyped" data-action="input->door-sell#typedPwyc">
+              </div>
+              <span class="text-sm text-gray-500">for each ticket</span>
+            </div>
+          </div>
+          <div class="mt-3 flex items-center gap-2">
+            <label for="door_pwyc_cash_total" class="text-sm text-gray-700">Or, for cash, what they paid in all</label>
+            <div class="relative w-32">
+              <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-gray-500">$</span>
+              <input type="text" id="door_pwyc_cash_total" name="pwyc_cash_total" inputmode="decimal" autocomplete="off" placeholder="0.00"
+                     class="<%= input_class %> !pl-7" data-door-sell-target="pwycCash" data-action="input->door-sell#render">
+            </div>
+          </div>
+          <p class="mt-2 text-xs text-gray-500"><%= pwyc.minimum? ? "The minimum is #{number_to_currency(pwyc.minimum_cents / 100.0)} for each ticket; less is a comp." : "There's no minimum." %> A cash total is split evenly across the tickets.<%= " With #{card_label}, they can choose the amount on their own phone." %></p>
+        </div>
+      <% end %>
       <% if @offers.any? %>
         <div class="mt-3 text-xs font-semibold uppercase tracking-wide text-gray-500">With it</div>
         <ul class="divide-y divide-gray-100">

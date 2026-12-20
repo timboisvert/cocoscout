@@ -26,6 +26,9 @@
   rows = Array(answer["tiers"]).map { |r| r.to_h.stringify_keys }.select { |r| r["name"].present? }
   rows = [ { "name" => "General" } ] if rows.empty?
   ticket_sets = Array(local_assigns[:ticket_sets])
+  # How the tickets are priced (Pay what you can, Tim 2026-12-19): asked only once the box office allows it.
+  ways = profile.pwyc_enabled?
+  pwyc = answer["pricing"] == "pay_what_you_can"
   chosen_set = ticket_sets.find { |set| set.id.to_s == answer["ticket_set_id"].to_s }
   tier_row = lambda do |index, row|
     capture do
@@ -55,8 +58,46 @@
       <% end %>
     <% elsif pro %>
       <% if has_tiers %>
-        <p class="text-sm text-gray-700"><%= name %> already has its ticket types: <%= setup.ticket_tiers.active.map { |t| "#{t.name} #{number_to_currency(t.price_cents / 100.0)}" }.to_sentence %>. Change them in Ticketing.</p>
+        <p class="text-sm text-gray-700"><%= name %> already has its ticket types: <%= setup.ticket_tiers.active.map { |t| TicketTier.words_with_price(t) }.to_sentence %>. Change them in Ticketing.</p>
       <% else %>
+        <% if ways %>
+          <div data-controller="show-when" class="space-y-3" data-tickets-pricing-way>
+            <fieldset>
+              <legend class="text-sm font-medium text-gray-900 mb-1.5">How are they priced?</legend>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <% [ [ "fixed", "Fixed price", "Ticket types, each with its own price." ],
+                     [ "pay_what_you_can", "Pay what you can", "One ticket. Each buyer chooses what they pay." ] ].each do |value, title, words| %>
+                  <label class="flex items-start gap-3 rounded-lg border border-gray-200 bg-white px-4 py-3 cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50">
+                    <%= radio_button_tag "tickets[pricing]", value, (pwyc ? value == "pay_what_you_can" : value == "fixed"), id: "tickets_pricing_#{value}",
+                          class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500" %>
+                    <span>
+                      <span class="block text-sm font-medium text-gray-900"><%= title %></span>
+                      <span class="block text-xs text-gray-600 mt-0.5"><%= words %></span>
+                    </span>
+                  </label>
+                <% end %>
+              </div>
+            </fieldset>
+            <div class="rounded-lg border border-gray-200 bg-white px-4 py-4 space-y-4" data-show-when="tickets_pricing_pay_what_you_can" <%= "hidden" unless pwyc %>>
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <%= render "shared/toggle_switch", name: "tickets[pwyc_minimum_on]", checked: answer["pwyc_minimum_on"] == "1", hidden_false: true, id: "tickets_pwyc_minimum_on", aria_label: "Require a minimum amount" %>
+                <label for="tickets_pwyc_minimum_on" class="text-sm font-medium text-gray-900 cursor-pointer">Require a minimum amount</label>
+                <span class="flex items-center gap-2" data-show-when="tickets_pwyc_minimum_on" <%= "hidden" unless answer["pwyc_minimum_on"] == "1" %>>
+                  <span class="relative w-32 inline-block">
+                    <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-gray-500">$</span>
+                    <%= text_field_tag "tickets[pwyc_minimum]", answer["pwyc_minimum"], id: "tickets_pwyc_minimum", inputmode: "decimal", placeholder: "10.00",
+                          "aria-label": "The minimum, for each ticket", class: "#{input_class} pl-7 tabular-nums" %>
+                  </span>
+                  <span class="text-sm text-gray-700">for each ticket</span>
+                </span>
+              </div>
+              <div>
+                <label for="tickets_pwyc_quantity" class="block text-sm font-medium text-gray-700 mb-1.5">Tickets to sell <span class="font-normal text-gray-500">(optional)</span></label>
+                <%= number_field_tag "tickets[pwyc_quantity]", answer["pwyc_quantity"], id: "tickets_pwyc_quantity", min: 1, step: 1, placeholder: "As many as the room holds", class: "#{input_class} !w-56" %>
+              </div>
+            </div>
+            <div class="space-y-3" data-show-when="tickets_pricing_fixed" <%= "hidden" if pwyc %>>
+        <% end %>
         <% if ticket_sets.any? %>
           <%= hidden_field_tag "tickets[ticket_set_id]", chosen_set&.id, id: nil, data: { tickets_question_target: "setId" } %>
           <div class="flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2" data-ticket-sets>
@@ -77,6 +118,10 @@
           <template data-nested-form-target="template"><%= tier_row.call("NEW_CHILD_RECORD", {}) %></template>
           <%= render "shared/button", text: "Add a ticket type", variant: "secondary", size: "xs", type: :button, icon: "plus", data: { action: "nested-form#add" } %>
         </div>
+        <% if ways %>
+            </div>
+          </div>
+        <% end %>
       <% end %>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
         <div>

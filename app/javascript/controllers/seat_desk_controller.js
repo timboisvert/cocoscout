@@ -103,7 +103,7 @@ export default class extends Controller {
   seatTitle(seat, section) {
     const bits = [ `${section.name} ${seat.label}` ]
     const tier = this.tiers.get(this.tierId(seat, section))
-    if (tier) bits.push(`${tier.name} ${money(tier.price_cents)}`)
+    if (tier) bits.push(tier.pwyc ? tier.name : `${tier.name} ${money(tier.price_cents)}`)
     if (seat.kind !== "standard") bits.push(seat.kind.replace("_", " "))
     if (seat.status === "sold") bits.push(`sold to ${this.order(seat)?.name || "someone"}`)
     if (seat.status === "held") bits.push(`held: ${seat.hold?.name || ""}`)
@@ -288,11 +288,13 @@ export default class extends Controller {
     const cents = this.totalCents(list)
     const types = [ ...new Set(list.map(({ seat, section }) => this.tiers.get(this.tierId(seat, section))?.name).filter(Boolean)) ]
     const count = `${list.length} ${list.length === 1 ? "seat" : "seats"} picked:`
-    const words = [ this.seatWords(list), sentence(types), list.length ? money(cents) : "" ].filter(Boolean).join(" · ")
+    // Pay what you can: the amount is chosen in the window, with the buyer.
+    const pwyc = list.some(({ seat, section }) => this.tiers.get(this.tierId(seat, section))?.pwyc)
+    const words = [ this.seatWords(list), sentence(types), list.length && !pwyc ? money(cents) : "" ].filter(Boolean).join(" · ")
     this.barCountTarget.textContent = count
     this.barWordsTarget.textContent = words
     this.seatsTargets.forEach((box) => { box.innerHTML = list.map(({ seat }) => `<input type="hidden" name="seat_ids[]" value="${seat.id}">`).join("") })
-    this.windowWordsTargets.forEach((line) => { line.textContent = `${this.seatWords(list)}. ${sentence(types)}, ${money(cents)} at full price.` })
+    this.windowWordsTargets.forEach((line) => { line.textContent = pwyc ? `${this.seatWords(list)}. ${sentence(types)}.` : `${this.seatWords(list)}. ${sentence(types)}, ${money(cents)} at full price.` })
 
     // The order panel.
     const order = this.orderId ? this.orders[this.orderId] : null

@@ -9,13 +9,11 @@ class GuidesController < ApplicationController
   GUIDE_KEYS = %w[
     production_next_steps
     casting_intro
-    auditions_intro
     documents_intro
     courses_intro
     shows_intro
     contacts_intro
     messages_intro
-    signups_intro
     ticketing_intro
     talent_welcome
     get_the_app

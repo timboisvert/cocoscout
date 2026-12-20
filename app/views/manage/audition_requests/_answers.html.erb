@@ -1,6 +1,0 @@
-<% answers.each_with_index do |answer, i| %>
-  <div class="<%= i > 0 ? 'mt-2.5 pt-2.5 border-t border-gray-100' : '' %>">
-    <div class="text-xs text-gray-500 mb-1"><%= answer.question.text %></div>
-    <div class="text-sm font-medium text-gray-900"><%= render_question_answer(answer) %></div>
-  </div>
-<% end %>

@@ -1,0 +1,8 @@
+<%# One of a person's windows on a sign-up's page, loaded already open.
+    Locals: title, form_id, submit (the key button's words; nil when there
+    is nothing to do, and the window has only Close). The block is the form. %>
+<%= render layout: "shared/sheet", locals: { id: "sign-up-person-window", title: title, open: true, footer: safe_join([
+      render("shared/button", text: (submit ? "Cancel" : "Close"), variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }),
+      (render("shared/button", text: submit, variant: "primary", size: "medium", type: :submit, form_id: form_id) if submit) ].compact) } do %>
+  <%= yield %>
+<% end %>

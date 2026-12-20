@@ -418,7 +418,7 @@ class StripeWebhooksController < ApplicationController
     registration = CourseRegistration.find_by(id: intent.metadata["course_registration_id"])
     return unless registration
 
-    CourseCheckoutSettlement.settle!(registration, payment_intent_id: intent.id, charge_id: intent.latest_charge)
+    CourseCheckoutSettlement.settle!(registration, payment_intent_id: intent.id, charge_id: intent.latest_charge, paid_cents: intent.amount)
   rescue CourseCheckoutSettlement::Error => e
     Rails.logger.warn("[StripeWebhooks] course registration #{registration&.id}: #{e.message}")
   end

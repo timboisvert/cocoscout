@@ -45,7 +45,7 @@
       people = { icon: "user-plus", text: "Invite your people", description: "Bring in your performers and staff", path: manage_contacts_path }
       cards = [
         { icon: "calendar", text: "Schedule your shows", description: "Put dates on the calendar — everything else points at them", path: manage_shows_new_wizard_path },
-        { icon: "clipboard-list", text: "Run auditions", description: "Collect sign-ups, review, and build your cast", path: manage_signups_auditions_new_wizard_path },
+        { icon: "clipboard-list", text: "Run auditions", description: "Collect sign-ups, review, and build your cast", path: manage_signups_path(new: "audition") },
         { icon: "user-group", text: "Cast your shows", description: "Assign people to roles, show by show", path: manage_casting_path },
         people, tickets
       ]

@@ -221,11 +221,19 @@ class DoorController < ApplicationController
     end
     seats = seat_ids.presence
     accessible = seats.present? && params[:accessible] == "1"
+    # Pay what you can (Tim, 2026-12-19): the amount for each ticket, chosen
+    # with the buyer, for a card; what they paid in all, for cash.
+    pwyc_each = PricingOptions.cents_from(params[:pwyc_amount])
+    pwyc_cash = PricingOptions.cents_from(params[:pwyc_cash_total])
+    pwyc_tier = @listing.ticket_tiers.active.pay_what_you_can.first
+    if pwyc_tier && kind == "tap" && quantities[pwyc_tier.id.to_s].to_i.positive? && pwyc_each.nil?
+      raise TicketCheckout::Error, "Choose how much for each ticket first."
+    end
 
     if kind == "tap"
       order = TapToPay.start!(listing: @listing, quantities: quantities, products: products, buyer_name: params[:buyer_name],
                               buyer_email: params[:buyer_email], user: Current.user, client_ip: request.remote_ip, donation_cents: donation_cents,
-                              seats: seats, accessible: accessible)
+                              seats: seats, accessible: accessible, amount_cents: pwyc_each)
       return redirect_to(door_tap_path(@listing, token: order.token))
     end
     if kind == "card"
@@ -233,8 +241,9 @@ class DoorController < ApplicationController
       # fill in the rest (ahead, as online: both required there).
       name = params[:buyer_name].to_s.squish.presence
       email = params[:buyer_email].to_s.strip.downcase.presence
+      # With no amount chosen here, they choose it on their own phone.
       order = TicketCheckout.start!(listing: @listing, quantities: quantities, channel: "door_card", at_door: true,
-                                    client_ip: request.remote_ip, seats: seats, accessible: accessible)
+                                    client_ip: request.remote_ip, seats: seats, accessible: accessible, amount_cents: pwyc_each)
       order.update!(buyer_name: name, buyer_email: (email if email&.match?(URI::MailTo::EMAIL_REGEXP)), issued_by: Current.user)
       TicketCheckout.set_items!(order, products) if products.values.any? { |v| v.to_i.positive? }
       # They answer "cover the fees?" on their own phone, at checkout.
@@ -245,7 +254,9 @@ class DoorController < ApplicationController
     # Checked before anything is sold: a donation refused after the sale
     # would show an error over tickets that are already in.
     Ticketing::Donations.check_cash!(@listing, donation_cents) if donation_cents.positive?
-    sale = -> { door.sell(quantities, kind: kind, buyer_name: params[:buyer_name], buyer_email: params[:buyer_email], products: products) }
+    sale = -> { door.sell(quantities, kind: kind, buyer_name: params[:buyer_name], buyer_email: params[:buyer_email], products: products,
+                                pwyc_total_cents: pwyc_cash || (pwyc_each && pwyc_tier && pwyc_each * quantities[pwyc_tier.id.to_s].to_i),
+                                pwyc_in_all: pwyc_cash.present?) }
     order = seats ? Ticketing::SeatPlan.with(seats, accessible: accessible, &sale) : sale.call
     Ticketing::Donations.record_cash!(listing: @listing, amount_cents: donation_cents, by: Current.user, order: order) if donation_cents.positive?
     count = order.tickets.size

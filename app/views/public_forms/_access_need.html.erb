@@ -1,0 +1,12 @@
+<%#
+  "Let the producers know about an access need" (Tim's drawings): a quiet
+  line that opens the private note (accessibility plan §3).
+  Locals: need (AccessNeed or nil), label
+%>
+<% need = local_assigns[:need] %>
+<details class="group" <%= "open" if need %> data-public-form-access-need>
+  <summary class="list-none [&::-webkit-details-marker]:hidden text-sm text-pink-700 hover:text-pink-800 underline underline-offset-2 cursor-pointer w-fit">Let the producers know about an access need</summary>
+  <div class="mt-3">
+    <%= render "shared/access_need_fields", label: label, need: need %>
+  </div>
+</details>

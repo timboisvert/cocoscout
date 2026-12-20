@@ -23,6 +23,8 @@ class TicketPassShow < ApplicationRecord
 
     errors.add(:ticket_tier, "must be one of this show's ticket types") unless ticket_tier.ticket_listing_id == ticket_listing_id
     errors.add(:ticket_tier, "can't be a bundle") if ticket_tier.bundle?
+    # Each buyer chooses what they pay, so a pass can't hold one at a price.
+    errors.add(:ticket_tier, "can't be Pay what you can") if ticket_tier.pay_what_you_can?
   end
 
   def same_organization

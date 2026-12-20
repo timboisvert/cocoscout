@@ -85,16 +85,8 @@ RSpec.describe "A contact's History stays inside the organization reading it", t
     expect(second["has_more"]).to be(false)
   end
 
-  it "shows this organization's latest entry on the audition sign-up's page" do
-    get manage_signups_auditions_cycle_request_path(production, cycle, audition_request)
-
-    expect(response).to have_http_status(:ok)
-    expect(history_tile).to include("Auditioned", "Home Revue")
-    expect(response.body).not_to include("Away")
-  end
-
-  it "shows this organization's latest entry on the audition's page" do
-    get manage_signups_auditions_cycle_session_audition_path(production, cycle, audition_session, audition)
+  it "shows this organization's latest entry on the person's card in the audition" do
+    get manage_audition_path(cycle, person: person.id)
 
     expect(response).to have_http_status(:ok)
     expect(history_tile).to include("Auditioned", "Home Revue")

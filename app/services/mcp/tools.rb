@@ -16,16 +16,18 @@ module Mcp
 
     TICKETS = { type: "array", description: "Ticket types and how many of each.",
                 items: { type: "object", required: %w[ticket_type_id quantity],
-                         properties: { ticket_type_id: { type: "integer" }, quantity: { type: "integer", minimum: 1 } } } }.freeze
+                         properties: { ticket_type_id: { type: "integer" }, quantity: { type: "integer", minimum: 1 },
+                                       amount_cents: { type: "integer", minimum: 0,
+                                                       description: "Pay what you can only: what the buyer pays for each ticket. Leave it out and the buyer chooses on the checkout page." } } } }.freeze
 
     READ = [
       { name: "whats_on_sale", title: "What's on sale",
-        description: "Upcoming dates with their ticket types, all-in prices, and seats left. Use the show ids with the other tools.",
+        description: "Upcoming dates with their ticket types, all-in prices, and seats left. A Pay what you can ticket says so, with its minimum and the amounts offered. Use the show ids with the other tools.",
         inputSchema: { type: "object", properties: { from: { type: "string", description: "First day, e.g. 2026-12-01 (default today)" },
                                                      to: { type: "string", description: "Last day" },
                                                      production_id: { type: "integer" } } } },
       { name: "how_is_it_selling", title: "How it's selling",
-        description: "Sold, comps, sold elsewhere, checked in, and money for one show (show_id), or for every show of a production or in a date range.",
+        description: "Sold, comps, sold elsewhere, checked in, and money for one show (show_id), or for every show of a production or in a date range. A Pay what you can ticket gives the average paid.",
         inputSchema: { type: "object", properties: { show_id: { type: "integer" }, production_id: { type: "integer" },
                                                      from: { type: "string" }, to: { type: "string" } } } },
       { name: "guest_list", title: "Guest list",
@@ -35,7 +37,7 @@ module Mcp
         description: "Orders by the code read out at the door (like K7Q2), the buyer's email, or part of the buyer's name.",
         inputSchema: { type: "object", required: %w[query], properties: { query: { type: "string" } } } },
       { name: "courses", title: "Courses",
-        description: "Courses with their sessions, price, and seats left. With course_id, that course's students.",
+        description: "Courses with their sessions, price (or Pay what you can, with its minimum), and seats left. With course_id, that course's students.",
         inputSchema: { type: "object", properties: { course_id: { type: "integer" }, status: { type: "string" } } } },
       { name: "followers", title: "Followers",
         description: "The mailing lists and their followers: who follows, where they came from, and who unsubscribed. since limits to recent changes.",
@@ -79,12 +81,14 @@ module Mcp
                                      duration_minutes: { type: "integer" }, location_id: { type: "integer" }, room_id: { type: "integer" },
                                      name: { type: "string" } } } },
       { name: "set_up_ticketing", title: "Set up ticketing",
-        description: "Start a production selling tickets on CocoScout: its ticket types (a name, a price in cents, and how many seats), and who pays the fees (buyer or organization). Every upcoming date of the production goes on sale, and the box office opens if it wasn't yet. Ticket types are matched by name: a new name is added, a known one is changed.",
+        description: "Start a production selling tickets on CocoScout: its ticket types (a name, a price in cents, and how many seats), and who pays the fees (buyer or organization). Every upcoming date of the production goes on sale, and the box office opens if it wasn't yet. Ticket types are matched by name: a new name is added, a known one is changed. For Pay what you can (when the box office allows it), send one ticket type with pricing pay_what_you_can and minimum_cents (0 for no minimum); each buyer chooses what they pay.",
         inputSchema: { type: "object", required: %w[production_id],
                        properties: { production_id: { type: "integer" },
                                      ticket_types: { type: "array", description: "Required the first time.",
-                                                     items: { type: "object", required: %w[name price_cents],
+                                                     items: { type: "object",
                                                               properties: { name: { type: "string" }, price_cents: { type: "integer", minimum: 0 },
+                                                                            pricing: { type: "string", enum: %w[fixed pay_what_you_can] },
+                                                                            minimum_cents: { type: "integer", minimum: 0, description: "Pay what you can only: 0, or 100 ($1.00) or more." },
                                                                             quantity: { type: "integer", minimum: 0 } } } },
                                      fees: { type: "string", enum: %w[buyer organization] },
                                      opens_days_before: { type: "integer", description: "Sales open this many days before each date; 0 opens them as soon as a date is added." },
@@ -114,7 +118,17 @@ module Mcp
 
     def run_whats_on_sale(api, args)
       shows = api.get("/v1/shows", status: "on_sale", from: args["from"], to: args["to"], production_id: args["production_id"], limit: 100)["data"]
-      { shows: shows.map { |s| s.slice("id", "production", "name", "starts_at", "status", "seats_left", "venue", "url").merge("ticket_types" => s["ticket_types"].map { |t| t.slice("id", "name", "all_in_cents", "seats_left") }) } }
+      { shows: shows.map { |s| s.slice("id", "production", "name", "starts_at", "status", "seats_left", "venue", "url").merge("ticket_types" => s["ticket_types"].map { |t| type_on_sale(t) }) } }
+    end
+
+    # A ticket type as What's on sale gives it; Pay what you can says so, from its minimum.
+    def type_on_sale(type)
+      row = type.slice("id", "name", "all_in_cents", "seats_left")
+      return row unless type["pricing"] == "pay_what_you_can"
+
+      minimum = type.dig("pay_what_you_can", "minimum_cents").to_i
+      row.merge("price" => minimum.positive? ? "#{TicketTier::PWYC_NAME}, from #{ActiveSupport::NumberHelper.number_to_currency(minimum / 100.0)}" : TicketTier::PWYC_NAME,
+                "pay_what_you_can" => type["pay_what_you_can"])
     end
 
     def run_how_is_it_selling(api, args)
@@ -163,7 +177,7 @@ module Mcp
       body = { show_id: args["show_id"], tickets: args["tickets"], discount_code: args["discount_code"],
                buyer: { name: args["buyer_name"], email: args["buyer_email"] } }
       order = api.post("/v1/checkouts", body)
-      order.slice("checkout_url", "expires_at", "total_cents", "code")
+      order.slice("checkout_url", "expires_at", "total_cents", "code", "amount_to_choose")
     end
 
     def run_issue_comps(api, args)

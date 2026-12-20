@@ -80,9 +80,9 @@ class TaxCalculator
 
   # A course registration: the course's own rule, its production's, or the
   # org's default for courses.
-  def self.for_course(offering, base_cents)
+  def self.for_course(offering, base_cents, mode: nil)
     rule = rule_for(offering.production.organization, "courses", scopes: [ offering, offering.production ])
-    quote(rule, base_cents)
+    quote(rule, base_cents, mode: mode)
   end
 
   # A product sold with the tickets is taxed as the tickets are (the one

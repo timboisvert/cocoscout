@@ -19,10 +19,6 @@ FactoryBot.define do
       event_matching { "all" }
     end
 
-    trait :shared_pool do
-      scope { "shared_pool" }
-    end
-
     trait :inactive do
       active { false }
     end

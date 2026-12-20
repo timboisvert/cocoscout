@@ -124,6 +124,8 @@ class TicketDiscountCode < ApplicationRecord
     return false if ticket_listing_id && ticket_listing_id != listing.id
     # A date with its own codes (TicketListing#own_codes) doesn't take its production's.
     return false if production_id && (production_id != listing.production_id || listing.own_codes?)
+    # Money off an amount the buyer chooses means nothing (Pay what you can).
+    return false if tier&.pay_what_you_can?
     return true if tier.nil? || ticket_tier_ids.blank?
 
     ids = ticket_tier_ids.map(&:to_i)

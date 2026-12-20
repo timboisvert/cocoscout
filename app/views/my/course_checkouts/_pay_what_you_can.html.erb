@@ -1,0 +1,57 @@
+<%# Pay what you can on a course's checkout (Tim, 2026-12-19): what the
+    student would like to pay for the course, then, when the amount holds
+    the fees, whether they cover them. Each choice saves and comes back, and
+    the payment appears once both are made. Locals: registration, offering. %>
+<%
+  options = PricingOptions.for_course(offering)
+  url = my_course_checkout_amount_path(code: offering.short_code, token: registration.token)
+  choosing = registration.pwyc_state == :choose || params[:change].present?
+  money = ->(cents) { number_to_currency(cents / 100.0) }
+  chip = "inline-flex items-center justify-center min-w-[5rem] rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-base font-semibold text-gray-900 tabular-nums hover:border-pink-400 cursor-pointer"
+%>
+<div class="rounded-2xl border border-gray-200 bg-white px-5 py-5" data-course-pwyc>
+  <% if choosing %>
+    <h2 class="text-lg font-semibold text-gray-900">What would you like to pay for this course?</h2>
+    <% if options.minimum? %><p class="text-sm text-gray-600 mt-1">The minimum is <%= money.(options.minimum_cents) %>.</p><% end %>
+    <%# One even row of amounts on a phone, as on a ticket page. %>
+    <% across = { 1 => "grid-cols-1", 2 => "grid-cols-2", 4 => "grid-cols-4" }.fetch(options.offered.size, "grid-cols-3") %>
+    <div class="mt-4 grid <%= across %> sm:flex sm:flex-wrap gap-2">
+      <% options.offered.each do |cents| %>
+        <%= form_with url: url, method: :post, class: "contents" do %>
+          <%= hidden_field_tag :pwyc_amount, format("%.2f", cents / 100.0), id: nil %>
+          <button type="submit" class="<%= chip %> <%= '!border-pink-500 !bg-pink-50 !text-pink-700' if registration.pwyc_chosen && registration.pwyc_amount_cents == cents %>"><%= money.(cents).delete_suffix(".00") %></button>
+        <% end %>
+      <% end %>
+    </div>
+    <% if options.another_amount? %>
+      <%= form_with url: url, method: :post, class: "mt-4 flex flex-wrap items-center gap-2" do %>
+        <label for="course_pwyc_other" class="max-sm:w-full text-sm text-gray-700">Another amount</label>
+        <div class="relative max-sm:flex-1 sm:w-36">
+          <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-gray-500">$</span>
+          <%= text_field_tag :pwyc_other, nil, id: "course_pwyc_other", inputmode: "decimal", autocomplete: "off", placeholder: "0.00",
+                class: "block w-full pl-7 pr-3 py-2.5 bg-white border border-gray-300 rounded-lg text-sm text-gray-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" %>
+        </div>
+        <%= render "shared/button", text: "Pay this amount", variant: "secondary", size: "medium", type: :submit %>
+      <% end %>
+    <% end %>
+  <% else %>
+    <% plain = CoursePricing.pwyc_quote(offering, registration.pwyc_amount_cents).total_cents %>
+    <% covered = CoursePricing.pwyc_quote(offering, registration.pwyc_amount_cents, covered: true).total_cents %>
+    <div class="flex items-baseline justify-between gap-3">
+      <h2 class="text-lg font-semibold text-gray-900">You chose <%= money.(registration.pwyc_amount_cents) %> for this course.</h2>
+      <%= link_to "Change", my_course_checkout_show_path(code: offering.short_code, token: registration.token, change: 1), class: "text-sm text-gray-600 underline hover:text-gray-900" %>
+    </div>
+    <% if registration.pwyc_fees_asked? %>
+      <p class="text-sm font-medium text-gray-900 mt-4">Would you like to cover the fees?</p>
+      <div class="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <% [ [ "0", "Pay #{money.(plain)}", registration.pwyc_cover_fees == false ], [ "1", "Pay #{money.(covered)} and cover the fees", registration.pwyc_cover_fees == true ] ].each do |value, words, chosen| %>
+          <%= form_with url: url, method: :post do %>
+            <%= hidden_field_tag :covered, value, id: nil %>
+            <%= render "shared/button", text: words, variant: (chosen ? "primary" : "secondary"), size: "medium", type: :submit, classes: "w-full justify-center" %>
+          <% end %>
+        <% end %>
+      </div>
+      <p class="text-xs text-gray-500 mt-2">Covering the fees means none of them come out of what <%= offering.production.organization.name %> receives.</p>
+    <% end %>
+  <% end %>
+</div>

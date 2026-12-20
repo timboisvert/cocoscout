@@ -73,28 +73,6 @@ RSpec.describe AuditionCycle, type: :model do
     end
   end
 
-  describe '#counts' do
-    let(:call) { create(:audition_cycle) }
-
-    it 'returns counts for total, scheduled, and cast' do
-      create(:audition_request, audition_cycle: call)
-      create(:audition_request, audition_cycle: call)
-      create(:audition_request, audition_cycle: call)
-
-      counts = call.counts
-      expect(counts[:total]).to eq(3)
-      expect(counts[:scheduled]).to eq(0)
-      expect(counts[:cast]).to eq(0)
-    end
-
-    it 'returns zero when no requests' do
-      counts = call.counts
-      expect(counts[:total]).to eq(0)
-      expect(counts[:scheduled]).to eq(0)
-      expect(counts[:cast]).to eq(0)
-    end
-  end
-
   describe '#timeline_status' do
     it 'returns :upcoming when opens_at is in the future' do
       call = create(:audition_cycle, :upcoming)
@@ -151,6 +129,28 @@ RSpec.describe AuditionCycle, type: :model do
       call.update(success_text: '<p>Thank you for applying!</p>')
 
       expect(call.success_text.to_s).to include('Thank you for applying!')
+    end
+  end
+
+  describe "how people audition" do
+    it "keeps the old switches in step for the release before this one" do
+      expect(create(:audition_cycle, :video_upload)).to have_attributes(allow_video_submissions: true, allow_in_person_auditions: false, signup_mode: "curated")
+      expect(create(:audition_cycle, :hybrid)).to have_attributes(allow_video_submissions: true, allow_in_person_auditions: true)
+      expect(create(:audition_cycle, :self_booked)).to have_attributes(signup_mode: "open", allow_in_person_auditions: true)
+      expect(create(:audition_cycle, :by_request)).to have_attributes(allow_video_submissions: false, allow_in_person_auditions: true)
+    end
+
+    it "asks for a video when the audition is by video, their choice, or in person with a video" do
+      expect(build(:audition_cycle, :by_request).asks_for_video?).to be(false)
+      expect(build(:audition_cycle, :video_upload)).to have_attributes(asks_for_video?: true, video_required?: true)
+      expect(build(:audition_cycle, video_with_request: "optional")).to have_attributes(asks_for_video?: true, video_required?: false)
+      expect(build(:audition_cycle, video_with_request: "required").video_required?).to be(true)
+    end
+
+    it "can be the organization's, with no production" do
+      cycle = create(:audition_cycle, :organizations)
+      expect(cycle.production).to be_nil
+      expect(cycle.owner_name).to eq(cycle.organization.name)
     end
   end
 end

@@ -1,21 +1,19 @@
-<% content_for :title, "New Sign-up Form - #{@production.name}" %>
+<% content_for :title, "New sign-up" %>
 
 <div class="w-full mb-10">
-  <%= render partial: "shared/notice", locals: { notice: notice } %>
-  <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: [
-      ["Sign-ups", manage_signups_path],
-      [@production.name, manage_signups_production_path(@production)],
-      ["Forms", manage_signups_forms_path(@production)]
-    ],
-    text: "New Sign-up Form",
-    links: []
-  } %>
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: { breadcrumbs: [ [ "Sign-ups", manage_signups_path ] ], text: "New sign-up", links: [] } %>
 
-  <div class="bg-white border border-gray-200 rounded-lg overflow-hidden">
-    <%= render "shared/section_heading", title: "Sign-up Form Details" %>
-    <div class="p-6">
-      <%= render "form", sign_up_form: @sign_up_form, production: @production, shows: @shows %>
+  <%# The page under the window, for when it's closed. %>
+  <div class="rounded-xl border border-gray-200 bg-white px-6 py-10 text-center">
+    <h1 class="text-2xl coustard-regular text-gray-900">New sign-up</h1>
+    <p class="mx-auto mt-2 max-w-md text-[15px] text-gray-600">A sign-up is a list of spots people take for one date, or for every date of a kind, like an open mic.</p>
+    <div class="mt-5 flex flex-wrap justify-center gap-2">
+      <%= render "shared/button", text: "Back to Sign-ups", variant: "secondary", size: "medium", path: manage_signups_path %>
+      <%= render "shared/button", text: "New sign-up", variant: "primary", size: "medium", type: :button,
+            data: { controller: "modal", action: "click->modal#open", modal_id: "new-signup" } %>
     </div>
   </div>
 </div>
+
+<%= render "manage/sign_up_forms/new_window", window: @window, open: true %>

@@ -28,6 +28,7 @@ class Person < ApplicationRecord
   has_and_belongs_to_many :organizations
 
   has_many :cast_assignment_stages, as: :assignable, dependent: :destroy
+  has_many :audition_decisions, dependent: :delete_all
 
   has_many :questionnaire_invitations, as: :invitee, dependent: :destroy
   has_many :invited_questionnaires, through: :questionnaire_invitations, source: :questionnaire

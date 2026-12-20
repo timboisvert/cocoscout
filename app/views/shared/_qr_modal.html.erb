@@ -4,7 +4,7 @@
     the image through the phone's share sheet (qr_code_controller#download);
     on a computer it downloads the file. %>
 <div data-qr-code-target="modal"
-     data-action="click->qr-code#closeOnBackdrop keydown.escape@window->qr-code#closeOnEscape"
+     data-action="click->qr-code#closeOnBackdrop keydown.esc@window->qr-code#closeOnEscape"
      class="hidden fixed inset-0 z-50 overflow-y-auto bg-black/50 flex items-center justify-center p-4">
   <div class="bg-white rounded-xl shadow-xl max-w-sm w-full overflow-hidden">
     <div class="flex items-center justify-between gap-3 bg-gradient-to-r from-pink-500 to-pink-600 px-5 py-4">

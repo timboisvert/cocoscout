@@ -187,7 +187,7 @@
     <div id="invite-preview-modal"
          class="hidden fixed inset-0 bg-black/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4"
          data-controller="modal"
-         data-action="click->modal#closeOnBackdrop keydown.escape->modal#close">
+         data-action="click->modal#closeOnBackdrop keydown.esc->modal#close">
       <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[88vh] overflow-y-auto"
            data-action="click->modal#stopPropagation">
         <div class="flex items-center justify-between px-6 py-4 bg-pink-600 rounded-t-xl">
@@ -239,7 +239,7 @@
        data-controller="modal invite-search"
        data-invite-search-url-value="<%= search_for_invite_manage_people_path(mode: "link") %>"
        data-invite-search-preview-url-value="<%= preview_person_manage_contractor_path(@contractor) %>"
-       data-action="click->modal#closeOnBackdrop keydown.escape->modal#close">
+       data-action="click->modal#closeOnBackdrop keydown.esc->modal#close">
     <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[88vh] overflow-y-auto" data-action="click->modal#stopPropagation">
       <div class="flex items-center justify-between px-6 py-4 bg-pink-600 rounded-t-xl">
         <h3 class="text-lg font-bold text-white">Add a person</h3>

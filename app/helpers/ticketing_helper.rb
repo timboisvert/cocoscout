@@ -187,7 +187,7 @@ module TicketingHelper
     end
     singles.group_by { |t| [ t.ticket_listing, t.bundle_tier || t.ticket_tier ] }.each do |(listing, tier), rows|
       count = rows.size / [ tier.admits.to_i, 1 ].max
-      lines << [ "#{count} × #{tier.name} · #{listing.display_title}#{seat_words(rows)}", rows.sum(&:price_cents), false ]
+      lines << [ "#{ticket_line_words(tier, count, rows)} · #{listing.display_title}#{seat_words(rows)}", rows.sum(&:price_cents), false ]
     end
     items.each { |item| lines << [ "#{item.quantity} × #{item.name}", item.price_cents, false ] }
     discount = singles.sum(&:discount_cents)
@@ -239,12 +239,27 @@ module TicketingHelper
     "#{'Table'.pluralize(tables.size)} #{tables.map { |label| label.sub(/\AT(?=\d)/, '') }.to_sentence}"
   end
 
+  # "2 × General", or for Pay what you can "2 × Pay what you can, $20.00
+  # each" (one amount for every ticket), before it's chosen "2 × Pay what
+  # you can, amount not chosen yet".
+  def ticket_line_words(tier, count, rows, order: nil)
+    return "#{count} × #{tier.name}" unless tier.pay_what_you_can?
+    return "#{count} × #{tier.name}, amount not chosen yet" if order && order.pending? && order.pwyc_amount_cents.nil?
+
+    # A cash total split unevenly (the odd cents on the first ticket) is
+    # said in all, never as "each".
+    prices = rows.map(&:price_cents)
+    return "#{count} × #{tier.name}, #{number_to_currency(prices.sum / 100.0)} in all" if prices.uniq.size > 1
+
+    "#{count} × #{tier.name}, #{number_to_currency(prices.first / 100.0)}#{' each' if count > 1}"
+  end
+
   def ticket_summary_lines(order)
     tickets = order.tickets.to_a
     items = order.ticket_order_items.to_a
     lines = tickets.group_by { |t| t.bundle_tier || t.ticket_tier }.map do |tier, rows|
       count = rows.size / [ tier.admits.to_i, 1 ].max
-      [ "#{count} × #{tier.name}#{seat_words(rows)}", rows.sum(&:price_cents), false ]
+      [ "#{ticket_line_words(tier, count, rows, order: order)}#{seat_words(rows)}", rows.sum(&:price_cents), false ]
     end
     items.each { |item| lines << [ "#{item.quantity} × #{item.name}", item.price_cents, false ] }
     if order.discount_cents.positive?
@@ -314,17 +329,32 @@ module TicketingHelper
 
   # The lowest price a buyer can see for a show, for "From $21.42": all-in,
   # or the ticket's own price when the box office shows prices that way.
+  # A Pay what you can date's is its minimum (0 with none): the amount a
+  # buyer chooses already holds the fees and tax.
   def listing_from_price_cents(listing)
     listing_public_tiers(listing).map { |tier| TicketPricing.shown_price_cents(listing, tier) }.min
   end
 
+  # A date priced Pay what you can, in words: "Pay what you can, from
+  # $5.00", or "Pay what you can" with no minimum (never "Free" or "From
+  # $0.00"). Nil for a fixed-price date.
+  def listing_pwyc_words(listing)
+    tier = listing_public_tiers(listing).find(&:pay_what_you_can?)
+    return unless tier
+
+    tier.price_cents.positive? ? "#{TicketTier::PWYC_NAME}, from #{number_to_currency(tier.price_cents / 100.0)}" : TicketTier::PWYC_NAME
+  end
+
   def listing_public_tiers(listing)
-    listing.ticket_tiers.select { |tier| tier.archived_at.nil? && !tier.hidden? && tier.sells_online? }
+    listing.ticket_tiers.select { |tier| tier.live? && !tier.hidden? && tier.sells_online? }
   end
 
   # "Free", "From $21.42", or "From $20.00 + taxes & fees" when the box
   # office shows prices before taxes and fees and this date adds any.
   def listing_from_price_text(listing, from, word: "From")
+    if (pwyc = listing_pwyc_words(listing))
+      return pwyc
+    end
     return (word == "From" ? "Free" : "free") if from.zero?
 
     extras = if listing.prices_before_extras?

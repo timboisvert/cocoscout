@@ -21,22 +21,18 @@ RSpec.describe "Pages on the shared People Picker", type: :request do
     [ wrapper, JSON.parse(wrapper["data-people-picker-params-value"]) ]
   end
 
-  it "sign-up assign and the roster add through it, to a slot or the queue" do
+  it "a sign-up's page adds people to a spot through it" do
     show = create(:show, production: production, date_and_time: 3.days.from_now)
-    form = create(:sign_up_form, production: production, show: show, slot_selection_mode: "admin_assigns")
+    form = create(:sign_up_form, production: production, show: show)
     instance = create(:sign_up_form_instance, sign_up_form: form, show: show)
     create(:sign_up_slot, sign_up_form: form, sign_up_form_instance: instance, position: 1)
 
-    get manage_assign_signups_form_path(production, form, instance_id: instance.id)
+    get manage_signups_form_path(production, form)
+    expect(response).to have_http_status(:ok)
     doc = Nokogiri::HTML(response.body)
     wrapper, params = picker(doc, "sign-up-picker")
     expect(params).to include("scope" => "people", "production_id" => production.id)
     expect(wrapper["data-action"]).to include("people-picker:pick->add-sign-up-person#picked")
-    expect(doc.at_css("[data-add-sign-up-person-target='searchInput']")).to be_nil
-
-    get manage_signups_form_path(production, form)
-    expect(response).to have_http_status(:ok)
-    expect(Nokogiri::HTML(response.body).at_css("[data-people-picker='sign-up-picker']")).to be_present
   end
 
   it "the talent pool adds people, outsiders, and invitations through it" do

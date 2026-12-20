@@ -78,7 +78,18 @@ module Manage
       report = CourseSalesReport.new(Current.organization, from: @period[:from], to: @period[:to], production_ids: [ course.id ])
       if view == "price"
         first_column = col("Price")
-        rows = report.by_price(course).map { |row| [ row.key, *figures(row) ] }
+        spread = report.pwyc_spread(course)
+        money = ->(cents) { helpers.number_to_currency(cents / 100.0) }
+        rows = report.by_price(course).map do |row|
+          # Pay what you can says what students paid: the average, and the
+          # least, the most, and the middle amount.
+          key = row.key
+          if row.key == TicketTier::PWYC_NAME && row.registrations.positive?
+            key = "#{row.key}, average #{money.(row.sales_cents / row.registrations.to_f)}"
+            key += " (least #{money.(spread[:least_cents])}, most #{money.(spread[:most_cents])}, middle #{money.(spread[:median_cents])})" if spread
+          end
+          [ key, *figures(row) ]
+        end
       else
         first_column = col("Run")
         rows = report.by_run(course).map { |row| [ { text: run_label(row.key), path: manage_course_offering_path(row.key) }, *figures(row) ] }

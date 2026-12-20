@@ -5,20 +5,28 @@ FactoryBot.define do
     association :production
     opens_at { 1.day.ago }
     closes_at { 1.week.from_now }
-    audition_type { :in_person }
-    allow_in_person_auditions { true }
-    allow_video_submissions { false }
+    auditions_by { "in_person" }
     token { SecureRandom.urlsafe_base64(12) }
 
     trait :video_upload do
-      audition_type { :video_upload }
-      allow_in_person_auditions { false }
-      allow_video_submissions { true }
+      auditions_by { "video" }
     end
 
     trait :hybrid do
-      allow_in_person_auditions { true }
-      allow_video_submissions { true }
+      auditions_by { "choice" }
+    end
+
+    trait :by_request do
+      auditions_by { "request" }
+    end
+
+    trait :self_booked do
+      auditions_by { "self_booked" }
+    end
+
+    trait :organizations do
+      production { nil }
+      organization
     end
 
     trait :upcoming do

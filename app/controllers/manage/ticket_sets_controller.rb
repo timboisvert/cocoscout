@@ -77,6 +77,9 @@ module Manage
       if setup.nil? || setup.ticket_tiers.active.none?
         return redirect_back(fallback_location: sets_path, alert: "#{production.name} has no ticket types to save yet.")
       end
+      if TicketSet.pay_what_you_can?(setup)
+        return redirect_back(fallback_location: sets_path, alert: "#{production.name} is priced Pay what you can, and a ticket set holds fixed-price ticket types.")
+      end
 
       name = params[:name].to_s.squish.presence || production.name
       taken = name != free_name(name)

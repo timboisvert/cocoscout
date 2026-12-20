@@ -22,6 +22,10 @@
   # The Donation box (DonationCheckout): requested at this checkout, or at the door.
   donation_box = DonationCheckout.new(@order) unless @expired
   donation_box = nil unless donation_box&.offered?
+  # Pay what you can (PayWhatYouCanCheckout): the amount, when the buyer
+  # arrived without one, and the fee question.
+  pwyc_box = PayWhatYouCanCheckout.new(@order) unless @expired
+  pwyc_box = nil unless pwyc_box&.offered? && (pwyc_box.state != :ready || pwyc_box.fees_asked?)
   # What the tickets and products cost, without a donation: a gift
   # certificate and the refund policy are about these only.
   tickets_cents = total_cents - (@purchase ? @purchase.ticket_donations.where(status: "pending").sum(:total_cents) : 0)
@@ -67,6 +71,7 @@
             checkout_token_value: @order.token,
             checkout_items_url_value: tickets_checkout_items_path(token: @order.token),
             checkout_donation_url_value: tickets_checkout_donation_path(token: @order.token),
+            checkout_amount_url_value: tickets_checkout_amount_path(token: @order.token),
             checkout_gift_url_value: tickets_checkout_gift_certificate_path(token: @order.token)
           } do %>
       <%= render "tickets/bot_trap", id: "checkout_website" %>
@@ -97,6 +102,12 @@
         <% end %>
         <%= render "shared/checkout/countdown", back_path: back_path, back_text: (door_sale ? nil : (pass ? "Change passes" : "Change tickets")) %>
       </div>
+
+      <% if pwyc_box %>
+        <div data-checkout-target="pwyc" data-waiting="<%= pwyc_box.waiting_words %>">
+          <%= render "ticket_checkouts/pay_what_you_can", box: pwyc_box %>
+        </div>
+      <% end %>
 
       <% if offers.any? %>
         <%= render "ticket_checkouts/products", order: @order, offers: offers %>

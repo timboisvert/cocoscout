@@ -203,7 +203,8 @@ class TicketDoorActions
     donation = row[:donation_cents].to_i.clamp(0, TicketDonation::MAX_CENTS)
     name = row[:buyer_name].to_s.squish.first(120).presence
     count = quantities.values.sum
-    action.details = { "quantities" => quantities, "products" => products, "donation_cents" => donation, "buyer_name" => name }
+    pwyc_total = row[:pwyc_total_cents].presence&.to_i&.clamp(0, TicketTier::PWYC_MOST_CENTS * 20)
+    action.details = { "quantities" => quantities, "products" => products, "donation_cents" => donation, "buyer_name" => name, "pwyc_total_cents" => pwyc_total }.compact
     sale = "a cash sale of #{count} #{'ticket'.pluralize(count)}#{" for #{name}" if name}"
     unless TicketingDoorAccess.at_least?(@level, :box_office)
       return flag(action, "not_allowed", "#{who_did(action.acted_at)} recorded #{sale} with no connection, and only box office sells. It is not recorded.")
@@ -211,7 +212,7 @@ class TicketDoorActions
 
     over = "more than the seats that were left." if (left = @listing.inventory.remaining) && left < count
     order = TicketOrder.transaction(requires_new: true) do
-      sold = @door.sell(quantities, kind: "cash", buyer_name: name, products: products, at: action.acted_at, already_in: true)
+      sold = @door.sell(quantities, kind: "cash", buyer_name: name, products: products, at: action.acted_at, already_in: true, pwyc_total_cents: pwyc_total)
       sold.ticket_order_items.each { |item| item.update!(fulfilled_quantity: item.quantity, fulfilled_at: action.acted_at, fulfilled_by: @user) }
       Ticketing::Donations.record_cash!(listing: @listing, amount_cents: donation, by: @user, order: sold) if donation.positive?
       sold

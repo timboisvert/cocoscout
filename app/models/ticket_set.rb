@@ -85,7 +85,7 @@ class TicketSet < ApplicationRecord
   # the set leaves empty is the production's to enter, so it never counts.
   def same_as?(setup)
     mine = signature(types.map { |type| [ type, type.bundle_of&.name ] })
-    theirs = signature(setup.ticket_tiers.select { |tier| tier.archived_at.nil? }.map { |tier| [ tier, tier.bundle_of&.name ] })
+    theirs = signature(setup.ticket_tiers.select { |tier| tier.live? }.map { |tier| [ tier, tier.bundle_of&.name ] })
     return false unless mine.size == theirs.size
 
     mine.zip(theirs).all? do |a, b|
@@ -205,7 +205,8 @@ class TicketSet < ApplicationRecord
   # on its chart are painted.
   def restart!(setup)
     transaction do
-      setup.ticket_tiers.reload.sort_by { |tier| tier.bundle? ? 0 : 1 }.each(&:destroy!)
+      # The one Pay what you can ticket, put away, is kept for switching back.
+      setup.ticket_tiers.reload.reject(&:pay_what_you_can?).sort_by { |tier| tier.bundle? ? 0 : 1 }.each(&:destroy!)
       start!(setup.reload)
       paint!(setup.reload)
     end
@@ -233,10 +234,16 @@ class TicketSet < ApplicationRecord
     end
   end
 
+  # A set holds fixed-price ticket types, so a production priced Pay what
+  # you can neither saves one nor starts from one.
+  def self.pay_what_you_can?(setup)
+    setup.ticket_tiers.any? { |tier| tier.live? && tier.pay_what_you_can? }
+  end
+
   # A production's ticket types, saved as a set.
   def self.from_setup!(setup, name:, room: nil)
     transaction do
-      tiers = setup.ticket_tiers.select { |tier| tier.archived_at.nil? }
+      tiers = setup.ticket_tiers.select { |tier| tier.live? && !tier.pay_what_you_can? }
       chart, map = painted_by(setup, tiers)
       set = setup.organization.ticket_sets.create!(name: name, location_space: room, seat_chart: chart)
       set.take_types!(tiers.map { |tier| COPIED.index_with { |key| tier.public_send(key) }.merge(position: tier.position, bundle_of_name: tier.bundle_of&.name) })
@@ -270,7 +277,7 @@ class TicketSet < ApplicationRecord
   def paint!(setup)
     return false unless painted? && setup.charts_in_play.include?(seat_chart)
 
-    tiers = setup.ticket_tiers.reload.select { |tier| tier.archived_at.nil? && !tier.bundle? }.sort_by { |tier| [ tier.position, tier.id ] }
+    tiers = setup.ticket_tiers.reload.select { |tier| tier.live? && !tier.bundle? }.sort_by { |tier| [ tier.position, tier.id ] }
     return false if tiers.empty? || tiers.any? { |tier| tier.zones.exists? || tier.good_in_tier_ids.any? }
 
     # The set's types and the production's meet by name.

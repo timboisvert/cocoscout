@@ -29,7 +29,10 @@ class TicketCheckout
   # membership: the verified buyer's membership (VerifiedBuyer), whose level
   # may price the tickets, open a members-first window, seat them from the
   # members' block or a section up.
-  def self.start!(listing:, quantities:, code: nil, channel: "online", client_ip: nil, referrer: nil, replacing: nil, at_door: false, via: nil, campaign: nil, seats: nil, accessible: false, membership: nil, access_places: nil)
+  # amount_cents: on a date priced Pay what you can, what the buyer chose
+  # to pay for each ticket on the ticket page; without it the tickets are
+  # held at the minimum and checkout asks (PayWhatYouCanCheckout).
+  def self.start!(listing:, quantities:, code: nil, channel: "online", client_ip: nil, referrer: nil, replacing: nil, at_door: false, via: nil, campaign: nil, seats: nil, accessible: false, membership: nil, access_places: nil, amount_cents: nil)
     picked_seat_ids = Array(seats).map(&:to_i).reject(&:zero?)
     at_door = false if at_door && listing.door_ahead?
     membership = nil unless membership&.usable? && membership.organization_id == listing.organization_id
@@ -43,6 +46,17 @@ class TicketCheckout
 
     code = code.to_s.strip.upcase.presence
     requests = requested_tiers(listing, quantities, code, at_door: at_door)
+    # Pay what you can (Tim, 2026-12-19): nothing on the date is discounted,
+    # and the amount, when chosen, is checked against the date's minimum.
+    pwyc = requests.keys.any?(&:pay_what_you_can?)
+    if pwyc
+      code = nil
+      amount_cents = amount_cents.presence&.to_i
+      error = amount_cents && PricingOptions.for(listing).amount_error(amount_cents)
+      raise Error, error if error
+    else
+      amount_cents = nil
+    end
     seats = seat_requests(requests)
     access = access_request!(listing, access_places, seats)
     max = listing.effective_max_per_order
@@ -56,7 +70,7 @@ class TicketCheckout
     discount = nil if discount && !discount.minimum_met?(listing, requests)
 
     held = replacing.present? ? listing.ticket_orders.holding.find_by(token: replacing.to_s) : nil
-    return held if held && same_request?(held, requests, discount) && picked_seat_ids.empty? && access.nil?
+    return held if held && same_request?(held, requests, discount) && held.pwyc_amount_cents == amount_cents && picked_seat_ids.empty? && access.nil?
 
     # The box office (a card sale from a date's seat map) may seat any party at any table.
     chosen = picked_seat_ids.any? && listing.seated? ? chosen_seats!(listing, requests, picked_seat_ids, accessible, box_office: channel.to_s.start_with?("door")) : nil
@@ -105,11 +119,13 @@ class TicketCheckout
         # The refund policy the buyer sees is the one this order keeps.
         order = TicketOrder.create!(organization: listing.organization, ticket_listing: listing, status: "pending",
                                     ticket_purchase: purchase, refund_policy: RefundPolicy.for(listing).to_snapshot,
-                                    channel: channel, money_path: "cocoscout", fee_mode: listing.effective_fee_mode,
+                                    channel: channel, money_path: "cocoscout",
+                                    fee_mode: pwyc ? PayWhatYouCanCheckout.fee_mode_for(listing, channel) : listing.effective_fee_mode,
+                                    pwyc_amount_cents: amount_cents,
                                     expires_at: expires_at, ticket_discount_code: discount,
                                     client_ip: client_ip, referrer: referrer.to_s.first(500).presence,
                                     short_link: short_link, utm: utm_for(short_link, campaign), ticket_membership: membership)
-        member_pct = membership&.discount_percent.to_i
+        member_pct = pwyc ? 0 : membership&.discount_percent.to_i
         requests.each do |tier, count|
           # A party at a whole-price table shares the table's one price.
           shared = add_table_parties(order, tier, discount, member_pct: member_pct)
@@ -323,6 +339,44 @@ class TicketCheckout
     order
   end
 
+  # The amount a Pay what you can buyer chose at checkout, for each ticket
+  # (PayWhatYouCanCheckout): every ticket of the order is repriced to it,
+  # its tax again, and the hold's clock doesn't change. A new amount asks
+  # the fee question again.
+  def self.choose_amount!(order, cents)
+    raise Error, "This order can't be changed anymore." unless order.pending? && !order.hold_expired?
+
+    tickets = order.tickets.includes(:ticket_tier).select { |ticket| ticket.ticket_tier.pay_what_you_can? }
+    raise Error, "These tickets have a fixed price." if tickets.empty?
+    raise Error, "These tickets are no longer sold as Pay what you can. Please start again." unless tickets.all? { |ticket| ticket.ticket_tier.live? }
+
+    cents = cents.to_i
+    error = PricingOptions.for(order.ticket_listing).amount_error(cents)
+    raise Error, error if error
+
+    order.transaction do
+      order.update!(pwyc_amount_cents: cents, pwyc_cover_fees: nil,
+                    fee_mode: PayWhatYouCanCheckout.fee_mode_for(order.ticket_listing, order.channel))
+      tickets.each do |ticket|
+        ticket.update!(price_cents: cents, discount_cents: 0)
+        record_ticket_tax(order, ticket)
+      end
+      price!(order)
+    end
+    order
+  end
+
+  # Whether a Pay what you can buyer covers the fees, from the two buttons:
+  # covered, the fees are added as a fixed price adds them; not, they come
+  # out of what the organization receives.
+  def self.choose_fees!(order, covered)
+    raise Error, "This order can't be changed anymore." unless order.pending? && !order.hold_expired?
+    raise Error, "Choose what you would like to pay first." unless PayWhatYouCanCheckout.new(order).fees_asked?
+
+    order.update!(pwyc_cover_fees: covered ? true : false, fee_mode: covered ? "buyer" : "org")
+    price!(order)
+  end
+
   # A buyer can add this many of one product to an order.
   MAX_PER_PRODUCT = 10
 
@@ -422,6 +476,8 @@ class TicketCheckout
   # A member's percentage off applies when no code does (no stacking).
   def self.add_purchase(order, tier, discount, member_pct: 0)
     listing = order.ticket_listing
+    return add_ticket(order, tier, order.pwyc_amount_cents || tier.price_cents, 0) if tier.pay_what_you_can?
+
     price = tier.current_price_cents(listing)
     off = discount&.applies_to?(listing, tier) ? discount.discount_cents_for(price) : 0
     off = (price * member_pct / 100.0).round.clamp(0, price) if off.zero? && member_pct.to_i.positive?
@@ -433,6 +489,8 @@ class TicketCheckout
   # a bundle's do. Returns how many tickets it made.
   def self.add_table_parties(order, tier, discount, member_pct: 0)
     listing = order.ticket_listing
+    return 0 if tier.pay_what_you_can?
+
     price = tier.current_price_cents(listing)
     shares = Ticketing::Tables.whole_table_shares(tier, price)
     return 0 if shares.empty?
@@ -449,7 +507,18 @@ class TicketCheckout
     listing = order.ticket_listing
     ticket = order.tickets.create!(ticket_tier: tier.base_tier, bundle_tier: (tier if tier.bundle?), ticket_listing: listing,
                                    status: "reserved", price_cents: price_cents, discount_cents: off, ticket_pass: pass)
-    tax = TaxCalculator.for_ticket(listing, tier.base_tier, price_cents - off)
+    record_ticket_tax(order, ticket)
+  end
+
+  # A ticket's tax lines, from its price less its discount. A Pay what you
+  # can amount on an all-in page is what the buyer pays, so its tax is
+  # inside it (PayWhatYouCanCheckout.tax_mode).
+  def self.record_ticket_tax(order, ticket)
+    listing = order.ticket_listing
+    tier = ticket.ticket_tier
+    mode = tier.pay_what_you_can? ? PayWhatYouCanCheckout.tax_mode(listing, order) : nil
+    ticket.tax_lines.delete_all
+    tax = TaxCalculator.for_ticket(listing, tier, ticket.price_cents - ticket.discount_cents, mode: mode)
     tax.lines.each do |line|
       TaxLine.create!(organization_id: order.organization_id, taxable: ticket, tax_rate: line.tax_rate,
                       name: line.name, rate_bps: line.rate_bps, jurisdiction: line.jurisdiction, remitter: line.remitter,
@@ -460,5 +529,5 @@ class TicketCheckout
     ticket.update_columns(tax_cents: tax.tax_cents)
   end
 
-  private_class_method :access_request!, :requested_tiers, :add_purchase, :add_table_parties, :add_ticket, :same_request?, :held_item_quantities, :reserve_all!
+  private_class_method :access_request!, :requested_tiers, :add_purchase, :add_table_parties, :add_ticket, :record_ticket_tax, :same_request?, :held_item_quantities, :reserve_all!
 end

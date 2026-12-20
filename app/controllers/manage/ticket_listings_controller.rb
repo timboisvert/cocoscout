@@ -181,6 +181,8 @@ module Manage
       return update_refunds if @section == "refunds"
       return update_donations if @section == "donations"
 
+      return update_pwyc_box if @section == "tickets" && params[:pwyc_box].present?
+
       attrs = listing_params
       notice = "Saved."
       # The Tickets tab's switch: this date's own prices, or the production's.
@@ -210,7 +212,17 @@ module Manage
         end
       end
 
+      way = params.dig(:ticket_listing, :pricing_way).to_s.presence_in(PricingWay::WAYS)
       if @listing.update(attrs)
+        # This date's own way (Pay what you can, Tim 2026-12-19), once it has its own prices.
+        if @section == "tickets" && way && !@listing.inherits_tiers && way != PricingOptions.for(@listing).pricing
+          begin
+            PricingWay.switch!(@listing, to: way)
+            notice = "Saved. This date is priced #{way == 'fixed' ? 'at a fixed price' : 'Pay what you can'}."
+          rescue PricingWay::Error => e
+            return redirect_to(settings_path(@section), alert: e.message)
+          end
+        end
         # This date's own ticket types, painted onto its chart.
         if @section == "seating" && !@listing.inherits_tiers && (map = Ticketing::ZoneMap.parse(params[:zone_map]))
           @listing.remove_instance_variable(:@effective_seat_chart) if @listing.instance_variable_defined?(:@effective_seat_chart)
@@ -420,29 +432,29 @@ module Manage
     # lower price stays good in the same types), so the date's seats go on
     # selling and its map can then be painted for itself.
     def give_own_prices!
-      copies = @listing.ticket_tiers.includes(:source_tier).to_a
-      by_source = copies.index_by(&:source_tier_id)
-      copies.each do |copy|
-        source = copy.source_tier
-        next if source.nil? || copy.zones.exists?
-
-        if source.good_in_tier_ids.any?
-          copy.update_columns(good_in_tier_ids: source.good_in_tier_ids.filter_map { |id| by_source[id]&.id })
-        else
-          source.zone_parts.each { |part| copy.zones.create!(seat_section_id: part.seat_section_id, row_labels: part.row_labels) }
-        end
-      end
-      @listing.update!(inherits_tiers: false)
-      @listing.ticket_tiers.update_all(source_tier_id: nil, updated_at: Time.current)
+      @listing.take_own_prices!
     end
 
     # Back to the production's: this date's own types go (kept only where a
     # ticket was sold on one), and fresh copies of the production's take over.
     def use_production_prices!(setup)
-      own = @listing.ticket_tiers.active.to_a
+      # Its put-away types too, or they'd come back beside the production's.
+      own = @listing.ticket_tiers.where(archived_at: nil).to_a
       @listing.update!(inherits_tiers: true)
       own.each(&:retire!)
       ProductionTicketingSync.sync!(@listing, setup)
+    end
+
+    # This date's Pay what you can box (manage/pricing/pwyc_box), while it
+    # has its own prices.
+    def update_pwyc_box
+      tier = @listing.ticket_tiers.active.pay_what_you_can.first
+      return redirect_to(settings_path("tickets"), alert: "This date isn't priced Pay what you can.") unless tier && !@listing.inherits_tiers
+
+      PricingWay.save_box!(@listing, tier, params.fetch(:pwyc, {}))
+      redirect_to settings_path("tickets"), notice: "Saved. #{PricingOptions.for(@listing.reload).from_words}."
+    rescue PricingWay::Error => e
+      redirect_to settings_path("tickets"), alert: e.message
     end
 
     # The Comps tab: this date's own comp rules (the switch on), or the ones
@@ -525,9 +537,13 @@ module Manage
     def tier_attributes(rows)
       rows.to_h.transform_values do |row|
         row = row.to_h
-        price = row.delete("price").to_s.delete("$,").strip
-        row["price_cents"] = price.empty? ? 0 : (BigDecimal(price) * 100).round.to_i
-        row["quantity"] = row["quantity"].presence
+        # A row sent with only its id (a move in the list, a Remove) keeps
+        # its price and seats: only what was sent is changed.
+        if row.key?("price")
+          price = row.delete("price").to_s.delete("$,").strip
+          row["price_cents"] = price.empty? ? 0 : (BigDecimal(price) * 100).round.to_i
+        end
+        row["quantity"] = row["quantity"].presence if row.key?("quantity")
         row["admits"] = row["admits"].presence || 1 if row.key?("admits")
         row["bundle_of_tier_id"] = row["bundle_of_tier_id"].presence if row.key?("bundle_of_tier_id")
         if row["_destroy"] == "1" && row["id"].present? &&

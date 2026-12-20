@@ -204,16 +204,24 @@ class MyCalendar
 
     return [] if selected_person_ids.empty?
 
+    # The sittings they've been told of, as on My Auditions (MyAuditionRows):
+    # invited, or booked themselves. An organization's own audition has no
+    # production, so it goes by the audition's name.
+    # invited_at alone says it: Notify sets it, booking a time yourself sets
+    # it, and the sittings from before it were marked when it was added. A
+    # place a manager just put someone in shows only after Notify.
+    told = "auditions.invited_at IS NOT NULL"
     Audition
-      .joins(:audition_session)
-      .joins(audition_request: :audition_cycle)
-      .where(audition_cycles: { finalize_audition_invitations: true })
+      .joins(audition_session: :audition_cycle)
+      .where(told)
       .where("audition_sessions.start_at >= ? AND audition_sessions.start_at <= ?", from, to)
       .where(auditionable_type: "Person", auditionable_id: selected_person_ids)
-      .includes(audition_session: [ :production, :location ])
+      .includes(audition_session: [ :location, { audition_cycle: %i[production organization] } ])
       .to_a.map do |audition|
         session = audition.audition_session
-        { date: session.start_at.to_date, time: session.start_at, title: session.production.name, subtitle: "Audition",
+        cycle = session.audition_cycle
+        title = cycle.respond_to?(:display_name) ? cycle.display_name : cycle.owner_name
+        { date: session.start_at.to_date, time: session.start_at, title: title, subtitle: "Audition",
           path: my_auditions_path, type: :audition, color: "amber",
           key: "audition-#{audition.id}", kind: "audition", ends: session.end_at, record: session, mine: true }
       end

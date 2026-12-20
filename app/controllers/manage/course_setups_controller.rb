@@ -64,11 +64,23 @@ module Manage
     end
 
     def save_price
+      return save_pay_what_you_can if params[:pricing] == "pay_what_you_can"
+
       dollars = params[:price_dollars].to_s.strip
       return back(alert: "Enter a price. Enter 0 for a course that costs nothing.") if dollars.blank? || dollars.to_f.negative?
 
-      @setup.update!(price_cents: (dollars.to_f * 100).round)
+      @setup.update!(price_cents: (dollars.to_f * 100).round, pricing: "fixed")
       back(notice: "Saved. Every run that uses this course's prices costs #{helpers.number_to_currency(@setup.price_cents / 100.0)}.")
+    end
+
+    # Pay what you can (Tim, 2026-12-19): the minimum, and the amounts
+    # students choose from when the course has its own.
+    def save_pay_what_you_can
+      result = CoursePricingWay.save!(@setup, params)
+      return back(alert: result) if result.is_a?(String)
+
+      minimum = @setup.price_cents.to_i
+      back(notice: "Saved. #{@production.name} is Pay what you can#{", from #{helpers.number_to_currency(minimum / 100.0)}" if minimum.positive?}.")
     end
 
     def save_spots

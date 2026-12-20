@@ -21,10 +21,16 @@
 # "cocoscout" is only an answer while ticketing is enabled for the
 # organization (its box office is on): a contract never switches the box
 # office on by itself (Tim, 2026-11-30).
+#
+# A contract's nights are priced one way (Pay what you can, Tim
+# 2026-12-19): its ticket tiers and codes, or Pay what you can, one ticket
+# with an optional minimum and how many to sell. Stored beside the tiers in
+# the ticketing hash ("pricing", "minimum" in dollars, "quantity"); a hash
+# with no "pricing" is fixed price.
 class ContractTicketsAnswer
   ANSWERS = %w[cocoscout elsewhere contractor none].freeze
 
-  attr_reader :answer, :url, :tiers, :discounts, :open_sales
+  attr_reader :answer, :url, :tiers, :discounts, :open_sales, :pricing, :minimum_cents, :quantity, :way_problem
 
   # What the stored data says. who: the stored seller ("org", "contractor",
   # nil); answered: whether the question has been answered at all (a brand
@@ -45,17 +51,43 @@ class ContractTicketsAnswer
     new(answer: answer,
         url: (answer == "contractor" ? contractor_url : ticketing["tickets_url"]).presence,
         tiers: Array(ticketing["tiers"]), discounts: Contract.ticketing_discounts(ticketing),
-        open_sales: mode_of(ticketing) != "setup_only")
+        open_sales: mode_of(ticketing) != "setup_only", **way_of(ticketing))
+  end
+
+  # How a ticketing hash prices its nights.
+  def self.way_of(ticketing)
+    return { pricing: "fixed", minimum_cents: 0, quantity: nil } unless ticketing["pricing"] == "pay_what_you_can"
+
+    { pricing: "pay_what_you_can", minimum_cents: (ticketing["minimum"].to_d * 100).round.to_i,
+      quantity: ticketing["quantity"].to_s.strip.presence&.to_i }
+  end
+
+  # The step's "How are they priced?" fields: tickets_pricing, and for Pay
+  # what you can pwyc_minimum_on, pwyc_minimum, and pwyc_quantity.
+  def self.way_from(raw)
+    raw ||= {}
+    return [ { pricing: "fixed", minimum_cents: 0, quantity: nil }, nil ] unless raw[:tickets_pricing] == "pay_what_you_can"
+
+    minimum = 0
+    problem = nil
+    if raw[:pwyc_minimum_on] == "1"
+      minimum = PricingOptions.cents_from(raw[:pwyc_minimum])
+      problem = "Enter a minimum amount of at least $1.00, or turn off the minimum." if minimum.nil? || minimum < TicketTier::PWYC_LEAST_PAID_CENTS
+    end
+    quantity = raw[:pwyc_quantity].to_s.strip.presence
+    problem ||= "Enter how many tickets to sell, or leave it empty for as many as the room holds." if quantity && quantity.to_i < 1
+    [ { pricing: "pay_what_you_can", minimum_cents: minimum.to_i, quantity: quantity&.to_i }, problem ]
   end
 
   # What the form sent. ticketing_json is the step's hidden field (tiers and
   # discounts); url is the link under the chosen answer.
-  def self.from_params(answer:, url:, ticketing_json:, open_sales:)
+  def self.from_params(answer:, url:, ticketing_json:, open_sales:, way: nil)
     parsed = ticketing_json.present? ? (JSON.parse(ticketing_json) rescue {}) : {}
     parsed = {} unless parsed.is_a?(Hash)
+    priced, problem = way_from(way)
     new(answer: answer.to_s.presence_in(ANSWERS), url: TicketLink.recognize(url)&.dig(:url),
         tiers: Array(parsed["tiers"]), discounts: Contract.ticketing_discounts(parsed),
-        open_sales: ActiveModel::Type::Boolean.new.cast(open_sales) == true)
+        open_sales: ActiveModel::Type::Boolean.new.cast(open_sales) == true, way_problem: problem, **priced)
   end
 
   # The step's stored answer to where the nights are, as older contracts
@@ -80,16 +112,28 @@ class ContractTicketsAnswer
     side.limited? && side.requests ? "#{how}, and they can request more" : how
   end
 
-  def initialize(answer:, url:, tiers:, discounts:, open_sales:)
+  def initialize(answer:, url:, tiers:, discounts:, open_sales:, pricing: "fixed", minimum_cents: 0, quantity: nil, way_problem: nil)
     @answer = answer
     @url = url
     @tiers = tiers
     @discounts = discounts
     @open_sales = open_sales
+    @pricing = pricing
+    @minimum_cents = minimum_cents
+    @quantity = quantity
+    @way_problem = way_problem
   end
 
   def answered? = answer.present?
   def cocoscout? = answer == "cocoscout"
+  def pay_what_you_can? = cocoscout? && pricing == "pay_what_you_can"
+
+  # "Pay what you can, minimum $10.00", or "Pay what you can, any amount".
+  def way_words
+    return nil unless pay_what_you_can?
+
+    minimum_cents.positive? ? "#{TicketTier::PWYC_NAME}, minimum #{ActiveSupport::NumberHelper.number_to_currency(minimum_cents / 100.0)}" : "#{TicketTier::PWYC_NAME}, any amount"
+  end
 
   # The answers this organization can give: "On CocoScout" only while
   # ticketing is enabled.
@@ -101,6 +145,12 @@ class ContractTicketsAnswer
   def problem(organization)
     return "Choose where people get tickets for these nights." unless answered?
     return "Ticketing isn't enabled for #{organization.name}, so these nights can't be sold on CocoScout." unless self.class.offered(organization).include?(answer)
+    if pay_what_you_can?
+      return "Your box office doesn't allow Pay what you can. Switch it on in Ticketing settings, Fees and taxes." unless TicketingProfile.for(organization).pwyc_enabled?
+      return way_problem if way_problem
+
+      return nil
+    end
     return "Add at least one ticket tier to sell these nights on CocoScout." if cocoscout? && organization.contracts_require_tickets? && named_tiers.empty?
 
     nil
@@ -122,7 +172,12 @@ class ContractTicketsAnswer
   # The ticketing hash. Tiers and codes are kept only on CocoScout, where
   # they are used; with nothing to sell yet, sales can't open.
   def ticketing
-    if cocoscout?
+    if pay_what_you_can?
+      # The tiers are kept, for the step to show again if it goes back to a
+      # fixed price; the codes go, since they never change these prices.
+      { "tiers" => tiers, "discounts" => [], "discount" => {}, "cocoscout" => (open_sales ? "on_sale" : "setup_only"), "list_on_cocoscout" => true,
+        "pricing" => "pay_what_you_can", "minimum" => format("%.2f", minimum_cents / 100.0), "quantity" => quantity }.compact
+    elsif cocoscout?
       mode = open_sales && named_tiers.any? ? "on_sale" : "setup_only"
       { "tiers" => tiers, "discounts" => discounts, "discount" => discounts.first || {},
         "cocoscout" => mode, "list_on_cocoscout" => true }

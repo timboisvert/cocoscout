@@ -1,23 +1,17 @@
-<% content_for :title, "Audition" %>
+<% content_for :title, audition_title(@audition_cycle) %>
 <%
-  # An audition cycle reached by someone without an account (or signed out).
-  # The strip names the production and the organization; the organization's
+  # An audition reached by someone without an account (or signed out).
+  # The strip names the audition and the organization; the organization's
   # own instruction text, if any, sits under it. The controller stashed the
   # audition form as the return path.
   cycle = @audition_cycle
-  org = cycle.production.organization
-  what = if cycle.hybrid_auditions?
-    "auditions"
-  elsif cycle.video_only?
-    "video auditions"
-  else
-    "in-person auditions"
-  end
+  org = cycle.organization
+  what = audition_way_title(cycle).downcase
 %>
 <% strip = capture do %>
   <%= render layout: "shared/auth/strip", locals: { image: (org.logo if org.logo.attached?), initial: org.name } do %>
-    <strong class="font-semibold text-slate-900"><%= @production.name %></strong> <%= what %> ·
-    <%= org.name %> runs its auditions on CocoScout. Sign in or create a free account to submit.
+    <strong class="font-semibold text-slate-900"><%= audition_title(cycle) %></strong> · <%= what.upcase_first %> ·
+    <%= org.name %> runs its auditions on CocoScout. Sign in or create a free account to send your audition request.
   <% end %>
   <% if cycle.instruction_text.present? %>
     <div class="prose prose-sm prose-slate mt-3 max-w-none rounded-lg border border-slate-200 bg-white px-4 py-3.5 text-slate-700">
@@ -31,7 +25,7 @@
   <% end %>
   <% if @user_exists_error %>
     <%= render layout: "shared/auth/notice", locals: { title: "You already have an account." } do %>
-      <%= link_to "Sign in", signin_path, class: "font-semibold underline" %> to submit.
+      <%= link_to "Sign in", signin_path, class: "font-semibold underline" %> to send your audition request.
     <% end %>
   <% end %>
 <% end %>
@@ -39,6 +33,6 @@
 <%= render layout: "shared/auth/shell",
       locals: { title: "Sign in or create an account", strip: strip, notices: notices,
                 pill: "Free to join · No card needed",
-                lede: "Your account saves your submission, shows you where you stand, and holds the rehearsal schedule if you're cast." } do %>
+                lede: "Your account saves your audition request, shows you where you stand, and holds the rehearsal schedule if you're cast." } do %>
   <%= render "shared/auth/email_form", email_value: params[:email_address] %>
 <% end %>

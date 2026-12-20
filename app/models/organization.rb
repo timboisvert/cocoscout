@@ -14,6 +14,7 @@ class Organization < ApplicationRecord
   belongs_to :books_categories_set_up_by, class_name: "User", optional: true
   # Who sold CocoScout to them (Superadmin, Sales). Never shown to them.
   has_many :sales_assignments, dependent: :delete_all
+  has_many :audition_cycles, dependent: :destroy
   # CocoScout's bills to it, and its monthly statements. CocoScout's own
   # records of money it earned keep their amounts if the org is ever deleted.
   has_many :billing_invoices, dependent: :destroy

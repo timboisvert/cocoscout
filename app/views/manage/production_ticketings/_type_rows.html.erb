@@ -1,0 +1,79 @@
+<%# A production's fixed-price ticket types as rows to read (Tim,
+    2026-12-19): name, where it sells and its description, price, and
+    seats, with one dot menu (Move up, Move down, Change, Remove). A dashed
+    panel at the foot opens the Add a ticket type window. A move saves the
+    order at once; Change and Add save one row through the window.
+    Locals: saved (the live fixed-price types), bases, url; for a
+    production, production. One date's own types use the same rows (Tim,
+    2026-12-20): scope_name "ticket_listing", key (for the windows' ids),
+    extras (hidden fields every save sends), and sold_by_tier. %>
+<%
+  rows = saved.sort_by { |t| [ t.position.to_i, t.id ] }
+  scope_name = local_assigns[:scope_name] || "production_ticketing"
+  key = local_assigns[:key] || local_assigns[:production]&.id
+  extras = local_assigns[:extras] || {}
+  one_date = scope_name == "ticket_listing"
+  next_position = rows.map { |t| t.position.to_i }.max.to_i + 1
+  # Tickets are sold on each date's copy of a type, so they are counted there.
+  sold_by_tier = local_assigns[:sold_by_tier] || Ticket.joins(:ticket_tier).where(ticket_tiers: { source_tier_id: rows.map(&:id) }, status: Ticket::SOLD_STATUSES)
+                       .group("ticket_tiers.source_tier_id").count
+%>
+<%= form_with url: url, method: :patch, data: { turbo_action: "replace" }, id: "type-order-#{key}" do %>
+  <% extras.each do |name, value| %><%= hidden_field_tag name, value, id: nil %><% end %>
+  <div class="divide-y divide-gray-100" data-controller="reorderable" data-reorderable-handle-value=".type-grip" data-type-rows>
+    <div data-reorderable-target="list" class="divide-y divide-gray-100">
+      <% rows.each_with_index do |tier, index| %>
+        <div class="flex items-center gap-4 px-6 py-3.5" data-position="<%= index %>" data-row-key="tier-<%= tier.id %>" data-type-row="<%= tier.id %>">
+          <%= hidden_field_tag "#{scope_name}[ticket_tiers_attributes][#{index}][id]", tier.id, id: nil %>
+          <%= hidden_field_tag "#{scope_name}[ticket_tiers_attributes][#{index}][position]", index, id: nil %>
+          <span class="type-grip hidden sm:block cursor-grab text-gray-300 hover:text-gray-500" title="Drag to reorder" aria-hidden="true">
+            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path d="M7 4a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm0 6a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm0 6a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm9-12a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm0 6a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm0 6a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0z"/></svg>
+          </span>
+          <div class="min-w-0 flex-1">
+            <p class="text-sm font-medium text-gray-900 truncate">
+              <%= tier.name %>
+              <% if tier.bundle? %><span class="ml-1 inline-flex rounded-full bg-pink-50 border border-pink-200 px-2 py-0.5 text-[11px] font-semibold text-pink-700 align-middle">Bundle</span><% end %>
+            </p>
+            <p class="text-xs text-gray-500 truncate">
+              <%= TicketTier::SELLS_AT_LABELS[tier.sells_at] || "Online and at the door" %><%= " · #{tier.description}" if tier.description.present? %><%= " · admits #{tier.admits} #{tier.bundle_of&.name}" if tier.bundle? %><%= " · #{sold_by_tier[tier.id]} sold" if sold_by_tier[tier.id].to_i.positive? %>
+            </p>
+          </div>
+          <div class="text-right flex-none">
+            <p class="text-sm font-semibold text-gray-900 tabular-nums"><%= number_to_currency(tier.price_cents.to_i / 100.0) %></p>
+            <p class="text-xs text-gray-500"><%= tier.bundle? ? "" : (tier.quantity ? "#{tier.quantity} seats" : "No limit") %></p>
+          </div>
+          <%= render "shared/row_actions", id: "type-#{tier.id}-actions", title: tier.name,
+                moves: { first: index.zero?, last: index == rows.size - 1 },
+                edit: { text: "Change", data: { controller: "modal", action: "click->modal#open", modal_id: "type-window-#{tier.id}" } },
+                remove: { text: "Remove", data: { controller: "modal", action: "click->modal#open", modal_id: "type-remove-#{tier.id}" } } %>
+        </div>
+      <% end %>
+    </div>
+  </div>
+<% end %>
+<div class="px-6 py-4 flex flex-wrap gap-2">
+  <button type="button" class="flex-1 min-w-[12rem] rounded-lg border-2 border-dashed border-gray-300 px-4 py-3 text-sm font-medium text-gray-700 hover:border-pink-400 hover:text-pink-700 cursor-pointer"
+          data-controller="modal" data-action="click->modal#open" data-modal-id="type-window-new-<%= key %>" data-add-type>
+    + Add a ticket type
+  </button>
+  <% if bases.any? %>
+    <%= render "shared/button", text: "Add a bundle", variant: "secondary", size: "small", type: :button,
+          title: "One price for a set of tickets, like 4 for $70, or a ticket plus a swag bag",
+          data: { controller: "modal", action: "click->modal#open", modal_id: "type-window-bundle-#{key}" } %>
+  <% end %>
+</div>
+<% content_for :type_windows do %>
+  <%= render "manage/production_ticketings/type_window", id: "type-window-new-#{key}", tier: TicketTier.new(sells_at: "everywhere"), url: url, position: next_position, scope_name: scope_name, extras: extras %>
+  <% if bases.any? %>
+    <%= render "manage/production_ticketings/type_window", id: "type-window-bundle-#{key}", tier: TicketTier.new(sells_at: "everywhere", admits: 2),
+          url: url, position: next_position, bundle: true, bases: bases, scope_name: scope_name, extras: extras %>
+  <% end %>
+  <% rows.each do |tier| %>
+    <%= render "manage/production_ticketings/type_window", id: "type-window-#{tier.id}", tier: tier, url: url, bases: bases, scope_name: scope_name, extras: extras %>
+    <%= render "shared/confirm_modal", id: "type-remove-#{tier.id}", title: "Remove #{tier.name}?",
+          message: [ (one_date ? "It stops selling on this date." : "It stops selling on every date that uses it."),
+                     ("The #{pluralize(sold_by_tier[tier.id], 'ticket')} already sold stay good." if sold_by_tier[tier.id].to_i.positive?) ].compact.join(" "),
+          confirm_text: "Remove", url: url, method: :patch,
+          params: { "#{scope_name}[ticket_tiers_attributes][0][id]" => tier.id, "#{scope_name}[ticket_tiers_attributes][0][_destroy]" => "1" }.merge(extras) %>
+  <% end %>
+<% end %>

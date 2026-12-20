@@ -11,7 +11,7 @@ class TicketPassCoverage < ApplicationRecord
 
   # The ticket type a credit gives at this date.
   def tier_at(listing)
-    tiers = listing.ticket_tiers.select { |tier| tier.archived_at.nil? && !tier.bundle? && !tier.hidden? }
+    tiers = listing.ticket_tiers.select { |tier| tier.live? && !tier.bundle? && !tier.hidden? && !tier.pay_what_you_can? }
     tiers.find { |tier| tier_name.present? && tier.name.casecmp?(tier_name.strip) } || tiers.min_by(&:position)
   end
 

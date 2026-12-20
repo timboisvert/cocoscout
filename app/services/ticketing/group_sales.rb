@@ -27,11 +27,14 @@ module Ticketing
       raise Error, "This show has already happened." if show.date_and_time < Time.current
 
       booking = listing.group_bookings.new(attrs)
+      raise Error, "Enter the group's price for each seat." if booking.price_cents.nil? && booking.ticket_tier&.pay_what_you_can?
+
       booking.organization = listing.organization
       booking.created_by = by
       booking.status = "booked"
       raise Error, booking.errors.full_messages.to_sentence unless booking.valid?
       raise Error, "Pick one of this date's ticket types." if booking.ticket_tier.ticket_listing_id != listing.id || booking.ticket_tier.bundle?
+      pwyc_price!(booking)
 
       seats = listing.seated? ? pick_seats(listing, booking.ticket_tier, booking.seats) : nil
       raise Inventory::SoldOut if listing.seated? && seats.nil?
@@ -142,6 +145,18 @@ module Ticketing
     # seats and price until money comes in. New numbers make a new invoice
     # (an invoice is never rewritten) and the old one is cancelled; a leader
     # who had the old one is emailed the new numbers.
+    # Pay what you can: the group's price for each seat is entered, and held
+    # to the minimum and to $0.00 or $1.00 and up, as a buyer's amount is.
+    def self.pwyc_price!(booking)
+      tier = booking.ticket_tier
+      return unless tier&.pay_what_you_can?
+
+      price = booking.price_cents.to_i
+      raise Error, "The minimum is #{ActiveSupport::NumberHelper.number_to_currency(tier.price_cents / 100.0)} for each seat." if price < tier.price_cents
+      raise Error, "Enter $0.00 or a price of at least $1.00 for each seat." if price.between?(1, TicketTier::PWYC_LEAST_PAID_CENTS - 1)
+    end
+    private_class_method :pwyc_price!
+
     def self.change!(booking, attrs, by: nil)
       raise Error, "This booking is #{booking.status_label.downcase}." unless booking.booked?
 
@@ -153,6 +168,7 @@ module Ticketing
       dates = %w[due_on release_on].any? { |key| booking[key] != was[key] }
       raise Error, "Money has come in on this invoice, so its seats and price stay as they are. Refund single tickets from the order once the tickets are issued." if numbers && !booking.invoice&.paid_cents.to_i.zero?
       raise Error, booking.errors.full_messages.to_sentence unless booking.valid?
+      pwyc_price!(booking)
 
       sent = booking.invoice_sent?
       listing.with_lock do

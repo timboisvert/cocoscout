@@ -1,0 +1,83 @@
+<%# The Pay what you can box (Tim, 2026-12-19): a production's or a date's
+    one Pay what you can ticket. The minimum ("Require a minimum amount",
+    off means any amount, including $0.00; a minimum is $1.00 or more), the
+    amounts buyers choose from (the box office's or the production's, unless
+    overridden here), how many tickets to sell, where it sells, and a
+    description. Locals: tier (the Pay what you can TicketTier), options
+    (PricingOptions), own_amounts (this level has its own amounts), url,
+    follows ("your box office" or the production's name), follows_path,
+    only (the production's name or "this date"), intro. %>
+<%
+  input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
+  whose = follows == "your box office" ? "your box office's" : possessive(follows)
+  minimum = tier.price_cents.to_i
+%>
+<%= form_with url: url, method: :patch do %>
+  <%= hidden_field_tag :section, "tickets", id: nil %>
+  <%= hidden_field_tag :pwyc_box, "1", id: nil %>
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="pay-what-you-can">
+    <div class="px-6 py-4 border-b border-gray-200">
+      <h2 class="text-lg font-semibold text-gray-900">Pay what you can</h2>
+      <p class="text-sm text-gray-600 mt-1"><%= intro %></p>
+    </div>
+    <div class="px-6 py-5 space-y-6">
+      <div data-controller="fieldset-toggle">
+        <div class="flex items-start gap-3">
+          <%= render "shared/toggle_switch", name: "pwyc[minimum_on]", checked: minimum.positive?, hidden_false: true, id: "pwyc_minimum_on_#{tier.id}",
+                aria_label: "Require a minimum amount", data: { fieldset_toggle_target: "switch", action: "change->fieldset-toggle#toggle" } %>
+          <label for="pwyc_minimum_on_<%= tier.id %>" class="min-w-0 cursor-pointer">
+            <span class="block text-sm font-medium text-gray-900">Require a minimum amount</span>
+            <span class="block text-xs text-gray-600 mt-0.5">Off means any amount, including $0.00.</span>
+          </label>
+        </div>
+        <fieldset class="mt-3 ml-14 flex items-center gap-2" data-fieldset-toggle-target="fields" data-hide-when-off <%= "hidden" unless minimum.positive? %>>
+          <div class="relative w-32">
+            <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-gray-500">$</span>
+            <%= text_field_tag "pwyc[minimum]", (format("%.2f", minimum / 100.0) if minimum.positive?), id: "pwyc_minimum_#{tier.id}", inputmode: "decimal",
+                  placeholder: "10.00", "aria-label": "The minimum, for each ticket",
+                  class: "block w-full pl-7 pr-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" %>
+          </div>
+          <span class="text-sm text-gray-700">for each ticket</span>
+        </fieldset>
+      </div>
+
+      <div class="rounded-lg border border-gray-200 overflow-hidden" data-controller="fieldset-toggle">
+        <div class="px-4 py-3 bg-gray-50 border-b border-gray-200 flex items-center gap-3" data-override-line>
+          <%= render "shared/toggle_switch", name: "pwyc[own_pwyc_amounts]", checked: own_amounts, hidden_false: true, id: "pwyc_own_amounts_#{tier.id}",
+                aria_label: "Override #{whose} amounts for #{only}", data: { fieldset_toggle_target: "switch", action: "change->fieldset-toggle#toggle" } %>
+          <span class="text-sm font-medium text-gray-900">
+            <label for="pwyc_own_amounts_<%= tier.id %>" class="cursor-pointer">Override</label>
+            <% if local_assigns[:follows_path].present? %><%= link_to "#{whose} amounts", follows_path, class: "text-pink-600 hover:text-pink-700 underline" %><% else %><%= whose %> amounts<% end %>
+            <label for="pwyc_own_amounts_<%= tier.id %>" class="cursor-pointer">for <%= only %></label>
+          </span>
+        </div>
+        <fieldset <%= "disabled" unless own_amounts %> data-fieldset-toggle-target="fields" class="px-4 py-4 disabled:opacity-50">
+          <%= render "manage/pricing/amount_fields", scope: "pwyc", amounts: options.all_amounts, another: options.another_amount? %>
+        </fieldset>
+      </div>
+      <% if options.minimum? && options.amounts.empty? && !options.another_amount? %>
+        <p class="text-sm text-amber-800 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2" data-pwyc-only-minimum>No amount offered is <%= number_to_currency(minimum / 100.0) %> or more, and another amount is turned off, so buyers can only choose <%= number_to_currency(minimum / 100.0) %>.</p>
+      <% end %>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label for="pwyc_quantity_<%= tier.id %>" class="block text-sm font-medium text-gray-700 mb-1.5">Tickets to sell</label>
+          <%= number_field_tag "pwyc[quantity]", tier.quantity, id: "pwyc_quantity_#{tier.id}", min: 1, step: 1, inputmode: "numeric",
+                placeholder: "As many as the room holds", class: input_class %>
+        </div>
+        <div>
+          <label for="pwyc_sells_at_<%= tier.id %>" class="block text-sm font-medium text-gray-700 mb-1.5">Where it sells</label>
+          <%= select_tag "pwyc[sells_at]", options_for_select(TicketTier::SELLS_AT_LABELS.invert.to_a, tier.sells_at), id: "pwyc_sells_at_#{tier.id}", class: input_class %>
+        </div>
+      </div>
+      <div>
+        <label for="pwyc_description_<%= tier.id %>" class="block text-sm font-medium text-gray-700 mb-1.5">Description <span class="font-normal text-gray-500">(optional)</span></label>
+        <%= text_field_tag "pwyc[description]", tier.description, id: "pwyc_description_#{tier.id}", maxlength: 255,
+              placeholder: "Every seat is the same. Pay what works for you.", class: input_class %>
+      </div>
+    </div>
+    <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+      <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+    </div>
+  </div>
+<% end %>

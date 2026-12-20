@@ -63,14 +63,14 @@ class SignUpFormStatusService
         # Callers that preloaded the instances (org signups list, dashboard)
         # filter in memory — no per-form query.
         sign_up_form.sign_up_form_instances
-          .select { |i| i.show && i.show.date_and_time > @now && i.status != "cancelled" && i.show.canceled == false }
+          .select { |i| i.show && (i.closes_at || i.show.date_and_time) > @now && i.status != "cancelled" && i.show.canceled == false }
           .sort_by { |i| [ i.show.date_and_time, i.id ] }
           .map { |instance| build_instance_status(instance) }
       else
         sign_up_form.sign_up_form_instances
           .includes(:show, sign_up_slots: :sign_up_registrations)
           .joins(:show)
-          .where("shows.date_and_time > ?", @now)
+          .where("COALESCE(sign_up_form_instances.closes_at, shows.date_and_time) > ?", @now)
           .where.not(status: "cancelled")
           .where.not("shows.canceled = ?", true)
           .order("shows.date_and_time ASC, sign_up_form_instances.id ASC")
@@ -106,8 +106,6 @@ class SignUpFormStatusService
       build_repeated_status
     when "single_event"
       build_single_event_status
-    when "shared_pool"
-      build_shared_pool_status
     else
       build_unknown_status
     end
@@ -350,68 +348,6 @@ class SignUpFormStatusService
     end
   end
 
-  def build_shared_pool_status
-    # Calculate totals for shared pool (slots are directly on the form),
-    # from memory when the caller preloaded slots + registrations.
-    slots = sign_up_form.sign_up_slots
-    if slots.loaded? && slots.all? { |s| s.sign_up_registrations.loaded? }
-      total_regs = slots.sum { |s| s.sign_up_registrations.count { |r| r.status != "cancelled" } }
-      total_cap = slots.reject(&:is_held?).sum { |s| s.capacity.to_i }
-    else
-      total_regs = sign_up_form.sign_up_registrations.active.count
-      total_cap = sign_up_form.sign_up_slots.where(is_held: false).sum(:capacity)
-    end
-
-    if !sign_up_form.active?
-      {
-        state: :paused,
-        label: "Paused",
-        color: "gray",
-        accepting_registrations: false,
-        total_registrations: total_regs,
-        total_capacity: total_cap
-      }
-    elsif sign_up_form.opens_at.present? && sign_up_form.opens_at > @now
-      days_until = days_until_date(sign_up_form.opens_at)
-      {
-        state: :scheduled,
-        label: format_opens_in(days_until),
-        color: "amber",
-        accepting_registrations: false,
-        total_registrations: total_regs,
-        total_capacity: total_cap
-      }
-    elsif sign_up_form.closes_at.present? && sign_up_form.closes_at <= @now
-      {
-        state: :closed,
-        label: "Closed",
-        color: "gray",
-        accepting_registrations: false,
-        total_registrations: total_regs,
-        total_capacity: total_cap
-      }
-    elsif total_regs >= total_cap && total_cap > 0
-      # All spots filled
-      {
-        state: :full,
-        label: "Full",
-        color: "gray",
-        accepting_registrations: false,
-        total_registrations: total_regs,
-        total_capacity: total_cap
-      }
-    else
-      {
-        state: :accepting,
-        label: "Accepting Sign-ups",
-        color: "green",
-        accepting_registrations: true,
-        total_registrations: total_regs,
-        total_capacity: total_cap
-      }
-    end
-  end
-
   def build_unknown_status
     {
       state: :unknown,
@@ -488,8 +424,6 @@ class SignUpFormStatusService
       build_repeated_explanation(explanations)
     when "single_event"
       build_single_event_explanation(explanations)
-    when "shared_pool"
-      build_shared_pool_explanation(explanations)
     end
 
     # Add show_registrations and hide timing info
@@ -672,50 +606,5 @@ class SignUpFormStatusService
     end
 
     parts.any? ? parts.join(", ") : nil
-  end
-
-  def build_shared_pool_explanation(explanations)
-    # Check opens_at
-    if sign_up_form.opens_at.present?
-      if sign_up_form.opens_at > @now
-        days_until = (sign_up_form.opens_at.to_date - @now.to_date).to_i
-        time_context = if days_until == 0
-          "today at #{sign_up_form.opens_at.strftime('%-l:%M %p').strip}"
-        elsif days_until == 1
-          "tomorrow at #{sign_up_form.opens_at.strftime('%-l:%M %p').strip}"
-        else
-          sign_up_form.opens_at.strftime("%B %d at %-l:%M %p").strip
-        end
-        explanations << { check: false, text: "Opens #{time_context}" }
-      else
-        explanations << { check: true, text: "Opened on #{sign_up_form.opens_at.strftime('%B %d')}" }
-      end
-    else
-      explanations << { check: true, text: "Open immediately (no scheduled start)" }
-    end
-
-    # Check closes_at
-    if sign_up_form.closes_at.present?
-      if sign_up_form.closes_at <= @now
-        explanations << { check: false, text: "Closed on #{sign_up_form.closes_at.strftime('%B %d')}" }
-      else
-        days_until = (sign_up_form.closes_at.to_date - @now.to_date).to_i
-        time_context = if days_until == 0
-          "today at #{sign_up_form.closes_at.strftime('%-l:%M %p').strip}"
-        elsif days_until == 1
-          "tomorrow at #{sign_up_form.closes_at.strftime('%-l:%M %p').strip}"
-        else
-          sign_up_form.closes_at.strftime("%B %d at %-l:%M %p").strip
-        end
-        explanations << { check: true, text: "Closes #{time_context}" }
-      end
-    else
-      explanations << { check: true, text: "No closing date set" }
-    end
-
-    # Slot info
-    available_slots = sign_up_form.sign_up_slots.where(is_held: false).count
-    total_capacity = sign_up_form.sign_up_slots.where(is_held: false).sum(:capacity)
-    explanations << { check: available_slots > 0, text: "#{available_slots} slot#{'s' if available_slots != 1} available (#{total_capacity} total capacity)" }
   end
 end

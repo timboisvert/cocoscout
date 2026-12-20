@@ -1,163 +1,102 @@
 <% content_for :title, "Sign-ups" %>
 
 <%#
-  The organization's Sign-ups page (Tim, 2026-11-20): what's waiting on you
-  first (To review), then one compact row per sign-up form or audition.
-  Productions with nothing are left out; closed ones are behind the Closed
-  filter. Rows come from SignupsOverview, To review from AuditionsToReview.
+  The organization's Sign-ups page (1.5.3, Tim 2026-12-19): every audition
+  and sign-up in one list, the organization's own auditions among them, and
+  one New button whose menu starts either in a window. Rows come from
+  SignupsOverview.
 %>
 <%
-  page_path = lambda do |overrides = {}|
-    p = { show: (@show unless @show == "all"), production: @production_id, closed: ("1" if @include_closed) }.merge(overrides)
-    manage_signups_path(p.compact_blank)
-  end
-  tone_dot = { green: "bg-green-500", amber: "bg-amber-500", gray: "bg-gray-400" }
-  header_actions = manages_any_production? ? [
-    { icon: "queue-list", text: "New sign-up form", path: manage_signups_forms_new_wizard_path, variant: "secondary" },
-    { icon: "user-group", text: "New audition", path: manage_signups_auditions_new_wizard_path, variant: "primary" }
-  ] : []
+  tone = { green: "bg-green-100 text-green-800", amber: "bg-amber-100 text-amber-800", gray: "bg-gray-100 text-gray-700" }
+  chip = "inline-flex h-9 items-center rounded-full border px-3.5 text-sm font-medium"
+  chips = [ [ "All", "all" ], [ "Auditions", "auditions" ], [ "Sign-ups", "forms" ], [ "Closed", "closed" ] ]
+  chips << [ "Archived", "archived" ] if @archived.any? || @show == "archived"
+  can_signup = manages_any_production?
+  new_items = []
+  new_items << { text: "Audition", data: { controller: "modal", action: "click->modal#open", modal_id: "new-audition" } } if @can_create_audition
+  new_items << { text: "Sign-up", data: { controller: "modal", action: "click->modal#open", modal_id: "new-signup" } } if can_signup
 %>
-
 <div class="w-full mb-10">
-  <%= render partial: "shared/notice", locals: { notice: notice } %>
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
 
-  <%= render "shared/module_header", title: "Sign-ups", actions: header_actions %>
+  <div class="mb-5 flex flex-wrap items-start justify-between gap-4 border-b border-gray-200 pb-4">
+    <div class="min-w-0">
+      <h1 class="text-3xl coustard-regular text-gray-900">Sign-ups</h1>
+      <p class="mt-1 text-[15px] text-gray-600">Auditions and sign-ups for every production, in one list.</p>
+    </div>
+    <% if new_items.any? %>
+      <%= render "shared/action_menu", id: "signups-new", title: "New", label: "Start something new", button: { text: "New", icon: "plus", variant: "primary", size: "medium" }, items: new_items %>
+    <% end %>
+  </div>
 
-  <% if @to_review.any? %>
-    <% review_total = @to_review.sum(&:count) %>
-    <section class="bg-white border border-gray-200 rounded-xl mb-6" id="to-review">
-      <%= render "shared/section_heading", title: "To review (#{review_total})",
-            intro: "Audition sign-ups you haven't given a yes, no, or maybe yet." %>
-      <div class="divide-y divide-gray-100">
-        <% @to_review.each do |item| %>
-          <% cycle = item.cycle %>
-          <div class="flex flex-wrap items-center gap-x-4 gap-y-2 px-6 py-3">
-            <div class="flex items-center gap-3 min-w-0 flex-1 basis-72">
-              <%= render "shared/production_image", production: item.production, width: "w-8", classes: "flex-shrink-0", initials_class: "text-xs", fallback_aspect: "poster" %>
-              <div class="min-w-0">
-                <div class="text-xs text-gray-500 truncate"><%= item.production.name %></div>
-                <div class="text-sm font-medium text-gray-900">Auditions</div>
+  <% if @any_rows %>
+    <div class="mb-4 flex flex-wrap items-center gap-2" data-signup-filters>
+      <% chips.each do |words, key| %>
+        <% on = @show == key %>
+        <%= link_to manage_signups_path(show: (key unless key == "all")), class: "#{chip} #{on ? 'border-pink-500 bg-pink-50 text-pink-700' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'}", aria: { current: on ? "true" : nil } do %>
+          <%= words %><% if @counts[key].positive? && !%w[closed archived].include?(key) %><span class="ml-1.5 <%= on ? 'text-pink-700' : 'text-gray-500' %>"><%= @counts[key] %></span><% end %>
+        <% end %>
+      <% end %>
+    </div>
+
+    <% if @show == "archived" %>
+      <%# Archived sign-ups: each can be restored, and comes back turned off. %>
+      <% if @archived.empty? %>
+        <p class="rounded-xl border border-gray-200 bg-white px-6 py-6 text-[15px] text-gray-600">No sign-up is archived.</p>
+      <% else %>
+        <div class="overflow-hidden rounded-xl border border-gray-200 bg-white divide-y divide-gray-200" data-signup-archived>
+          <% @archived.each do |form| %>
+            <div class="flex items-center gap-3 px-4 py-3 sm:px-5" data-signup-row="archived-<%= form.id %>">
+              <%= render "shared/production_image", production: form.production, width: "w-10", classes: "flex-shrink-0", initials_class: "text-xs", fallback_aspect: "poster" %>
+              <div class="min-w-0 flex-1">
+                <p class="truncate text-[15px] font-semibold text-gray-900"><%= form.name %></p>
+                <p class="truncate text-sm text-gray-600"><%= form.production.name %> · Archived <%= form.archived_at.strftime("%B %-d, %Y") %></p>
               </div>
+              <%= form_with url: manage_unarchive_signups_form_path(form.production, form), method: :patch do %>
+                <%= render "shared/button", text: "Restore", variant: "secondary", size: "small", type: :submit %>
+              <% end %>
             </div>
-            <div class="flex-1 basis-60 text-sm">
-              <span class="font-semibold text-pink-600"><%= pluralize(item.count, "sign-up") %> to review</span>
-              <span class="block text-xs text-gray-500">
-                <%= cycle.paused? ? "Paused, not taking sign-ups" : (cycle.closes_at ? "Taking sign-ups until #{cycle.closes_at.strftime('%b %-d')}" : "Taking sign-ups") %>
-              </span>
+          <% end %>
+        </div>
+      <% end %>
+    <% elsif @rows.empty? %>
+      <p class="rounded-xl border border-gray-200 bg-white px-6 py-6 text-[15px] text-gray-600"><%= @show == "closed" ? "Nothing here has closed." : "Nothing here is open, paused, or coming up." %></p>
+    <% else %>
+      <div class="overflow-hidden rounded-xl border border-gray-200 bg-white divide-y divide-gray-200" data-signup-rows>
+        <% @rows.each do |row| %>
+          <% first, second = row.line.split("\n") %>
+          <div class="relative flex items-center gap-3 px-4 py-3 hover:bg-gray-50 sm:px-5" data-signup-row="<%= row.kind %>-<%= row.record.id %>">
+            <% if row.production %>
+              <%= render "shared/production_image", production: row.production, width: "w-10", classes: "flex-shrink-0", initials_class: "text-xs", fallback_aspect: "poster" %>
+            <% else %>
+              <div class="flex h-10 w-10 flex-none items-center justify-center rounded-lg bg-pink-100 text-xs font-bold text-pink-700"><%= Current.organization.name.split.first(2).map { |w| w[0] }.join.upcase %></div>
+            <% end %>
+            <div class="min-w-0 flex-1">
+              <%= link_to row.title, row.path, class: "block truncate text-[15px] font-semibold text-gray-900 after:absolute after:inset-0" %>
+              <p class="truncate text-sm text-gray-600"><%= first %></p>
+              <% if second.present? %><p class="truncate text-sm text-gray-600"><%= second %></p><% end %>
             </div>
-            <%= render "shared/button", text: "Review", variant: "primary", size: "small",
-                  path: manage_signups_auditions_cycle_requests_path(item.production, cycle), classes: "flex-shrink-0" %>
+            <% if row.notify_count.positive? && row.audition? %>
+              <%= link_to manage_audition_path(row.record), class: "relative z-10 hidden sm:block" do %>
+                <%= render "shared/button", text: "Notify #{row.notify_count}", variant: "secondary", size: "small", type: :button %>
+              <% end %>
+            <% end %>
+            <span class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-[13px] font-medium <%= tone[row.status_tone] %>"><%= row.status %></span>
           </div>
         <% end %>
       </div>
-    </section>
-  <% end %>
-
-  <%
-    signups_guide_body = <<~HTML.html_safe
-      <p>Everything here is a way for people to put their name on something — they differ in what happens next:</p>
-      <ol>
-        <li><strong>Event registrations</strong> — a form for claiming spots at specific events, like performers signing up for a mic or a jam.</li>
-        <li><strong>Waitlists</strong> — a standing queue that isn't tied to any one event; you pull from it whenever a spot opens.</li>
-        <li><strong>In-person auditions</strong> — part of an audition cycle: people apply, you review, then schedule them into live audition sessions.</li>
-        <li><strong>Video auditions</strong> — the same cycle, but people submit a video instead of (or before) showing up in person.</li>
-      </ol>
-      <p>Rule of thumb: casting a show means an audition cycle; filling spots at an event means a sign-up form.</p>
-    HTML
-  %>
-  <%= render "shared/intro_guide",
-        guide_key: "signups_intro",
-        title: "Which kind of sign-up do you need?",
-        body: signups_guide_body,
-        actions: [
-          *([ { text: "Create a sign-up form", path: manage_signups_forms_new_wizard_path },
-              { text: "Create an audition cycle", path: manage_signups_auditions_new_wizard_path } ] if manages_any_production?)
-        ] %>
-
-  <% if @any_rows %>
-    <%
-      filter_groups = [
-        { label: "Show", filters: [
-          { text: "All", path: page_path.call(show: nil), active: @show == "all" },
-          { text: "Sign-up forms", path: page_path.call(show: "forms"), active: @show == "forms" },
-          { text: "Auditions", path: page_path.call(show: "auditions"), active: @show == "auditions" }
-        ] },
-        { label: "Include", filters: [
-          { text: "Closed (#{@closed_rows.size})", path: page_path.call(closed: (@include_closed ? nil : "1")), active: @include_closed }
-        ] }
-      ]
-      if @row_productions.size > 1
-        filter_groups << { separator: true }
-        filter_groups << { partial: "shared/filters/production_dropdown_filter", locals: {
-          label: "Production", name: "production", selected: @production_id.to_s,
-          options: [ { value: "", text: "All productions" } ] + @row_productions.map { |pr| { value: pr.id, text: pr.name, type: pr.production_type } },
-          extra_url_params: { show: (@show unless @show == "all"), closed: ("1" if @include_closed) }.compact } }
-      end
-    %>
-    <%= render "shared/filters/filter_bar", filter_groups: filter_groups %>
-
-    <% lists = [ [ "Open, paused, or coming up", @current_rows ] ] %>
-    <% lists << [ "Closed", @closed_rows ] if @include_closed %>
-    <% lists.each do |heading, rows| %>
-      <section class="bg-white border border-gray-200 rounded-xl mb-6">
-        <%= render "shared/section_heading", title: heading %>
-        <% if rows.empty? %>
-          <p class="px-6 py-4 text-sm text-gray-500">
-            <%= heading == "Closed" ? "Nothing here has closed." : "Nothing here is open, paused, or coming up." %>
-          </p>
-        <% else %>
-          <div class="hidden lg:flex items-center gap-4 px-6 py-2 border-b border-gray-100 text-[11px] font-semibold uppercase tracking-wide text-gray-500">
-            <span class="flex-1 min-w-0">Sign-up</span>
-            <span class="w-40 flex-shrink-0">Kind</span>
-            <span class="w-52 flex-shrink-0">Status</span>
-            <span class="w-40 flex-shrink-0">People</span>
-            <span class="w-4 flex-shrink-0" aria-hidden="true"></span>
-          </div>
-          <div class="divide-y divide-gray-100">
-            <% rows.each do |row| %>
-              <%= link_to row.path, class: "group flex items-center gap-4 px-6 py-2.5 hover:bg-gray-50" do %>
-                <div class="flex items-center gap-3 min-w-0 flex-1">
-                  <%= render "shared/production_image", production: row.production, width: "w-8", classes: "flex-shrink-0", initials_class: "text-xs", fallback_aspect: "poster" %>
-                  <div class="min-w-0">
-                    <div class="text-xs text-gray-500 truncate"><%= row.production.name %></div>
-                    <div class="text-sm font-medium text-gray-900 truncate group-hover:text-pink-600"><%= row.title %></div>
-                    <%# Phones and narrow windows: the kind, status, and people on one line under the name. %>
-                    <div class="lg:hidden flex items-center gap-1.5 text-xs text-gray-700 mt-0.5">
-                      <span class="w-1.5 h-1.5 rounded-full flex-shrink-0 <%= tone_dot[row.status_tone] %>"></span>
-                      <span><%= [ row.kind_words, row.status, row.people ].compact.join(" · ") %></span>
-                    </div>
-                    <% if row.review_count.positive? %>
-                      <div class="lg:hidden text-xs font-semibold text-pink-600"><%= row.review_count %> to review</div>
-                    <% end %>
-                  </div>
-                </div>
-                <div class="hidden lg:block w-40 flex-shrink-0 text-sm text-gray-900">
-                  <%= row.kind_words %>
-                  <div class="text-xs text-gray-500"><%= row.kind_detail %></div>
-                </div>
-                <div class="hidden lg:block w-52 flex-shrink-0 text-sm text-gray-900">
-                  <span class="inline-flex items-center gap-1.5">
-                    <span class="w-2 h-2 rounded-full <%= tone_dot[row.status_tone] %>"></span><%= row.status %>
-                  </span>
-                  <% if row.status_detail %><div class="text-xs text-gray-500"><%= row.status_detail %></div><% end %>
-                </div>
-                <div class="hidden lg:block w-40 flex-shrink-0 text-sm text-gray-900">
-                  <%= row.people %>
-                  <% if row.review_count.positive? %><div class="text-xs font-semibold text-pink-600"><%= row.review_count %> to review</div><% end %>
-                </div>
-                <svg class="w-4 h-4 flex-shrink-0 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
-                </svg>
-              <% end %>
-            <% end %>
-          </div>
-        <% end %>
-      </section>
     <% end %>
-  <% elsif @productions.any? %>
-    <%= render "shared/empty_state", icon: "clipboard", title: "No sign-ups yet", body: "Create a sign-up form or an audition cycle to get started.",
-          actions: [ { text: "Create a sign-up form", path: manage_signups_forms_new_wizard_path }, { text: "Create an audition cycle", path: manage_signups_auditions_new_wizard_path } ] %>
+  <% elsif @productions.any? || @can_create_audition %>
+    <%= render "shared/empty_state", icon: "clipboard", title: "No auditions or sign-ups yet",
+          body: "Start an audition to review people and decide what each of them does, or a sign-up to let people take a spot on your dates." %>
   <% else %>
-    <%= render "shared/empty_state", icon: "clipboard", title: "No productions yet", body: "Create a production to start managing sign-ups." %>
+    <%= render "shared/empty_state", icon: "clipboard", title: "No productions yet", body: "Create a production to start auditions and sign-ups." %>
   <% end %>
 </div>
+
+<% if @can_create_audition %>
+  <%= render "manage/auditions/new_window", productions: @audition_productions, organization: can_create_organizations_audition?, open: @new == "audition" %>
+<% end %>
+<% if can_signup && lookup_context.exists?("manage/sign_up_forms/new_window", [], true) %>
+  <%= render "manage/sign_up_forms/new_window", productions: @productions, open: @new == "signup" %>
+<% end %>

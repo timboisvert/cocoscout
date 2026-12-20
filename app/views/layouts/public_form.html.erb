@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title><%= dev_title_prefix %><%= content_for(:title) || "CocoScout" %></title>
+    <meta name="viewport" content="<%= native_viewport %>">
+    <%= csrf_meta_tags %>
+    <%= csp_meta_tag %>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Coustard:wght@400;900&family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap" rel="stylesheet">
+
+    <%= yield :head %>
+
+    <link rel="icon" href="/icon.png" type="image/png">
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/icon.png">
+
+    <%= stylesheet_link_tag :app, "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag "actiontext", "data-turbo-track": "reload" %>
+    <%= javascript_importmap_tags %>
+  </head>
+
+  <%# The public pages' frame for a performer taking a spot or sending an
+      audition request (1.5.3, Tim's drawings P-signup, P-audition, P-success,
+      P-not-open): the organization's name in a bar, the page, and one quiet
+      line at the foot. No sidebar for anyone, and nothing else above the
+      page. Each page sets @public_form_organization. %>
+  <% organization = @public_form_organization %>
+  <body class="inter-regular text-gray-900 bg-gray-50 min-h-screen flex flex-col" data-public-form>
+    <%= render "shared/dev_indicator" %>
+    <% if organization %>
+      <header class="h-[52px] flex-none flex items-center justify-center px-4 bg-white border-b border-gray-200">
+        <span class="truncate text-[15px] font-bold text-gray-900"><%= organization.name %></span>
+      </header>
+    <% end %>
+
+    <main class="flex-1 w-full">
+      <%= yield %>
+    </main>
+
+    <footer class="flex-none px-4 py-7 text-center text-[13px] text-gray-600 <%= page_bottom if coco_button_floats? %>" data-public-form-footer>
+      <% if organization %><%= organization.name %> · <% end %><% if turbo_native_app? %>Powered by CocoScout<% else %><%= link_to "Powered by CocoScout", root_url, class: "text-pink-700 hover:text-pink-800" %><% end %>
+    </footer>
+    <%= render "shared/native/bridge" %>
+  </body>
+</html>

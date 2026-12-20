@@ -191,6 +191,6 @@ class NewDateTickets
   end
 
   def prices
-    tiers.map { |tier| "#{tier.name} #{ActiveSupport::NumberHelper.number_to_currency(tier.price_cents / 100.0)}" }.to_sentence
+    tiers.map { |tier| TicketTier.words_with_price(tier) }.to_sentence
   end
 end

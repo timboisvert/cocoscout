@@ -75,35 +75,6 @@ class SignUpRegistration < ApplicationRecord
     status == "queued"
   end
 
-  # Assign this registration to a slot (for admin_assigns mode)
-  def assign_to_slot!(slot, position: nil)
-    was_queued = queued?
-    new_position = position || (slot.sign_up_registrations.active.maximum(:position) || 0) + 1
-    update!(
-      sign_up_slot_id: slot.id,
-      position: new_position,
-      status: "confirmed"
-    )
-
-    # Send slot assigned email if moved from queue
-    if was_queued
-      SignUpRegistrantNotificationJob.perform_later(id, :slot_assigned)
-    end
-  end
-
-  # Unassign from slot back to queue
-  def unassign!
-    return unless sign_up_slot_id.present?
-    instance = sign_up_slot.sign_up_form_instance
-    queue_position = (instance&.sign_up_registrations&.queued&.maximum(:position) || 0) + 1
-    update!(
-      sign_up_slot_id: nil,
-      sign_up_form_instance_id: instance&.id,
-      position: queue_position,
-      status: "queued"
-    )
-  end
-
   private
 
   def person_or_guest_required

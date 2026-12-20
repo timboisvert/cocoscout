@@ -95,8 +95,9 @@ class SignUpFormInstance < ApplicationRecord
     available_slots.none?
   end
 
+  # Spots a performer can take: a spot held back is the team's to give.
   def spots_remaining
-    sign_up_slots.sum { |slot| slot.spots_remaining }
+    sign_up_slots.reject(&:is_held?).sum { |slot| slot.spots_remaining }
   end
 
   def total_capacity
@@ -117,40 +118,6 @@ class SignUpFormInstance < ApplicationRecord
 
   def queue_count
     queued_registrations.count
-  end
-
-  # Register to queue (for admin_assigns mode)
-  def register_to_queue!(person: nil, guest_name: nil, guest_email: nil)
-    raise "Must provide person or guest info" if person.nil? && guest_name.blank?
-
-    # Check queue limit if configured
-    form = sign_up_form
-    if form.queue_limit.present? && queue_count >= form.queue_limit
-      raise "Queue is full"
-    end
-
-    # Add person to organization if not already a member
-    if person.present? && !production.organization.people.include?(person)
-      production.organization.people << person
-    end
-
-    queue_position = (queued_registrations.maximum(:position) || 0) + 1
-
-    registration = SignUpRegistration.create!(
-      sign_up_form_instance: self,
-      sign_up_slot: nil,
-      person: person,
-      guest_name: guest_name,
-      guest_email: guest_email,
-      position: queue_position,
-      status: "queued",
-      registered_at: Time.current
-    )
-
-    # Notify the registrant
-    SignUpRegistrantNotificationJob.perform_later(registration.id, :queued)
-
-    registration
   end
 
   # Display helpers

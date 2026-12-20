@@ -58,7 +58,8 @@ module Manage
         # Still set the production in session, but don't allow the redirect within it
         session[:current_production_id_for_organization] ||= {}
         session[:current_production_id_for_organization]["#{Current.user&.id}_#{Current.organization&.id}"] = @production.id
-        return redirect_to manage_signups_auditions_path(@production)
+        audition = @production.active_audition_cycle
+        return redirect_to(audition ? manage_audition_path(audition) : manage_signups_path)
       end
 
       set_production_in_session

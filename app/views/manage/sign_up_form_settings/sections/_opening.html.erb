@@ -1,0 +1,48 @@
+<%
+  number = "w-20 min-h-[36px] px-2 py-1.5 bg-white border border-gray-300 rounded-lg text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500"
+  each = @sign_up_form.repeated? ? "each date" : "the date"
+  offset = @sign_up_form.closes_offset_value.to_i
+  offset *= 24 if @sign_up_form.closes_offset_unit == "days"
+  closes = case @sign_up_form.closes_mode
+           when "event_end" then "end"
+           when "custom" then offset.negative? ? "after" : (offset.positive? ? "before" : "start")
+           else "start"
+           end
+  early = @sign_up_form.pre_registration_mode.presence || "disabled"
+  early_days = @sign_up_form.pre_registration_window_unit.in?([ nil, "", "days" ]) ? (@sign_up_form.pre_registration_window_value || 45) : 45
+  radio = "h-4 w-4 accent-pink-500"
+  row = "flex flex-wrap items-center gap-2 text-[15px] text-gray-900 cursor-pointer"
+%>
+<%= render layout: "manage/sign_up_form_settings/card", locals: { title: "Opening and closing", intro: "When people can sign up for #{each}." } do %>
+  <div>
+    <p class="text-sm font-semibold text-gray-900 mb-1.5">Opens</p>
+    <p class="flex flex-wrap items-center gap-2 text-[15px] text-gray-700">
+      <%= number_field_tag :opens_days, @sign_up_form.opens_days_before.to_i, min: 0, max: 365, class: number, "aria-label": "Days" %> days and
+      <%= number_field_tag :opens_hours, @sign_up_form.opens_hours_before.to_i, min: 0, max: 23, class: number, "aria-label": "Hours" %> hours before <%= each %>
+    </p>
+    <p class="mt-1.5 text-sm text-gray-600">With 0 and 0, it opens as soon as the date is added.</p>
+  </div>
+
+  <fieldset>
+    <legend class="text-sm font-semibold text-gray-900 mb-1.5">Closes</legend>
+    <div class="space-y-2">
+      <label class="<%= row %>"><%= radio_button_tag :closes, "start", closes == "start", class: radio %> When it starts</label>
+      <label class="<%= row %>"><%= radio_button_tag :closes, "before", closes == "before", class: radio %> Some hours before it starts</label>
+      <label class="<%= row %>"><%= radio_button_tag :closes, "after", closes == "after", class: radio %> Some hours after it starts</label>
+      <label class="<%= row %>"><%= radio_button_tag :closes, "end", closes == "end", class: radio %> When it ends</label>
+    </div>
+    <p class="mt-2 flex flex-wrap items-center gap-2 text-sm text-gray-600">Hours before or after:
+      <%= number_field_tag :closes_hours, offset.abs.positive? ? offset.abs : 2, min: 1, max: 720, class: number, "aria-label": "Hours before or after it starts" %></p>
+  </fieldset>
+
+  <fieldset>
+    <legend class="text-sm font-semibold text-gray-900 mb-1.5">Signing up early</legend>
+    <div class="space-y-2">
+      <label class="<%= row %>"><%= radio_button_tag :early, "disabled", early == "disabled", class: radio %> Nobody signs up before it opens</label>
+      <label class="<%= row %>"><%= radio_button_tag :early, "producers_only", early == "producers_only", class: radio %> Your team can sign up people from the talent pools</label>
+      <label class="<%= row %>"><%= radio_button_tag :early, "producers_and_talent", early == "producers_and_talent", class: radio %> Your team, and people in the talent pools themselves</label>
+    </div>
+    <p class="mt-2 flex flex-wrap items-center gap-2 text-sm text-gray-600">From
+      <%= number_field_tag :early_days, early_days, min: 1, max: 365, class: number, "aria-label": "Days" %> days before <%= each %></p>
+  </fieldset>
+<% end %>

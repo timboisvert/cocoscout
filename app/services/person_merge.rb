@@ -25,6 +25,7 @@ class PersonMerge
     [ "auditions", "auditionable_id", "auditionable_type" ],
     [ "audition_session_availabilities", "available_entity_id", "available_entity_type" ],
     [ "cast_assignment_stages", "assignable_id", "assignable_type" ],
+    [ "audition_decisions", "person_id", nil ],
     [ "casting_table_members", "memberable_id", "memberable_type" ],
     [ "casting_table_draft_assignments", "assignable_id", "assignable_type" ],
     [ "show_person_role_assignments", "assignable_id", "assignable_type" ],

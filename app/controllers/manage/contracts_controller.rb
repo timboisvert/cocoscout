@@ -718,7 +718,8 @@ module Manage
     def save_amend_tickets
       answer = ContractTicketsAnswer.from_params(
         answer: params[:tickets_answer], ticketing_json: params[:ticketing], open_sales: params[:open_sales],
-        url: params[:tickets_answer] == "contractor" ? params[:contractor_url] : params[:elsewhere_url]
+        url: params[:tickets_answer] == "contractor" ? params[:contractor_url] : params[:elsewhere_url],
+        way: params.permit(:tickets_pricing, :pwyc_minimum_on, :pwyc_minimum, :pwyc_quantity).to_h.symbolize_keys
       )
       if (problem = answer.problem(Current.organization))
         load_amend_tickets(answer)

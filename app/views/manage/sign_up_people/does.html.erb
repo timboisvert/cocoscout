@@ -1,0 +1,9 @@
+<%= render layout: "manage/sign_up_people/window", locals: { title: "What #{@person.name} does", form_id: "sign-up-does-form", submit: "Done" } do %>
+  <%= form_with url: manage_does_signups_person_path(@production, @sign_up_form, @registration), method: :patch, id: "sign-up-does-form", data: { turbo_action: "replace" } do %>
+    <%= hidden_field_tag "does[]", "", id: nil %>
+    <%= render "shared/tick_search", label: "Find what they do", name: "does[]",
+          items: @names.map { |name| { value: name, label: name, checked: @chosen.include?(name) } },
+          add_name: (can_change_shared_pools? ? "new_does[]" : nil),
+          note: "Only your team sees this. #{@person.name} does not." %>
+  <% end %>
+<% end %>

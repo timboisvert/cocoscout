@@ -55,7 +55,7 @@ class TicketListingSync
     end
 
     tiers = contract_tiers
-    if tiers.empty?
+    if tiers.empty? && !pay_what_you_can?
       production.update!(tickets_mode: "cocoscout", tickets_url: nil) unless production.tickets_mode == "cocoscout"
       return nil
     end
@@ -66,8 +66,12 @@ class TicketListingSync
     ids = ticketed_shows.pluck(:id)
     ProductionTicketing.transaction do
       pick_dates(setup, ids)
-      sync_tiers(setup, tiers)
-      sync_codes(setup)
+      if pay_what_you_can?
+        sync_pay_what_you_can(setup)
+      else
+        sync_tiers(setup, tiers)
+        sync_codes(setup)
+      end
       setup.update!(enabled: true) if @contract.cocoscout_ticketing_mode == "on_sale" && !setup.enabled?
       production.update!(tickets_mode: "cocoscout", tickets_url: nil)
     end
@@ -85,6 +89,20 @@ class TicketListingSync
   end
 
   private
+
+  # The contract's nights are priced Pay what you can (Tim, 2026-12-19).
+  def pay_what_you_can? = @contract.draft_ticketing["pricing"] == "pay_what_you_can"
+
+  # One Pay what you can ticket, at the contract's minimum and quantity;
+  # the fixed types are put away, and dates that sold keep theirs
+  # (PricingWay). Only while the box office allows it.
+  def sync_pay_what_you_can(setup)
+    way = ContractTicketsAnswer.way_of(@contract.draft_ticketing)
+    PricingWay.switch!(setup, to: "pay_what_you_can", agreed: true) unless setup.ticket_tiers.active.pay_what_you_can.exists?
+    setup.ticket_tiers.active.pay_what_you_can.first.update!(price_cents: way[:minimum_cents], quantity: way[:quantity])
+  rescue PricingWay::Error => e
+    Rails.logger.warn("[TicketListingSync] contract #{@contract.id}: #{e.message}")
+  end
 
   # The deal's performances, canceled ones aside: never a rehearsal.
   def ticketed_shows
@@ -106,7 +124,10 @@ class TicketListingSync
   # The setup's types follow the contract's, matched by name. A type the
   # contract dropped goes; its copies on the dates retire on sync.
   def sync_tiers(setup, tiers)
-    existing = setup.ticket_tiers.to_a.index_by { |tier| tier.name.downcase }
+    # Back to a fixed price first, so its types never sit beside the Pay
+    # what you can ticket (a date is priced one way).
+    PricingWay.switch!(setup, to: "fixed") if setup.persisted? && setup.ticket_tiers.active.pay_what_you_can.exists?
+    existing = setup.ticket_tiers.where(pricing: "fixed").to_a.index_by { |tier| tier.name.downcase }
     tiers.each_with_index do |tier, position|
       record = existing.delete(tier.name.downcase)
       if record

@@ -24,7 +24,7 @@ module ProductionPageHelper
     when :casting_setup then manage_casting_setup_path(production)
     when :casting_off then manage_casting_answer_path(production, casts_people: "no", return_to: "production")
     when :vacancy then manage_casting_vacancy_path(production, record)
-    when :auditions then manage_signups_auditions_path(production)
+    when :auditions then (audition = production.active_audition_cycle) ? manage_audition_path(audition) : manage_signups_path
     when :changes then manage_show_changes_path(record)
     when :tell_canceled then manage_tell_canceled_show_path(record)
     end

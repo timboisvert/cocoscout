@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_20_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_20_180000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -33,7 +33,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_120000) do
 
   create_table "access_needs", force: :cascade do |t|
     t.bigint "person_id", null: false
-    t.bigint "production_id", null: false
+    t.bigint "production_id"
     t.bigint "audition_cycle_id"
     t.text "note", null: false
     t.datetime "created_at", null: false
@@ -274,7 +274,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_120000) do
   end
 
   create_table "audition_cycles", force: :cascade do |t|
-    t.integer "production_id", null: false
+    t.integer "production_id"
     t.datetime "opens_at"
     t.datetime "closes_at"
     t.datetime "created_at", null: false
@@ -303,8 +303,54 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_120000) do
     t.string "signup_mode", default: "curated", null: false
     t.boolean "allow_slot_changes", default: true, null: false
     t.datetime "paused_at"
+    t.string "auditions_by", default: "in_person", null: false
+    t.string "video_with_request", default: "not_asked", null: false
+    t.bigint "organization_id", null: false
+    t.string "name"
+    t.boolean "ask_what_they_do", default: true, null: false
+    t.index ["organization_id"], name: "index_audition_cycles_on_organization_id"
     t.index ["production_id", "active"], name: "index_audition_cycles_on_production_id_and_active", unique: true, where: "(active = true)"
     t.index ["production_id"], name: "index_audition_cycles_on_production_id"
+  end
+
+  create_table "audition_decision_casts", force: :cascade do |t|
+    t.bigint "audition_decision_id", null: false
+    t.bigint "show_id", null: false
+    t.bigint "role_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.boolean "already", default: false, null: false
+    t.datetime "notified_at"
+    t.index ["audition_decision_id", "show_id", "role_id"], name: "index_audition_decision_casts_unique", unique: true
+    t.index ["audition_decision_id"], name: "index_audition_decision_casts_on_audition_decision_id"
+    t.index ["role_id"], name: "index_audition_decision_casts_on_role_id"
+    t.index ["show_id"], name: "index_audition_decision_casts_on_show_id"
+  end
+
+  create_table "audition_decision_pools", force: :cascade do |t|
+    t.bigint "audition_decision_id", null: false
+    t.bigint "talent_pool_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.boolean "already", default: false, null: false
+    t.datetime "notified_at"
+    t.index ["audition_decision_id", "talent_pool_id"], name: "index_audition_decision_pools_unique", unique: true
+    t.index ["audition_decision_id"], name: "index_audition_decision_pools_on_audition_decision_id"
+    t.index ["talent_pool_id"], name: "index_audition_decision_pools_on_talent_pool_id"
+  end
+
+  create_table "audition_decisions", force: :cascade do |t|
+    t.bigint "audition_cycle_id", null: false
+    t.bigint "person_id", null: false
+    t.string "outcome", default: "chosen", null: false
+    t.bigint "decided_by_id"
+    t.datetime "notified_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["audition_cycle_id", "person_id"], name: "index_audition_decisions_one_per_person", unique: true
+    t.index ["audition_cycle_id"], name: "index_audition_decisions_on_audition_cycle_id"
+    t.index ["decided_by_id"], name: "index_audition_decisions_on_decided_by_id"
+    t.index ["person_id"], name: "index_audition_decisions_on_person_id"
   end
 
   create_table "audition_email_assignments", force: :cascade do |t|
@@ -341,6 +387,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_120000) do
     t.string "requestable_type"
     t.integer "requestable_id"
     t.datetime "archived_at"
+    t.string "auditioning_by"
     t.index ["audition_cycle_id"], name: "index_audition_requests_on_audition_cycle_id"
     t.index ["requestable_type", "requestable_id", "created_at"], name: "index_ar_on_requestable_and_created"
     t.index ["requestable_type", "requestable_id"], name: "index_audition_requests_on_requestable_type_and_requestable_id"
@@ -411,6 +458,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_120000) do
     t.integer "auditionable_id"
     t.datetime "accepted_at"
     t.datetime "declined_at"
+    t.datetime "invited_at"
     t.index ["audition_request_id"], name: "index_auditions_on_audition_request_id"
     t.index ["audition_session_id"], name: "index_auditions_on_audition_session_id"
     t.index ["auditionable_type", "auditionable_id"], name: "index_auditions_on_auditionable"
@@ -1421,6 +1469,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_120000) do
     t.boolean "own_capacity", default: false, null: false
     t.datetime "head_start_until"
     t.boolean "own_instructors", default: false, null: false
+    t.string "pricing", default: "fixed", null: false
+    t.integer "pwyc_amounts", array: true
+    t.boolean "pwyc_another_amount"
     t.index ["cancelled_by_user_id"], name: "index_course_offerings_on_cancelled_by_user_id"
     t.index ["contract_id"], name: "index_course_offerings_on_contract_id"
     t.index ["created_by_user_id"], name: "index_course_offerings_on_created_by_user_id"
@@ -1489,6 +1540,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_120000) do
     t.datetime "approved_at"
     t.datetime "declined_at"
     t.bigint "decided_by_id"
+    t.boolean "pwyc_chosen"
+    t.boolean "pwyc_cover_fees"
     t.index ["added_by_id"], name: "index_course_registrations_on_added_by_id"
     t.index ["api_key_id"], name: "index_course_registrations_on_api_key_id"
     t.index ["course_offering_id", "person_id"], name: "idx_course_registrations_active_unique", unique: true, where: "((status)::text <> ALL (ARRAY[('cancelled'::character varying)::text, ('refunded'::character varying)::text, ('expired'::character varying)::text, ('declined'::character varying)::text]))"
@@ -1515,6 +1568,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_120000) do
     t.boolean "show_seats_left", default: true, null: false
     t.boolean "own_seats", default: false, null: false
     t.boolean "own_approval", default: false, null: false
+    t.string "pricing", default: "fixed", null: false
+    t.integer "pwyc_amounts", array: true
+    t.boolean "pwyc_another_amount"
     t.index ["production_id"], name: "index_course_setups_on_production_id", unique: true
   end
 
@@ -3041,6 +3097,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_120000) do
     t.boolean "stipends_enabled", default: false, null: false
     t.jsonb "stipend_rules", default: {}, null: false
     t.string "staffing_offers_kept", default: [], null: false, array: true
+    t.boolean "course_pwyc_enabled", default: false, null: false
+    t.integer "course_pwyc_amounts", default: [1000, 2000, 3000], null: false, array: true
+    t.boolean "course_pwyc_another_amount", default: true, null: false
     t.index ["books_categories_set_up_by_id"], name: "index_organizations_on_books_categories_set_up_by_id"
     t.index ["books_locked_by_id"], name: "index_organizations_on_books_locked_by_id"
     t.index ["invite_token"], name: "index_organizations_on_invite_token", unique: true
@@ -3671,6 +3730,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_120000) do
     t.string "donation_cover_rounding"
     t.integer "access_wheelchair_places"
     t.integer "access_companion_places"
+    t.integer "pwyc_amounts", array: true
+    t.boolean "pwyc_another_amount"
     t.index ["organization_id", "page_key"], name: "index_production_ticketings_on_org_and_page_key", unique: true, where: "(page_key IS NOT NULL)"
     t.index ["organization_id"], name: "index_production_ticketings_on_organization_id"
     t.index ["production_id"], name: "index_production_ticketings_on_production_id", unique: true
@@ -5900,6 +5961,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_120000) do
     t.integer "access_wheelchair_places"
     t.integer "access_companion_places"
     t.datetime "first_public_at"
+    t.integer "pwyc_amounts", array: true
+    t.boolean "pwyc_another_amount"
     t.index ["contract_id"], name: "index_ticket_listings_on_contract_id"
     t.index ["organization_id", "slug"], name: "index_ticket_listings_on_organization_id_and_slug", unique: true
     t.index ["organization_id", "status"], name: "index_ticket_listings_on_organization_id_and_status"
@@ -6076,6 +6139,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_120000) do
     t.integer "gift_certificate_cents", default: 0, null: false
     t.boolean "waitlist_offer", default: false, null: false
     t.bigint "ticket_membership_id"
+    t.integer "pwyc_amount_cents"
+    t.boolean "pwyc_cover_fees"
     t.index ["api_key_id"], name: "index_ticket_orders_on_api_key_id"
     t.index ["buyer_email"], name: "index_ticket_orders_on_buyer_email"
     t.index ["code"], name: "index_ticket_orders_on_code", unique: true
@@ -6522,6 +6587,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_120000) do
     t.integer "price_floor_cents"
     t.integer "price_ceiling_cents"
     t.bigint "good_in_tier_ids", default: [], null: false, array: true
+    t.string "pricing", default: "fixed", null: false
+    t.boolean "put_away", default: false, null: false
     t.index ["bundle_of_tier_id"], name: "index_ticket_tiers_on_bundle_of_tier_id"
     t.index ["production_ticketing_id"], name: "index_ticket_tiers_on_production_ticketing_id"
     t.index ["source_tier_id"], name: "index_ticket_tiers_on_source_tier_id"
@@ -6663,6 +6730,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_120000) do
     t.boolean "donation_page", default: true, null: false
     t.boolean "donation_tax_receipts", default: false, null: false
     t.jsonb "ticketed_event_types", default: ["show"], null: false
+    t.boolean "pwyc_enabled", default: false, null: false
+    t.integer "pwyc_amounts", default: [1000, 2000, 3000], null: false, array: true
+    t.boolean "pwyc_another_amount", default: true, null: false
     t.index ["organization_id"], name: "index_ticketing_profiles_on_organization_id", unique: true
     t.index ["previous_slugs"], name: "index_ticketing_profiles_on_previous_slugs", using: :gin
     t.index ["slug"], name: "index_ticketing_profiles_on_slug", unique: true
@@ -7084,7 +7154,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_120000) do
   add_foreign_key "asset_requests", "productions"
   add_foreign_key "asset_requests", "users", column: "created_by_id"
   add_foreign_key "asset_specs", "organizations"
+  add_foreign_key "audition_cycles", "organizations"
   add_foreign_key "audition_cycles", "productions"
+  add_foreign_key "audition_decision_casts", "audition_decisions", on_delete: :cascade
+  add_foreign_key "audition_decision_casts", "roles", on_delete: :cascade
+  add_foreign_key "audition_decision_casts", "shows", on_delete: :cascade
+  add_foreign_key "audition_decision_pools", "audition_decisions", on_delete: :cascade
+  add_foreign_key "audition_decision_pools", "talent_pools", on_delete: :cascade
+  add_foreign_key "audition_decisions", "audition_cycles", on_delete: :cascade
+  add_foreign_key "audition_decisions", "people", on_delete: :cascade
+  add_foreign_key "audition_decisions", "users", column: "decided_by_id", on_delete: :nullify
   add_foreign_key "audition_email_assignments", "audition_cycles"
   add_foreign_key "audition_request_votes", "audition_requests"
   add_foreign_key "audition_request_votes", "users"

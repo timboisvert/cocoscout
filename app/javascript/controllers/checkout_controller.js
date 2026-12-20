@@ -13,7 +13,8 @@ export default class extends Controller {
     static targets = ["form", "payment", "paymentTitle", "error", "submit", "countdown", "summary",
                       "products", "productRow", "productCount", "productMinus", "productPlus",
                       "gift", "giftClosed", "giftOpen", "giftCode", "giftApply", "giftError",
-                      "donation", "donationOther", "donationAmount", "donationError", "donationHint"]
+                      "donation", "donationOther", "donationAmount", "donationError", "donationHint",
+                      "pwyc", "pwycOther", "pwycAmount", "pwycError"]
     static values = {
         publishableKey: String,
         // The page's accent (PageColors#accent) for the card form; pink by default.
@@ -33,7 +34,8 @@ export default class extends Controller {
         token: String,
         itemsUrl: String,
         giftUrl: String,
-        donationUrl: String
+        donationUrl: String,
+        amountUrl: String
     }
 
     connect() {
@@ -254,9 +256,66 @@ export default class extends Controller {
         this.busy(false)
     }
 
-    // What the donation box still waits for ("" when nothing).
+    // The Pay what you can box (TicketCheckoutsController#amount): an amount
+    // for each ticket, then (when the organization passes fees on) one of
+    // the two fee buttons. Saved at once; the box comes back from the server.
+    choosePwyc(event) {
+        this.savePwyc({ amount: event.currentTarget.dataset.amount })
+    }
+
+    otherPwyc() {
+        this.pwycOtherTarget.classList.remove("hidden")
+        this.pwycAmountTarget.focus()
+    }
+
+    // Enter in the amount box chooses the amount; it never pays.
+    typedPwyc(event) {
+        event.preventDefault()
+        const amount = this.pwycAmountTarget.value.trim()
+        if (!amount) return this.pwycFail("Enter an amount, like 15 or 15.50.")
+        this.savePwyc({ amount })
+    }
+
+    coverPwyc(event) {
+        this.savePwyc({ covered: event.currentTarget.dataset.covered === "1" })
+    }
+
+    async savePwyc(body) {
+        if (!this.amountUrlValue) return
+        this.hideError()
+        this.busy(true)
+        try {
+            const response = await fetch(this.amountUrlValue, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json", "Accept": "application/json", "X-CSRF-Token": this.csrfToken() },
+                body: JSON.stringify(body)
+            })
+            const data = await response.json()
+            if (data.error) return this.pwycFail(data.error)
+            this.pwycTarget.innerHTML = data.pwyc_html
+            this.pwycTarget.dataset.waiting = data.pwyc_waiting || ""
+            if (this.hasDonationTarget && data.donation_html) this.donationTarget.innerHTML = data.donation_html
+            this.applyState(data)
+        } catch (_e) {
+            this.pwycFail("Couldn't save that. Please try again.")
+        }
+    }
+
+    pwycFail(message) {
+        if (this.hasPwycErrorTarget) {
+            this.pwycErrorTarget.textContent = message
+            this.pwycErrorTarget.classList.remove("hidden")
+        } else {
+            this.showError(message)
+        }
+        this.busy(false)
+    }
+
+    // What the page still waits for ("" when nothing): the Pay what you can
+    // box first, then the donation box.
     donationWaiting() {
-        return this.hasDonationTarget ? (this.donationTarget.dataset.waiting || "") : ""
+        const pwyc = this.hasPwycTarget ? (this.pwycTarget.dataset.waiting || "") : ""
+        return pwyc || (this.hasDonationTarget ? (this.donationTarget.dataset.waiting || "") : "")
     }
 
     renderDonation() {

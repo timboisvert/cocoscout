@@ -323,7 +323,7 @@ module Ticketing
     private
 
     def active_tiers
-      @tiers ? @tiers.reject(&:archived_at) : @listing.ticket_tiers.active.to_a
+      @tiers ? @tiers.select(&:live?) : @listing.ticket_tiers.active.to_a
     end
 
     # One of the batch's counts, read the way scope(tier) filters: the whole

@@ -1,0 +1,52 @@
+<%#
+  A long list to search and tick, inside a window (1.5.3; Tim, 2026-12-19:
+  "don't list them all because it could be a lot"). Only what's ticked is
+  listed until something is typed; typing lists what matches. What's ticked
+  also shows under the list as chips. Put it inside a form.
+
+  Locals:
+    label   the search box's label ("Find a talent pool")
+    name    the checkboxes' name ("pool_ids[]")
+    items   [{ value:, label:, meta: (optional), checked:, disabled: (optional) }]
+    note    a line at the end (optional)
+    add_name  the name for a new entry typed in ("new_does[]"); leave it out
+              when the list can't be added to here
+%>
+<% uid = "tick-#{SecureRandom.hex(4)}" %>
+<% chosen = items.select { |item| item[:checked] } %>
+<div data-controller="tick-search" data-tick-search-add-name-value="<%= local_assigns[:add_name] %>">
+  <label for="<%= uid %>" class="block text-sm font-semibold text-gray-900 mb-1.5"><%= label %></label>
+  <input type="search" id="<%= uid %>" autocomplete="off" data-tick-search-target="query" data-action="input->tick-search#filter"
+         class="block w-full min-h-[40px] px-3 py-2 bg-white border border-gray-300 rounded-lg text-[15px] text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500">
+
+  <div class="mt-4 max-h-72 overflow-y-auto rounded-lg border border-gray-200 divide-y divide-gray-100" data-tick-search-target="list" <%= "hidden" if chosen.empty? %>>
+    <% items.each do |item| %>
+      <label class="flex items-center gap-3 px-4 py-3 <%= item[:disabled] ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-gray-50' %>" data-tick-search-target="row" data-name="<%= item[:label].to_s.downcase %>" <%= "hidden" unless item[:checked] %>>
+        <%= check_box_tag name, item[:value], item[:checked], id: nil, disabled: item[:disabled],
+              class: "h-4 w-4 flex-none text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500", data: { action: "change->tick-search#draw" } %>
+        <span class="min-w-0 flex-1 truncate text-[15px] font-medium text-gray-900" data-tick-label><%= item[:label] %></span>
+        <% if item[:meta].present? %><span class="flex-none text-xs text-gray-600" data-tick-meta><%= item[:meta] %></span><% end %>
+      </label>
+    <% end %>
+    <p class="px-4 py-3 text-sm text-gray-600" data-tick-search-target="none" hidden>Nothing matches.</p>
+  </div>
+
+  <% if local_assigns[:add_name].present? %>
+    <div class="mt-3" data-tick-search-target="add" hidden>
+      <%= render "shared/button", text: "Add it to the organization’s list", variant: "secondary", size: "small", type: :button,
+            data: { action: "tick-search#add", tick_search_target: "addLabel" } %>
+    </div>
+  <% end %>
+
+  <p class="mt-5 text-sm font-semibold text-gray-700">Chosen</p>
+  <div class="mt-2 flex flex-wrap gap-2" data-tick-search-target="chips" aria-live="polite">
+    <% chosen.each do |item| %>
+      <span class="inline-flex items-center min-h-8 px-3 rounded-full border border-pink-500 bg-pink-50 text-[13px] font-medium text-pink-800"><%= item[:label] %></span>
+    <% end %>
+    <% if chosen.empty? %><span class="text-sm text-gray-600">None yet.</span><% end %>
+  </div>
+
+  <% if local_assigns[:note].present? %>
+    <p class="mt-5 text-sm text-gray-600"><%= note %></p>
+  <% end %>
+</div>

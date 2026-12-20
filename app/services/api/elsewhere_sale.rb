@@ -12,7 +12,9 @@ module Api
   # counts money_path cocoscout and cash); the organization records that
   # money where it landed.
   class ElsewhereSale
-    def self.record!(listing:, quantities:, buyer_name:, buyer_email:, api_key:, note: nil, email_tickets: true)
+    # amount_cents: what each Pay what you can ticket was sold for; required
+    # when the date is priced that way, and checked against its minimum.
+    def self.record!(listing:, quantities:, buyer_name:, buyer_email:, api_key:, note: nil, email_tickets: true, amount_cents: nil)
       raise TicketCheckout::Error, "This show was canceled." if listing.status == "canceled" || listing.show.canceled
 
       tiers = listing.ticket_tiers.active.index_by(&:id)
@@ -25,15 +27,23 @@ module Api
       end.to_h
       raise TicketCheckout::Error, "Choose at least one ticket." if requests.empty?
 
+      if requests.keys.any?(&:pay_what_you_can?)
+        raise TicketCheckout::Error, "A Pay what you can ticket needs price_cents: what the buyer paid for each ticket." if amount_cents.nil?
+
+        error = PricingOptions.for(listing).amount_error(amount_cents, any_amount: true)
+        raise TicketCheckout::Error, error if error
+      end
+
       order = nil
       Ticketing::Inventory.reserve!(listing, TicketCheckout.seat_requests(requests)) do
         order = TicketOrder.create!(organization: listing.organization, ticket_listing: listing, status: "paid", paid_at: Time.current,
                                     channel: "elsewhere", money_path: "external", fee_mode: listing.effective_fee_mode,
                                     buyer_name: buyer_name.to_s.squish.presence, buyer_email: buyer_email.to_s.strip.downcase.presence,
-                                    note: note.to_s.squish.truncate(500).presence, api_key: api_key)
+                                    note: note.to_s.squish.truncate(500).presence, api_key: api_key,
+                                    pwyc_amount_cents: (amount_cents if requests.keys.any?(&:pay_what_you_can?)))
         requests.each do |tier, count|
           count.times do
-            tier.seat_prices.each do |cents|
+            (tier.pay_what_you_can? ? [ amount_cents ] : tier.seat_prices).each do |cents|
               order.tickets.create!(ticket_tier: tier.base_tier, bundle_tier: (tier if tier.bundle?), ticket_listing: listing,
                                     status: "valid", price_cents: cents, discount_cents: 0)
             end

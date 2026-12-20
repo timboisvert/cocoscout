@@ -44,6 +44,14 @@ class Ticket < ApplicationRecord
   # Double Feature pass)" when it came with a pass.
   # Its type, plus the bundle it came in, so the door knows to hand over
   # what a "Swag Bag Ticket" includes.
+  # The type, and for Pay what you can what this buyer chose to pay:
+  # "Pay what you can, $20.00" (the order page and the PDF ticket).
+  def type_and_amount
+    return type_label unless ticket_tier.pay_what_you_can?
+
+    "#{type_label}, #{ActiveSupport::NumberHelper.number_to_currency((price_cents - discount_cents.to_i) / 100.0)}"
+  end
+
   def type_label
     if ticket_pass then "#{ticket_tier.name} (#{ticket_pass.name} pass)"
     elsif bundle_tier then "#{ticket_tier.name} (#{bundle_tier.name})"

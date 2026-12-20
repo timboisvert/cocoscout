@@ -1,0 +1,61 @@
+<%# Add sessions (1.5.3): a date, a location, a start and an end, split into
+    sessions of so many hours, or one session. Locals: audition. %>
+<%
+  input = "block w-full rounded-lg border border-gray-300 px-3 py-2.5 text-[15px] text-gray-900 focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500"
+  label = "mb-1.5 block text-sm font-medium text-gray-700"
+  radio = "mt-1 h-4.5 w-4.5 border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500"
+  locations = Current.organization.locations.where(archived_at: nil).order(:name)
+  last = audition.audition_sessions.order(:start_at).last
+%>
+<%= render layout: "shared/sheet", locals: { id: "add-sessions", title: "Add sessions", footer: safe_join([
+      render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }),
+      render("shared/button", text: "Add sessions", variant: "primary", size: "medium", type: :submit, form_id: "add-sessions-form", data: { add_sessions_target: "submit" }) ]) } do %>
+  <div data-controller="location-modal">
+  <%= form_with url: manage_audition_sessions_path(audition), method: :post, id: "add-sessions-form", class: "space-y-4", data: { controller: "add-sessions" } do %>
+    <div class="grid gap-4 sm:grid-cols-2">
+    <div>
+      <label class="<%= label %>" for="add-sessions-date">Date</label>
+      <%= date_field_tag :date, (last&.start_at&.to_date || Date.current + 7).iso8601, id: "add-sessions-date", class: input, required: true %>
+    </div>
+    <div>
+      <label class="<%= label %>" for="add-sessions-location">Location</label>
+      <%= select_tag :location_id, options_from_collection_for_select(locations, :id, :name, last&.location_id), id: "add-sessions-location", class: input, required: true,
+            prompt: (locations.empty? ? "Add a location first" : nil), data: { location_modal_target: "locationSelect", action: "change->location-modal#handleLocationChange" } %>
+      <a href="#" data-action="click->location-modal#openModal" class="mt-1.5 inline-block text-sm text-gray-700 underline hover:text-gray-900">Add a location</a>
+    </div>
+    </div>
+    <div class="grid grid-cols-2 gap-4">
+      <div>
+        <label class="<%= label %>" for="add-sessions-starts">Starts</label>
+        <%= time_field_tag :starts, "10:00", id: "add-sessions-starts", class: input, required: true, data: { action: "add-sessions#update", add_sessions_target: "starts" } %>
+      </div>
+      <div>
+        <label class="<%= label %>" for="add-sessions-ends">Ends</label>
+        <%= time_field_tag :ends, "14:00", id: "add-sessions-ends", class: input, required: true, data: { action: "add-sessions#update", add_sessions_target: "ends" } %>
+      </div>
+    </div>
+    <fieldset>
+      <legend class="<%= label %>">Split into</legend>
+      <div class="divide-y divide-gray-200 rounded-xl border border-gray-200">
+        <label class="flex cursor-pointer items-start gap-3 px-4 py-3">
+          <%= radio_button_tag :split, "hours", true, class: radio, data: { action: "add-sessions#update", add_sessions_target: "byHours" } %>
+          <span class="flex flex-wrap items-center gap-2 text-[15px] text-gray-900">Sessions of
+            <%= number_field_tag :hours, 2, min: 0.25, step: 0.25, class: "w-20 rounded-lg border border-gray-300 px-2 py-1.5 text-[15px]", aria: { label: "Hours in each session" }, data: { action: "add-sessions#update", add_sessions_target: "hours" } %> hours
+          </span>
+        </label>
+        <label class="flex cursor-pointer items-start gap-3 px-4 py-3">
+          <%= radio_button_tag :split, "one", false, class: radio, data: { action: "add-sessions#update" } %>
+          <span><span class="block text-[15px] text-gray-900">One session</span><span class="block text-sm text-gray-600">Everyone at once.</span></span>
+        </label>
+      </div>
+    </fieldset>
+    <div>
+      <label class="<%= label %>" for="add-sessions-spots">People in each</label>
+      <%= number_field_tag :spots, 8, min: 1, id: "add-sessions-spots", class: "w-28 rounded-lg border border-gray-300 px-3 py-2.5 text-[15px]" %>
+      <p class="mt-1.5 text-sm text-gray-600">Leave it empty for no limit.</p>
+    </div>
+    <p class="text-[15px] text-gray-700" data-add-sessions-target="preview"></p>
+  <% end %>
+  <%= render "manage/locations/add_location_modal" %>
+  </div>
+<% end %>

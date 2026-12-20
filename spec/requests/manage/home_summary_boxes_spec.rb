@@ -34,7 +34,7 @@ RSpec.describe "Manage home actions: auditions and sign-ups", type: :request do
 
     it "counts the sign-ups to review, linking to Sign-ups" do
       pill = bar.at_css("[data-status='signups']")
-      expect(pill.text).to include("1 audition sign-up to review")
+      expect(pill.text).to include("1 audition request to review")
       expect(pill["href"]).to eq(manage_signups_path)
     end
   end

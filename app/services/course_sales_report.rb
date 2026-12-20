@@ -60,6 +60,18 @@ class CourseSalesReport
 
   # A row per named price of one course ("Early bird"), with the regular
   # price and people added by hand as their own rows.
+  # What Pay what you can students of a course chose: the least, the most,
+  # and the middle amount, or nil when nobody has paid that way.
+  def pwyc_spread(production)
+    run_ids = production.course_offerings.pluck(:id).to_set
+    paid = registrations.select { |r| run_ids.include?(r.course_offering_id) && r.confirmed? && r.pay_what_you_can? && r.channel != "manual" }
+                        .map { |r| r.amount_cents.to_i }.sort
+    return nil if paid.empty?
+
+    middle = paid.size / 2
+    { least_cents: paid.first, most_cents: paid.last, median_cents: paid.size.odd? ? paid[middle] : ((paid[middle - 1] + paid[middle]) / 2.0).round }
+  end
+
   def by_price(production)
     run_ids = production.course_offerings.pluck(:id).to_set
     registrations.select { |registration| run_ids.include?(registration.course_offering_id) }
@@ -95,6 +107,7 @@ class CourseSalesReport
 
   def price_label(registration)
     return "Added by hand" if registration.channel == "manual"
+    return TicketTier::PWYC_NAME if registration.pay_what_you_can?
 
     registration.price_name.presence || "Regular price"
   end

@@ -31,8 +31,9 @@ class CourseTax
 
   # price_cents: the offering's current price, which includes the tax when
   # the theater said the tax is inside its prices.
-  def self.quote(offering, price_cents = offering.current_price_cents)
-    from(TaxCalculator.for_course(offering, price_cents), price_cents)
+  # mode: "included" for a Pay what you can amount, which holds its tax.
+  def self.quote(offering, price_cents = offering.current_price_cents, mode: nil)
+    from(TaxCalculator.for_course(offering, price_cents, mode: mode), price_cents)
   end
 
   # A price under the organization's own tax on courses, before there is a
@@ -57,7 +58,7 @@ class CourseTax
     return if registration.tax_cents.to_i.zero? || registration.tax_lines.exists?
 
     offering = registration.course_offering
-    result = TaxCalculator.for_course(offering, registration.amount_cents)
+    result = TaxCalculator.for_course(offering, registration.amount_cents, mode: (registration.pwyc_chosen.nil? ? nil : CoursePricing.pwyc_tax_mode(offering)))
     line = result.lines.reject(&:exempt).first
     TaxLine.create!(organization_id: offering.production.organization_id, taxable: registration,
                     tax_rate: line&.tax_rate, name: line&.name || "Sales tax", rate_bps: line&.rate_bps || 0,

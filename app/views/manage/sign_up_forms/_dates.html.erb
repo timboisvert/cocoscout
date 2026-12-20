@@ -1,0 +1,43 @@
+<%# A sign-up's dates, down the left of its page on a computer and in a sheet
+    on a phone. Four show at a time, from the next one coming (or the chosen
+    one); Earlier and Later show four more each, in the page. The date open
+    now is in black, the chosen one in pink, and every other date in gray:
+    past, or not open yet (Tim, 2026-12-19). A Today line sits between the
+    past and the coming ones when both show. Locals: page (a SignUpPage). %>
+<% form = page.form %>
+<% window = page.window %>
+<% if page.dates.empty? %>
+  <p class="px-3 py-2 text-sm text-gray-600">No dates coming up.</p>
+<% else %>
+  <div data-controller="date-window" data-date-window-start-value="<%= window.first %>" data-date-window-end-value="<%= window.max %>" data-date-window-step-value="<%= SignUpPage::STEP %>">
+    <button type="button" class="flex w-full items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] text-gray-500 hover:bg-gray-100 hover:text-gray-800 cursor-pointer" data-date-window-target="earlier" data-action="date-window#earlier"<%= " hidden".html_safe if window.first.zero? %>>
+      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"/></svg>
+      Earlier
+    </button>
+    <div class="space-y-0.5">
+      <% page.dates.each_with_index do |one, i| %>
+        <% if one == page.first_coming && i.positive? %>
+          <div class="flex items-center gap-2 px-3 py-1 text-[11px] text-gray-400"
+               data-date-window-target="today" data-index="<%= i %>"<%= " hidden".html_safe unless window.cover?(i) && window.cover?(i - 1) %>><span class="flex-1 border-t border-gray-200"></span>Today<span class="flex-1 border-t border-gray-200"></span></div>
+        <% end %>
+        <%
+          current = one.id == page.instance&.id
+          open_now = one.open?
+          name_tone = current ? "font-semibold text-pink-800" : (open_now ? "font-medium text-gray-900" : "font-medium text-gray-400")
+          note_tone = current ? "text-pink-800" : (open_now ? "text-gray-600" : "text-gray-400")
+        %>
+        <div data-date-window-target="row" data-index="<%= i %>" data-date-tone="<%= current ? 'chosen' : (open_now ? 'open' : 'gray') %>"<%= " hidden".html_safe unless window.cover?(i) %>>
+          <%= link_to manage_signups_form_path(form.production, form, instance_id: one.id),
+                class: "block rounded-lg px-3 py-2 #{current ? 'bg-pink-50' : 'hover:bg-gray-100'}", aria: { current: current ? "page" : nil }, data: { turbo_action: "replace" } do %>
+            <span class="block text-[15px] <%= name_tone %>"><%= one.show.date_and_time.strftime("%A, %B %-d") %></span>
+            <span class="block text-[13px] <%= note_tone %>"><%= page.date_note(one) %><%= " · open now" if open_now %></span>
+          <% end %>
+        </div>
+      <% end %>
+    </div>
+    <button type="button" class="flex w-full items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] text-gray-500 hover:bg-gray-100 hover:text-gray-800 cursor-pointer" data-date-window-target="later" data-action="date-window#later"<%= " hidden".html_safe if window.max >= page.dates.size - 1 %>>
+      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+      Later
+    </button>
+  </div>
+<% end %>

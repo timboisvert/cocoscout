@@ -9,8 +9,10 @@ class AccessNeed < ApplicationRecord
   MAX_NOTE = 500
 
   belongs_to :person
-  belongs_to :production
+  # None for an audition that is the whole organization's.
+  belongs_to :production, optional: true
   belongs_to :audition_cycle, optional: true
+  validates :production, presence: true, unless: :audition_cycle_id?
 
   normalizes :note, with: ->(note) { note.to_s.strip.first(MAX_NOTE) }
   validates :note, presence: true

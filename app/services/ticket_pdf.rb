@@ -98,7 +98,7 @@ class TicketPdf
     seat_block(pdf, ticket)
     pdf.move_down 12
     holder = ticket.holder_name.presence || order.buyer_name
-    line = [ holder, ticket.type_label, "Order #{order.code}", count_words ].compact_blank.join(" · ")
+    line = [ holder, ticket.type_and_amount, "Order #{order.code}", count_words ].compact_blank.join(" · ")
     pdf.text winansi(line), size: 10, color: BODY
   end
 

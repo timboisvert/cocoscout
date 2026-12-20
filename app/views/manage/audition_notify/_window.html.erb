@@ -1,0 +1,38 @@
+<%# The audition's Notify window (1.5.3, Tim 2026-12-19): everyone with
+    news, a ticked line each, in groups; each group's words can be changed
+    for this sending. One message per person, however many groups they are
+    in. Nobody unticked hears anything. Locals: audition, notify. %>
+<% groups = notify.by_group %>
+<%= render layout: "shared/sheet", locals: { id: "audition-notify", title: "Notify #{pluralize(notify.people_count, 'person')}", size: "lg", footer: safe_join([
+      render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }),
+      render("shared/button", text: "Notify them", variant: "primary", size: "medium", type: :submit, form_id: "audition-notify-form") ]) } do %>
+  <%= form_with url: manage_audition_notify_path(audition), method: :post, id: "audition-notify-form" do %>
+    <p class="mb-5 text-[15px] text-gray-700">Each person gets one message with all of their news. Untick anyone who should not hear yet.</p>
+    <% AuditionNotify::GROUPS.each_with_index do |(group, heading), index| %>
+      <% lines = groups[group] %>
+      <% next if lines.blank? %>
+      <div class="<%= 'mt-6 border-t border-gray-200 pt-5' if index.positive? && groups.keys.index(group).to_i.positive? %>" data-notify-group="<%= group %>">
+        <h4 class="mb-2 text-base font-semibold text-gray-900"><%= heading %></h4>
+        <div class="divide-y divide-gray-200 rounded-xl border border-gray-200">
+          <% lines.each do |line| %>
+            <label class="flex cursor-pointer items-center gap-3 px-3.5 py-2.5">
+              <%= check_box_tag "keys[]", line.key, true, id: nil, class: "h-4.5 w-4.5 flex-none rounded border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500" %>
+              <%= face_for(line.person) %>
+              <span class="min-w-0">
+                <span class="block truncate text-[15px] font-medium text-gray-900"><%= line.person.name %></span>
+                <% if line.words.present? %><span class="block text-sm text-gray-600"><%= line.words %></span><% end %>
+                <% if line.person.user.nil? || line.person.email.blank? %><span class="block text-sm text-amber-800">Has no CocoScout account to send to, so is skipped.</span><% end %>
+              </span>
+            </label>
+          <% end %>
+        </div>
+        <details class="mt-2">
+          <summary class="cursor-pointer text-sm font-medium text-gray-700 underline">Change text</summary>
+          <%= text_area_tag "texts[#{group}]", AuditionNotify.text_for(group), rows: 4, id: "notify-text-#{group}",
+                class: "mt-2 block w-full rounded-lg border border-gray-300 px-3 py-2.5 text-[15px] focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500" %>
+          <p class="mt-1.5 text-sm text-gray-600">Only for this sending. Words in double braces, such as {{talent_pools}} or {{cast_dates}}, become each person’s own.</p>
+        </details>
+      </div>
+    <% end %>
+  <% end %>
+<% end %>

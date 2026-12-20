@@ -147,11 +147,11 @@ module ApiReference
                         body: [ f("name", "string", "Its name.", required: true), f("tagline", "string", "The one line under its name."), f("description", "string", "What it is.") ]),
                      ep("PATCH", "/productions/{id}", "Change a production", "Its name, tagline, or description.",
                         body: [ f("name", "string", "Its name."), f("tagline", "string", "The one line under its name."), f("description", "string", "What it is.") ]),
-                     ep("GET", "/productions/{id}/ticketing", "Get a production's ticketing", "Whether it sells on CocoScout, its ticket types, and who pays the fees.",
+                     ep("GET", "/productions/{id}/ticketing", "Get a production's ticketing", "Whether it sells on CocoScout, its ticket types (each with pricing, and for Pay what you can minimum_cents and pay_what_you_can), and who pays the fees.",
                         response: PRODUCTION_TICKETING_EXAMPLE),
                      ep("PUT", "/productions/{id}/ticketing", "Set up a production's ticketing",
                         "Starts the production selling on CocoScout: every upcoming date of it is listed with these ticket types, and the box office opens if it wasn't yet. Sent again, it changes what's there. Ticket types are matched by name: a new name is added, and a known one is changed.",
-                        body: [ f("ticket_types", "array", "Each with name, price_cents, and quantity (left out, no limit). Required the first time."),
+                        body: [ f("ticket_types", "array", "Each with name, price_cents, and quantity (left out, no limit). Required the first time. For Pay what you can, send one, with pricing: \"pay_what_you_can\" and minimum_cents (0 for no minimum) in place of price_cents; the box office must allow it in Ticketing settings."),
                                 f("fees", "string", "buyer or organization. Null uses the box office's."),
                                 f("opens_days_before", "integer", "Sales open this many days before each date. 0 or null opens them as soon as a date is added."),
                                 f("closes_minutes_before", "integer", "Online sales close this many minutes before showtime."),
@@ -166,7 +166,7 @@ module ApiReference
                   f("venue", "object or null", "Location, room, and address. Null for an online show."),
                   f("status", "string", "on_sale, sold_out, scheduled, draft, paused, door_only, not_ticketed, past, or canceled."),
                   f("seats_left, capacity", "integer or null", "Across every ticket type. Null when there's no limit."),
-                  f("ticket_types", "array", "Each with id, name, price_cents, all_in_cents, and seats_left. Hidden types appear only with a read-and-write key."),
+                  f("ticket_types", "array", "Each with id, name, pricing, price_cents, all_in_cents, and seats_left. Hidden types appear only with a read-and-write key. all_in_cents is null for a Pay what you can type on a page that adds taxes and fees to the amount chosen. pricing is fixed or pay_what_you_can: a Pay what you can ticket's price_cents and all_in_cents are its minimum (0 with none), and pay_what_you_can gives minimum_cents, amounts_cents (the amounts buyers choose from), and another_amount (whether they may enter their own)."),
                   f("fees", "string or null", "Who pays the fees on this date: buyer or organization. Its own, or its production's, or the box office's."),
                   f("sales_open_at, sales_close_at", "string or null", "When online sales open and close, when the date has a set time for either."),
                   f("url", "string or null", "The show's page on your box office."),
@@ -184,7 +184,7 @@ module ApiReference
                        f("updated_since", "time", "Only shows changed since then, for keeping a copy in sync."), EMBED_VIEW ] + PAGING,
              response: { data: [ SHOW_EXAMPLE ], has_more: false, next: nil }),
           ep("GET", "/shows/{id}", "Get a show", "One date.", params: [ EMBED_VIEW ], response: SHOW_EXAMPLE),
-          ep("GET", "/shows/{id}/sales", "A show's sales", "Sold, comps, sold elsewhere, checked in, and money, by ticket type.",
+          ep("GET", "/shows/{id}/sales", "A show's sales", "Sold, comps, sold elsewhere, checked in, and money, by ticket type. Each type carries its pricing, and a Pay what you can type its average_paid_cents.",
              response: { show_id: 4812, ticketed: true, capacity: 68, sold: 42, paid: 36, comps: 6, sold_elsewhere: 4, checked_in: 0, gross_cents: 98700, net_cents: 93120,
                          tax_cents: 0, refunded_cents: 0, by_channel: { online: 31, embed: 5, comp: 6 },
                          ticket_types: [ { id: 912, name: "General", sold: 38, comps: 6, sold_elsewhere: 4, seats_left: 10, gross_cents: 76000 } ] }),
@@ -235,16 +235,19 @@ module ApiReference
       Resource.new(
         key: "ticket-types", name: "Ticket types",
         intro: "Ticket types live on a production's ticketing, so every date that follows it gets them, or on one date with its own prices. Never one ticket at a time.",
-        fields: [ f("name", "string", "General, Front row."), f("price_cents", "integer", "Before fees and tax."), f("quantity", "integer or null", "Seats, or null for no limit."),
+        fields: [ f("name", "string", "General, Front row."), f("pricing", "string", "fixed, or pay_what_you_can: one ticket, and each buyer chooses what they pay."),
+                  f("price_cents", "integer", "Before fees and tax. For Pay what you can, the minimum (0 with none), also given as minimum_cents."), f("quantity", "integer or null", "Seats, or null for no limit."),
                   f("hidden", "boolean", "Shown only with its unlock code."), f("sold_where", "string", "everywhere, online, or door.") ],
-        example: { id: 912, name: "General", price_cents: 2000, quantity: 60, hidden: false, sold_where: "everywhere", archived: false, production_id: 77, show_id: nil },
+        example: { id: 912, name: "General", pricing: "fixed", price_cents: 2000, quantity: 60, hidden: false, sold_where: "everywhere", archived: false, production_id: 77, show_id: nil },
         endpoints: [
-          ep("POST", "/ticket_types", "Add a ticket type", "To a production (production_id) or to a date with its own prices (show_id).",
+          ep("POST", "/ticket_types", "Add a ticket type", "To a production (production_id) or to a date with its own prices (show_id). A date is priced one way: with pricing: \"pay_what_you_can\", the production or date is priced Pay what you can, its one ticket is returned, and its fixed-price types are put away (they come back when you add a fixed-price type or delete the Pay what you can ticket). Dates that have sold keep their way. The amounts buyers choose from are set in Ticketing settings.",
              body: [ f("production_id or show_id", "integer", "Where it goes.", required: true), f("name", "string", "Its name.", required: true),
-                     f("price_cents", "integer", "Its price.", required: true), f("quantity", "integer", "Seats."), f("description", "string", "What it includes."),
+                     f("price_cents", "integer", "Its price.", required: true), f("pricing", "string", "fixed (the default) or pay_what_you_can."),
+                     f("minimum_cents", "integer", "Pay what you can only: 0 for no minimum, or 100 ($1.00) or more. Takes the place of price_cents."),
+                     f("quantity", "integer", "Seats."), f("description", "string", "What it includes."),
                      f("hidden", "boolean", "Shown only with unlock_code."), f("unlock_code", "string", "The code that shows it."),
                      f("min_per_order, max_per_order", "integer", "Limits per order."), f("sells_at", "string", "everywhere, online, or door.") ]),
-          ep("PATCH", "/ticket_types/{id}", "Change a ticket type", "Any of the fields above. A new price applies to sales from now on."),
+          ep("PATCH", "/ticket_types/{id}", "Change a ticket type", "Any of the fields above but pricing, which a type keeps. A new price applies to sales from now on."),
           ep("DELETE", "/ticket_types/{id}", "Remove a ticket type", "Gone, or archived when tickets were sold on it (they keep their type).")
         ]
       ),
@@ -257,8 +260,9 @@ module ApiReference
         example: ORDER_EXAMPLE.merge(status: "holding", expires_at: "2026-12-01T14:10:02-06:00", checkout_token: "k3F9…", checkout_url: "https://cocoscout.com/tickets/checkout/k3F9…", paid_at: nil),
         endpoints: [
           ep("POST", "/checkouts", "Start a checkout", "Holds the seats and prices everything: discount, tax, and fees.",
-             body: [ f("show_id", "integer", "Which date.", required: true), f("tickets", "array", "Each with ticket_type_id and quantity.", required: true),
-                     f("discount_code", "string", "A code to apply."), f("buyer", "object", "name and email, to fill in the checkout page.") ],
+             body: [ f("show_id", "integer", "Which date.", required: true),
+                     f("tickets", "array", "Each with ticket_type_id and quantity. A Pay what you can ticket may carry amount_cents, what the buyer pays for each ticket, at or above the minimum. Without it the buyer chooses on the checkout page, the response says amount_to_choose: true, and total_cents counts the minimum until then.", required: true),
+                     f("discount_code", "string", "A code to apply. Never applies to Pay what you can."), f("buyer", "object", "name and email, to fill in the checkout page.") ],
              response: ORDER_EXAMPLE.merge(status: "holding", expires_at: "2026-12-01T14:10:02-06:00", checkout_token: "k3F9…", checkout_url: "https://cocoscout.com/tickets/checkout/k3F9…", paid_at: nil)),
           ep("GET", "/checkouts/{id}", "Get a checkout", "Whether it's still holding, paid, or expired. Or listen for order.paid and checkout.expired.")
         ]
@@ -279,7 +283,7 @@ module ApiReference
           ep("GET", "/orders/{id}", "Get an order", "By id, or by its code (K7Q2).", response: ORDER_EXAMPLE),
           ep("POST", "/orders", "Record a sale paid elsewhere", "Tickets another register or box office already took the money for. Real tickets with QR codes that take seats and get emailed; no money moves through CocoScout, so there's no CocoScout fee and no card fees.",
              body: [ f("paid", "string", "Must be \"elsewhere\".", required: true), f("show_id", "integer", "Which date.", required: true),
-                     f("tickets", "array", "Each with ticket_type_id and quantity.", required: true), f("buyer", "object", "name and email."),
+                     f("tickets", "array", "Each with ticket_type_id and quantity. A Pay what you can ticket must carry price_cents, what the buyer paid for each ticket.", required: true), f("buyer", "object", "name and email."),
                      f("email_tickets", "boolean", "Email the tickets to the buyer (default true)."), f("note", "string", "For your records.") ]),
           ep("GET", "/orders/{id}/refund_quote", "Quote a refund", "What a refund would give back, and whether it's within your refund policy.",
              params: [ f("ticket_codes", "array", "Only these tickets."), f("keep_fees", "boolean", "Give back price and tax only.") ]),
@@ -294,7 +298,7 @@ module ApiReference
       Resource.new(
         key: "tickets", name: "Tickets", intro: "One admission each, by the code in its QR. Listed for one show, it's the guest list.",
         fields: [ f("code", "string", "What the door scans."), f("status", "string", "valid, checked_in, refunded, void, or exchanged."),
-                  f("ticket_type", "object", "Its type's id and name."), f("holder_name", "string", "Whose it is."), f("checked_in_at", "string or null", "When it was used.") ],
+                  f("ticket_type", "object", "Its type's id and name."), f("pricing", "string", "fixed or pay_what_you_can; price_cents is then what this buyer chose to pay."), f("holder_name", "string", "Whose it is."), f("checked_in_at", "string or null", "When it was used.") ],
         example: ORDER_EXAMPLE[:tickets].first.merge(order_code: "K7Q2"),
         endpoints: [
           ep("GET", "/tickets", "List tickets", "Tickets held (valid or checked in) unless status says otherwise.",
@@ -347,9 +351,10 @@ module ApiReference
       Resource.new(
         key: "courses", name: "Courses", intro: "A run of classes sold as one registration. Students keep a CocoScout account, so they register on CocoScout's page.",
         fields: [ f("status", "string", "open, closed, completed, or cancelled (draft with include_drafts)."), f("price_cents", "integer", "The regular price, before tax and fees."),
-                  f("current_price_cents", "integer", "The price today, before tax and fees: the regular price, or a period's."),
+                  f("current_price_cents", "integer", "The price today, before tax and fees: the regular price, or a period's. For Pay what you can, the minimum."),
+                  f("pricing", "string", "fixed, or pay_what_you_can: each student chooses what they pay, and pay_what_you_can gives minimum_cents, amounts_cents, and another_amount."),
                   f("current_price", "object", "Today's price with its name (null for the regular price) and the last day it holds (null for the regular price)."),
-                  f("prices", "array", "Prices by period, each with a name, price_cents, and the days it holds for this run. Every other day costs price_cents."),
+                  f("prices", "array", "Prices by period, each with a name, price_cents, and the days it holds for this run. Every other day costs price_cents. Empty for a Pay what you can course."),
                   f("fees", "string", "buyer when students pay our fee and card processing on top, organization when they come out of the price."),
                   f("student_pays_cents", "integer", "What a student pays today in all: the price, tax_cents, and fees_cents."),
                   f("spots_left", "integer or null", "Null for no limit. A seat held for someone offered it from the waitlist counts as taken."),
@@ -364,7 +369,7 @@ module ApiReference
         endpoints: [
           ep("GET", "/courses", "List courses", "Courses that aren't drafts or archived.", params: [ f("status", "string", "open…"), f("include_drafts", "boolean", "Drafts too.") ] + PAGING),
           ep("GET", "/courses/{id}", "Get a course", "One course."),
-          ep("GET", "/courses/{id}/registrations", "List students", "Registrations: confirmed, cancelled, and refunded.", params: [ f("status", "string", "One status.") ] + PAGING),
+          ep("GET", "/courses/{id}/registrations", "List students", "Registrations: confirmed, cancelled, and refunded. Each carries pricing (fixed or pay_what_you_can) and price_name, which is Pay what you can when the student chose what to pay.", params: [ f("status", "string", "One status.") ] + PAGING),
           ep("POST", "/courses/{id}/checkouts", "Get a registration link", "Where a student registers and pays, and whether registration is open.")
         ]
       ),

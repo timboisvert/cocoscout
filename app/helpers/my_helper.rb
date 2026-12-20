@@ -1,117 +1,17 @@
 # frozen_string_literal: true
 
 module MyHelper
-  # Status badge/label constants
-  AUDITION_OFFERED_BADGE = '<span class="inline-flex items-center bg-pink-500 text-white px-2.5 py-1 text-sm font-medium rounded">Audition Offered</span>'
-  NO_AUDITION_OFFERED_BADGE = '<span class="inline-flex items-center bg-red-500 text-white px-2.5 py-1 text-sm font-medium rounded">No Audition Offered</span>'
-  IN_REVIEW_BADGE = '<span class="inline-flex items-center bg-amber-500 text-white px-2.5 py-1 text-sm font-medium rounded">In Review</span>'
-  SIGNUP_RECEIVED_BADGE = '<span class="inline-flex items-center bg-gray-500 text-white px-2.5 py-1 text-sm font-medium rounded">Sign-up Received</span>'
-  VIDEO_RECEIVED_BADGE = '<span class="inline-flex items-center bg-gray-500 text-white px-2.5 py-1 text-sm font-medium rounded">Video Audition Received</span>'
-  CAST_SPOT_OFFERED_BADGE = '<span class="inline-flex items-center bg-pink-500 text-white px-2.5 py-1 text-sm font-medium rounded">Cast Spot Offered</span>'
-  NO_CAST_SPOT_OFFERED_BADGE = '<span class="inline-flex items-center bg-red-500 text-white px-2.5 py-1 text-sm font-medium rounded">No Cast Spot Offered</span>'
+  # What an audition decided about them, in one line for My Auditions. Only
+  # for a decision Notify has told them of (AuditionDecision#notified_at);
+  # talent pools aren't named, since their names are the team's own.
+  def audition_decision_words(decision)
+    return "Not this time. Thank you for auditioning." if decision.not_this_time?
 
-  # Status text constants (used in explanatory messages)
-  AUDITION_OFFERED_TEXT = "Congratulations! You have been offered an audition for this production"
-  NO_AUDITION_OFFERED_TEXT = "Unfortunately, you have not been offered an audition for this production"
-  AUDITION_IN_REVIEW_TEXT = "Your sign-up is being reviewed by the production team."
-  SIGNUP_RECEIVED_TEXT = "Your sign-up has been received and will be reviewed soon."
-  VIDEO_RECEIVED_TEXT = "Your video audition has been received and will be reviewed soon."
-  CAST_SPOT_OFFERED_TEXT = "Congratulations! You have been offered a cast spot for this production"
-  NO_CAST_SPOT_OFFERED_TEXT = "Unfortunately, you have not been offered a cast spot for this production"
-  CAST_IN_REVIEW_TEXT = "Your video audition is being reviewed by the production team."
+    casts = decision.audition_decision_casts.sort_by { |c| c.show.date_and_time }
+    return "You were chosen." if casts.empty?
 
-  def in_person_signup_status_name(audition_request)
-    cycle = audition_request.audition_cycle
-    requestable = audition_request.requestable
-
-    # If casting has been finalized, check for explicit casting decision
-    if cycle.casting_finalized_at.present? && audition_request.created_at <= cycle.casting_finalized_at
-      # Check if they were cast or rejected via CastAssignmentStage
-      cast_stage = CastAssignmentStage.find_by(
-        audition_cycle_id: cycle.id,
-        assignable_type: requestable.class.name,
-        assignable_id: requestable.id
-      )
-
-      if cast_stage&.decision_type == "cast"
-        return CAST_SPOT_OFFERED_BADGE.html_safe
-      elsif cast_stage&.decision_type == "rejected"
-        return NO_CAST_SPOT_OFFERED_BADGE.html_safe
-      end
-
-      # No cast stage record - fall through to check audition invitation status
-    end
-
-    # If cycle is archived (not active)
-    unless cycle.active
-      # If invitations were finalized before archiving, show the actual status
-      unless cycle.finalize_audition_invitations == true
-        return NO_AUDITION_OFFERED_BADGE.html_safe
-      end
-      # Check if they were actually scheduled for an audition (have an Audition record)
-      if audition_request.auditions.exists?
-        return AUDITION_OFFERED_BADGE.html_safe
-      end
-
-      return NO_AUDITION_OFFERED_BADGE.html_safe
-    end
-
-    # If audition invitations haven't been finalized, OR request was submitted after finalization, show review status
-    if cycle.finalize_audition_invitations != true || audition_request.created_at > cycle.updated_at
-      # Check if anyone has voted on this request - if so, show "In Review"
-      if audition_request.audition_request_votes.exists?
-        return IN_REVIEW_BADGE.html_safe
-      else
-        return SIGNUP_RECEIVED_BADGE.html_safe
-      end
-    end
-
-    # Check if they were actually scheduled for an audition (have an Audition record)
-    if audition_request.auditions.exists?
-      AUDITION_OFFERED_BADGE.html_safe
-    else
-      NO_AUDITION_OFFERED_BADGE.html_safe
-    end
-  end
-
-  def video_audition_status_name(audition_request)
-    cycle = audition_request.audition_cycle
-    requestable = audition_request.requestable
-
-    # Check if they were cast or rejected via CastAssignmentStage
-    cast_stage = CastAssignmentStage.find_by(
-      audition_cycle_id: cycle.id,
-      assignable_type: requestable.class.name,
-      assignable_id: requestable.id
-    )
-
-    if cast_stage&.decision_type == "cast"
-      return CAST_SPOT_OFFERED_BADGE.html_safe
-    elsif cast_stage&.decision_type == "rejected"
-      return NO_CAST_SPOT_OFFERED_BADGE.html_safe
-    end
-
-    # If cycle is archived (not active)
-    unless cycle.active
-      # If casting was finalized before archiving, show the actual status
-      unless cycle.casting_finalized_at.present?
-        return NO_CAST_SPOT_OFFERED_BADGE.html_safe
-      end
-
-      return NO_CAST_SPOT_OFFERED_BADGE.html_safe
-    end
-
-    # If casting hasn't been finalized, OR if request was submitted after finalization, show review status
-    if cycle.casting_finalized_at.blank? || audition_request.created_at > cycle.casting_finalized_at
-      # Check if anyone has voted on this request - if so, show "In Review"
-      if audition_request.audition_request_votes.exists?
-        return IN_REVIEW_BADGE.html_safe
-      else
-        return VIDEO_RECEIVED_BADGE.html_safe
-      end
-    end
-
-    NO_CAST_SPOT_OFFERED_BADGE.html_safe
+    dates = casts.map { |c| "#{c.show.date_and_time.strftime('%A, %B %-d')} as #{c.role.name}" }
+    "You were cast: #{dates.to_sentence}."
   end
 
   # Payee-facing "Paid May 15, 2026 with Zelle" phrasing. Only the hand-payment

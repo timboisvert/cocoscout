@@ -26,6 +26,8 @@
   #            button in a modal that sits outside that form
   #   name, value: (type: :submit) sent with the form when this button
   #            submits it, for a form with several ways to submit
+  #   pressed: true or false writes aria-pressed, for a button that stays
+  #            chosen (one of a few choices, the chosen one pink)
   #   never_greyed: true leaves out the disabled look, for a button that
   #            must never look greyed out (Tap to Pay, Apple 5.3)
   #   icon_only: true shows the icon alone in a square button, for a
@@ -69,6 +71,7 @@
     text = ""
   end
   title_attr = title.present? ? "title=\"#{ERB::Util.html_escape(title)}\" aria-label=\"#{ERB::Util.html_escape(title)}\"".html_safe : nil
+  pressed_attr = local_assigns[:pressed].nil? ? nil : "aria-pressed=\"#{local_assigns[:pressed] ? 'true' : 'false'}\"".html_safe
 
   # Base classes for all buttons. A disabled button looks it, in every
   # variant, unless it must never look greyed out (never_greyed).
@@ -228,12 +231,12 @@
     <% if text.present? %><span><%= text %></span><%= badge_html %><% end %>
   <% end %>
 <% elsif type == :submit %>
-  <button type="submit" class="<%= all_classes %>" <%= form_attr %> <%= name_attr %> <%= title_attr %> <%= "style=\"#{style}\"".html_safe if style %> <%= data_attrs.html_safe if data.any? %> <%= "onclick=\"#{onclick}\"".html_safe if onclick %> <%= "disabled" if disabled %>>
+  <button type="submit" class="<%= all_classes %>" <%= form_attr %> <%= name_attr %> <%= title_attr %> <%= pressed_attr %> <%= "style=\"#{style}\"".html_safe if style %> <%= data_attrs.html_safe if data.any? %> <%= "onclick=\"#{onclick}\"".html_safe if onclick %> <%= "disabled" if disabled %>>
     <%= icon_html if icon_html %>
     <% if text.present? %><span><%= text %></span><%= badge_html %><% end %>
   </button>
 <% else %>
-  <button type="<%= type %>" class="<%= all_classes %>" <%= title_attr %> <%= "style=\"#{style}\"".html_safe if style %> <%= data_attrs.html_safe if data.any? %> <%= "onclick=\"#{onclick}\"".html_safe if onclick %> <%= "disabled" if disabled %>>
+  <button type="<%= type %>" class="<%= all_classes %>" <%= title_attr %> <%= pressed_attr %> <%= "style=\"#{style}\"".html_safe if style %> <%= data_attrs.html_safe if data.any? %> <%= "onclick=\"#{onclick}\"".html_safe if onclick %> <%= "disabled" if disabled %>>
     <%= icon_html if icon_html %>
     <% if text.present? %><span><%= text %></span><%= badge_html %><% end %>
   </button>

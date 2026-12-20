@@ -109,6 +109,13 @@
     # other site, a line each. Under its Sales, the money, each line saying
     # whose it is ("$450 on HotTix"), for the sites with an amount typed.
     shown = stats.by_tier.reject { |row| row.tier.archived_at && row.sold_anywhere.zero? }
+    # A Pay what you can ticket reads as such, and says what its buyers paid on average.
+    tier_price = ->(tier) do
+      next ticket_price(tier.price_cents) unless tier.pay_what_you_can?
+
+      tier.price_cents.to_i.positive? ? "From #{money.call(tier.price_cents)}" : "Any amount"
+    end
+    average_line = ->(row) { row.tier.pay_what_you_can? && row.sold_here.positive? ? "Average paid #{money.call(row.average_paid_cents)}" : nil }
     breakdown = lambda do |row|
       sites = row.tier.bundle? ? [] : stats.outside_by_site(tier: row.tier)
       sold = []
@@ -175,10 +182,11 @@
               <% if r[:state] %><span class="text-xs font-medium">· <%= r[:state] %></span><% end %>
             </div>
             <div class="mt-0.5 text-xs tabular-nums <%= r[:tone] || 'text-gray-600' %>">
-              <%= ticket_price(row.tier.price_cents) %> · <%= row.seats ? "#{row.seats} listed" : "no limit" %> · <%= row.sold_anywhere %> sold<%= " · #{pluralize(row.comps, 'comp')}" if row.comps.positive? %><%= " · #{row.remaining} remaining" unless row.remaining.nil? %>
+              <%= tier_price.call(row.tier) %> · <%= row.seats ? "#{row.seats} listed" : "no limit" %> · <%= row.sold_anywhere %> sold<%= " · #{pluralize(row.comps, 'comp')}" if row.comps.positive? %><%= " · #{row.remaining} remaining" unless row.remaining.nil? %>
             </div>
             <% b = breakdown.call(row) %>
             <% b[:sold].each do |line| %><div class="text-xs text-gray-500"><%= line %></div><% end %>
+            <% if (avg = average_line.call(row)) %><div class="text-xs text-gray-500" data-average-paid><%= avg %></div><% end %>
           </div>
           <div class="text-right">
             <div class="text-sm font-semibold tabular-nums <%= r[:tone] || 'text-gray-900' %>"><%= money.call(b[:total]) %></div>
@@ -239,7 +247,7 @@
                 <%= row.tier.name %><%= " (no longer sold)" if row.tier.archived_at %>
                 <% if r[:state] %><span class="ml-1 text-xs font-medium">· <%= r[:state] %></span><% end %>
               </td>
-              <td class="px-2 py-2.5 tabular-nums whitespace-nowrap"><%= ticket_price(row.tier.price_cents) %></td>
+              <td class="px-2 py-2.5 tabular-nums whitespace-nowrap"><%= tier_price.call(row.tier) %></td>
               <td class="px-2 py-2.5 tabular-nums whitespace-nowrap"><%= row.seats || "No limit" %></td>
               <% b = breakdown.call(row) %>
               <td class="px-2 py-2.5 tabular-nums">
@@ -251,6 +259,7 @@
               <td class="pl-2 pr-3 py-2.5 text-right tabular-nums whitespace-nowrap">
                 <%= money.call(b[:total]) %>
                 <% b[:labeled].each do |line| %><div class="text-xs font-normal text-gray-500"><%= line %></div><% end %>
+                <% if (avg = average_line.call(row)) %><div class="text-xs font-normal text-gray-500" data-average-paid><%= avg %></div><% end %>
               </td>
               <% unless read_only %><td class="pr-2 py-1.5 text-right"><%= r[:menu] %></td><% end %>
             </tr>

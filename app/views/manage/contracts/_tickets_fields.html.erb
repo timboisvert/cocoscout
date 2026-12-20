@@ -36,15 +36,65 @@
 <% if problem.present? && !tiers_problem %>
   <p class="mb-4 text-sm text-red-600"><%= problem %></p>
 <% end %>
-<div data-controller="radio-card contract-ticketing" data-contract-ticketing-existing-value="<%= existing.to_json %>" class="space-y-2 mb-6">
+<%
+  # How the nights are priced (Pay what you can, Tim 2026-12-19): asked only
+  # when the box office allows it, or the contract already uses it.
+  ways = TicketingProfile.for(contract.organization).pwyc_enabled? || tickets.pricing == "pay_what_you_can"
+  pwyc = tickets.pricing == "pay_what_you_can"
+  pwyc_options = PricingOptions.for_organization(contract.organization)
+%>
+<div data-controller="radio-card contract-ticketing show-when" data-contract-ticketing-existing-value="<%= existing.to_json %>" class="space-y-2 mb-6">
   <% if offered.include?("cocoscout") %>
     <%= render layout: "shared/choice_card", locals: { name: "tickets_answer", value: "cocoscout", selected: tickets.answer, radio_data: radio_data,
           title: "On CocoScout", hint: "We sell them here. Set the prices and any discount codes." } do %>
       <div class="space-y-6 pt-2 pb-2">
+      <% if ways %>
+        <fieldset data-contract-pricing-way>
+          <legend class="text-sm font-semibold text-gray-900 mb-2">How are they priced?</legend>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <% [ [ "fixed", "Fixed price", "Ticket tiers, each with its own price." ],
+                 [ "pay_what_you_can", "Pay what you can", "One ticket. Each buyer chooses what they pay." ] ].each do |value, title, words| %>
+              <label class="flex items-start gap-3 rounded-lg border border-gray-200 bg-white px-4 py-3 cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50">
+                <%= radio_button_tag :tickets_pricing, value, tickets.pricing == value, id: "tickets_pricing_#{value}",
+                      class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500" %>
+                <span>
+                  <span class="block text-sm font-medium text-gray-900"><%= title %></span>
+                  <span class="block text-xs text-gray-600 mt-0.5"><%= words %></span>
+                </span>
+              </label>
+            <% end %>
+          </div>
+        </fieldset>
+
+        <div class="rounded-lg border border-gray-200 bg-white px-4 py-4 space-y-4" data-show-when="tickets_pricing_pay_what_you_can" data-contract-pwyc <%= "hidden" unless pwyc %>>
+          <h3 class="text-sm font-semibold text-gray-900">Pay what you can</h3>
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <%= render "shared/toggle_switch", name: "pwyc_minimum_on", checked: tickets.minimum_cents.positive?, hidden_false: true, id: "tickets_pwyc_minimum_on", aria_label: "Require a minimum amount" %>
+            <label for="tickets_pwyc_minimum_on" class="text-sm font-medium text-gray-900 cursor-pointer">Require a minimum amount</label>
+            <span class="flex items-center gap-2" data-show-when="tickets_pwyc_minimum_on" <%= "hidden" unless tickets.minimum_cents.positive? %>>
+              <span class="relative w-32 inline-block">
+                <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-gray-500">$</span>
+                <%= text_field_tag :pwyc_minimum, (format("%.2f", tickets.minimum_cents / 100.0) if tickets.minimum_cents.positive?), id: "tickets_pwyc_minimum", inputmode: "decimal",
+                      placeholder: "10.00", "aria-label": "The minimum, for each ticket", class: "#{input_class} pl-7 tabular-nums" %>
+              </span>
+              <span class="text-sm text-gray-700">for each ticket</span>
+            </span>
+          </div>
+          <div>
+            <label for="tickets_pwyc_quantity" class="block text-sm font-medium text-gray-700 mb-1.5">Tickets to sell <span class="font-normal text-gray-500">(optional)</span></label>
+            <%= number_field_tag :pwyc_quantity, tickets.quantity, id: "tickets_pwyc_quantity", min: 1, step: 1, placeholder: "As many as the room holds", class: "#{input_class} !w-56" %>
+          </div>
+          <p class="text-xs text-gray-600">
+            Buyers choose from your box office's amounts, <%= pwyc_options.all_amounts.map { |c| number_to_currency(c / 100.0).delete_suffix(".00") }.to_sentence %><%= ", or enter another amount" if pwyc_options.another_amount? %>. You change these in
+            <%= link_to "Ticketing", manage_ticketing_settings_section_path(section: "tax"), class: "underline hover:text-gray-900" %>.
+          </p>
+        </div>
+      <% end %>
+      <div class="space-y-6" <%= raw('data-show-when="tickets_pricing_fixed"') if ways %> <%= "hidden" if pwyc %>>
       <%# Ticket tiers %>
       <div>
         <h3 class="text-sm font-semibold text-gray-900 mb-1">Ticket tiers</h3>
-        <p class="text-xs text-gray-500 mb-3">The prices people can buy at: General, VIP, and so on. Drag a tier, or use its arrows, to change the order buyers see.</p>
+        <p class="text-xs text-gray-500 mb-3">The prices people can purchase at: General, VIP, and so on. Drag a tier, or use its arrows, to change the order buyers see.</p>
         <%# Ticket sets (TicketSet; Tim, 2026-12-08): one light button per set
             fills the tiers. Only the sets for the rooms the contract is
             scheduling are offered, and the ones for any room. A contract's
@@ -75,12 +125,14 @@
       <%# Discount codes %>
       <div class="pt-6 border-t border-gray-200">
         <h3 class="text-sm font-semibold text-gray-900 mb-1">Discount codes</h3>
-        <p class="text-xs text-gray-500 mb-3">Optional codes people can enter at checkout. Add as many as you like.</p>
+        <p class="text-xs text-gray-500 mb-3">Optional codes people can enter at checkout. Add as many as you like. Codes never change Pay what you can prices.</p>
         <div data-contract-ticketing-target="discountList" class="space-y-2"></div>
         <div class="mt-4">
           <%= render "shared/button", text: "Add a discount code", variant: "primary", size: "medium", icon: "plus", type: :button,
                 data: { action: "click->contract-ticketing#openDiscountModal" } %>
         </div>
+      </div>
+
       </div>
 
       <%# When sales open, and who sees them %>

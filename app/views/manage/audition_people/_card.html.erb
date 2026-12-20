@@ -1,0 +1,157 @@
+<%# One person in an audition, in the People section's right column (a
+    sheet on a phone): their video, what they do, what they answered, when
+    they can come, and the one vote. Locals: row (AuditionPeople::Row), audition. %>
+<%
+  person = row.person
+  request = row.request
+  first = person.first_name.presence || person.name
+  section = "border-t border-gray-200 px-5 py-4"
+  heading = "text-xs font-semibold uppercase tracking-wide text-gray-500"
+  back = manage_audition_path(audition, stage: params[:stage].presence, removed: params[:removed].presence)
+  answers = request.answers.includes(:question).select(&:question).sort_by { |a| a.question.position.to_i }
+  shows = audition_availability_shows(audition).to_a
+  said = ShowAvailability.where(available_entity: person, show_id: shows.map(&:id)).index_by(&:show_id)
+  can_dates = shows.count { |show| said[show.id]&.available? }
+  my_vote = request.audition_request_votes.find_by(user: Current.user)&.vote
+  notes = request.audition_request_votes.includes(user: :default_person).where.not(comment: [ nil, "" ]).order(:updated_at)
+  menu = []
+  # The card sits in a frame: what changes the list beside it, or leaves the
+  # page, loads the whole page.
+  top = { turbo_frame: "_top" }
+  if can_change_audition?
+    menu << (row.decision ? { text: "Take the decision back", path: manage_audition_person_decide_path(audition, person), method: :delete, data: top } : nil)
+    menu << (request.archived? ? { text: "Bring #{first} back to the list", path: manage_audition_person_restore_path(audition, person), method: :patch, data: top } : { text: "Take #{first} off the list", path: manage_audition_person_remove_path(audition, person), method: :patch, data: top })
+  end
+  menu << { text: "Open #{first} in Contacts", path: manage_person_path(person), data: top }
+  menu.compact!
+  card = ProfileCard.new(person, organization: audition.organization)
+  can_do = shows.any? ? "Available for #{can_dates} of the #{pluralize(shows.size, 'date')} asked about." : nil
+  bare = "[&>[data-profile-panel]]:border-0 [&>[data-profile-panel]]:p-0 [&>[data-with-organization]]:border-0 [&>[data-with-organization]]:p-0"
+%>
+<section class="w-full overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm max-lg:rounded-b-none" data-person-card="<%= person.id %>">
+  <div class="flex items-start gap-3.5 px-5 py-4">
+    <%= face_for(person, size: 14) %>
+    <div class="min-w-0 flex-1">
+      <h2 class="text-lg font-semibold text-gray-900"><%= person.name %></h2>
+    </div>
+    <%= render "shared/action_menu", id: "person-#{person.id}-menu", title: person.name, label: "More for #{person.name}", items: menu %>
+    <%= link_to back, data: { turbo_frame: "audition-side", turbo_action: "advance" }, aria: { label: "Close" }, class: "lg:hidden flex h-11 w-11 items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100" do %>
+      <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+    <% end %>
+  </div>
+
+  <% if request.video_url.present? %>
+    <div class="px-5 pb-4" data-card-video>
+      <h3 class="mb-2 <%= heading %>">Audition video</h3>
+      <%= audition_video(request.video_url) %>
+    </div>
+  <% end %>
+
+  <%# Their profile, as a producer sees it at an audition (1.5.1, piece 8):
+      their picture, reel, newest credits, résumé, and the ways on. %>
+  <div class="<%= section %> <%= bare %>" data-card-profile><%= render "manage/people/profile_panel", card: card, message: true %></div>
+  <div class="<%= section %> <%= bare %>" data-card-with-organization>
+    <%= render "manage/people/with_organization", card: card, also: can_do %>
+    <% if card.in_contacts? %>
+      <div class="mt-3"><%= render partial: "manage/people/history_box", locals: { person: person, roomy: false, entry: PersonHistoryFeed.new(person, organization: audition.organization).most_recent } %></div>
+    <% end %>
+  </div>
+
+  <% if audition.auditions_by_choice? || row.audition %>
+    <div class="<%= section %>" data-card-how>
+      <h3 class="<%= heading %>">How <%= first %> auditions</h3>
+      <p class="mt-1 text-[15px] text-gray-900">
+        <% if row.audition %>
+          <%= row.audition.audition_session.start_at.strftime("%A, %B %-d, %-l:%M %p") %>
+          <span class="text-gray-600">· <%= audition_sitting_words(row.audition) %></span>
+        <% elsif request.in_person? %>
+          In person, not in a session yet
+        <% else %>
+          By video
+        <% end %>
+      </p>
+    </div>
+  <% end %>
+
+  <div class="<%= section %>" data-card-does>
+    <h3 class="<%= heading %>"><%= first %> does</h3>
+    <% if row.does.any? %>
+      <div class="mt-2 flex flex-wrap gap-2"><% row.does.each do |name| %><span class="rounded-full border border-gray-300 px-3 py-1 text-sm text-gray-900"><%= name %></span><% end %></div>
+    <% else %>
+      <p class="mt-1 text-[15px] text-gray-600">Nothing chosen yet.</p>
+    <% end %>
+  </div>
+
+  <% answers.each do |answer| %>
+    <div class="<%= section %>">
+      <h3 class="<%= heading %>"><%= answer.question.text %></h3>
+      <div class="mt-1 text-[15px] text-gray-900"><%= render_question_answer(answer) %></div>
+    </div>
+  <% end %>
+
+  <% if shows.any? %>
+    <details class="<%= section %> group" data-card-availability>
+      <summary class="flex cursor-pointer list-none items-center justify-between text-[15px]">
+        <span class="text-gray-700">Availability</span>
+        <span class="font-semibold text-gray-900"><%= can_dates %> of <%= pluralize(shows.size, "date") %></span>
+      </summary>
+      <ul class="mt-2 space-y-1 text-sm">
+        <% shows.each do |show| %>
+          <li class="flex justify-between gap-3"><span class="text-gray-700"><%= show.date_and_time.strftime("%a, %b %-d, %-l:%M %p") %></span><span class="<%= said[show.id]&.available? ? 'text-gray-900' : 'text-gray-500' %>"><%= said[show.id]&.available? ? "Can make it" : (said[show.id]&.unavailable? ? "Can’t" : "No answer") %></span></li>
+        <% end %>
+      </ul>
+    </details>
+  <% end %>
+
+  <% need = can_change_audition? && AccessNeed.find_by(person: person, audition_cycle: audition) %>
+  <% if need %>
+    <div class="<%= section %>">
+      <h3 class="<%= heading %>">Access need</h3>
+      <p class="mt-1 whitespace-pre-line text-[15px] text-gray-900"><%= need.note %></p>
+      <p class="mt-1 text-sm text-gray-600">Only the people who manage this audition see this.</p>
+    </div>
+  <% end %>
+
+  <% if audition.voting_enabled && !request.archived? %>
+    <%
+      mine = request.audition_request_votes.find_by(user: Current.user)
+      unvoted = audition.audition_requests.active.where(requestable_type: "Person").where.not(id: AuditionRequestVote.where(user: Current.user).select(:audition_request_id)).order(:created_at)
+      next_up = unvoted.where("audition_requests.created_at > ?", request.created_at).where.not(id: request.id).first || unvoted.where.not(id: request.id).first
+      left = unvoted.where.not(id: request.id).count
+    %>
+    <div class="<%= section %>" data-card-vote>
+      <h3 class="<%= heading %>">Your vote</h3>
+      <%= form_with url: manage_audition_person_vote_path(audition, person, stage: params[:stage].presence), method: :post, data: { turbo_frame: "_top" } do %>
+        <div class="mt-2 grid grid-cols-3 gap-2">
+          <% { "yes" => "Yes", "maybe" => "Maybe", "no" => "No" }.each do |value, words| %>
+            <%= render "shared/button", text: words, variant: my_vote == value ? "primary" : "secondary", size: "medium", type: :submit,
+                  name: "vote", value: value, pressed: my_vote == value, classes: "h-11 w-full justify-center" %>
+          <% end %>
+        </div>
+        <label class="mt-3 block text-sm font-medium text-gray-700" for="vote-note-<%= person.id %>">Your note, for the team</label>
+        <%= text_field_tag :comment, mine&.comment, id: "vote-note-#{person.id}", class: "mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-[15px] focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500" %>
+      <% end %>
+      <p class="mt-2 text-sm text-gray-600"><%= row.votes? ? "The team: #{audition_vote_words(row)}." : "Nobody has voted yet." %><%= " Press your vote again to take it back." if my_vote %></p>
+      <% notes.each do |vote| %>
+        <p class="mt-2 text-sm text-gray-800"><span class="font-medium"><%= vote.user == Current.user ? "You" : (vote.user.person&.name || "A reviewer") %>:</span> <%= vote.comment %></p>
+      <% end %>
+      <% if next_up&.requestable %>
+        <p class="mt-3 text-sm text-gray-700" data-next-to-vote><%= left %> left to vote on.
+          <%= link_to "Next: #{next_up.requestable.name}", manage_audition_path(audition, person: next_up.requestable_id), data: { turbo_frame: "audition-side", turbo_action: "advance" }, class: "font-medium underline hover:text-gray-900" %></p>
+      <% elsif my_vote %>
+        <p class="mt-3 text-sm text-gray-700" data-next-to-vote>You have voted on everyone.</p>
+      <% end %>
+    </div>
+  <% end %>
+
+  <% if can_change_audition? && !request.archived? %>
+    <div class="<%= section %>" data-card-decide>
+      <% if row.decision %>
+        <p class="mb-3 text-[15px] text-gray-900" data-decision-words><%= audition_decision_made(row.decision) %><span class="text-gray-600"><%= row.decision.notified? ? " #{first} is notified." : " #{first} is not notified yet." %></span></p>
+      <% end %>
+      <%= link_to manage_audition_person_decide_path(audition, person), data: { turbo_frame: "audition-side" }, class: "block" do %>
+        <%= render "shared/button", text: row.decision ? "Change the decision" : "Decide", variant: row.decision ? "secondary" : "primary", size: "medium", type: :button, classes: "w-full" %>
+      <% end %>
+    </div>
+  <% end %>
+</section>

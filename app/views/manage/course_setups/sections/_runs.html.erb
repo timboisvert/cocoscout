@@ -24,7 +24,7 @@
             <% end %>
           </div>
           <div class="text-right text-sm text-gray-900 tabular-nums">
-            <%= number_to_currency(price.price_cents / 100.0) %>
+            <%= run.pay_what_you_can? ? PricingOptions.for_course(run).from_words : number_to_currency(price.price_cents / 100.0) %>
             <% if price.period? %><span class="text-xs text-gray-600"><%= price.name || "Period price" %> through <%= price.last_day.strftime("%b %-d") %></span><% end %>
           </div>
           <% if current_user_can_manage? %>

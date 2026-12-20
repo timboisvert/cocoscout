@@ -117,10 +117,15 @@
               of a period's price is a line of its own under it. %>
           <% price_row = "flex flex-wrap items-baseline gap-x-2" %>
           <div data-price-now>
-            <% if price.period? %>
+            <% if run.pay_what_you_can? %>
+              <%# Pay what you can (Tim, 2026-12-19): the student chooses at checkout. %>
+              <p class="text-3xl font-semibold text-gray-900 leading-tight" data-shown-price>Pay what you can</p>
+              <p class="text-sm text-gray-600 mt-1" data-price-terms><%= price.price_cents.positive? ? "from #{ticket_price(price.price_cents)}" : "Any amount" %></p>
+            <% elsif price.period? %>
               <p class="text-[11px] font-semibold uppercase tracking-wide text-pink-700 mb-1"><%= price.name || "This price" %></p>
             <% end %>
-            <% if breakdown.rows.size > 1 %>
+            <% if run.pay_what_you_can? %>
+            <% elsif breakdown.rows.size > 1 %>
               <details data-shown-price>
                 <summary class="<%= summary_class %> <%= price_row %>">
                   <span class="text-3xl font-semibold text-gray-900 tabular-nums leading-tight <%= dotted %>"><%= ticket_price(course_shown_price_cents(run, price.price_cents)) %></span>
@@ -134,7 +139,7 @@
                 <% if price_note %><span class="text-sm text-gray-600 whitespace-nowrap" data-price-note><%= price_note %></span><% end %>
               </div>
             <% end %>
-            <% if price.period? %><p class="text-sm text-gray-600 mt-1.5" data-price-terms>Through <%= price.last_day.strftime("%B %-d") %></p><% end %>
+            <% if price.period? && !run.pay_what_you_can? %><p class="text-sm text-gray-600 mt-1.5" data-price-terms>Through <%= price.last_day.strftime("%B %-d") %></p><% end %>
           </div>
           <% if price.period? && later %>
             <%# The price that comes after: the same shape, quieter, under a line. %>

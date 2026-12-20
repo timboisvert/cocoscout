@@ -284,12 +284,6 @@ class ShowChangePlan
         reopen = change.choice(:signups_action) == "reopen"
         tell = change.on?(:signups_notify)
         step(:signups, "Sign-ups moved with the date") do
-          signups.instances.each do |instance|
-            form = instance.sign_up_form
-            SlotManagementService.new(form).regenerate_slots_for_instance!(instance) if form.respond_to?(:slot_generation_mode) && form.slot_generation_mode == "time_based"
-          rescue StandardError => e
-            Rails.logger.error("[DateChange #{change.id}] slots #{instance.id}: #{e.message}")
-          end
           signups.registrations.each do |registration|
             if reopen
               registration.cancel!

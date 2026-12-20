@@ -12,7 +12,7 @@
 #   TaskListService.open_count(user)                       # cheap badge mode
 #
 # include_details: false skips view-only eager loads and the extra lists
-# (non-event sign-ups, completed questionnaires) that never affect counts.
+# (completed questionnaires) that never affect counts.
 class TaskListService
   # How far ahead we ask about shows. The nav badge historically used 90
   # days while the page used 120 — unified here.
@@ -21,7 +21,6 @@ class TaskListService
   attr_reader :user, :people,
               :open_availability_items, :answered_availability_items,
               :open_signup_items, :answered_signup_items,
-              :non_event_signups,
               :open_questionnaire_items, :completed_questionnaire_items
 
   def self.open_count(user)
@@ -39,7 +38,6 @@ class TaskListService
 
     load_show_items
     load_questionnaire_items
-    load_non_event_signups
   end
 
   # Awaiting-only counts — what the badge and section pills show.
@@ -297,36 +295,5 @@ class TaskListService
     [ @open_questionnaire_items, @completed_questionnaire_items ].each do |list|
       list.sort_by! { |i| i[:questionnaire].created_at }.reverse!
     end
-  end
-
-  # Sign-ups on shared_pool forms (not tied to a specific event). Read-only
-  # rows on the page; never counted as open tasks.
-  def load_non_event_signups
-    @non_event_signups = []
-    return unless @include_details && @selected_person_ids.any?
-
-    registrations = SignUpRegistration
-      .eager_load(sign_up_slot: { sign_up_form_instance: :show, sign_up_form: :production })
-      .where(person_id: @selected_person_ids)
-      .where.not(status: "cancelled")
-      .to_a
-      .select do |reg|
-        form = reg.sign_up_slot&.sign_up_form
-        next false unless form&.shared_pool? && !form.archived? && form.active?
-        form.status_service&.accepting_registrations? || reg.status == "confirmed"
-      end
-
-    registrations.group_by { |r| r.sign_up_slot&.sign_up_form }.each do |form, regs|
-      next unless form
-
-      @non_event_signups << {
-        form: form,
-        production: form.production,
-        registrations: regs,
-        people: regs.map { |r| @people_by_id[r.person_id] }.compact.uniq
-      }
-    end
-
-    @non_event_signups.sort_by! { |item| item[:form].name.downcase }
   end
 end

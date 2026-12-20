@@ -17,7 +17,7 @@
       <div class="font-medium text-gray-900">Sold on CocoScout<% unless setup&.enabled? %> <span class="font-normal text-amber-700">· paused</span><% end %></div>
       <div class="text-gray-600">
         <%= pluralize(listings.size, "upcoming date") %><% if on_sale != listings.size %>, <%= on_sale %> on sale now<% end %> · <%= pluralize(sold, "ticket") %> sold
-        <% if setup && setup.ticket_tiers.active.any? %> · <%= setup.ticket_tiers.active.map { |t| "#{t.name} #{number_to_currency(t.price_cents / 100.0)}" }.to_sentence %><% end %>
+        <% if setup && setup.ticket_tiers.active.any? %> · <%= setup.ticket_tiers.active.map { |t| TicketTier.words_with_price(t) }.to_sentence %><% end %>
       </div>
       <%= render "shared/copy_url", url: short, show_qr: true, qr_title: "Scan for tickets" %>
     <% when "elsewhere" %>

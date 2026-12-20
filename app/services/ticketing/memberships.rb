@@ -88,7 +88,7 @@ module Ticketing
     # One zone up (the next dearer seated type) for a member whose level
     # upgrades: the best seats free there, as many as the party.
     def self.upgrade_seats(listing, tier, count, seating:)
-      seated = listing.ticket_tiers.active.reject(&:bundle?).select(&:seated_zone?)
+      seated = listing.ticket_tiers.active.reject(&:bundle?).reject(&:pay_what_you_can?).select(&:seated_zone?)
       upper = seated.select { |t| t.price_cents > tier.base_tier.price_cents }.min_by(&:price_cents)
       return [] unless upper
 

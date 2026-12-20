@@ -116,7 +116,7 @@ RSpec.describe "Phase 3 pages on a phone", type: :request do
     show = create(:show, production: production, date_and_time: 3.days.from_now)
     form = create(:sign_up_form, production: production, show: show)
     create(:question, questionable: form, text: "What will you perform?", question_type: "text", position: 1)
-    get manage_edit_signups_form_path(production, form)
+    get manage_settings_section_signups_form_path(production, form, section: "questions")
     sheet = doc.at_css("[data-question-sheet]")
     expect(sheet["class"]).to include("max-sm:min-h-[100dvh]")
     expect(sheet.at_css(".from-pink-500")).to be_present

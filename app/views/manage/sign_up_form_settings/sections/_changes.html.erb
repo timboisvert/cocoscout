@@ -1,0 +1,18 @@
+<% number = "w-20 min-h-[36px] px-2 py-1.5 bg-white border border-gray-300 rounded-lg text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500" %>
+<%= render layout: "manage/sign_up_form_settings/card", locals: { title: "Changes and canceling", intro: "What people can do with their spot once they have one." } do %>
+  <div class="flex items-start gap-3">
+    <%= render "shared/toggle_switch", name: "allow_edit", checked: @sign_up_form.allow_edit?, hidden_false: true, aria_label: "People can change their spot" %>
+    <div class="min-w-0 text-sm">
+      <p class="font-semibold text-gray-900">People can change their spot</p>
+      <p class="mt-1 flex flex-wrap items-center gap-2 text-gray-600">Until <%= number_field_tag :edit_hours, @sign_up_form.edit_cutoff_hours.to_i, min: 0, max: 720, class: number, "aria-label": "Hours" %> hours before sign-ups close</p>
+    </div>
+  </div>
+  <div class="flex items-start gap-3">
+    <%= render "shared/toggle_switch", name: "allow_cancel", checked: @sign_up_form.allow_cancel?, hidden_false: true, aria_label: "People can cancel their spot" %>
+    <div class="min-w-0 text-sm">
+      <p class="font-semibold text-gray-900">People can cancel their spot</p>
+      <p class="mt-1 flex flex-wrap items-center gap-2 text-gray-600">Until <%= number_field_tag :cancel_hours, @sign_up_form.cancel_cutoff_hours.to_i, min: 0, max: 720, class: number, "aria-label": "Hours" %> hours before sign-ups close</p>
+    </div>
+  </div>
+  <p class="text-sm text-gray-600">With 0, they can until sign-ups close. Your team can always move or cancel a spot from the sign-up's page.</p>
+<% end %>

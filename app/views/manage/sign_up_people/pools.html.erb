@@ -1,0 +1,22 @@
+<%
+  kind = lambda do |pool|
+    words = if !pool.own? then "Organization"
+            elsif pool.production&.production_type == "course" then "Course"
+            else "Production"
+            end
+    pool.fills_itself? ? "#{words} · fills itself" : words
+  end
+  changeable = @pools.count { |pool| can_change_pool?(pool) }
+%>
+<%= render layout: "manage/sign_up_people/window", locals: { title: "Talent pools for #{@person.name}", form_id: "sign-up-pools-form", submit: "Done" } do %>
+  <%= form_with url: manage_pools_signups_person_path(@production, @sign_up_form, @registration), method: :patch, id: "sign-up-pools-form", data: { turbo_action: "replace" } do %>
+    <%= hidden_field_tag "pool_ids[]", "", id: nil %>
+    <% if @pools.any? %>
+      <%= render "shared/tick_search", label: "Find a talent pool", name: "pool_ids[]",
+            items: @pools.map { |pool| { value: pool.id, label: pool.display_name, meta: kind.call(pool), checked: @member_ids.include?(pool.id), disabled: !can_change_pool?(pool) } },
+            note: "#{pluralize(@pools.size, 'talent pool')}. Type to find one; untick to take #{@person.name} out.#{changeable < @pools.size ? ' A grayed one is changed by your organization’s managers.' : ''}" %>
+    <% else %>
+      <p class="text-[15px] text-gray-700">Your organization has no talent pools yet. Make one in Casting, under Talent pools.</p>
+    <% end %>
+  <% end %>
+<% end %>

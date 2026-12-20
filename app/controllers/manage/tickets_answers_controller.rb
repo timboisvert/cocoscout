@@ -15,7 +15,8 @@ module Manage
       t = params.fetch(:tickets, {}).to_unsafe_h
       tiers = t["tiers"].is_a?(Hash) ? t["tiers"].values : Array(t["tiers"])
       result = TicketsAnswer.apply!(@production, mode: t["mode"], url: t["url"], tiers: tiers, fee_mode: t["fee_mode"],
-                                    schedule_mode: t["schedule_mode"], opens_days_before: t["opens_days_before"])
+                                    schedule_mode: t["schedule_mode"], opens_days_before: t["opens_days_before"],
+                                    way: t.slice("pricing", "pwyc_minimum_on", "pwyc_minimum", "pwyc_quantity"))
       if result.needs_prices
         return redirect_to manage_edit_production_ticketing_path(@production, section: "tickets"),
                            notice: "#{@production.name} will sell on CocoScout. Set its ticket types and prices here, then turn it on."

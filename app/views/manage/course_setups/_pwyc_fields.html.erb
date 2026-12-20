@@ -1,0 +1,68 @@
+<%# How a course or a run is priced (Pay what you can, Tim 2026-12-19):
+    Fixed price or Pay what you can, the minimum, and the amounts students
+    choose from, overriding Courses settings' (or the course's, for a run).
+    Inside the caller's form, which holds the fixed price fields in a block.
+    Locals: record (CourseSetup or CourseOffering), key (an id prefix),
+    whose ("your Courses settings'" or the course's possessive), whose_path,
+    only (the course's or run's name), prefix (the form's param name, for
+    a run's form). %>
+<%
+  pwyc = record.pricing == "pay_what_you_can"
+  minimum = pwyc ? record.price_cents.to_i : 0
+  options = local_assigns[:options] || PricingOptions.for_course(record)
+  own_amounts = record.pwyc_amounts.present?
+  prefix = local_assigns[:prefix]
+  named = ->(name) { prefix ? "#{prefix}[#{name}]" : name }
+  money_input = "block w-full pl-7 pr-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+%>
+<fieldset data-course-pricing-way>
+  <legend class="block text-sm font-medium text-gray-700 mb-1.5">How it's priced</legend>
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-w-xl">
+    <% [ [ "fixed", "Fixed price", "One price, with prices by period if you want them." ],
+         [ "pay_what_you_can", "Pay what you can", "Students choose what they pay, from a minimum up." ] ].each do |value, title, words| %>
+      <label class="flex items-start gap-3 rounded-lg border border-gray-200 px-4 py-3 cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50">
+        <%= radio_button_tag named.("pricing"), value, record.pricing == value, id: "#{key}_pricing_#{value}",
+              class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500" %>
+        <span>
+          <span class="block text-sm font-medium text-gray-900"><%= title %></span>
+          <span class="block text-xs text-gray-600 mt-0.5"><%= words %></span>
+        </span>
+      </label>
+    <% end %>
+  </div>
+</fieldset>
+
+<div data-show-when="<%= key %>_pricing_fixed" class="mt-6" <%= "hidden" if pwyc %>><%= yield %></div>
+
+<div data-show-when="<%= key %>_pricing_pay_what_you_can" class="mt-6 space-y-6" data-course-pwyc-fields <%= "hidden" unless pwyc %>>
+  <div>
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <%= render "shared/toggle_switch", name: named.("minimum_on"), checked: minimum.positive?, hidden_false: true, id: "#{key}_minimum_on", aria_label: "Require a minimum amount" %>
+      <label for="<%= key %>_minimum_on" class="text-sm font-medium text-gray-900 cursor-pointer">Require a minimum amount</label>
+      <span data-show-when="<%= key %>_minimum_on" class="flex items-center gap-2" <%= "hidden" unless minimum.positive? %>>
+        <span class="text-sm text-gray-700">of</span>
+        <span class="relative w-32 inline-block">
+          <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-gray-500">$</span>
+          <%= text_field_tag named.("minimum"), (format("%.2f", minimum / 100.0) if minimum.positive?), id: "#{key}_minimum", inputmode: "decimal", placeholder: "40.00",
+                "aria-label": "The minimum, for #{only}", class: money_input %>
+        </span>
+        <span class="text-sm text-gray-700">for <%= record.is_a?(CourseOffering) ? "this run" : "this course" %>.</span>
+      </span>
+    </div>
+    <p class="text-xs text-gray-600 mt-1.5">Students choose what they pay, from the minimum amount up. Off means any amount, including $0.00.</p>
+  </div>
+
+  <div class="rounded-lg border border-gray-200 overflow-hidden">
+    <div class="px-4 py-3 bg-gray-50 border-b border-gray-200 flex items-center gap-3" data-override-line>
+      <%= render "shared/toggle_switch", name: named.("own_pwyc_amounts"), checked: own_amounts, hidden_false: true, id: "#{key}_own_amounts", aria_label: "Override #{whose} amounts for #{only}" %>
+      <span class="text-sm font-medium text-gray-900">
+        <label for="<%= key %>_own_amounts" class="cursor-pointer">Override</label>
+        <% if local_assigns[:whose_path] %><%= link_to "#{whose} amounts", whose_path, class: "underline hover:text-gray-700" %><% else %><%= whose %> amounts<% end %>
+        for <%= only %>
+      </span>
+    </div>
+    <div class="px-4 py-4" data-show-when="<%= key %>_own_amounts" <%= "hidden" unless own_amounts %>>
+      <%= render "manage/pricing/amount_fields", scope: named.("pwyc"), amounts: options.all_amounts, another: options.another_amount?, who: "students", heading: "Amounts offered" %>
+    </div>
+  </div>
+</div>

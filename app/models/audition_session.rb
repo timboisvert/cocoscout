@@ -17,19 +17,26 @@ class AuditionSession < ApplicationRecord
   validates :location, presence: true
 
   def display_name
-    "#{production.name} - #{start_at.strftime('%-m/%-d/%Y %l:%M %p')}"
+    "#{audition_cycle.owner_name} - #{start_at.strftime('%-m/%-d/%Y %l:%M %p')}"
   end
 
   # ---- Open-signup slots ----
   # In open-signup mode each session is a bookable slot. maximum_auditionees is
   # the capacity (nil means unlimited).
 
+  # size, not count: one query for a list that preloaded its sittings.
   def signups_count
-    auditions.count
+    auditions.size
   end
 
   def capacity
     maximum_auditionees
+  end
+
+  # It has happened: its end is past, or, with no end time, an hour after
+  # its start.
+  def over?
+    (end_at || (start_at && start_at + 1.hour))&.past? || false
   end
 
   def full?

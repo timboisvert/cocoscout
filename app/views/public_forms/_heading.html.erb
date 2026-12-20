@@ -1,0 +1,11 @@
+<%#
+  The title of a performer's public page: what it's for, centered, with one
+  line under it (Tim's drawings P-signup and P-audition).
+  Locals: title, subtitle (optional)
+%>
+<div class="text-center flex flex-col gap-1.5 px-4 pt-7 pb-2">
+  <h1 class="m-0 coustard-regular text-[28px] leading-9 sm:text-4xl sm:leading-[44px] text-gray-900"><%= title %></h1>
+  <% if local_assigns[:subtitle].present? %>
+    <p class="m-0 text-[15px] leading-[22px] text-gray-600"><%= subtitle %></p>
+  <% end %>
+</div>

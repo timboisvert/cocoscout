@@ -1,215 +1,98 @@
-<% content_for :title, "Audition" %>
-<% audition_session = @audition.audition_session %>
-<% can_vote = current_user_can_review?(@production) && @audition_cycle.audition_voting_enabled && @audition_cycle.active %>
-<div class="w-full <%= can_vote ? 'pb-48 lg:pb-40' : 'pb-8' %> relative">
-  <%= render partial: "shared/notice", locals: { notice: notice } %>
-
-  <%# Archived stamp - inky rubber stamp effect %>
-  <% unless @audition_cycle.active %>
-    <div class="absolute top-20 right-24 z-30 pointer-events-none">
-      <div class="transform rotate-12 px-6 py-3 relative" style="filter: url(#inkFilter);">
-        <svg class="absolute" width="0" height="0">
-          <defs>
-            <filter id="inkFilter" x="-20%" y="-20%" width="140%" height="140%">
-              <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="5" result="noise"/>
-              <feDisplacementMap in="SourceGraphic" in2="noise" scale="3" xChannelSelector="R" yChannelSelector="G"/>
-            </filter>
-          </defs>
-        </svg>
-        <div class="border-4 border-red-400/60 rounded px-5 py-2 bg-transparent text-center" style="border-style: double; border-width: 4px;">
-          <span class="text-red-400/70 font-black text-3xl tracking-widest uppercase block" style="font-family: 'Courier New', monospace; text-shadow: 1px 1px 0 rgba(239,68,68,0.2), -1px -1px 0 rgba(239,68,68,0.1);">ARCHIVED</span>
-          <span class="text-red-400/50 text-xs tracking-wide block mt-1" style="font-family: 'Courier New', monospace;"><%= @audition_cycle.updated_at.strftime("%b %-d, %Y") %></span>
+<%# People (1.5.3, Tim 2026-12-19): everyone who sent an audition request,
+    one list by stage, with what they do and the team's votes. Pressing a
+    person opens their card in the right column (a sheet on a phone); ticking
+    several decides for them together. %>
+<%
+  path = ->(over = {}) { manage_audition_path(@audition, { stage: @stage, does: @does, removed: params[:removed].presence }.merge(over).compact_blank) }
+  chips = [ [ "All", nil, @people.rows.size ] ] + @people.stages.map { |stage| [ AuditionPeople.stage_words(@audition, stage), stage, @people.count(stage) ] }
+  chip = "inline-flex h-9 items-center rounded-full border px-3.5 text-sm font-medium"
+%>
+<%= render layout: "manage/auditions/frame", locals: { audition: @audition, current: :people, people_count: (@people.rows.size unless params[:removed] == "1") } do %>
+  <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" data-controller="audition-people">
+    <div class="min-w-0 space-y-4">
+      <% if @notify&.any? %>
+        <div class="flex flex-wrap items-center gap-3 rounded-xl border border-pink-300 bg-white px-4 py-3" data-notify-bar>
+          <p class="flex-1 text-[15px] text-gray-900"><span class="font-semibold"><%= pluralize(@notify.people_count, "person") %> <%= @notify.people_count == 1 ? "has" : "have" %> news waiting.</span> <span class="text-gray-600">Nobody hears anything until you notify them.</span></p>
+          <%= render "shared/button", text: "Notify", variant: "primary", size: "medium", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "audition-notify" } %>
         </div>
-        <div class="absolute -top-1 -left-1 w-2 h-2 bg-red-400/30 rounded-full blur-[1px]"></div>
-        <div class="absolute -bottom-1 -right-2 w-3 h-1 bg-red-400/20 rounded-full blur-[1px]"></div>
-        <div class="absolute top-1/2 -left-2 w-1 h-3 bg-red-400/25 rounded-full blur-[1px]"></div>
+      <% end %>
+
+      <div class="flex flex-wrap items-center gap-2" data-stage-filters>
+        <% chips.each do |words, stage, count| %>
+          <% on = @stage == stage && params[:removed] != "1" %>
+          <%= link_to "#{words} #{count}", path.call(stage: stage, removed: nil, person: nil), class: "#{chip} #{on ? 'border-pink-500 bg-pink-50 text-pink-700' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'}", aria: { current: on ? "true" : nil } %>
+        <% end %>
+        <% if @people.does_choices.any? %>
+          <div class="ml-auto">
+            <%= render "shared/action_menu", id: "does-filter", title: "What they do", label: "Show only people who do", button: { text: @does || "What they do", variant: "secondary", size: "small" },
+                  items: [ ({ text: "Everyone", path: path.call(does: nil) } if @does), *@people.does_choices.map { |name| { text: name, path: path.call(does: name) } } ].compact %>
+          </div>
+        <% end %>
+      </div>
+
+      <% if @rows.empty? %>
+        <div class="rounded-xl border border-gray-200 bg-white px-6 py-10 text-center">
+          <% if @people.rows.empty? && params[:removed] != "1" %>
+            <h2 class="text-lg font-semibold text-gray-900">Nobody has sent an audition request yet</h2>
+            <p class="mx-auto mt-1 max-w-md text-[15px] text-gray-600">Share the link, and each person who sends one shows here.</p>
+          <% else %>
+            <p class="text-[15px] text-gray-600">Nobody here matches.</p>
+          <% end %>
+        </div>
+      <% else %>
+        <%= form_with url: manage_audition_decide_several_path(@audition), method: :get, id: "several-form", data: { turbo_frame: "audition-side" } do %>
+          <div class="overflow-hidden rounded-xl border border-gray-200 bg-white divide-y divide-gray-200" data-people-list>
+            <% @rows.each do |row| %>
+              <% here = @chosen&.person == row.person %>
+              <% pill, tone = audition_row_pill(@audition, row) %>
+              <div class="relative flex items-center gap-3 px-4 py-3 <%= here ? 'bg-pink-50 shadow-[inset_3px_0_0_#ec4899]' : 'hover:bg-gray-50' %>" data-person-row="<%= row.person.id %>">
+                <% if can_change_audition? && params[:removed] != "1" %>
+                  <input type="checkbox" name="person_ids[]" value="<%= row.person.id %>" aria-label="Choose <%= row.person.name %>"
+                         class="relative z-10 h-4.5 w-4.5 flex-none rounded border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500" data-action="audition-people#tick" data-audition-people-target="tick">
+                <% end %>
+                <%= face_for(row.person, size: 10) %>
+                <div class="min-w-0 flex-1">
+                  <%= link_to row.person.name, path.call(person: row.person.id), data: { turbo_frame: "audition-side", turbo_action: "advance" },
+                        class: "block truncate text-[15px] font-semibold text-gray-900 after:absolute after:inset-0" %>
+                  <p class="truncate text-sm text-gray-600"><%= row.does.any? ? row.does.join(", ") : (row.request.in_person? && @audition.auditions_by_choice? ? "In person" : (@audition.auditions_by_choice? ? "By video" : "")) %></p>
+                </div>
+                <% if @audition.voting_enabled %><span class="hidden sm:block whitespace-nowrap text-sm text-gray-700"><%= audition_vote_words(row) %></span><% end %>
+                <span class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-[13px] font-medium <%= tone %>"><%= pill %></span>
+              </div>
+            <% end %>
+          </div>
+        <% end %>
+      <% end %>
+      <%# Under the list whether or not it has rows: the last person taken off can still be brought back. %>
+      <div class="flex flex-wrap items-center gap-3 text-sm text-gray-600">
+        <% removed = @audition.audition_requests.archived.count %>
+        <% if params[:removed] == "1" %>
+          <%= link_to "Back to the list", path.call(removed: nil), class: "underline hover:text-gray-900" %>
+        <% elsif removed.positive? %>
+          <%= link_to "Removed #{removed}", path.call(removed: "1", stage: nil), class: "underline hover:text-gray-900" %>
+        <% end %>
       </div>
     </div>
-  <% end %>
 
-  <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: [
-      ["Sign-ups", manage_signups_path],
-      [@production.name, manage_signups_production_path(@production)],
-      ["Auditions", manage_signups_auditions_path(@production)],
-      ["Sessions", manage_signups_auditions_cycle_sessions_path(@production, @audition_cycle)],
-      [audition_session.start_at.strftime("%b %-d, %Y at %-l:%M %p"), manage_signups_auditions_cycle_session_path(@production, @audition_cycle, audition_session)]
-    ],
-    text: @auditionable&.name&.truncate(40, omission: "...") || "Audition",
-    links: []
-  } %>
-
-  <%# Hero Section %>
-  <% if @auditionable.present? %>
-    <div class="flex flex-col md:flex-row md:items-center gap-3 md:gap-4 mb-4">
-      <div class="flex items-center gap-4 flex-1 min-w-0">
-        <% if @auditionable.respond_to?(:safe_headshot_variant) %>
-          <% headshot_variant = @auditionable.safe_headshot_variant(:thumb) %>
-          <% if headshot_variant %>
-            <%= image_tag headshot_variant, class: "w-12 h-12 rounded-lg object-cover flex-shrink-0" %>
-          <% else %>
-            <div class="w-12 h-12 rounded-lg bg-gray-100 flex items-center justify-center text-black font-bold flex-shrink-0">
-              <%= @auditionable.respond_to?(:initials) ? @auditionable.initials : @auditionable.name[0..1].upcase %>
-            </div>
-          <% end %>
+    <%# Who is chosen: their card, or Decide. A sheet on a phone. %>
+    <div class="min-w-0 lg:sticky lg:top-4 max-lg:fixed max-lg:inset-0 max-lg:z-50 max-lg:flex max-lg:items-end max-lg:bg-black/50 max-lg:has-[[data-side-empty]]:hidden" data-audition-side>
+      <%= turbo_frame_tag "audition-side", class: "block w-full max-lg:max-h-[90vh] max-lg:overflow-y-auto max-lg:rounded-t-2xl" do %>
+        <% if @chosen %>
+          <%= render "manage/audition_people/card", row: @chosen, audition: @audition %>
+        <% else %>
+          <section class="rounded-xl border border-gray-200 bg-white px-6 py-10 text-center max-lg:hidden" data-side-empty>
+            <h2 class="text-lg font-semibold text-gray-900">Choose a person</h2>
+            <p class="mx-auto mt-1 max-w-sm text-[15px] text-gray-600">Press a name to read their audition request<%= ", watch their video," if @audition.asks_for_video? %> and vote. Tick several to decide for them together.</p>
+          </section>
         <% end %>
-        <div class="flex-1 min-w-0">
-          <div class="flex items-baseline gap-2 min-w-0">
-            <div class="font-bold text-xl text-gray-900 truncate flex-shrink"><%= @auditionable.name %></div>
-            <% if @auditionable.respond_to?(:pronouns) && @auditionable.pronouns.present? %>
-              <div class="text-sm text-gray-500 flex-shrink-0">(<%= @auditionable.pronouns %>)</div>
-            <% end %>
-          </div>
-          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-500">
-            <% if @auditionable.respond_to?(:email) && @auditionable.email.present? %>
-              <%= link_to @auditionable.email, "mailto:#{@auditionable.email}", class: "text-pink-500 hover:underline" %>
-            <% end %>
-          </div>
-        </div>
-      </div>
-      <% if @auditionable.respond_to?(:public_key) && @auditionable.public_key.present? %>
-        <div class="flex items-center gap-2 flex-shrink-0"
-             data-controller="compose-message"
-             data-compose-message-recipient-type-value="person"
-             data-compose-message-recipient-id-value="<%= @auditionable.id %>"
-             data-compose-message-recipient-name-value="<%= @auditionable.name %>"
-             data-compose-message-recipient-headshot-value="<%= @auditionable.safe_headshot_variant(:thumb) ? url_for(@auditionable.safe_headshot_variant(:thumb)) : '' %>">
-          <%= render "shared/button", text: "Contact", variant: "outline", size: "small", type: :button, data: { action: "click->compose-message#open" } %>
-          <% if (page_key = @auditionable.open_public_page_key) %>
-            <%= render partial: "shared/button", locals: { text: "Public Profile", path: public_profile_path(page_key), variant: "outline", size: "small", target: "_blank" } %>
-          <% end %>
+      <% end %>
+      <% if can_change_audition? %>
+        <div class="mt-3 hidden max-lg:fixed max-lg:inset-x-4 max-lg:bottom-4 max-lg:z-40" data-audition-people-target="several">
+          <%= render "shared/button", text: "Decide for the people ticked", variant: "primary", size: "medium", type: :submit, form_id: "several-form", classes: "w-full" %>
         </div>
       <% end %>
     </div>
-  <% end %>
-
-  <div class="space-y-4">
-
-    <%# Headshots, Resume, Socials, History %>
-    <% if @auditionable.present? %>
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div class="border border-gray-200 rounded-lg p-3">
-          <%= render "shared/media_thumbnails", items: @profile_headshots, type: "headshot", label: "Headshots" %>
-        </div>
-        <div class="border border-gray-200 rounded-lg p-3">
-          <%= render "shared/media_thumbnails", items: @profile_resumes, type: "resume", label: "Resume" %>
-        </div>
-        <div class="border border-gray-200 rounded-lg p-3">
-          <div class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Socials</div>
-          <% if @socials.any? %>
-            <div class="space-y-1.5">
-              <% @socials.each do |social| %>
-                <div class="flex items-center gap-2">
-                  <span class="text-gray-400 flex-shrink-0"><%= social.icon(18) %></span>
-                  <% if social.url.present? %>
-                    <%= link_to social.display_name, social.url, target: "_blank", rel: "noopener", class: "text-sm text-pink-500 hover:underline truncate" %>
-                  <% else %>
-                    <span class="text-sm text-gray-700 truncate"><%= social.display_name %></span>
-                  <% end %>
-                </div>
-              <% end %>
-            </div>
-          <% else %>
-            <p class="text-sm text-gray-400 italic">No socials</p>
-          <% end %>
-        </div>
-        <%= render partial: "manage/people/history_box",
-                  locals: { person: @auditionable, entry: PersonHistoryFeed.new(@auditionable, organization: Current.organization).most_recent } %>
-      </div>
-    <% end %>
-
-    <%# Video %>
-    <% if @audition_request&.audition_cycle&.accepts_video_submissions? && @audition_request&.video_url.present? %>
-      <div class="border border-gray-200 rounded-lg p-3">
-        <div class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Video</div>
-        <%= render "manage/audition_requests/video", audition_request: @audition_request %>
-      </div>
-    <% end %>
-
-    <%# Questions & Availability side by side %>
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-      <%# Audition Questions %>
-      <div class="border border-gray-200 rounded-lg p-3">
-        <div class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Audition Questions</div>
-        <% if @answers.any? %>
-          <%= render "manage/audition_requests/answers", answers: @answers %>
-        <% else %>
-          <p class="text-sm text-gray-400 italic">No questions answered</p>
-        <% end %>
-      </div>
-
-      <%# Availability %>
-      <div class="border border-gray-200 rounded-lg p-3">
-        <div class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Availability</div>
-        <% has_show_availability = @audition_cycle.include_availability_section && @shows&.present? %>
-        <% has_session_availability = @audition_cycle.include_audition_availability_section && @audition_sessions_list&.present? %>
-        <% if has_show_availability || has_session_availability %>
-          <div class="divide-y divide-gray-100">
-            <% if has_show_availability %>
-              <% @shows.each do |show| %>
-                <% availability = @show_availabilities[show.id] %>
-                <div class="flex items-center justify-between py-1.5 gap-2 text-xs">
-                  <div class="flex items-center gap-1.5 min-w-0 flex-1">
-                    <span class="text-gray-500 flex-shrink-0 w-12"><%= show.date_and_time.strftime("%b %-d") %></span>
-                    <span class="text-gray-900 truncate"><%= show.display_name %></span>
-                  </div>
-                  <% if availability %>
-                    <span class="flex-shrink-0 text-xs font-medium <%= availability.status == 'available' ? 'text-pink-500' : 'text-gray-400' %>"><%= availability.status == 'available' ? 'A' : 'U' %></span>
-                  <% else %>
-                    <span class="flex-shrink-0 text-xs font-medium text-gray-300">&ndash;</span>
-                  <% end %>
-                </div>
-              <% end %>
-            <% end %>
-
-            <% if has_session_availability %>
-              <% if has_show_availability %>
-                <div class="pt-2 pb-1">
-                  <span class="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">Audition Sessions</span>
-                </div>
-              <% end %>
-              <% @audition_sessions_list.each do |session| %>
-                <% current_status = @audition_availability&.dig("#{session.id}") %>
-                <div class="flex items-center justify-between py-1.5 gap-2 text-xs">
-                  <div class="flex items-center gap-1.5 min-w-0 flex-1">
-                    <span class="text-gray-500 flex-shrink-0 w-12"><%= session.start_at.strftime("%b %-d") %></span>
-                    <span class="text-gray-900 truncate"><%= session.start_at.strftime("%l:%M %p").strip %></span>
-                  </div>
-                  <% if current_status.present? %>
-                    <span class="flex-shrink-0 text-xs font-medium <%= current_status == 'available' ? 'text-pink-500' : 'text-gray-400' %>"><%= current_status == 'available' ? 'A' : 'U' %></span>
-                  <% else %>
-                    <span class="flex-shrink-0 text-xs font-medium text-gray-300">&ndash;</span>
-                  <% end %>
-                </div>
-              <% end %>
-            <% end %>
-          </div>
-        <% else %>
-          <p class="text-sm text-gray-400 italic">No availability requested</p>
-        <% end %>
-      </div>
-    </div>
-
-    <%# Votes box %>
-    <div id="votes-list-container" class="<%= 'hidden' unless @votes.any? %> border border-gray-200 rounded-lg p-3">
-      <div class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Votes</div>
-      <div id="votes-list">
-        <%= render partial: "manage/audition_requests/votes_list", locals: { votes: @votes } %>
-      </div>
-    </div>
-
   </div>
-</div>
-
-<% if can_vote %>
-  <%# The shared vote bar (shared/_vote_bar): the same one as a request's page. %>
-  <%= render "shared/vote_bar",
-        title: "Should this person be added to #{@production.name}'s talent pool?",
-        vote_url: manage_cast_vote_signups_auditions_cycle_session_audition_path(@production, @audition_cycle, audition_session, @audition),
-        current_vote: @audition.vote_for(Current.user), vote_counts: @audition.vote_counts,
-        previous_path: (@prev_audition && manage_signups_auditions_cycle_session_audition_path(@production, @audition_cycle, audition_session, @prev_audition)),
-        next_path: (@next_audition && manage_signups_auditions_cycle_session_audition_path(@production, @audition_cycle, audition_session, @next_audition)) %>
+  <%= render "manage/audition_notify/window", audition: @audition, notify: @notify if @notify&.any? %>
+  <%= render "shared/compose_message_modal" %>
 <% end %>
-
-<%# Compose Message Modal %>
-<%= render "shared/compose_message_modal" %>

@@ -6,63 +6,69 @@ module Manage
     before_action :check_production_access, except: [ :org_index ]
     before_action :check_not_third_party, except: [ :org_index ]
 
-    # GET /signups (org-wide)
+    # GET /signups (org-wide): one row per audition or sign-up (Tim,
+    # 2026-11-20), with the New window for each (1.5.3, Tim 2026-12-19).
+    # Filters: ?show=auditions|forms|closed. ?new=audition|signup opens a
+    # New window.
     def org_index
-      # Get in-house productions the user has access to (exclude third-party)
       @productions = Current.user.accessible_productions.castable
                             .includes(posters: { image_attachment: :blob })
                             .order(:name)
-
-      # What's waiting on this user first, then one row per sign-up form or
-      # audition (Tim, 2026-11-20). Filters: ?show=forms|auditions,
-      # ?production=<id>, ?closed=1.
-      @to_review = AuditionsToReview.for(user: Current.user, productions: @productions)
-      overview = SignupsOverview.new(productions: @productions, to_review: @to_review, path_for: lambda { |kind, production, record|
-        next manage_signups_form_path(production, record) if kind == :form
-
-        # A cycle that's running opens on the production's Auditions; its own address is the archived summary.
-        record.active ? manage_signups_auditions_path(production) : manage_signups_auditions_cycle_path(production, record)
+      @auditions = visible_auditions
+      @to_review = AuditionsToReview.for(user: Current.user, auditions: @auditions)
+      overview = SignupsOverview.new(productions: @productions, auditions: @auditions, to_review: @to_review, path_for: lambda { |kind, record|
+        kind == :form ? manage_signups_form_path(record.production, record) : manage_audition_path(record)
       })
 
-      @show = %w[forms auditions].include?(params[:show]) ? params[:show] : "all"
-      @include_closed = params[:closed] == "1"
-      @row_productions = overview.rows.map(&:production).uniq.sort_by { |p| p.name.downcase }
-      @production_id = params[:production].presence&.to_i
-      @production_id = nil unless @row_productions.any? { |p| p.id == @production_id }
-
-      in_view = lambda do |rows|
-        rows = rows.select(&:form?) if @show == "forms"
-        rows = rows.select(&:audition?) if @show == "auditions"
-        rows = rows.select { |r| r.production.id == @production_id } if @production_id
-        rows
-      end
-      by_production = @production_id ? overview.rows.select { |r| r.production.id == @production_id } : overview.rows
-      @kind_counts = { "all" => by_production.size, "forms" => by_production.count(&:form?), "auditions" => by_production.count(&:audition?) }
-      @current_rows = in_view.call(overview.current)
-      @closed_rows = in_view.call(overview.closed)
-      @any_rows = overview.rows.any?
+      # Archived sign-ups, to restore: only those of productions they manage.
+      @archived = SignUpForm.where(production: @productions.select { |production| Current.user.manager_for_production?(production) })
+                            .archived.includes(:production).order(archived_at: :desc).to_a
+      @show = %w[auditions forms closed archived].include?(params[:show]) ? params[:show] : "all"
+      @counts = { "all" => overview.current.size, "auditions" => overview.current.count(&:audition?),
+                  "forms" => overview.current.count(&:form?), "closed" => overview.closed.size, "archived" => @archived.size }
+      @rows =
+        case @show
+        when "auditions" then overview.current.select(&:audition?)
+        when "forms" then overview.current.select(&:form?)
+        when "closed" then overview.closed
+        when "archived" then []
+        else overview.current
+        end
+      @any_rows = overview.rows.any? || @archived.any?
+      @can_create_audition = helpers.manages_any_production? || can_create_organizations_audition?
+      @audition_productions = @productions.select { |production| Current.user.manager_for_production?(production) }
+      @new = %w[audition signup].include?(params[:new]) ? params[:new] : nil
     end
 
-    # GET /signups/:production_id (production-level)
+    # GET /signups/:production_id: one list for the whole organization now
+    # (1.5.3), so a production's old address opens it.
     def index
-      # Sign-up forms stats
-      @sign_up_forms = @production.sign_up_forms.not_archived
-      @active_sign_up_forms = @sign_up_forms.select { |f| f.current_status[:accepting_registrations] }
-      @sign_up_forms_count = @sign_up_forms.count
-
-      # Audition stats - only count active (non-archived) sign-ups
-      @active_audition_cycle = @production.active_audition_cycle
-      @audition_requests_count = @active_audition_cycle&.audition_requests&.active&.count || 0
-      @past_audition_cycles_count = @production.audition_cycles.where(active: false).count
-
-      # Sign-up form wizard in progress?
-      @sign_up_wizard_in_progress = Rails.cache.read("sign_up_wizard:#{Current.user.id}:#{@production.id}").present?
-
-      # Audition wizard in progress?
-      @audition_wizard_in_progress = session[:audition_wizard].present? && session[:audition_wizard][@production.id.to_s].present?
+      redirect_to manage_signups_path
     end
 
     private
+
+    # The auditions this person can open: their productions', and the
+    # organization's own when they may open Sign-ups or review one.
+    def visible_auditions
+      return AuditionCycle.none unless Current.organization
+
+      ids = Current.organization.audition_cycles.where(production_id: @productions.map(&:id)).pluck(:id)
+      own = Current.organization.audition_cycles.where(production_id: nil)
+      ids += if OrganizationAccess.allows?(Current.user, Current.organization, "signups", :view) || Current.user.manager?
+               own.pluck(:id)
+      elsif Current.user.person
+               own.where(active: true).joins(:audition_reviewers).where(audition_reviewers: { person_id: Current.user.person.id }).pluck(:id)
+      else
+               []
+      end
+      AuditionCycle.where(id: ids)
+    end
+
+    def can_create_organizations_audition?
+      Current.user.manager? || OrganizationAccess.allows?(Current.user, Current.organization, "signups", :manage)
+    end
+    helper_method :can_create_organizations_audition?
 
     def set_production
       unless Current.organization

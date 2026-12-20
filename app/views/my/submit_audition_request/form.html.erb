@@ -1,576 +1,172 @@
-<% content_for :title, "CocoScout - Apply for an Audition" %>
-
+<% content_for :title, audition_title(@audition_cycle) %>
 <% content_for :head do %>
-  <meta name="description" content="Apply to audition for <%= @production.name %>">
+  <meta name="description" content="Send an audition request for <%= audition_title(@audition_cycle) %>">
   <link rel="canonical" href="<%= submit_audition_request_url(@audition_cycle.token) %>">
 <% end %>
+<%#
+  Sending an audition request (Tim's drawings P-audition-computer,
+  P-audition-phone, and P-audition-choice-phone): a card with how the
+  audition is held and when, then one column: who is sending it, what the
+  audition asks for by how people audition, "What do you do?", the dates
+  they can perform, the organization's questions, and one big button.
+%>
+<%
+  cycle = @audition_cycle
+  existing = @audition_request.persisted?
+  closes = cycle.closes_at
+  closes_words = closes ? "Requests close #{closes.strftime('%A, %B %-d')}" : nil
+  performances = performances_summary(@shows)
+  choice = cycle.auditions_by_choice?
+  way = @audition_request.auditioning_by
+  video_label = cycle.video_required? ? "Video link" : (choice ? "Video link" : "Video link (optional)")
+  video_hint = cycle.video_field_text.to_plain_text.presence || "A link to YouTube, Vimeo, or Google Drive."
+  button_text = if cycle.auditions_by_self_booked?
+                  @current_booking ? "Save my audition" : "Book my audition"
+                else
+                  existing ? "Save my audition request" : "Send audition request"
+                end
+%>
+<% if @preview %>
+  <div class="bg-gray-800 text-white text-center text-sm px-4 py-2.5" data-form-preview>This is a preview. Nothing you enter is sent.</div>
+<% end %>
+<div data-controller="audition-request-form" data-audition-request-form-profile-url-value="<%= update_profile_path(@requestable) %>">
+<%= render "public_forms/heading", title: audition_title(cycle), subtitle: (existing ? "Your audition request" : "Send an audition request") %>
 
-<div class="min-h-screen bg-white" data-controller="audition-request-form" data-audition-request-form-profile-url-value="<%= update_profile_path(@requestable) %>">
-  <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
-
-    <!-- Full-Width Header -->
-    <div class="mb-8 sm:mb-10">
-      <h1 class="text-3xl sm:text-4xl font-bold text-slate-900 mb-3 coustard-regular"><%= @production.name %></h1>
-      <% if @audition_cycle.signup_mode_open? %>
-        <p class="text-lg text-slate-600">Book your audition slot</p>
-      <% elsif @audition_cycle.hybrid_auditions? %>
-        <p class="text-lg text-slate-600">Audition sign-up</p>
-      <% elsif @audition_cycle.video_only? %>
-        <p class="text-lg text-slate-600">Submit a video audition</p>
-      <% else %>
-        <p class="text-lg text-slate-600">Sign up for an in-person audition</p>
-      <% end %>
+<div class="max-w-[928px] mx-auto px-4 sm:px-6 py-4">
+  <div class="bg-white border border-gray-200 rounded-2xl px-4 py-3.5 sm:px-5 sm:py-[18px] flex flex-col sm:flex-row sm:flex-wrap gap-1 sm:gap-4 sm:justify-between text-sm" data-audition-card>
+    <div>
+      <div class="text-[15px] font-semibold text-gray-900 inline sm:block"><%= audition_way_title(cycle) %></div>
+      <% if closes_words %><span class="sm:hidden text-gray-900"> · <%= closes_words.sub("Requests", "requests") %></span><div class="hidden sm:block text-sm text-gray-600"><%= closes_words %></div><% end %>
     </div>
-
-    <!-- Two Column Layout: Instruction Text & Form -->
-    <div class="grid lg:grid-cols-2 gap-8 lg:gap-12">
-
-      <!-- Left Column: Instruction Text + venue -->
-      <div class="space-y-6">
-        <% if @audition_cycle.instruction_text.present? %>
-          <div class="bg-gradient-to-br from-slate-50 to-white border border-slate-200 rounded-lg p-6 sm:p-8 shadow-sm">
-            <div class="prose prose-slate max-w-none text-slate-700">
-              <%= @audition_cycle.instruction_text %>
-            </div>
-          </div>
-        <% end %>
-
-        <%# Where the auditions happen — shown once here (not on every slot) when
-            every open slot is at the same venue, like the course checkout. %>
-        <% if @audition_cycle.signup_mode_open? && @audition_sessions.present? %>
-          <% audition_venues = @audition_sessions.filter_map(&:location).uniq %>
-          <% venue = audition_venues.size == 1 ? audition_venues.first : nil %>
-          <% if venue %>
-            <% venue_address = [venue.address1, venue.address2, venue.city, venue.state, venue.postal_code].compact.reject(&:blank?).join(', ') %>
-            <div class="bg-white border border-slate-200 rounded-lg shadow-sm overflow-hidden">
-              <div class="p-4 space-y-4">
-                <div class="flex items-start gap-3">
-                  <div class="flex-shrink-0 w-9 h-9 rounded-lg bg-pink-100 flex items-center justify-center">
-                    <svg class="w-5 h-5 text-pink-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-                  </div>
-                  <div class="min-w-0">
-                    <div class="text-xs font-semibold uppercase tracking-wide text-gray-500">Where</div>
-                    <div class="font-semibold text-gray-900"><%= venue.name %></div>
-                    <div class="text-sm text-gray-600 mt-0.5">
-                      <% if venue.address1.present? %><%= venue.address1 %><br><% end %>
-                      <% if venue.address2.present? %><%= venue.address2 %><br><% end %>
-                      <% if venue.city.present? || venue.state.present? || venue.postal_code.present? %>
-                        <%= venue.city %><% if venue.city.present? && venue.state.present? %>,<% end %> <%= venue.state %> <%= venue.postal_code %>
-                      <% end %>
-                    </div>
-                  </div>
-                </div>
-                <% if venue_address.present? %>
-                  <div class="w-full h-[180px]">
-                    <iframe width="100%" height="100%" style="border:0; border-radius: 0.5rem;"
-                      loading="lazy" allowfullscreen referrerpolicy="no-referrer-when-downgrade"
-                      src="https://www.google.com/maps?q=<%= URI.encode_www_form_component(venue_address) %>&output=embed"></iframe>
-                  </div>
-                  <div class="grid grid-cols-2 gap-2">
-                    <a href="http://maps.apple.com/?address=<%= URI.encode_www_form_component(venue_address) %>" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-1 px-3 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-md hover:bg-gray-200 transition-colors">Open in Maps</a>
-                    <a href="https://www.google.com/maps/search/?api=1&query=<%= URI.encode_www_form_component(venue_address) %>" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-1 px-3 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-md hover:bg-gray-200 transition-colors">Google Maps</a>
-                  </div>
-                <% end %>
-              </div>
-            </div>
-            <%= render "shared/backstage_access", owner: venue %>
-          <% end %>
-        <% end %>
-      </div>
-
-      <!-- Right Column: Form -->
+    <% if performances %>
       <div>
-        <%
-          # Get all user's active profiles
-          user_profiles = Current.user.people.active.includes(:profile_headshots, :profile_resumes).order(:created_at)
-
-          # Show dropdown if user has multiple profiles
-          show_entity_dropdown = user_profiles.count > 1
-
-          entity = @requestable
-          entity_headshot = entity.primary_headshot
-          entity_profile_path = edit_profile_path(entity)
-
-          # Check if the selected profile is incomplete
-          entity_profile_incomplete = !entity.profile_headshots.exists? ||
-                                       (@audition_cycle.resume_required? && !entity.profile_resumes.exists?)
-        %>
-
-        <%= form_with(model: @audition_request, url: my_submit_submit_audition_request_form_path(@audition_cycle.token), method: :post, data: { turbo: false }, html: { multipart: true }, class: "space-y-4") do |form| %>
-
-    <!-- Profile Section -->
-    <div class="bg-white border border-slate-200 rounded-lg shadow-sm" data-audition-request-form-target="profileSection">
-
-      <div class="p-5">
-        <!-- Entity Switcher -->
-        <div>
-          <label class="block text-sm font-medium text-gray-700 mb-3">Applying as:</label>
-
-          <% if show_entity_dropdown %>
-            <!-- Dropdown Switcher -->
-            <div class="relative" data-audition-request-form-target="dropdownContainer">
-              <button type="button"
-                      data-action="click->audition-request-form#toggleDropdown"
-                      class="w-full flex items-center gap-3 px-4 py-3 bg-white border border-gray-300 rounded-lg hover:border-pink-400 transition-all duration-200 cursor-pointer">
-                <% if entity_headshot&.image&.attached? %>
-                  <%= image_tag entity_headshot.picture(resize_to_fill: [48, 48]), class: "w-12 h-12 rounded-lg object-cover flex-shrink-0" %>
-                <% else %>
-                  <div class="w-12 h-12 rounded-lg bg-gray-200 flex items-center justify-center flex-shrink-0">
-                    <svg class="w-6 h-6 text-gray-400" fill="currentColor" viewBox="0 0 20 20">
-                      <path fill-rule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clip-rule="evenodd"></path>
-                    </svg>
-                  </div>
-                <% end %>
-                <div class="flex-1 text-left min-w-0">
-                  <div class="font-medium text-gray-900 truncate"><%= entity.name %></div>
-                  <div class="text-sm text-gray-500 truncate">@<%= entity.public_key %></div>
-                </div>
-                <svg data-audition-request-form-target="dropdownChevron"
-                     class="w-5 h-5 text-gray-400 transition-transform duration-200 flex-shrink-0"
-                     fill="none"
-                     stroke="currentColor"
-                     viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
-                </svg>
-              </button>
-
-              <!-- Dropdown Menu -->
-              <div data-audition-request-form-target="dropdownMenu"
-                   class="hidden absolute z-10 w-full mt-2 bg-white border border-gray-200 rounded-lg shadow-lg overflow-hidden">
-
-                <!-- Person Profile Options -->
-                <% user_profiles.each do |person_profile| %>
-                  <button type="button"
-                          data-action="click->audition-request-form#selectPersonFromDropdown"
-                          data-person-id="<%= person_profile.id %>"
-                          class="w-full flex items-center gap-3 px-4 py-3 hover:bg-pink-50 transition-colors duration-150 border-b border-gray-100 cursor-pointer">
-                    <% person_headshot = person_profile.primary_headshot %>
-                    <% if person_headshot&.image&.attached? %>
-                      <%= image_tag person_headshot.picture(resize_to_fill: [48, 48]), class: "w-12 h-12 rounded-lg object-cover flex-shrink-0" %>
-                    <% else %>
-                      <div class="w-12 h-12 rounded-lg bg-gray-200 flex items-center justify-center flex-shrink-0">
-                        <svg class="w-6 h-6 text-gray-400" fill="currentColor" viewBox="0 0 20 20">
-                          <path fill-rule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clip-rule="evenodd"></path>
-                        </svg>
-                      </div>
-                    <% end %>
-                    <div class="flex-1 text-left min-w-0">
-                      <div class="font-medium text-gray-900 truncate"><%= person_profile.name %></div>
-                      <div class="text-sm text-gray-500 truncate">@<%= person_profile.public_key %></div>
-                    </div>
-                    <% if entity.id == person_profile.id %>
-                      <svg class="w-5 h-5 text-pink-600 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                        <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"></path>
-                      </svg>
-                    <% end %>
-                  </button>
-                <% end %>
-              </div>
-            </div>
-          <% else %>
-            <!-- Static Tile (one profile) -->
-            <div class="flex items-center gap-3 px-4 py-3 bg-white border border-gray-300 rounded-lg">
-              <% person_headshot = Current.user.person.primary_headshot %>
-              <% if person_headshot&.image&.attached? %>
-                <%= image_tag person_headshot.picture(resize_to_fill: [48, 48]), class: "w-12 h-12 rounded-lg object-cover flex-shrink-0" %>
-              <% else %>
-                <div class="w-12 h-12 rounded-lg bg-gray-200 flex items-center justify-center flex-shrink-0">
-                  <svg class="w-6 h-6 text-gray-400" fill="currentColor" viewBox="0 0 20 20">
-                    <path fill-rule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clip-rule="evenodd"></path>
-                  </svg>
-                </div>
-              <% end %>
-              <div class="flex-1 text-left min-w-0">
-                <div class="font-medium text-gray-900 truncate"><%= Current.user.person.name %></div>
-                <div class="text-sm text-gray-500 truncate">@<%= Current.user.person.public_key %></div>
-              </div>
-            </div>
-          <% end %>
-
-          <!-- Edit Profile Link -->
-          <div class="mt-0 text-left">
-            <%= link_to entity_profile_path, target: "_blank", class: "text-xs text-pink-500 hover:text-pink-600 underline" do %>
-              Edit Profile
-            <% end %>
-          </div>
-        </div>
+        <div class="hidden sm:block text-[15px] font-semibold text-gray-900">Performances</div>
+        <div class="text-sm text-gray-600"><span class="sm:hidden">Performances </span><%= performances %></div>
       </div>
+    <% end %>
+  </div>
+</div>
 
-      <!-- Hidden fields to store selected entity type and ID -->
-      <%= hidden_field_tag :requestable_type, @requestable.class.name, data: { audition_request_form_target: "requestableType" } %>
-      <%= hidden_field_tag :requestable_id, @requestable.id, data: { audition_request_form_target: "requestableId", person_id: Current.user.person.id } %>
-    </div>
+<%= form_with model: @audition_request, url: my_submit_submit_audition_request_form_path(cycle.token), method: :post, local: true,
+      html: { multipart: true, id: "audition-request-form" }, data: { turbo: false } do |form| %>
+  <%= hidden_field_tag :requestable_id, @requestable.id %>
+  <% if @preview %><%= hidden_field_tag :preview, "1" %><% end %>
+  <div class="max-w-[560px] mx-auto px-4 sm:px-6 pt-2 pb-36 sm:pb-0 flex flex-col gap-5" <%= "data-controller=audition-way" if choice %>>
+    <% problems = Array(@problems).presence || (@audition_request.errors.any? ? @audition_request.errors.full_messages : []) %>
+    <% if problems.any? %>
+      <%= render "public_forms/problem", alert: safe_join(problems, tag.br) %>
+    <% end %>
 
-    <!-- Profile Incomplete Warning -->
-    <% if entity_profile_incomplete %>
-      <div class="bg-gradient-to-br from-pink-50 to-white border-2 border-pink-200 rounded-lg shadow-sm p-5">
-        <div class="flex items-start gap-3">
-          <div class="flex-shrink-0 w-10 h-10 bg-pink-100 rounded-lg flex items-center justify-center">
-            <svg class="w-6 h-6 text-pink-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-          </div>
-          <div class="flex-1">
-            <h3 class="text-base font-semibold text-gray-900 mb-1">
-              Complete your profile!
-            </h3>
-            <p class="text-sm text-gray-700 mb-3">
-              <% required_word = @audition_cycle.resume_required? ? "needs" : "should add" %>
-              <% with_resume = @audition_cycle.resume_required? ? " and resume" : "" %>
-              Adding a headshot<%= with_resume %> helps casting teams see your experience and increases your chances of being noticed. It only takes a minute!
-            </p>
-            <%= render "shared/button", text: "Add Headshot & Resume", variant: "primary", size: "small", type: :button, data: { action: "click->audition-request-form#openProfileSetup" } %>
-          </div>
+    <%= render "public_forms/about", title: "About this audition", body: cycle.instruction_text %>
+
+    <% if @missing_profile.any? %>
+      <div class="flex gap-3 items-start flex-wrap px-4 py-3.5 rounded-xl bg-amber-50 border border-amber-300 text-sm leading-5 text-gray-900" data-profile-needs>
+        <div class="flex-[1_1_220px]"><b>Your profile needs <%= @missing_profile.to_sentence %>.</b> Producers see <%= @missing_profile.one? ? "it" : "them" %> with your audition request, so <%= @missing_profile.one? ? "it is" : "they are" %> required here.</div>
+        <%= render "shared/button", text: "Add #{@missing_profile.first}", variant: "secondary", size: "small", type: :button, classes: "min-h-9 rounded-lg",
+              data: { action: "click->audition-request-form#openProfileSetup" } %>
+      </div>
+    <% end %>
+
+    <% switcher = nil %>
+    <% if @profiles.many? %>
+      <% switcher = capture do %>
+        <%= render "shared/action_menu", id: "requesting-as", title: "Requesting as",
+              button: { text: "Change", variant: "secondary", size: "small" },
+              items: @profiles.reject { |p| p.id == @requestable.id }.map { |p| { text: "Request as #{p.name}", path: my_submit_audition_request_form_path(cycle.token, requestable_id: p.id) } } +
+                     [ { text: "Change my profile", path: edit_profile_path(@requestable) } ] %>
+      <% end %>
+    <% end %>
+    <%= render "public_forms/who", person: @requestable, label: "Requesting as", change: switcher %>
+
+    <% if choice %>
+      <div class="flex flex-col gap-1.5" role="radiogroup" aria-labelledby="how-label">
+        <span id="how-label" class="text-sm font-semibold text-gray-900">How would you like to audition?</span>
+        <% [ [ "in_person", "In person", "At one of the sessions below. We'll invite you to one." ], [ "video", "By video", "Send a link instead of coming in." ] ].each do |value, words, hint| %>
+          <label class="flex gap-2.5 items-start p-3 border border-gray-200 rounded-[10px] bg-white cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50">
+            <%= form.radio_button :auditioning_by, value, required: true, class: "mt-[3px] accent-pink-500", data: { audition_way_target: "way", action: "change->audition-way#pick" } %>
+            <span class="flex flex-col gap-0.5 text-sm font-semibold text-gray-900"><%= words %><span class="text-[13px] font-normal text-gray-600"><%= hint %></span></span>
+          </label>
+        <% end %>
+      </div>
+    <% end %>
+
+    <% if cycle.asks_for_video? %>
+      <div <%= "data-audition-way-target=part data-way=video" if choice %> <%= "hidden" if choice && @audition_request.auditioning_by != "video" %>>
+        <div class="flex flex-col gap-1.5">
+          <%= form.label :video_url, video_label, class: "text-sm font-semibold text-gray-900" %>
+          <%= form.url_field :video_url, required: cycle.video_required? || choice, placeholder: "https://",
+                class: "block w-full min-h-10 rounded-lg border #{@audition_request.errors[:video_url].any? ? 'border-pink-500' : 'border-gray-300'} bg-white px-3 py-2 text-sm text-gray-900" %>
+          <span class="text-[13px] text-gray-600"><%= video_hint %></span>
         </div>
       </div>
     <% end %>
 
-    <!-- Video Upload Section -->
-    <% if @audition_cycle.accepts_video_submissions? %>
-      <div class="bg-white border border-slate-200 rounded-lg shadow-sm">
-        <div class="p-5">
-
-              <% if @audition_cycle.video_field_text.present? %>
-                <div class="text-sm text-gray-500 mb-4">
-                  <%= @audition_cycle.video_field_text %>
-                </div>
-              <% end %>
-
-              <% if @audition_request.errors[:video_url].none? %>
-                  <%= form.label :video_url, "Video URL" %>
-                  <span class="text-sm text-gray-500"> (eg. YouTube, Google Drive, etc.)</span>
-              <% else %>
-                  <%= form.label :video_url, "Video URL is required", class: "text-pink-600"  %>
-              <% end %>
-
-              <%= form.text_field :video_url, class: ["block shadow-sm rounded-lg border px-3 py-2 mt-2 w-full", {"border-gray-400": @audition_request.errors[:video_url].none?, "border-pink-500": @audition_request.errors[:video_url].any?}] %>
-        </div>
-      </div>
-    <% end %>
-
-    <!-- Questions Section — first, before availability and slot/session selection -->
-    <% if @questions.any? %>
-      <div class="bg-white border border-slate-200 rounded-lg shadow-sm p-5 space-y-5">
-        <% @questions.each do |question| %>
-          <div class="">
-            <label>
-              <%= question.text %>
-              <% if question.required %>
-                <span class="text-pink-500 text-sm">(required)</span>
-              <% end %>
+    <%# Asked only when the audition's Form says to ("Ask which sessions they can come to"). %>
+    <% if (cycle.auditions_by_in_person? || choice) && cycle.include_audition_availability_section && @audition_sessions.any? %>
+      <div <%= "data-audition-way-target=part data-way=in_person" if choice %> <%= "hidden" if choice && @audition_request.auditioning_by != "in_person" %>>
+        <%= hidden_field_tag :sessions_given, "1" %>
+        <div class="flex flex-col gap-2">
+          <h2 class="m-0 text-base font-bold text-gray-900">Which sessions can you make?</h2>
+          <% if @missing_sessions %><p class="m-0 text-[13px] font-medium text-pink-700">Please tick at least one.</p><% end %>
+          <% @audition_sessions.each do |audition_session| %>
+            <label class="flex items-center gap-2.5 px-3.5 py-3 border border-gray-200 rounded-xl bg-white cursor-pointer has-[:checked]:border-pink-300">
+              <%= check_box_tag "session_ids[]", audition_session.id, @sessions_ticked.include?(audition_session.id.to_s), id: "session_#{audition_session.id}",
+                    class: "w-[18px] h-[18px] flex-none text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %>
+              <span class="text-sm font-medium text-gray-900"><%= audition_session_when(audition_session) %><% if audition_session.location %><span class="block text-[13px] font-normal text-gray-600"><%= audition_session.location.name %></span><% end %></span>
             </label>
-
-            <%= render_question_input(question, @answers, missing_required_questions: @missing_required_questions) %>
-
-          </div>
-        <% end %>
-      </div>
-    <% end %>
-
-    <!-- Availability Section -->
-    <% if @audition_cycle.include_availability_section && @shows.present? %>
-      <div class="bg-white border border-slate-200 rounded-lg shadow-sm p-5">
-        <p class="text-sm text-gray-500 mb-4">
-          Please indicate your availability for the following shows & events. <% if @audition_cycle.require_all_availability %> <span class="text-sm text-pink-500">(required)</span><% end %>
-        </p>
-
-        <% if @missing_availability %>
-          <div class="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg">
-            <p class="text-sm text-red-800">Please respond to all events before submitting.</p>
-          </div>
-        <% end %>
-
-        <div class="space-y-3">
-          <% @shows.each do |show| %>
-            <div class="flex items-stretch px-3 py-2 border rounded-lg hover:border-gray-400 transition-all bg-white border-gray-200">
-              <%# Left Section: Date & Show Details %>
-              <div class="w-1/2 flex items-center gap-4">
-                <%# Date Box %>
-                <div class="flex-shrink-0 w-14 flex items-center gap-1.5">
-                  <span class="text-xl leading-none font-bold text-gray-900"><%= show.date_and_time.strftime("%-d") %></span>
-                  <span class="text-[10px] leading-tight uppercase">
-                    <span class="block font-semibold text-pink-600"><%= show.date_and_time.strftime("%b") %></span>
-                    <span class="block text-gray-500"><%= show.date_and_time.strftime("%a") %></span>
-                  </span>
-                </div>
-
-                <%# Show Details %>
-                <div class="flex-1 min-w-0">
-                  <div class="text-sm font-medium text-gray-900">
-                    <%= show.display_name %>
-                  </div>
-                  <div class="text-xs text-gray-600">
-                    <%= show.time_range_display %>
-                  </div>
-                </div>
-              </div>
-
-              <%# Right Section: Availability Buttons %>
-              <div class="w-1/2 border-l border-gray-200 pl-4 flex items-center">
-                <div class="flex-1">
-                  <div class="flex gap-0">
-                    <% existing_status = @availability&.dig("#{show.id}") %>
-                    <%= radio_button_tag "availability[#{show.id}]", "available", existing_status == "available", id: "availability_#{show.id}_available", class: "sr-only peer/available", required: @audition_cycle.require_all_availability %>
-                    <%= label_tag "availability_#{show.id}_available", class: "w-8 sm:w-20 text-xs py-1 sm:py-1.5 text-center border border-gray-200 cursor-pointer flex items-center justify-center rounded-l border-r-0 bg-white text-gray-700 hover:bg-gray-50 peer-checked/available:bg-pink-500 peer-checked/available:text-white peer-checked/available:hover:bg-pink-500", for: "availability_#{show.id}_available" do %>
-                      <span class="sm:hidden">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6.633 10.25c.806 0 1.533-.446 2.031-1.08a9.041 9.041 0 0 1 2.861-2.4c.723-.384 1.35-.956 1.653-1.715a4.498 4.498 0 0 0 .322-1.672V2.75a.75.75 0 0 1 .75-.75 2.25 2.25 0 0 1 2.25 2.25c0 1.152-.26 2.243-.723 3.218-.266.558.107 1.282.725 1.282m0 0h3.126c1.026 0 1.945.694 2.054 1.715.045.422.068.85.068 1.285a11.95 11.95 0 0 1-2.649 7.521c-.388.482-.987.729-1.605.729H13.48c-.483 0-.964-.078-1.423-.23l-3.114-1.04a4.501 4.501 0 0 0-1.423-.23H5.904m10.598-9.75H14.25M5.904 18.5c.083.205.173.405.27.602.197.4-.078.898-.523.898h-.908c-.889 0-1.713-.518-1.972-1.368a12 12 0 0 1-.521-3.507c0-1.553.295-3.036.831-4.398C3.387 9.953 4.167 9.5 5 9.5h1.053c.472 0 .745.556.5.96a8.958 8.958 0 0 0-1.302 4.665c0 1.194.232 2.333.654 3.375Z"/></svg>
-                      </span>
-                      <span class="hidden sm:inline">Available</span>
-                    <% end %>
-
-                    <%= radio_button_tag "availability[#{show.id}]", "unavailable", existing_status == "unavailable", id: "availability_#{show.id}_unavailable", class: "sr-only peer/unavailable", required: @audition_cycle.require_all_availability %>
-                    <%= label_tag "availability_#{show.id}_unavailable", class: "w-8 sm:w-20 text-xs py-1 sm:py-1.5 text-center border border-gray-200 cursor-pointer flex items-center justify-center rounded-r bg-white text-gray-700 hover:bg-gray-50 peer-checked/unavailable:bg-pink-500 peer-checked/unavailable:text-white peer-checked/unavailable:hover:bg-pink-500", for: "availability_#{show.id}_unavailable" do %>
-                      <span class="sm:hidden">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7.498 15.25H4.372c-1.026 0-1.945-.694-2.054-1.715a12.137 12.137 0 0 1-.068-1.285c0-2.848.992-5.464 2.649-7.521C5.287 4.247 5.886 4 6.504 4h4.016a4.5 4.5 0 0 1 1.423.23l3.114 1.04a4.5 4.5 0 0 0 1.423.23h1.294M7.498 15.25c.618 0 .991.724.725 1.282A7.471 7.471 0 0 0 7.5 19.75 2.25 2.25 0 0 0 9.75 22a.75.75 0 0 0 .75-.75v-.633c0-.573.11-1.14.322-1.672.304-.76.93-1.33 1.653-1.715a9.04 9.04 0 0 0 2.86-2.4c.498-.634 1.226-1.08 2.032-1.08h.384m-10.253 1.5H9.7m8.075-9.75c.01.05.027.1.05.148.593 1.2.925 2.55.925 3.977 0 1.487-.36 2.89-.999 4.125m.023-8.25c-.076-.365.183-.75.575-.75h.908c.889 0 1.713.518 1.972 1.368.339 1.11.521 2.287.521 3.507 0 1.553-.295 3.036-.831 4.398-.306.774-1.086 1.227-1.918 1.227h-1.053c-.472 0-.745-.556-.5-.96a8.95 8.95 0 0 0 .303-.54"/></svg>
-                      </span>
-                      <span class="hidden sm:inline">Unavailable</span>
-                    <% end %>
-                  </div>
-                </div>
-              </div>
-            </div>
           <% end %>
         </div>
       </div>
     <% end %>
 
-    <!-- Curated: rate session availability. (Open mode's slot picker is below the questions.) -->
-    <% if @audition_cycle.include_audition_availability_section && @audition_sessions.present? %>
-      <div class="bg-white border border-slate-200 rounded-lg shadow-sm p-5">
-        <p class="text-sm text-gray-500 mb-4">
-          Please indicate your availability for the following audition sessions. <% if @audition_cycle.require_all_audition_availability %> <span class="text-sm text-pink-500">(required)</span><% end %>
-        </p>
+    <% if cycle.auditions_by_self_booked? %>
+      <% if @audition_sessions.any? %>
+        <%= render "my/submit_audition_request/open_slot_picker" %>
+      <% else %>
+        <p class="m-0 text-sm text-gray-600">Every audition time is taken. Check back in case one opens up.</p>
+      <% end %>
+    <% end %>
 
-        <% if @missing_audition_availability %>
-          <div class="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg">
-            <p class="text-sm text-red-800">Please respond to all audition sessions before submitting.</p>
+    <% if cycle.ask_what_they_do %>
+    <%= hidden_field_tag :does_given, "1" %>
+    <div class="flex flex-col gap-1.5" data-what-they-do>
+      <span class="text-sm font-semibold text-gray-900" id="does-label">What do you do?</span>
+      <span class="text-[13px] text-gray-600">Choose all that fit. <%= cycle.organization.name %> casts from these.</span>
+      <div class="flex gap-2 flex-wrap" role="group" aria-labelledby="does-label">
+        <% @does_choices.each_with_index do |name, index| %>
+          <label class="inline-flex items-center min-h-8 px-3 rounded-full border border-gray-300 bg-white text-[13px] font-medium text-gray-700 cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50 has-[:checked]:text-pink-800 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-pink-500">
+            <%= check_box_tag "does[]", name, @does_chosen.any? { |chosen| chosen.casecmp?(name) }, id: "does_#{index}", class: "sr-only accent-pink-500" %>
+            <%= name %>
+          </label>
+        <% end %>
+      </div>
+    </div>
+    <% end %>
+
+    <% if @shows.any? %>
+      <div class="flex flex-col gap-1" data-when-can-you-perform>
+        <h2 class="m-0 text-base font-bold text-gray-900">When can you perform?</h2>
+        <% if @missing_availability %><p class="m-0 text-[13px] font-medium text-pink-700">Please answer for each date.</p><% end %>
+        <% @shows.each do |show| %>
+          <% status = @availability[show.id.to_s] %>
+          <div class="flex items-center justify-between gap-3 py-2.5 border-t border-gray-100 flex-wrap" role="radiogroup" aria-label="<%= show.date_and_time.strftime('%A, %B %-d') %>">
+            <span class="text-sm font-medium text-gray-900"><%= show.date_and_time.strftime("%A, %B %-d") %> <span class="font-normal text-gray-600">· <%= show.date_and_time.strftime("%-I:%M %p") %></span></span>
+            <%= render "shared/availability_radios", name: "availability[#{show.id}]", id: "availability_#{show.id}", status: status, required: cycle.require_all_availability %>
           </div>
         <% end %>
-
-        <div class="space-y-3">
-          <% @audition_sessions.each do |session| %>
-            <div class="flex items-stretch px-3 py-2 border rounded-lg hover:border-gray-400 transition-all bg-white border-gray-200">
-              <%# Left Section: Date & Session Details %>
-              <div class="w-1/2 flex items-center gap-4">
-                <%# Date Box %>
-                <div class="flex-shrink-0 w-14 flex items-center gap-1.5">
-                  <span class="text-xl leading-none font-bold text-gray-900"><%= session.start_at.strftime("%-d") %></span>
-                  <span class="text-[10px] leading-tight uppercase">
-                    <span class="block font-semibold text-pink-600"><%= session.start_at.strftime("%b") %></span>
-                    <span class="block text-gray-500"><%= session.start_at.strftime("%a") %></span>
-                  </span>
-                </div>
-
-                <%# Session Details %>
-                <div class="flex-1 min-w-0">
-                  <div class="text-sm font-medium text-gray-900">
-                    Audition Session
-                  </div>
-                  <div class="text-xs text-gray-600">
-                    <%= session.start_at.strftime("%l:%M %p") %>
-                  </div>
-                </div>
-              </div>
-
-              <%# Right Section: Availability Buttons %>
-              <div class="w-1/2 border-l border-gray-200 pl-4 flex items-center">
-                <div class="flex-1">
-                  <div class="flex gap-0">
-                    <% existing_status = @audition_availability&.dig("#{session.id}") %>
-                    <%= radio_button_tag "audition_availability[#{session.id}]", "available", existing_status == "available", id: "audition_availability_#{session.id}_available", class: "sr-only peer/available", required: @audition_cycle.require_all_audition_availability %>
-                    <%= label_tag "audition_availability_#{session.id}_available", class: "w-8 sm:w-20 text-xs py-1 sm:py-1.5 text-center border border-gray-200 cursor-pointer flex items-center justify-center rounded-l border-r-0 bg-white text-gray-700 hover:bg-gray-50 peer-checked/available:bg-pink-500 peer-checked/available:text-white peer-checked/available:hover:bg-pink-500", for: "audition_availability_#{session.id}_available" do %>
-                      <span class="sm:hidden">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6.633 10.25c.806 0 1.533-.446 2.031-1.08a9.041 9.041 0 0 1 2.861-2.4c.723-.384 1.35-.956 1.653-1.715a4.498 4.498 0 0 0 .322-1.672V2.75a.75.75 0 0 1 .75-.75 2.25 2.25 0 0 1 2.25 2.25c0 1.152-.26 2.243-.723 3.218-.266.558.107 1.282.725 1.282m0 0h3.126c1.026 0 1.945.694 2.054 1.715.045.422.068.85.068 1.285a11.95 11.95 0 0 1-2.649 7.521c-.388.482-.987.729-1.605.729H13.48c-.483 0-.964-.078-1.423-.23l-3.114-1.04a4.501 4.501 0 0 0-1.423-.23H5.904m10.598-9.75H14.25M5.904 18.5c.083.205.173.405.27.602.197.4-.078.898-.523.898h-.908c-.889 0-1.713-.518-1.972-1.368a12 12 0 0 1-.521-3.507c0-1.553.295-3.036.831-4.398C3.387 9.953 4.167 9.5 5 9.5h1.053c.472 0 .745.556.5.96a8.958 8.958 0 0 0-1.302 4.665c0 1.194.232 2.333.654 3.375Z"/></svg>
-                      </span>
-                      <span class="hidden sm:inline">Available</span>
-                    <% end %>
-
-                    <%= radio_button_tag "audition_availability[#{session.id}]", "unavailable", existing_status == "unavailable", id: "audition_availability_#{session.id}_unavailable", class: "sr-only peer/unavailable", required: @audition_cycle.require_all_audition_availability %>
-                    <%= label_tag "audition_availability_#{session.id}_unavailable", class: "w-8 sm:w-20 text-xs py-1 sm:py-1.5 text-center border border-gray-200 cursor-pointer flex items-center justify-center rounded-r bg-white text-gray-700 hover:bg-gray-50 peer-checked/unavailable:bg-pink-500 peer-checked/unavailable:text-white peer-checked/unavailable:hover:bg-pink-500", for: "audition_availability_#{session.id}_unavailable" do %>
-                      <span class="sm:hidden">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7.498 15.25H4.372c-1.026 0-1.945-.694-2.054-1.715a12.137 12.137 0 0 1-.068-1.285c0-2.848.992-5.464 2.649-7.521C5.287 4.247 5.886 4 6.504 4h4.016a4.5 4.5 0 0 1 1.423.23l3.114 1.04a4.5 4.5 0 0 0 1.423.23h1.294M7.498 15.25c.618 0 .991.724.725 1.282A7.471 7.471 0 0 0 7.5 19.75 2.25 2.25 0 0 0 9.75 22a.75.75 0 0 0 .75-.75v-.633c0-.573.11-1.14.322-1.672.304-.76.93-1.33 1.653-1.715a9.04 9.04 0 0 0 2.86-2.4c.498-.634 1.226-1.08 2.032-1.08h.384m-10.253 1.5H9.7m8.075-9.75c.01.05.027.1.05.148.593 1.2.925 2.55.925 3.977 0 1.487-.36 2.89-.999 4.125m.023-8.25c-.076-.365.183-.75.575-.75h.908c.889 0 1.713.518 1.972 1.368.339 1.11.521 2.287.521 3.507 0 1.553-.295 3.036-.831 4.398-.306.774-1.086 1.227-1.918 1.227h-1.053c-.472 0-.745-.556-.5-.96a8.95 8.95 0 0 0 .303-.54"/></svg>
-                      </span>
-                      <span class="hidden sm:inline">Unavailable</span>
-                    <% end %>
-                  </div>
-                </div>
-              </div>
-            </div>
-          <% end %>
-        </div>
       </div>
     <% end %>
 
-    <!-- Open sign-up: pick the slot last, after they've filled everything else in -->
-    <% if @audition_cycle.signup_mode_open? && @audition_sessions.present? %>
-      <%= render "open_slot_picker" %>
+    <% @questions.each do |question| %>
+      <%= render "public_forms/question", question: question, answer_value: @answers[question.id.to_s],
+            missing: Array(@missing_required_questions).include?(question) %>
     <% end %>
 
-    <%# A person's private access need for this audition (accessibility plan §3). %>
-    <div class="mb-6">
-      <%= render "shared/access_need_fields", label: "I have an access need for this audition",
-            need: AccessNeed.find_by(person: @requestable, audition_cycle: @audition_cycle) %>
-    </div>
+    <%= render "public_forms/access_need", need: @access_need, label: "I have an access need for this audition" %>
 
-    <!-- Submit Button -->
-    <%
-      existing_request = @audition_cycle.audition_requests.exists?(requestable: @requestable)
-      if @audition_cycle.signup_mode_open?
-        submit_text = @current_booking ? "Update audition" : "Book audition"
-      elsif @audition_cycle.video_only?
-        submit_text = existing_request ? "Update video audition" : "Submit video audition"
-      else
-        submit_text = existing_request ? "Update Sign-up" : "Sign up"
-      end
-    %>
-  <% if entity_profile_incomplete %>
-    <%= render "shared/button", text: "#{submit_text} (Complete profile first)", variant: "secondary", size: "jumbo", type: :button, disabled: true %>
-  <% else %>
-    <%= render "shared/button", text: submit_text, variant: "primary", size: "jumbo", type: :submit %>
-  <% end %>
-      <% end %>
-    </div>    </div>
+    <%= render "public_forms/submit_bar", text: button_text, disabled: @preview %>
   </div>
+<% end %>
 
-  <%# The Coco link sits where the app's own Coco button is; the app has the menu. %>
-  <% unless turbo_native_app? %>
-    <div class="w-16 pt-5 md:pt-0 fixed bottom-0 right-0 md:flex md:items-end md:justify-end">
-      <%= link_to my_dashboard_path do %>
-        <%= render "shared/cocoscout_logo", size: :small, class: "mr-5" %>
-      <% end %>
-    </div>
-  <% end %>
-
-  <!-- Profile Setup Modal -->
-  <div class="hidden fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4"
-       data-audition-request-form-target="profileSetupModal"
-       data-action="click->audition-request-form#closeProfileSetup keydown.esc@window->audition-request-form#closeProfileSetup">
-    <div class="bg-white rounded-lg shadow-xl max-w-xl w-full max-h-[90vh] overflow-y-auto"
-         data-action="click->audition-request-form#stopPropagation">
-      <div class="sticky top-0 bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between">
-        <h3 class="text-lg font-semibold text-gray-900">Complete Your Profile</h3>
-        <button type="button"
-                data-action="click->audition-request-form#closeProfileSetup"
-                class="text-gray-400 hover:text-gray-600 cursor-pointer">
-          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-          </svg>
-        </button>
-      </div>
-
-      <%= form_with(model: @requestable, url: update_profile_path(@requestable), method: :patch, scope: :person, data: { turbo: false, audition_request_form_target: "profileForm", action: "submit->audition-request-form#submitProfileForm" }, class: "p-6 space-y-6") do |person_form| %>
-
-          <!-- Name -->
-          <div>
-            <%= person_form.label :name, "Name", class: "block text-sm font-medium text-gray-700 mb-2" %>
-            <%= person_form.text_field :name,
-                class: "block w-full rounded-lg border border-gray-300 px-3 py-2",
-                placeholder: "Your full name" %>
-          </div>
-
-          <!-- Pronouns -->
-          <div>
-            <%= person_form.label :pronouns, "Pronouns", class: "block text-sm font-medium text-gray-700 mb-2" %>
-            <%= person_form.text_field :pronouns,
-                class: "block w-full rounded-lg border border-gray-300 px-3 py-2",
-                placeholder: "e.g., he/him, she/her, they/them" %>
-          </div>
-
-          <!-- Headshot and Resume side by side -->
-          <div class="grid grid-cols-2 gap-4">
-            <!-- Headshot -->
-            <div>
-              <%= person_form.label :profile_headshots, "Headshot", class: "block text-sm font-medium text-gray-700 mb-2" %>
-              <%= person_form.fields_for :profile_headshots, person_form.object.profile_headshots.build do |headshot_form| %>
-                <div data-audition-request-form-target="headshotContainer">
-                  <% if @requestable.primary_headshot&.image&.attached? %>
-                    <div class="relative inline-block" data-audition-request-form-target="headshotPreview">
-                      <%= image_tag @requestable.primary_headshot.picture(resize_to_fill: [300, 400]),
-                                    class: "w-full aspect-[3/4] rounded-lg object-cover border-2 border-gray-200" %>
-                      <button type="button"
-                              data-action="click->audition-request-form#removeHeadshot"
-                              data-headshot-id="<%= @requestable.primary_headshot.id %>"
-                              class="absolute bottom-2 right-2 bg-pink-500 text-white text-xs px-2 py-1 rounded hover:bg-pink-600 cursor-pointer">
-                        Remove
-                      </button>
-                    </div>
-                  <% else %>
-                    <label class="block cursor-pointer">
-                      <%= headshot_form.file_field :image,
-                          accept: "image/jpeg,image/jpg,image/png",
-                          class: "hidden",
-                          data: { action: "change->audition-request-form#uploadHeadshot" },
-                          id: "headshot-upload" %>
-                      <div class="w-full aspect-[3/4] border-2 border-dashed border-gray-300 rounded-lg hover:border-pink-400 transition-colors bg-gray-50 hover:bg-pink-50 flex flex-col items-center justify-center">
-                        <svg class="w-10 h-10 text-gray-400 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                        </svg>
-                        <p class="text-sm font-medium text-gray-700 text-center px-2">Select a headshot</p>
-                        <p class="text-xs text-gray-500 mt-1">JPG, JPEG, or PNG</p>
-                      </div>
-                    </label>
-                  <% end %>
-                </div>
-              <% end %>
-            </div>
-
-            <!-- Resume -->
-            <div>
-              <%= person_form.label :profile_resumes, "Resume", class: "block text-sm font-medium text-gray-700 mb-2" %>
-              <%= person_form.fields_for :profile_resumes, person_form.object.profile_resumes.build do |resume_form| %>
-                <div data-audition-request-form-target="resumeContainer">
-                  <% if @requestable.profile_resumes.any? && @requestable.profile_resumes.first.file.attached? %>
-                    <div class="relative inline-block" data-audition-request-form-target="resumePreview">
-                      <% resume = @requestable.profile_resumes.first %>
-                      <% if resume.file.content_type == 'application/pdf' %>
-                        <% if resume.file.representable? %>
-                          <%= image_tag resume.file.representation(resize_to_limit: [300, 400]),
-                                        class: "w-full aspect-[3/4] rounded-lg object-cover border-2 border-gray-200" %>
-                        <% else %>
-                          <div class="w-full aspect-[3/4] rounded-lg border-2 border-gray-200 bg-gray-50 flex flex-col items-center justify-center p-4">
-                            <svg class="w-16 h-16 text-pink-500 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                            </svg>
-                            <p class="text-sm font-medium text-gray-900 text-center">PDF Resume</p>
-                          </div>
-                        <% end %>
-                      <% else %>
-                        <%= image_tag resume.file.variant(resize_to_fill: [300, 400]),
-                                      class: "w-full aspect-[3/4] rounded-lg object-cover border-2 border-gray-200" %>
-                      <% end %>
-                      <button type="button"
-                              data-action="click->audition-request-form#removeResume"
-                              data-resume-id="<%= resume.id %>"
-                              class="absolute bottom-2 right-2 bg-pink-500 text-white text-xs px-2 py-1 rounded hover:bg-pink-600 cursor-pointer">
-                        Remove
-                      </button>
-                    </div>
-                  <% else %>
-                    <label class="block cursor-pointer">
-                      <%= resume_form.file_field :file,
-                          accept: ".pdf,.jpg,.jpeg",
-                          class: "hidden",
-                          data: { action: "change->audition-request-form#uploadResume" },
-                          id: "resume-upload" %>
-                      <div class="w-full aspect-[3/4] border-2 border-dashed border-gray-300 rounded-lg hover:border-pink-400 transition-colors bg-gray-50 hover:bg-pink-50 flex flex-col items-center justify-center p-4">
-                        <svg class="w-10 h-10 text-gray-400 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                        </svg>
-                        <p class="text-sm font-medium text-gray-700 text-center">Select a resume</p>
-                        <p class="text-xs text-gray-500 mt-1">PDF, JPG, or PNG</p>
-                      </div>
-                    </label>
-                  <% end %>
-                </div>
-              <% end %>
-            </div>
-          </div>
-
-        <div class="flex gap-3 pt-4">
-          <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, classes: "flex-1", data: { action: "click->audition-request-form#closeProfileSetup" } %>
-          <%= render "shared/button", text: "Save & Continue", variant: "primary", size: "medium", type: :button, classes: "flex-1", data: { action: "click->audition-request-form#submitProfileForm" } %>
-        </div>
-      <% end %>
-    </div>
-  </div>
+<%= render "my/submit_audition_request/profile_window" %>
 </div>

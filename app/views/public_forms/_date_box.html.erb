@@ -1,0 +1,6 @@
+<%# A date as a small box: the month in pink over the day (Tim's drawings). Locals: time, size (:large or :small) %>
+<% small = local_assigns[:size] == :small %>
+<div class="<%= small ? 'w-12 py-1' : 'w-14 py-1.5' %> flex-none text-center border border-gray-200 rounded-[10px] bg-white">
+  <div class="<%= small ? 'text-[11px]' : 'text-xs' %> font-bold text-pink-700 uppercase"><%= time.strftime("%b") %></div>
+  <div class="<%= small ? 'text-lg' : 'text-[22px]' %> font-bold text-gray-900 leading-tight"><%= time.strftime("%-d") %></div>
+</div>

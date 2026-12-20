@@ -1,0 +1,90 @@
+<%# An audition's page (1.5.3, Tim 2026-12-19): its name and state at the
+    top, its sections down the left (People, Sessions, Form, Settings), and
+    the section beside them. Sessions lists the sessions under it, one of
+    them chosen (Tim: never the list of sessions and one session's people in
+    one column). On a phone the sections are a row that opens a sheet.
+    Rendered as a layout. Locals: audition, current (:people, :sessions,
+    :form, :settings), people_count, sessions (the Sessions section's), chosen_session (the
+    session shown, or :everyone). %>
+<%
+  pill, tone = audition_state_pill(audition)
+  sections = audition_sections(audition, current, people_count: local_assigns[:people_count])
+  sessions = local_assigns[:sessions]
+  chosen_session = local_assigns[:chosen_session]
+  item = "flex items-center gap-1.5 w-full px-3 py-2 rounded-lg text-sm font-medium"
+  state = audition.active ? audition.timeline_status : :closed
+  menu = []
+  if can_change_audition?
+    menu << { text: "Preview the form", path: manage_audition_form_preview_path(audition) }
+    menu << (state == :paused || state == :closed ? { text: "Open it again", path: manage_reopen_audition_path(audition), method: :patch } : { text: "Pause new audition requests", path: manage_pause_audition_path(audition), method: :patch }) unless state == :upcoming
+    menu << { text: "Close it now", path: manage_close_audition_path(audition), method: :patch } if %i[open paused].include?(state)
+    menu << { text: "Settings", path: manage_audition_settings_path(audition) }
+  end
+%>
+<% content_for :title, audition.display_name %>
+<div class="w-full pb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: {
+    breadcrumbs: [ [ "Sign-ups", manage_signups_path ] ],
+    text: audition.display_name,
+    extra_buttons: capture { %>
+      <span class="inline-flex h-9 items-center whitespace-nowrap rounded-full px-3 text-[13px] font-medium <%= tone %>" data-audition-state><%= pill %></span>
+      <span class="inline-flex" data-controller="clipboard">
+        <input type="hidden" value="<%= audition.respond_url %>" data-clipboard-target="textField">
+        <%= render "shared/button", text: "Copy the link", variant: "secondary", size: "small", type: :button, data: { action: "clipboard#copy" } %>
+      </span>
+      <%= render "shared/action_menu", id: "audition-#{audition.id}-menu", title: audition.display_name, items: menu if menu.any? %>
+    <% }
+  } %>
+
+  <%
+    picker = sections.flat_map do |section|
+      if section[:key] == :settings && local_assigns[:setting]
+        AuditionPagesHelper::SETTINGS.map { |key, words| { label: words, path: manage_audition_settings_path(audition, key), active: local_assigns[:setting] == key, group: "Settings" } }
+      else
+        [ section.slice(:label, :path, :badge, :active) ]
+      end
+    end
+  %>
+  <%= render "shared/section_picker", id: "audition-sections-sheet", list_from: "md", sections: picker %>
+
+  <div class="md:flex md:items-start md:gap-6">
+    <nav class="hidden md:block w-52 lg:w-56 flex-shrink-0 sticky top-20 lg:top-6 self-start mb-6" aria-label="Audition sections" data-audition-sections>
+      <% sections.each do |section| %>
+        <%= link_to section[:path], aria: { current: section[:active] ? "page" : nil },
+              class: "#{item} #{section[:active] && !(section[:key] == :sessions && sessions) && !(section[:key] == :settings && local_assigns[:setting]) ? 'bg-pink-100 text-pink-600 font-semibold' : 'text-gray-700 hover:bg-gray-100'}" do %>
+          <span class="min-w-0 truncate"><%= section[:label] %></span>
+          <% if section[:badge].to_i.positive? %><span class="ml-auto text-[13px] font-semibold <%= section[:active] ? 'text-pink-600' : 'text-gray-500' %>"><%= section[:badge] %></span><% end %>
+        <% end %>
+        <% if section[:key] == :sessions && sessions %>
+          <div class="mb-1 space-y-0.5" data-session-list>
+            <%= link_to manage_audition_sessions_everyone_path(audition), aria: { current: chosen_session == :everyone ? "page" : nil },
+                  class: "#{item} pl-6 text-[13px] #{chosen_session == :everyone ? 'bg-pink-100 text-pink-600 font-semibold' : 'text-gray-700 hover:bg-gray-100'}" do %>
+              <span class="min-w-0 truncate">Everyone in person</span>
+            <% end %>
+            <% sessions.each do |session| %>
+              <% here = chosen_session.is_a?(AuditionSession) && chosen_session.id == session.id %>
+              <%= link_to manage_audition_sessions_path(audition, session: session.id), aria: { current: here ? "page" : nil },
+                    class: "#{item} pl-6 text-[13px] #{here ? 'bg-pink-100 text-pink-600 font-semibold' : 'text-gray-700 hover:bg-gray-100'}" do %>
+                <span class="min-w-0 truncate"><%= session.start_at.strftime("%a, %b %-d · %-l:%M %p") %></span>
+                <span class="ml-auto flex-none font-normal <%= here ? 'text-pink-600' : 'text-gray-500' %>"><%= session.auditions.size %><%= " of #{session.maximum_auditionees}" if session.maximum_auditionees %></span>
+              <% end %>
+            <% end %>
+            <% if can_change_audition? %>
+              <button type="button" class="<%= item %> pl-6 text-[13px] text-pink-700 hover:bg-pink-50 cursor-pointer" data-controller="modal" data-action="click->modal#open" data-modal-id="add-sessions">Add sessions</button>
+            <% end %>
+          </div>
+        <% end %>
+        <% if section[:key] == :settings && (setting = local_assigns[:setting]) %>
+          <div class="mb-1 space-y-0.5" data-settings-list>
+            <% AuditionPagesHelper::SETTINGS.each do |key, words| %>
+              <%= link_to words, manage_audition_settings_path(audition, key), aria: { current: setting == key ? "page" : nil },
+                    class: "#{item} pl-6 text-[13px] #{setting == key ? 'bg-pink-100 text-pink-600 font-semibold' : 'text-gray-700 hover:bg-gray-100'}" %>
+            <% end %>
+          </div>
+        <% end %>
+      <% end %>
+    </nav>
+    <div class="flex-1 min-w-0"><%= yield %></div>
+  </div>
+</div>

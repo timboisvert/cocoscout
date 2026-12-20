@@ -25,6 +25,17 @@ class PlatformTemplates
                    { "name" => "provider_email", "description" => "The Apple or Google address, or \"a private Apple address\"" },
                    { "name" => "password_line", "description" => "Whether their password still works" },
                    { "name" => "account_url", "description" => "Their Account page" } ] },
+    # Someone who chose their own audition session canceled it from My
+    # Auditions (1.5.3, Tim 2026-12-19: notify the team): a notification
+    # only, to the audition's team (AuditionSessionCanceledNotice).
+    { key: "audition_session_canceled", name: "Audition session canceled by the performer", channel: "message", category: "signups",
+      subject: "{{person_name}} canceled their audition on {{session_words}}",
+      push_body: "{{person_name}} canceled their {{audition_name}} audition on {{session_words}}. Their place is open again.",
+      body: %(<p>{{person_name}} canceled their {{audition_name}} audition on {{session_words}}. Their place in the session is open again, and their audition request stays.</p><p><a href="{{sessions_url}}">Open the sessions</a></p>),
+      variables: [ { "name" => "person_name", "description" => "The person who canceled" },
+                   { "name" => "audition_name", "description" => "The audition's name" },
+                   { "name" => "session_words", "description" => "The session's day and time, e.g. Thursday, December 24 at 6:00 PM" },
+                   { "name" => "sessions_url", "description" => "The audition's Sessions page" } ] },
     # A passkey now signs someone in (SignIn::Passkeys, PasskeysController):
     # an email and a notification, as for Apple or Google.
     { key: "auth_passkey_added", name: "Passkey added", channel: "both", category: "auth",

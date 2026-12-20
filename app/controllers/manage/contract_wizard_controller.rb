@@ -260,7 +260,8 @@ module Manage
     def save_tickets
       answer = ContractTicketsAnswer.from_params(
         answer: params[:tickets_answer], ticketing_json: params[:ticketing], open_sales: params[:open_sales],
-        url: params[:tickets_answer] == "contractor" ? params[:contractor_url] : params[:elsewhere_url]
+        url: params[:tickets_answer] == "contractor" ? params[:contractor_url] : params[:elsewhere_url],
+        way: params.permit(:tickets_pricing, :pwyc_minimum_on, :pwyc_minimum, :pwyc_quantity).to_h.symbolize_keys
       )
       if (problem = answer.problem(Current.organization))
         @step = TICKETS_STEP
@@ -787,13 +788,15 @@ module Manage
       elsif mode == "none" then "none"
       elsif enabled then "cocoscout"
       end
-      tiers = if answer == "cocoscout" && production&.production_ticketing
-        production.production_ticketing.ticket_tiers.active.reject(&:bundle_of_tier_id).map do |tier|
-          { "name" => tier.name, "price" => (tier.price_cents.to_i / 100.0), "quantity" => tier.quantity }
-        end
+      active = (production.production_ticketing.ticket_tiers.active.reject(&:bundle_of_tier_id) if answer == "cocoscout" && production&.production_ticketing)
+      # A production priced Pay what you can carries its way and minimum (Tim, 2026-12-19).
+      pwyc = active&.find(&:pay_what_you_can?)
+      tiers = active&.reject(&:pay_what_you_can?)&.map do |tier|
+        { "name" => tier.name, "price" => (tier.price_cents.to_i / 100.0), "quantity" => tier.quantity }
       end
       ContractTicketsAnswer.new(answer: answer, url: (production&.tickets_url if answer == "elsewhere"),
-                                tiers: tiers || [], discounts: [], open_sales: true)
+                                tiers: tiers || [], discounts: [], open_sales: true,
+                                pricing: pwyc ? "pay_what_you_can" : "fixed", minimum_cents: pwyc&.price_cents.to_i, quantity: pwyc&.quantity)
     end
 
     # Proactive scheduling-conflict detection for the review step.

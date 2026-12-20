@@ -45,7 +45,43 @@ class TicketTier < ApplicationRecord
   validate :seats_cover_tickets_sold, if: -> { persisted? && quantity_changed? && quantity }
   validate :one_owner
 
-  scope :active, -> { where(archived_at: nil) }
+  # Put away: a type of the way a production or date isn't priced now
+  # (Pay what you can, 2026-12-20). Kept, and back when the way is.
+  scope :active, -> { where(archived_at: nil, put_away: false) }
+
+  # How a type is priced (Pay what you can, Tim 2026-12-19): a fixed price,
+  # or Pay what you can, where each buyer chooses what they pay and
+  # price_cents is the minimum (0: any amount). A date priced Pay what you
+  # can sells one such type and nothing else.
+  PRICINGS = %w[fixed pay_what_you_can].freeze
+  PWYC_NAME = "Pay what you can"
+  # A minimum, and any paid amount, is at least $1.00: below it the fees take
+  # nearly everything.
+  PWYC_LEAST_PAID_CENTS = 100
+  # The most one ticket can be, a mistyped amount stopped before the card.
+  PWYC_MOST_CENTS = 1_000_000
+  validates :pricing, inclusion: { in: PRICINGS }
+  validate :pay_what_you_can_shape, if: :pay_what_you_can?
+  # One way per production or date (Tim, 2026-12-19): a new type can't go
+  # on sale beside a live type priced the other way. PricingWay switches.
+  validate :one_way_for_its_owner, on: :create, if: -> { source_tier_id.nil? && live? }
+  before_validation(if: :pay_what_you_can?) do
+    self.price_floor_cents = nil
+    self.price_ceiling_cents = nil
+    self.good_in_tier_ids = []
+  end
+
+  scope :pay_what_you_can, -> { where(pricing: "pay_what_you_can") }
+
+  # A type and its price in a sentence: "General $20.00", or "Pay what you
+  # can, from $10.00" (a minimum) and "Pay what you can" (none).
+  def self.words_with_price(tier)
+    money = ->(cents) { ActiveSupport::NumberHelper.number_to_currency(cents / 100.0) }
+    return "#{tier.name} #{money.(tier.price_cents.to_i)}" unless tier.pay_what_you_can?
+
+    tier.price_cents.to_i.positive? ? "#{PWYC_NAME}, from #{money.(tier.price_cents)}" : PWYC_NAME
+  end
+  scope :fixed_price, -> { where(pricing: "fixed") }
 
   # A date's own say over one ticket type (Tim, 2026-10-07), from the ⋯ menu
   # on its ticketing page: on sale; marked sold out (still on the ticket
@@ -187,8 +223,17 @@ class TicketTier < ApplicationRecord
   end
 
   def free?
-    price_cents.zero?
+    price_cents.zero? && !pay_what_you_can?
   end
+
+  # Selling or ready to sell: not retired, and not the put-away way of a
+  # date or production priced the other way (PricingWay).
+  def live? = archived_at.nil? && !put_away
+
+  def pay_what_you_can? = pricing == "pay_what_you_can"
+
+  # The least a buyer can pay for one ticket (0: any amount).
+  def minimum_cents = pay_what_you_can? ? price_cents : nil
 
   # People sold on it (a bundle: people its purchases admitted).
   def sold_count
@@ -219,7 +264,7 @@ class TicketTier < ApplicationRecord
   end
 
   def in_sales_window?(at = Time.current)
-    archived_at.nil? &&
+    archived_at.nil? && !put_away &&
       (sales_start_at.nil? || sales_start_at <= at) &&
       (sales_end_at.nil? || at < sales_end_at)
   end
@@ -234,6 +279,22 @@ class TicketTier < ApplicationRecord
   def seats_cover_tickets_sold
     sold = sold_count
     errors.add(:quantity, "can't be fewer than the #{sold} already sold") if quantity < sold
+  end
+
+  # One ticket, no bundle of it, no bundle on it, no lower price riding on
+  # another type's seats, no pricing rule's floor or ceiling, and a minimum
+  # of nothing or $1.00 and up.
+  def pay_what_you_can_shape
+    errors.add(:base, "Pay what you can can't be a bundle") if bundle?
+    errors.add(:price_cents, "Enter a minimum amount of at least $1.00, or turn off the minimum.") if price_cents.to_i.between?(1, PWYC_LEAST_PAID_CENTS - 1)
+  end
+
+  def one_way_for_its_owner
+    owner = production_ticketing || ticket_listing
+    return unless owner&.persisted?
+    return unless owner.ticket_tiers.where(archived_at: nil, put_away: false).where.not(pricing: pricing).exists?
+
+    errors.add(:base, pay_what_you_can? ? "These dates are priced at a fixed price. Switch them to Pay what you can first." : "These dates are priced Pay what you can now, so a fixed-price type can't be added. Reload the page to see how they are priced.")
   end
 
   def bundles_a_plain_type_of_its_own

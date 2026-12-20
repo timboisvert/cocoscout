@@ -318,7 +318,6 @@ module Manage
     def org_pre_register
       show = org_scoped_shows.find(params[:show_id])
       person = Current.organization.people.find(params[:person_id])
-      send_email = params[:send_email] == "true" || params[:send_email] == true
 
       sign_up_form = find_sign_up_form_for_show(show)
       unless sign_up_form
@@ -342,12 +341,12 @@ module Manage
         return
       end
 
-      # Create queued registration
-      registration = instance.register_to_queue!(person: person)
+      # The first open spot (the queue the team placed people from is gone,
+      # 1.5.3). register! emails them, as signing up does.
+      slot = instance.sign_up_slots.order(:position).find { |one| !one.is_held? && !one.full? }
+      return render(json: { success: false, error: "Every spot on this date is taken." }, status: :unprocessable_content) unless slot
 
-      # The register_to_queue! method already sends an email, but we can control this
-      # If send_email is explicitly false, we might want different behavior
-      # For now, the notification is always sent by register_to_queue!
+      registration = slot.register!(person: person)
 
       render json: { success: true, registration_id: registration.id }
     rescue StandardError => e

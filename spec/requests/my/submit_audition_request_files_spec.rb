@@ -6,8 +6,10 @@ RSpec.describe "My::SubmitAuditionRequest file uploads", type: :request do
   let(:password) { "Password123!" }
   let(:user) { create(:user, password: password) }
   let!(:person) { create(:person, user: user, email: user.email_address) }
+  # A headshot is the one piece of the profile every audition request needs.
+  let!(:headshot) { create(:profile_headshot, :with_image, profileable: person) }
   let(:production) { create(:production) }
-  let(:cycle) { create(:audition_cycle, production: production, form_reviewed: true, token: "FILETOKEN123") }
+  let(:cycle) { create(:audition_cycle, production: production, form_reviewed: true, resume_required: false, token: "FILETOKEN123") }
   let!(:file_question) do
     create(:question, questionable: cycle, question_type: "file_upload", text: "Upload your resume", required: true)
   end

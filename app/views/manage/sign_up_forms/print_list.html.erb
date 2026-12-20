@@ -1,8 +1,8 @@
 <% content_for :title, "#{@sign_up_form.name} - Print List" %>
 
 <%
-  show_slot_label = !%w[simple_capacity open_list].include?(@sign_up_form.slot_generation_mode)
-  # Some slot modes (open_list "unlimited", or oversized simple_capacity) carry a
+  show_slot_label = @sign_up_form.slot_generation_mode != "open_list"
+  # An open list with no limit carries a
   # capacity in the hundreds of thousands. Rendering one <tr> per remaining
   # capacity unit hangs the browser. Cap empty rows at a reasonable number for
   # hand-written walk-ins.
@@ -54,7 +54,7 @@
         <thead>
           <tr class="border-b border-gray-300">
             <% if show_slot_label %>
-              <th class="text-left py-2 px-2 font-semibold text-gray-700 w-24">Slot</th>
+              <th class="text-left py-2 px-2 font-semibold text-gray-700 w-24">Spot</th>
             <% end %>
             <th class="text-left py-2 px-2 font-semibold text-gray-700">Name</th>
             <th class="text-left py-2 px-2 font-semibold text-gray-700">Email</th>
@@ -62,7 +62,7 @@
         </thead>
         <tbody>
           <% if show_slot_label %>
-            <%# Slot-based modes (numbered/named/timed): show each slot with its label %>
+            <%# Numbered spots: each spot with its number %>
             <% @slots.each do |slot| %>
               <% if slot.is_held %>
                 <%# Held slot - show empty row(s) with just the position number %>
@@ -105,7 +105,7 @@
               <% end %>
             <% end %>
           <% else %>
-            <%# Waitlist modes (simple_capacity/open_list): show list with empty rows %>
+            <%# An open list: the people, then empty rows %>
             <%
               all_registrations = @slots.reject(&:is_held).flat_map { |s| s.sign_up_registrations.reject { |r| r.status == "cancelled" } }
               total_capacity = @slots.reject(&:is_held).sum(&:capacity)

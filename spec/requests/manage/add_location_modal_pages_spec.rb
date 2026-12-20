@@ -17,24 +17,11 @@ RSpec.describe "Add Location modal pages", type: :request do
     post handle_signin_path, params: { email_address: owner.email_address, password: password }
   end
 
-  describe "GET audition sessions index" do
+  describe "an audition's Sessions" do
     let(:cycle) { create(:audition_cycle, production: production) }
 
-    it "renders the shared Add Location modal" do
-      get manage_signups_auditions_cycle_sessions_path(production, cycle)
-      expect(response).to have_http_status(:ok)
-      expect(response.body).to include("Name of the venue")
-      expect(response.body).to include(%(data-venue-finder-save-url-value="#{manage_locations_path}"))
-    end
-  end
-
-  describe "GET audition cycle wizard sessions step" do
-    before do
-      AuditionWizardState.create!(production: production, user: owner, state: { "allow_in_person_auditions" => true })
-    end
-
-    it "renders the shared Add Location modal" do
-      get manage_signups_auditions_wizard_sessions_path(production)
+    it "offers the shared Add a location window in Add sessions" do
+      get manage_audition_sessions_path(cycle)
       expect(response).to have_http_status(:ok)
       expect(response.body).to include("Name of the venue")
       expect(response.body).to include(%(data-venue-finder-save-url-value="#{manage_locations_path}"))

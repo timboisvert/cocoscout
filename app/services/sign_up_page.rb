@@ -1,0 +1,168 @@
+# frozen_string_literal: true
+
+# What a sign-up's page shows (1.5.3): its dates down the left, each with how
+# full it is or when it opens, and the chosen date's spots in order. Each row
+# is a person in a spot, an open spot, or a spot held back.
+class SignUpPage
+  # A list too long to number spot by spot (an open list with no limit is one
+  # spot holding everyone) shows its people in order and one row to add.
+  LIST_CAPACITY = 50
+
+  # A weekly sign-up has dates for months. The list shows four dates at a
+  # time, from the next one coming (or the chosen one), and Earlier and
+  # Later show four more each (Tim, 2026-12-19).
+  STEP = 4
+
+  Row = Struct.new(:number, :kind, :slot, :registration, keyword_init: true) do
+    def person = registration&.person
+    def taken? = kind == :taken
+  end
+
+  attr_reader :form, :instance
+
+  def initialize(form, instance_id: nil)
+    @form = form
+    all = form.sign_up_form_instances.joins(:show).includes(:show).where.not(status: "cancelled")
+              .order("shows.date_and_time ASC, sign_up_form_instances.id ASC").to_a
+    cutoff = Time.current.beginning_of_day
+    @coming, @past = all.partition { |one| one.show.date_and_time >= cutoff || one.open? }
+    @all = all
+    @instance = all.find { |one| one.id.to_s == instance_id.to_s } if instance_id.present?
+    @instance ||= @coming.find(&:open?) || @coming.first || @past.last
+  end
+
+  # Every date, earliest first; the page shows the window below of them.
+  def dates = @all
+  def coming? = @coming.any?
+
+  # The first date that has not happened yet, where the list's Today line goes.
+  def first_coming = @coming.first
+
+  # The dates shown at first, as a range of positions in dates: four from
+  # the next one coming, or from the chosen one when it is not among them.
+  def window
+    return 0...0 if @all.empty?
+
+    start = @coming.any? ? @all.index(@coming.first) : [ @all.size - STEP, 0 ].max
+    chosen = @all.index(@instance)
+    start = chosen if chosen && (chosen < start || chosen >= start + STEP)
+    start...[ start + STEP, @all.size ].min
+  end
+
+  # "7 of 12", "7 signed up", or "Opens December 29". The count is the
+  # public spots, the ones the form offers (Tim, 2026-12-19), so a held spot
+  # the team fills never reads "9 of 8"; how many are held back is not said
+  # here (Tim, later that day: "no reason to list the number held back").
+  def date_note(one)
+    return "Opens #{one.opens_at.strftime('%B %-d')}" if one.opens_at.present? && one.opens_at > Time.current && taken_counts[one.id].to_i.zero?
+
+    capacity = capacities[one.id].to_i
+    return "#{taken_counts[one.id].to_i} signed up" if capacity.zero? || capacity >= LIST_CAPACITY
+
+    "#{taken_counts[one.id].to_i - held_taken_counts[one.id].to_i} of #{capacity}"
+  end
+
+  # When the next date coming up opens, for the sign-up's pill when none is
+  # open yet.
+  def next_opening
+    now = Time.current
+    @coming.filter_map { |one| one.opens_at if one.opens_at.present? && one.opens_at > now }.min
+  end
+
+  # Where the chosen date stands, for its pill: :opens, :closed, or :open.
+  def date_state
+    now = Time.current
+    if instance.opens_at.present? && instance.opens_at > now then :opens
+    elsif instance.closes_at.present? && instance.closes_at <= now then :closed
+    else :open
+    end
+  end
+
+  # The words in the date's pill, with the times themselves (Tim,
+  # 2026-12-19: "Closes when it starts" was not specific enough): "Open
+  # until January 7 at 7:30 PM", "Opens January 14 at 12:00 PM", "Closed
+  # December 10 at 7:30 PM".
+  def closing_words
+    return "" unless instance
+
+    case date_state
+    when :opens then "Opens #{moment(instance.opens_at)}"
+    when :closed then "Closed #{moment(instance.closes_at)}"
+    else instance.closes_at.present? ? "Open until #{moment(instance.closes_at)}" : "Open"
+    end
+  end
+
+  # "January 7 at 7:30 PM": always the day too (Tim, 2026-12-19: "Opens at
+  # 12:00 PM" on what day?).
+  def moment(time)
+    time.in_time_zone.strftime("%B %-d at %-l:%M %p").squish
+  end
+  private :moment
+
+  def rows
+    return [] unless instance
+
+    @rows ||= list? ? list_rows : spot_rows
+  end
+
+  # The spots on this date someone could be moved into.
+  def open_slots = rows.reject(&:taken?).map(&:slot).uniq
+
+  def people = rows.select(&:taken?).filter_map(&:person).uniq(&:id)
+
+  # An open list: its people in the order they signed up, then one row to
+  # add someone while there's room.
+  def list? = form.slot_generation_mode == "open_list" || slots.any? { |slot| slot.capacity > LIST_CAPACITY }
+
+  # How many more an open list takes (nil when it has no limit).
+  def room_left
+    left = slots.reject(&:is_held?).sum { |slot| slot.capacity - taken_in(slot).size }
+    left > LIST_CAPACITY * 10 ? nil : [ left, 0 ].max
+  end
+
+  private
+
+  def slots
+    @slots ||= instance.sign_up_slots.order(:position).includes(sign_up_registrations: [ :person, { answers: :question } ]).to_a
+  end
+
+  def taken_in(slot) = slot.sign_up_registrations.reject(&:cancelled?).sort_by(&:position)
+
+  def spot_rows
+    slots.flat_map do |slot|
+      taken = taken_in(slot)
+      rows = taken.map { |registration| Row.new(number: slot_number(slot), kind: :taken, slot: slot, registration: registration) }
+      rows << Row.new(number: slot_number(slot), kind: slot.is_held? ? :held : :open, slot: slot) if taken.size < slot.capacity
+      rows
+    end
+  end
+
+  def list_rows
+    taken = slots.flat_map { |slot| taken_in(slot).map { |registration| [ slot, registration ] } }
+                 .sort_by { |slot, registration| [ registration.registered_at || registration.created_at, slot.position, registration.position ] }
+    rows = taken.each_with_index.map { |(slot, registration), i| Row.new(number: (i + 1).to_s, kind: :taken, slot: slot, registration: registration) }
+    free = slots.find { |slot| !slot.is_held? && taken_in(slot).size < slot.capacity }
+    rows << Row.new(number: nil, kind: :open, slot: free) if free
+    rows
+  end
+
+  def slot_number(slot) = slot.name.presence || slot.position.to_s
+
+  def ids = @all.map(&:id)
+
+  def taken_counts
+    @taken_counts ||= SignUpRegistration.where.not(status: "cancelled").joins(:sign_up_slot)
+                                        .where(sign_up_slots: { sign_up_form_instance_id: ids })
+                                        .group("sign_up_slots.sign_up_form_instance_id").count
+  end
+
+  def capacities
+    @capacities ||= SignUpSlot.where(sign_up_form_instance_id: ids, is_held: false).group(:sign_up_form_instance_id).sum(:capacity)
+  end
+
+  def held_taken_counts
+    @held_taken_counts ||= SignUpRegistration.where.not(status: "cancelled").joins(:sign_up_slot)
+                                             .where(sign_up_slots: { sign_up_form_instance_id: ids, is_held: true })
+                                             .group("sign_up_slots.sign_up_form_instance_id").count
+  end
+end

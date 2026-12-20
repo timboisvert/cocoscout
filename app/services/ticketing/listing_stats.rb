@@ -23,7 +23,9 @@ module Ticketing
     # A plain type's sold and money take in its tickets sold in bundles
     # (in_bundles, bundle_cents), since they use its seats; a bundle's row
     # counts purchases of it, and its tickets are the type's.
-    TierRow = Data.define(:tier, :sold, :seats, :held, :remaining, :gross_cents, :outside, :comps, :in_bundles, :bundle_cents) do
+    TierRow = Data.define(:tier, :sold, :seats, :held, :remaining, :gross_cents, :outside, :comps, :in_bundles, :bundle_cents, :paid_cents) do
+      # What the type's buyers paid on average, tax inside the price included.
+      def average_paid_cents = sold_here.positive? ? (paid_cents.to_f / sold_here).round : nil
       def sold_here = sold - comps
       def sold_anywhere = sold_here + outside
       def seats_to_sell = seats && [ seats - comps, 0 ].max
@@ -249,20 +251,25 @@ module Ticketing
     end
 
     def by_tier
-      @tiers.map do |tier|
+      @tiers.filter_map do |tier|
+        # A type put away with the other way of pricing shows only where it sold.
+        next if tier.put_away && held_tickets.none? { |t| t.ticket_tier_id == tier.id || t.bundle_tier_id == tier.id } &&
+                (tier.bundle? || inventory.outside(tier: tier).to_i.zero?)
+
         if tier.bundle?
           # Purchases of the bundle (its tickets are its type's, counted there too).
           mine = held_tickets.select { |t| t.bundle_tier_id == tier.id }
           admits = [ tier.admits.to_i, 1 ].max
           TierRow.new(tier: tier, sold: mine.size / admits, seats: nil, held: inventory.held(tier: tier) / admits,
                       remaining: tier.units_for(inventory.remaining(tier: tier)), gross_cents: mine.sum { |t| face_cents(t) }, outside: 0,
-                      comps: mine.count { |t| t.order_channel == "comp" } / admits, in_bundles: 0, bundle_cents: 0)
+                      comps: mine.count { |t| t.order_channel == "comp" } / admits, in_bundles: 0, bundle_cents: 0, paid_cents: mine.sum { |t| t.price_cents - t.discount_cents })
         else
           mine = held_tickets.select { |t| t.ticket_tier_id == tier.id }
           TierRow.new(tier: tier, sold: mine.size, seats: tier.quantity, held: inventory.held(tier: tier),
                       remaining: inventory.remaining(tier: tier), gross_cents: mine.sum { |t| face_cents(t) }, outside: inventory.outside(tier: tier),
                       comps: mine.count { |t| t.order_channel == "comp" },
-                      in_bundles: mine.count { |t| t.bundle_tier_id.present? }, bundle_cents: mine.select { |t| t.bundle_tier_id.present? }.sum { |t| face_cents(t) })
+                      in_bundles: mine.count { |t| t.bundle_tier_id.present? }, bundle_cents: mine.select { |t| t.bundle_tier_id.present? }.sum { |t| face_cents(t) },
+                      paid_cents: mine.sum { |t| t.price_cents - t.discount_cents })
         end
       end
     end

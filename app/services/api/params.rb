@@ -25,6 +25,31 @@ module Api
       end
     end
 
+    # A Pay what you can line's amount_cents: what the buyer pays for each
+    # ticket (one amount for the order); nil when no line gives one.
+    # A sale made elsewhere says price_cents (keys:).
+    def amount_cents(body, keys: %w[amount_cents])
+      amounts = Array(body[:tickets]).filter_map do |row|
+        row = row.respond_to?(:to_unsafe_h) ? row.to_unsafe_h : row.to_h
+        key = keys.find { |k| !(row[k] || row[k.to_sym]).nil? }
+        next unless key
+
+        value = row[key] || row[key.to_sym]
+        unless value.to_s.match?(/\A\d+\z/)
+          raise PublicApi::V1::BaseController::Error.new("bad_parameter", "#{key} is a whole number of cents, like 2000 for $20.00.", status: :bad_request)
+        end
+
+        value.to_i
+      end
+      # One amount for the order: two lines that say different amounts are
+      # refused, never the first one taken.
+      if amounts.uniq.size > 1
+        raise PublicApi::V1::BaseController::Error.new("bad_parameter", "An order has one #{keys.first} for each ticket: send the same amount on every line.", status: :bad_request)
+      end
+
+      amounts.first
+    end
+
     LOCATION_FIELDS = %i[name address1 address2 city state postal_code notes].freeze
 
     # A location's own fields, from a request body or a location: { … } inside one.

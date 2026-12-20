@@ -73,35 +73,31 @@ RSpec.describe "Production team viewers", type: :request do
     # [page, the write controls on it]
     def pages
       [
-        [ manage_signups_forms_path(production), [ "Create a Sign-up Form" ] ],
         [ manage_signups_form_path(production, form),
           [ manage_toggle_active_signups_form_path(production, form), manage_settings_signups_form_path(production, form),
-            manage_edit_signups_form_path(production, form), manage_archive_signups_form_path(production, form) ] ],
-        [ manage_preview_signups_form_path(production, form), [ manage_edit_signups_form_path(production, form) ] ],
+            manage_archive_signups_form_path(production, form) ] ],
+        [ manage_preview_signups_form_path(production, form), [ manage_settings_signups_form_path(production, form) ] ],
         [ manage_course_offering_path(course),
           [ manage_edit_course_offering_path(course), manage_close_course_offering_path(course), "Add a student" ] ],
         [ manage_casting_production_path(production), [ manage_casting_settings_path(production) ] ],
         [ manage_casting_vacancy_path(production, vacancy),
           [ manage_cancel_casting_vacancy_path(production, vacancy), manage_reclaim_casting_vacancy_path(production, vacancy) ] ],
-        [ manage_signups_auditions_cycle_requests_path(production, cycle),
-          [ "Archive Selected", manage_toggle_voting_signups_auditions_cycle_path(production, cycle) ] ],
+        [ manage_audition_path(cycle),
+          [ manage_audition_settings_path(cycle), manage_close_audition_path(cycle), "Decide for the people ticked" ] ],
+        [ manage_audition_form_path(cycle), [ "Add a question", "Add text" ] ],
         [ manage_production_documents_path(production), [ manage_new_org_document_path(production_id: production.id) ] ],
         [ manage_production_document_path(production, document), [ edit_manage_production_document_path(production, document) ] ],
         [ manage_production_path(production), [ edit_manage_production_path(production) ] ],
-        [ manage_signups_auditions_path(production), [ manage_form_signups_auditions_cycle_path(production, cycle) ] ],
-        [ manage_casting_signups_auditions_cycle_path(production, cycle),
-          [ manage_casting_select_signups_auditions_cycle_path(production, cycle), "Email Notifications" ] ],
-        [ manage_schedule_auditions_signups_auditions_cycle_path(production, cycle), [ "Review &amp; notify" ] ]
+        [ manage_audition_sessions_path(cycle), [ "Add sessions" ] ]
       ]
     end
 
     it "renders the rest of what a viewer can open" do
       [ viewer, producer ].each do |user|
         sign_in(user)
-        [ manage_signups_forms_archived_path(production), manage_course_offerings_path,
+        [ manage_course_offerings_path,
           manage_course_offering_attendance_path(course), manage_casting_availability_path(production),
-          manage_show_modal_casting_availability_path(production, show),
-          manage_casting_select_signups_auditions_cycle_path(production, cycle) ].each do |path|
+          manage_show_modal_casting_availability_path(production, show) ].each do |path|
           get path
           expect(response).to have_http_status(:ok), "#{path} gave #{response.status} for #{user == viewer ? 'viewer' : 'manager'}"
         end
@@ -136,9 +132,9 @@ RSpec.describe "Production team viewers", type: :request do
     patch manage_update_casting_settings_path(production), params: { production: { name: "Changed" } }
     expect(response).to redirect_to(manage_path)
 
-    expect { post manage_create_signups_form_path(production), params: { sign_up_form: { name: "Open mic" } } }
+    expect { post manage_create_sign_up_path, params: { sign_up: { production_id: production.id, name: "Open mic", show_id: show.id, dates: "one" } } }
       .not_to change(SignUpForm, :count)
-    expect(response).to redirect_to(manage_path)
+    expect(response).to redirect_to(manage_signups_path)
 
     post remove_from_organization_manage_person_path(person)
     expect(response).to redirect_to(manage_path)

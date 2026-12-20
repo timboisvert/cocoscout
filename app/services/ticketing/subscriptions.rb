@@ -21,7 +21,7 @@ module Ticketing
 
     # The ticket types on a date that own seats in a zone the season prices.
     def self.zone_tiers(pass, listing)
-      listing.ticket_tiers.select { |tier| tier.archived_at.nil? && !tier.bundle? && !tier.lower_price? && pass.zone_price_cents(tier.name) }
+      listing.ticket_tiers.select { |tier| tier.live? && !tier.bundle? && !tier.lower_price? && !tier.pay_what_you_can? && pass.zone_price_cents(tier.name) }
     end
 
     def self.zone_tier(pass, listing, zone_name)

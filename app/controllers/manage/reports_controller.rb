@@ -101,14 +101,27 @@ module Manage
 
     def ticket_sales_by_type
       report = ticket_report
-      rows = report.by_type.map { |row| [ row.name, row.tickets, row.gross_cents / 100.0 ] }
+      rows = report.by_type.map { |row| [ row.name, row.tickets, row.average_cents / 100.0, row.gross_cents / 100.0 ] }
+      choices = report.pwyc_choices
+      stats = ticket_stats(report.summary)
+      if choices
+        # Pay what you can sold: how many, and what they paid on average.
+        stats = stats.first(2) + [
+          { label: "Pay what you can tickets", value: choices.tickets },
+          { label: "Average paid, Pay what you can", value: format_currency(choices.average_cents / 100.0),
+            note: (choices.minimums.any?(&:positive?) ? "Minimum #{choices.minimums.reject(&:zero?).map { |c| format_currency(c / 100.0) }.to_sentence(two_words_connector: ' or ', last_word_connector: ', or ')}" : "No minimum") }
+        ]
+        @pwyc_choices = choices
+      end
+      total_tickets = rows.sum { |r| r[1] }
+      total_cents = rows.sum { |r| r[3] }
       render_report(
         key: :ticket_sales_by_type, title: "Ticket Sales by Type",
         subtitle: "How each ticket type sold, by name across every show. Comps not counted.",
-        stats: ticket_stats(report.summary),
-        columns: [ col("Ticket type"), col("Tickets", :number), col("Ticket sales", :currency) ],
+        stats: stats,
+        columns: [ col("Ticket type"), col("Tickets", :number), col("Average paid", :currency), col("Ticket sales", :currency) ],
         rows: rows,
-        total_row: [ @period[:label], rows.sum { |r| r[1] }, rows.sum { |r| r[2] } ],
+        total_row: [ @period[:label], total_tickets, (total_tickets.positive? ? (total_cents / total_tickets).round(2) : 0), total_cents ],
         switches: ticket_switches(report)
       )
     end

@@ -60,7 +60,7 @@ module CoursesHelper
   # the organization shows prices before taxes and fees (Courses settings →
   # Fees), as TicketPricing.shown_price_cents does for a ticket.
   def course_shown_price_cents(offering, price_cents = offering.current_price_cents)
-    return price_cents if offering.production.organization.course_prices_before_extras?
+    return price_cents if offering.production.organization.course_prices_before_extras? || offering.pay_what_you_can?
 
     CoursePricing.quote(offering, price_cents).total_cents
   end
@@ -94,7 +94,7 @@ module CoursesHelper
   # The lines a registration was paid in: the course, then its tax and the
   # fees paid on top (muted).
   def course_registration_lines(registration)
-    lines = [ [ "Course fee", registration.amount_cents, false ] ]
+    lines = [ [ registration.pay_what_you_can? ? "Course fee, pay what you can" : "Course fee", registration.amount_cents, false ] ]
     lines << [ CourseTax.quote(registration.course_offering).label, registration.tax_cents, true ] if registration.tax_cents.to_i.positive?
     lines << [ "Fees", registration.buyer_fee_cents, true ] if registration.buyer_fee_cents.to_i.positive?
     lines

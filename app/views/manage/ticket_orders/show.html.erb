@@ -187,7 +187,7 @@
                 <%= hidden_field_tag "ticket_ids[]", ticket.id, id: nil %>
               <% end %>
               <div class="min-w-0 flex-1">
-                <div class="text-sm font-medium text-gray-900"><%= ticket.ticket_tier.name %> <span class="font-normal text-gray-500"><%= ticket_price(ticket.price_cents - ticket.discount_cents) %></span></div>
+                <div class="text-sm font-medium text-gray-900"><%= ticket.ticket_tier.name %> <span class="font-normal text-gray-500"><%= ticket.ticket_tier.pay_what_you_can? ? number_to_currency((ticket.price_cents - ticket.discount_cents) / 100.0) : ticket_price(ticket.price_cents - ticket.discount_cents) %></span></div>
                 <div class="text-xs text-gray-500">
                   <% case ticket.status %>
                   <% when "checked_in" %>

@@ -227,7 +227,7 @@ module Manage
         redirect_to manage_messages_path, notice: "Message sent to #{show.display_name} cast"
 
       when "auditionees"
-        audition_cycle = AuditionCycle.joins(:production).where(productions: { organization_id: Current.organization.id }).find(recipient_id)
+        audition_cycle = Current.organization.audition_cycles.find(recipient_id)
         # Get all active auditionees (people with active audition requests)
         people = audition_cycle.audition_requests.active.map(&:person).compact.uniq
         send_separately = params[:send_separately] == "1" || params[:send_separately] == "on"
@@ -235,7 +235,7 @@ module Manage
         visibility = params[:sender_identity] == "personal" ? :personal : :production
 
         if people.empty?
-          redirect_back fallback_location: manage_messages_path, alert: "No auditionees found for this audition cycle"
+          redirect_back fallback_location: manage_messages_path, alert: "Nobody has sent an audition request for this audition yet."
           return
         end
 

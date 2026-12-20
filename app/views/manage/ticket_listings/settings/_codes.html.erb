@@ -11,7 +11,7 @@
   followed = production_codes.any? ? production_codes.map { |c| "#{c.code} (#{c.off_words})" }.to_sentence : "none yet"
   modal_id = "add-code-modal"
   # The types a code can be limited to: this date's own, still sold.
-  tiers = listing.ticket_tiers.reject(&:archived_at).sort_by { |tier| [ tier.position.to_i, tier.id ] }
+  tiers = listing.ticket_tiers.select(&:live?).sort_by { |tier| [ tier.position.to_i, tier.id ] }
 %>
 <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-controller="fieldset-toggle" data-settings-card="codes">
   <%= form_with url: manage_ticket_listing_path(listing, section: "codes"), method: :patch, data: { controller: "auto-submit" } do %>

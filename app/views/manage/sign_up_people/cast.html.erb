@@ -1,0 +1,25 @@
+<%
+  input = "block w-full min-h-[40px] px-3 py-2 bg-white border border-gray-300 rounded-lg text-[15px] text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+  signed_up_for = @registration.sign_up_slot.sign_up_form_instance&.show_id
+  groups = @dates.filter_map do |show|
+    parts = show.available_roles.to_a
+    next if parts.empty?
+
+    [ "#{show.date_and_time.strftime('%A, %B %-d')} · #{show.date_and_time.strftime('%-l:%M %p').strip}", parts.map { |role| [ role.name, "#{show.id}:#{role.id}" ] } ]
+  end
+  # The date they signed up for, when it's cast; otherwise the first.
+  here = @dates.find { |show| show.id == signed_up_for }
+  first_part = here&.available_roles&.first
+  selected = first_part ? "#{here.id}:#{first_part.id}" : groups.first&.last&.first&.last
+%>
+<%= render layout: "manage/sign_up_people/window", locals: { title: "Cast #{@person.name} in a show", form_id: "sign-up-cast-form", submit: (groups.any? ? "Cast" : nil) } do %>
+  <%= form_with url: manage_cast_signups_person_path(@production, @sign_up_form, @registration), method: :post, id: "sign-up-cast-form", data: { turbo_action: "replace" } do %>
+    <% if groups.any? %>
+      <label for="sign-up-cast-part" class="block text-sm font-semibold text-gray-900 mb-1.5">The date and the part</label>
+      <%= select_tag :part, grouped_options_for_select(groups, selected), id: "sign-up-cast-part", class: input %>
+      <p class="mt-4 text-sm text-gray-600">The dates of <%= @production.name %> coming up that are cast. <%= @person.name %> is notified when you notify the cast from that date’s cast page.</p>
+    <% else %>
+      <p class="text-[15px] text-gray-700">No dates of <%= @production.name %> coming up are cast, or none has a part yet. Turn on casting for a date, or add its parts, in Casting.</p>
+    <% end %>
+  <% end %>
+<% end %>

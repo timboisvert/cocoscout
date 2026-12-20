@@ -307,6 +307,21 @@ RSpec.describe "Ticket sets", type: :request do
         .to eq([ [ "General", 2500, 60, 1, nil ], [ "4-pack", 8000, nil, 4, "General" ] ])
       expect(setup.reload.ticket_tiers.count).to eq(2)
     end
+
+    it "neither lists nor saves a production priced Pay what you can" do
+      TicketingProfile.for(org).update!(pwyc_enabled: true)
+      setup = ProductionTicketing.for(production)
+      setup.ticket_tiers.create!(name: "General", price_cents: 2500, quantity: 60, position: 0)
+      PricingWay.switch!(setup, to: "pay_what_you_can")
+
+      get manage_ticketing_settings_section_path(section: "sets")
+      expect(response.body).not_to include("data-ticket-set-from-production")
+
+      post manage_ticket_sets_path, params: { from_production_id: production.id }
+      expect(org.ticket_sets.count).to eq(0)
+      follow_redirect!
+      expect(response.body).to include("Naughty List Revue is priced Pay what you can, and a ticket set holds fixed-price ticket types.")
+    end
   end
 
   # Tim, 2026-12-10: "a ticket set for that chart." A set for a seat chart is

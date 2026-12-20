@@ -74,7 +74,11 @@ module Manage
       @setup = ProductionTicketing.for(@production)
       case @section
       when "dates" then update_dates
-      when "tickets" then update_tickets
+      when "tickets"
+        if params[:pricing_way].present? then switch_pricing_way
+        elsif params[:pwyc_box].present? then update_pwyc_box
+        else update_tickets
+        end
       when "sales" then update_sales
       when "refunds" then update_refunds
       when "donations" then update_donations
@@ -265,7 +269,7 @@ module Manage
       ProductionTicketing.transaction do
         @setup.update!(ticket_tiers_attributes: rows.except(*later.keys))
         if later.any?
-          by_name = @setup.ticket_tiers.reload.select { |tier| tier.archived_at.nil? && !tier.bundle? }.index_by(&:name)
+          by_name = @setup.ticket_tiers.reload.select { |tier| tier.live? && !tier.bundle? }.index_by(&:name)
           later.each_value { |row| row["bundle_of_tier_id"] = by_name[row["bundle_of_tier_id"].delete_prefix("new:")]&.id }
           @setup.update!(ticket_tiers_attributes: later)
         end
@@ -277,6 +281,31 @@ module Manage
       set&.paint!(@setup.reload)
       flash[:alert] = "#{helpers.pluralize(sync.skipped.size, 'date')} kept more seats than you set, because they've already sold more." if sync.skipped.any?
       finish(result)
+    end
+
+    # How tickets are priced (Pay what you can, Tim 2026-12-19): Fixed price
+    # or Pay what you can, for every date that follows the production. Dates
+    # that have sold keep their way (PricingWay).
+    def switch_pricing_way
+      to = params[:pricing_way].to_s
+      kept = PricingWay.switch!(@setup, to: to)
+      notice = "Saved. #{@production.name} is priced #{to == 'fixed' ? 'at a fixed price' : 'Pay what you can'}."
+      notice += " #{helpers.pluralize(kept.size, 'date')} that #{kept.one? ? 'has' : 'have'} sold #{kept.one? ? 'keeps its' : 'keep their'} own way." if kept.any?
+      redirect_to section_path("tickets"), notice: notice
+    rescue PricingWay::Error => e
+      redirect_to section_path("tickets"), alert: e.message
+    end
+
+    # The Pay what you can box: the minimum, the amounts, the tickets to
+    # sell, where it sells, and the description.
+    def update_pwyc_box
+      tier = @setup.ticket_tiers.active.pay_what_you_can.first
+      return redirect_to(section_path("tickets"), alert: "#{@production.name} isn't priced Pay what you can.") unless tier
+
+      PricingWay.save_box!(@setup, tier, params.fetch(:pwyc, {}))
+      redirect_to section_path("tickets"), notice: "Saved. #{PricingOptions.for_production(@setup.reload).from_words}."
+    rescue PricingWay::Error => e
+      redirect_to section_path("tickets"), alert: e.message
     end
 
     # The Seating tab: how every date sells seats (the override switch off,
@@ -361,6 +390,9 @@ module Manage
       set = Current.organization.ticket_sets.includes(types: :bundle_of).find_by(id: params[:ticket_set_id])
       unless set&.painted? && @setup.charts_in_play.include?(set.seat_chart)
         return redirect_to(section_path("seating"), alert: "That ticket set isn't for a chart #{@production.name} sells on.")
+      end
+      if TicketSet.pay_what_you_can?(@setup)
+        return redirect_to(section_path("seating"), alert: "#{@production.name} is priced Pay what you can. Switch it to Fixed price on the Tickets tab to start from a ticket set.")
       end
       if Ticket.where(ticket_listing_id: @setup.listings.select(:id)).exists?
         return redirect_to(section_path("seating"), alert: "Tickets are already held for #{@production.name}, so its ticket types stay as they are.")
@@ -559,12 +591,16 @@ module Manage
 
       rows.each_pair.to_h do |key, row|
         row = row.permit(:id, :name, :price, :quantity, :admits, :bundle_of_tier_id, :description, :position, :sells_at, :_destroy).to_h
-        price = row.delete("price").to_s.delete("$,").strip
-        row["price_cents"] = price.empty? ? 0 : (BigDecimal(price) * 100).round.to_i
-        row["quantity"] = row["quantity"].presence
+        # A row sent with its id and position alone (a move, or Remove) changes only those.
+        only_order = row["id"].present? && !row.key?("name")
+        unless only_order
+          price = row.delete("price").to_s.delete("$,").strip
+          row["price_cents"] = price.empty? ? 0 : (BigDecimal(price) * 100).round.to_i
+          row["quantity"] = row["quantity"].presence
+          row["description"] = row["description"].presence
+        end
         row["admits"] = row["admits"].presence || 1 if row.key?("admits")
         row["bundle_of_tier_id"] = row["bundle_of_tier_id"].presence if row.key?("bundle_of_tier_id")
-        row["description"] = row["description"].presence
         [ key, row ]
       end
     rescue ArgumentError
@@ -581,9 +617,10 @@ module Manage
 
     def suggested_tiers
       last = Current.organization.ticket_listings.where(production: @production).order(created_at: :desc).first
-      return last.ticket_tiers.active.map { |t| { name: t.name, price_cents: t.price_cents, quantity: t.quantity } } if last
+      fixed = last&.ticket_tiers.to_a.select { |t| t.archived_at.nil? && !t.pay_what_you_can? }
+      return fixed.map { |t| { name: t.name, price_cents: t.price_cents, quantity: t.quantity } } if fixed.present?
 
-      contract = @production.contracts.order(created_at: :desc).find { |c| c.draft_ticketing["tiers"].present? }
+      contract = @production.contracts.order(created_at: :desc).find { |c| c.draft_ticketing["tiers"].present? && c.draft_ticketing["pricing"] != "pay_what_you_can" }
       tiers = contract&.draft_ticketing&.dig("tiers").to_a.map do |tier|
         { name: tier["name"], price_cents: (tier["price"].to_f * 100).round, quantity: tier["quantity"].presence&.to_i }
       end
@@ -600,7 +637,7 @@ module Manage
       @ticket_sets = TicketSet.for_picker(Current.organization, @set_room, charts: TicketSet.charts_selling(@production))
       @sets_replaceable = !@setup.persisted? || !Ticket.where(ticket_listing_id: @setup.listings.select(:id)).exists?
       @from_set = @sets_replaceable ? @ticket_sets.find { |set| set.id == params[:from_set].to_i } : nil
-      saved = @setup.persisted? && @setup.ticket_tiers.any? { |tier| tier.persisted? && tier.archived_at.nil? }
+      saved = @setup.persisted? && @setup.ticket_tiers.any? { |tier| tier.persisted? && tier.live? }
       @choosing_set = @ticket_sets.any? && @from_set.nil? && @sets_replaceable && (params[:choose] == "1" || (!saved && params[:enter] != "1"))
     end
 
@@ -622,8 +659,11 @@ module Manage
       manage_edit_production_ticketing_path(@production, section: key)
     end
 
+    # Pricing rules leave a Pay what you can production's list: there is no
+    # list price to move (Tim, 2026-12-19).
     def sections
-      SECTIONS.map { |key, label| { key: key, label: label, path: section_path(key), group: SECTION_GROUPS[key] } }
+      pwyc = @setup&.persisted? && @setup.ticket_tiers.active.pay_what_you_can.exists?
+      SECTIONS.reject { |key, _| key == "pricing" && pwyc }.map { |key, label| { key: key, label: label, path: section_path(key), group: SECTION_GROUPS[key] } }
     end
     helper_method :sections
   end

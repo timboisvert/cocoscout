@@ -1,0 +1,79 @@
+<%#
+  One of the organization's questions on a performer's form, in the public
+  pages' look (Tim's drawings P-signup, P-audition): the question as the
+  label, the house input, and choices as choice cards. Posts the way every
+  answer does: question[ID] (a hash for ticked boxes, JSON for a ranking)
+  and file_upload[ID] for a file.
+
+  Locals: question, answer_value (optional), missing (optional: left blank last time)
+%>
+<%
+  answer_value = local_assigns[:answer_value]
+  missing = local_assigns[:missing]
+  name = "question[#{question.id}]"
+  input_id = "question_#{question.id}"
+  input_class = "block w-full min-h-10 rounded-lg border #{missing ? 'border-pink-500' : 'border-gray-300'} bg-white px-3 py-2 text-sm text-gray-900"
+  card_class = "flex gap-2.5 items-start p-3 border border-gray-200 rounded-[10px] bg-white cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50"
+  ticked = ->(text) {
+    value = answer_value
+    value = (JSON.parse(value) rescue value) if value.is_a?(String)
+    value.is_a?(Hash) ? value.key?(text) : Array(value).include?(text)
+  }
+%>
+<div class="flex flex-col gap-1.5" data-question="<%= question.id %>" <%= "data-required-answer" if question.required %>>
+  <% labelled = %w[text short_text long_text textarea url file_upload].include?(question.question_type) %>
+  <% if labelled %>
+    <label for="<%= input_id %>" class="text-sm font-semibold text-gray-900"><%= question.text %><% unless question.required %> <span class="font-normal text-gray-500">(optional)</span><% end %></label>
+  <% else %>
+    <span class="text-sm font-semibold text-gray-900" id="<%= input_id %>_label"><%= question.text %><% unless question.required %> <span class="font-normal text-gray-500">(optional)</span><% end %></span>
+  <% end %>
+  <% if missing %>
+    <p class="text-[13px] font-medium text-pink-700">Please answer this one.</p>
+  <% end %>
+
+  <% case question.question_type %>
+  <% when "text", "short_text" %>
+    <%= text_field_tag name, answer_value, id: input_id, class: input_class, required: question.required %>
+  <% when "url" %>
+    <%= url_field_tag name, answer_value, id: input_id, class: input_class, required: question.required, placeholder: "https://" %>
+  <% when "long_text", "textarea" %>
+    <%= text_area_tag name, answer_value, id: input_id, class: input_class, rows: (question.question_type == "long_text" ? 5 : 3), required: question.required %>
+  <% when "yesno" %>
+    <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-labelledby="<%= input_id %>_label">
+      <% [ %w[yes Yes], %w[no No] ].each do |value, words| %>
+        <label class="<%= card_class %>">
+          <%= radio_button_tag name, value, answer_value == value, id: "#{input_id}_#{value}", required: question.required, class: "mt-0.5 accent-pink-500" %>
+          <span class="text-sm font-semibold text-gray-900"><%= words %></span>
+        </label>
+      <% end %>
+    </div>
+  <% when "multiple-single" %>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2" role="radiogroup" aria-labelledby="<%= input_id %>_label">
+      <% question.question_options.each_with_index do |option, index| %>
+        <label class="<%= card_class %>">
+          <%= radio_button_tag name, option.text, answer_value == option.text, id: "#{input_id}_#{index}", required: question.required, class: "mt-0.5 accent-pink-500" %>
+          <span class="text-sm font-semibold text-gray-900"><%= option.text %></span>
+        </label>
+      <% end %>
+    </div>
+  <% when "multiple-multiple" %>
+    <span class="text-[13px] text-gray-600">Choose all that fit.</span>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2" aria-labelledby="<%= input_id %>_label">
+      <% question.question_options.each_with_index do |option, index| %>
+        <label class="<%= card_class %>">
+          <%= check_box_tag "#{name}[#{option.text}]", option.text, ticked.call(option.text), id: "#{input_id}_#{index}", class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %>
+          <span class="text-sm font-semibold text-gray-900"><%= option.text %></span>
+        </label>
+      <% end %>
+    </div>
+  <% when "ranking" %>
+    <span class="text-[13px] text-gray-600">Put them in order, first choice at the top.</span>
+    <%= render "shared/questions/input_types/ranking", question: question, answer_value: answer_value, missing_required: false, required: question.required %>
+  <% when "file_upload" %>
+    <%= file_field_tag "file_upload[#{question.id}]", id: input_id, accept: QuestionFileUpload::ACCEPT_ATTRIBUTE,
+          class: "block w-full text-sm text-gray-600 file:mr-3 file:min-h-10 file:px-4 file:rounded-lg file:border file:border-gray-300 file:bg-white file:text-sm file:font-semibold file:text-gray-900 hover:file:bg-gray-50" %>
+    <span class="text-[13px] text-gray-600">A document, a picture, or an audio file, up to 25 MB.<% if answer_value.present? %> You sent <%= answer_value %>; choose another file to replace it.<% end %></span>
+  <% else %>
+    <%= text_field_tag name, answer_value, id: input_id, class: input_class, required: question.required %>
+  <% end %>
+</div>

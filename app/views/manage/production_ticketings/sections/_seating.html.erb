@@ -109,8 +109,11 @@
 
   <% prices_title = painted.one? ? "Prices on #{painted.first.name}" : "Prices on each chart" %>
   <% if painted.any? && tiers.any? %>
+    <%# A ticket set holds fixed-price types: Pay what you can has neither button. %>
+    <% pwyc_now = tiers.any?(&:pay_what_you_can?) %>
     <% set_buttons = capture do %>
-      <% if sets.any? %>
+      <% if pwyc_now %>
+      <% elsif sets.any? %>
         <% if held %>
           <span class="text-xs text-gray-600">Tickets are held, so starting from a ticket set is closed.</span>
         <% else %>
@@ -118,7 +121,7 @@
                 data: { controller: "modal", action: "click->modal#open", modal_id: start_id } %>
         <% end %>
       <% end %>
-      <% if painted.one? && setup.persisted? %>
+      <% if painted.one? && setup.persisted? && !pwyc_now %>
         <%= render "shared/button", text: "Save as a ticket set", variant: "secondary", size: "small", type: :button,
               data: { controller: "modal", action: "click->modal#open", modal_id: save_id } %>
       <% end %>

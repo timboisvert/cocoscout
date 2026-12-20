@@ -1,0 +1,81 @@
+<%# The New audition window (1.5.3, Tim 2026-12-19), on the Sign-ups home:
+    everything an audition needs to start, in one window, in place of the
+    eight-step wizard. The form, sessions, and reviewing are set on the
+    audition's own page after. Locals: productions (the ones this person
+    manages), organization (true when they may start the organization's own),
+    open. %>
+<%
+  input = "block w-full rounded-lg border border-gray-300 px-3 py-2.5 text-[15px] text-gray-900 focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500"
+  label = "mb-1.5 block text-sm font-medium text-gray-700"
+  radio = "mt-1 h-4.5 w-4.5 border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500"
+  # Each choice is a card, two to a row from a tablet's width up, as drawn.
+  card = "flex cursor-pointer items-start gap-3 rounded-xl border border-gray-200 px-4 py-3 has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50"
+  busy = AuditionCycle.holding_production.where(production_id: productions.map(&:id)).pluck(:production_id)
+  choices = productions.reject { |production| busy.include?(production.id) }
+%>
+<%= render layout: "shared/sheet", locals: { id: "new-audition", title: "New audition", size: "lg", open: local_assigns[:open], footer: safe_join([
+      render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }),
+      render("shared/button", text: "Create the audition", variant: "primary", size: "medium", type: :submit, form_id: "new-audition-form") ]) } do %>
+  <%= form_with url: manage_auditions_path, scope: :audition, id: "new-audition-form", class: "space-y-5", data: { controller: "new-audition" } do |form| %>
+    <div>
+      <%= form.label :name, "Name", class: label %>
+      <%= form.text_field :name, class: input, placeholder: "Named for what it is for, like Spring company auditions" %>
+      <p class="mt-1.5 text-sm text-gray-600">Leave it empty to name it for the production.</p>
+    </div>
+    <fieldset>
+      <legend class="<%= label %>">For</legend>
+      <div class="grid gap-2 sm:grid-cols-2">
+        <% if choices.any? %>
+          <label class="<%= card %>">
+            <%= radio_button_tag "audition[for_kind]", "production", true, class: radio, id: "new-audition-for-production", data: { action: "new-audition#for" } %>
+            <span class="min-w-0 flex-1">
+              <span class="block text-[15px] font-medium text-gray-900">A production</span>
+              <select name="audition[for]" class="<%= input %> mt-2" aria-label="Which production" data-new-audition-target="production">
+                <% choices.each do |production| %><option value="<%= production.id %>"><%= production.name %></option><% end %>
+              </select>
+            </span>
+          </label>
+        <% end %>
+        <% if local_assigns[:organization] %>
+          <label class="<%= card %>">
+            <%= radio_button_tag "audition[for_kind]", "organization", choices.empty?, class: radio, id: "new-audition-for-organization", data: { action: "new-audition#for" } %>
+            <span><span class="block text-[15px] font-medium text-gray-900">The organization</span>
+              <span class="block text-sm text-gray-600">Fills talent pools, and you can cast from it into any production.</span></span>
+          </label>
+        <% end %>
+      </div>
+      <% if busy.any? %>
+        <% busy_names = Production.where(id: busy).order(:name).pluck(:name) %>
+        <p class="mt-1.5 text-sm text-gray-600"><%= busy_names.size > 3 ? "#{busy_names.size} productions" : busy_names.to_sentence %> <%= busy_names.size == 1 ? "already has an audition" : "already have auditions" %>, so <%= busy_names.size == 1 ? "it isn’t" : "they aren’t" %> listed. A production has one at a time.</p>
+      <% end %>
+      <input type="hidden" name="audition[for]" value="organization" disabled data-new-audition-target="organization">
+    </fieldset>
+    <fieldset>
+      <legend class="<%= label %>">How people audition</legend>
+      <div class="grid gap-2 sm:grid-cols-2">
+        <% AuditionPagesHelper::HOW.each_with_index do |(value, (words, more)), index| %>
+          <label class="<%= card %>">
+            <%= form.radio_button :auditions_by, value, checked: value == "in_person", class: radio, data: { action: "new-audition#how" } %>
+            <span><span class="block text-[15px] font-medium text-gray-900"><%= words %></span><span class="block text-sm text-gray-600"><%= more %></span></span>
+          </label>
+        <% end %>
+      </div>
+    </fieldset>
+    <div data-new-audition-target="video">
+      <%= form.label :video_with_request, "A video with the request", class: label %>
+      <%= form.select :video_with_request, AuditionPagesHelper::VIDEO_WITH_REQUEST.invert, {}, class: input %>
+      <p class="mt-1.5 text-sm text-gray-600">A reel to watch before you decide or invite anyone.</p>
+    </div>
+    <div class="grid gap-4 sm:grid-cols-2">
+      <div>
+        <%= form.label :opens_at, "Opens", class: label %>
+        <%= form.datetime_field :opens_at, class: input, value: Time.current.strftime("%Y-%m-%dT%H:%M") %>
+      </div>
+      <div>
+        <%= form.label :closes_at, "Closes", class: label %>
+        <%= form.datetime_field :closes_at, class: input %>
+        <p class="mt-1.5 text-sm text-gray-600">Leave it empty to close it yourself.</p>
+      </div>
+    </div>
+  <% end %>
+<% end %>

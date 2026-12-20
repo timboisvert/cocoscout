@@ -1,159 +1,154 @@
-<% content_for :title, "Plan your Audition Sessions" %>
+<%# Sessions (1.5.3, Tim 2026-12-19): the chosen session's spots in the
+    middle, and who to put in it on the right. The sessions themselves are
+    listed under Sessions in the audition's list (Tim: never the list of
+    sessions and one session's people in one column). %>
+<%
+  can = can_change_audition?
+  spots = @session&.maximum_auditionees
+  open_spots = spots ? [ spots - @sittings.size, 0 ].max : (can ? 1 : 0)
+  # What Notify would send for this session: never a past session's.
+  waiting = @notify ? @notify.by_group["invitation"].to_a.count { |line| line.record.audition_session_id == @session&.id } : 0
+  list = @list == "everyone" ? @people : @free
+  here = ->(over = {}) { manage_audition_sessions_path(@audition, { session: @session&.id, list: (@list if @list == "everyone") }.merge(over).compact) }
+  first_open = @sittings.size + 1
+%>
+<%= render layout: "manage/auditions/frame", locals: { audition: @audition, current: :sessions, sessions: @sessions, chosen_session: @session } do %>
+  <% if @session.nil? %>
+    <div class="rounded-xl border border-gray-200 bg-white px-6 py-10 text-center">
+      <h2 class="text-lg font-semibold text-gray-900">No sessions yet</h2>
+      <p class="mx-auto mt-1 max-w-md text-[15px] text-gray-600"><%= @audition.auditions_by_self_booked? ? "Add the times people can book on the form." : "Add the times you hold in-person auditions, then put people in them." %></p>
+      <% if can %>
+        <div class="mt-4"><%= render "shared/button", text: "Add sessions", variant: "primary", size: "medium", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "add-sessions" } %></div>
+      <% end %>
+    </div>
+  <% else %>
+    <%# The phone has no list down the left: the sessions are a row of chips. %>
+    <div class="mb-4 flex gap-2 overflow-x-auto md:hidden" data-session-chips>
+      <%= link_to "Everyone", manage_audition_sessions_everyone_path(@audition), class: "inline-flex h-9 flex-none items-center rounded-full border border-gray-300 bg-white px-3.5 text-sm font-medium text-gray-700" %>
+      <% @sessions.each do |session| %>
+        <%= link_to session.start_at.strftime("%b %-d, %-l:%M %p"), here.call(session: session.id),
+              class: "inline-flex h-9 flex-none items-center rounded-full border px-3.5 text-sm font-medium #{session.id == @session.id ? 'border-pink-500 bg-pink-50 text-pink-700' : 'border-gray-300 bg-white text-gray-700'}" %>
+      <% end %>
+      <% if can %>
+        <%= render "shared/button", text: "Add sessions", variant: "secondary", size: "small", type: :button, classes: "h-9 flex-none !rounded-full",
+              data: { controller: "modal", action: "click->modal#open", modal_id: "add-sessions" } %>
+      <% end %>
+    </div>
 
-<div class="w-full" data-controller="location-modal audition-session-modal" data-production-id="<%= @production.id %>" data-audition-cycle-id="<%= @audition_cycle.id %>">
-  <%= render partial: "shared/notice", locals: { notice: notice } %>
-  <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: [
-      ["Sign-ups", manage_signups_path],
-      [@production.name, manage_signups_production_path(@production)],
-      ["Auditions", manage_signups_auditions_path(@production)]
-    ],
-    text: "Sessions",
-    links: []
-  } %>
-
-  <%= render partial: "manage/auditions/cycle_status_panel" %>
-  <%= render partial: "manage/auditions/topical_nav", locals: { current_topic: :sessions } %>
-
-  <div class="w-full">
-    <!-- Scheduled sessions -->
-    <div class="space-y-2" id="audition_sessions_list">
-      <% if @audition_sessions.any? %>
-        <% @audition_sessions.each do |session| %>
-          <%
-            session_auditions = session.auditions
-            scheduled_count = session_auditions.size
-            run_path = manage_signups_auditions_cycle_session_path(@production, @audition_cycle, session)
-            schedule_path = manage_schedule_auditions_signups_auditions_cycle_path(@production, @audition_cycle)
-          %>
-          <%# Hover-revealed action group sits at the top-right of the
-              card. The outer div catches the click so the wrapping link
-              never sees it. Edit opens the existing audition-session
-              modal (XHR-loaded form); Delete goes through the existing
-              destroy route with turbo confirm. Both use shared/button
-              for consistent CocoScout styling + rounding. %>
-          <div class="relative block bg-white border border-gray-200 rounded-lg hover:border-pink-400 transition-colors">
-            <%# Delete confirm modal — kept outside the row link so it doesn't navigate. %>
-            <%= render "shared/confirm_modal",
-                  id: "confirm-delete-audition-session-#{session.id}",
-                  title: "Delete session?",
-                  message: "Delete this session? Any scheduled auditionees will be unassigned.",
-                  confirm_text: "Delete",
-                  url: manage_destroy_signups_auditions_cycle_session_path(@production, @audition_cycle, session),
-                  method: :delete %>
-            <div class="flex items-stretch">
-              <%= link_to run_path, class: "flex-1 min-w-0 block no-underline cursor-pointer [&_*]:cursor-pointer" do %>
-              <div class="flex flex-col md:flex-row md:items-stretch h-full">
-              <%# Left Panel: Session details %>
-              <div class="md:w-1/2 px-4 py-3 flex items-center gap-4">
-                <%# Date Box %>
-                <div class="flex-shrink-0 w-14 flex items-center gap-1.5">
-                  <span class="text-xl leading-none font-bold text-gray-900"><%= session.start_at.strftime("%-d") %></span>
-                  <span class="text-[10px] leading-tight uppercase">
-                    <span class="block font-semibold text-pink-600"><%= session.start_at.strftime("%b") %></span>
-                    <span class="block text-gray-500"><%= session.start_at.strftime("%a") %></span>
-                  </span>
-                </div>
-                <%# Session Details %>
-                <div class="flex-1 min-w-0">
-                  <div class="font-medium text-gray-900">
-                    <%= session.start_at.strftime("%l:%M %p").strip %>
-                  </div>
-                  <div class="text-sm text-gray-600 truncate">
-                    <% if session.location.present? %>
-                      <%= session.location.name %>
-                    <% else %>
-                      No location
-                    <% end %>
-                  </div>
-                </div>
-              </div>
-
-              <%# Right Panel: Scheduled auditionees %>
-              <div class="md:w-1/2 px-4 py-3 md:border-l border-t md:border-t-0 border-gray-200 flex items-center gap-1 flex-wrap min-w-0">
-                <% if scheduled_count.zero? %>
-                  <span class="text-sm text-gray-400 italic">Empty</span>
-                <% else %>
-                  <% session_auditions.each do |audition| %>
-                    <%
-                      auditionable = audition.auditionable
-                      next unless auditionable
-                      headshot = auditionable.respond_to?(:safe_headshot_variant) ? auditionable.safe_headshot_variant(:thumb) : nil
-                      request_path = audition.audition_request_id ? manage_signups_auditions_cycle_request_path(@production, @audition_cycle, audition.audition_request_id) : nil
-                      click_handler = request_path ? "event.stopPropagation(); event.preventDefault(); window.location.href='#{request_path}'" : nil
-                      status_dot_class = case audition.response_status
-                                         when :accepted then "bg-green-500"
-                                         when :pending  then "bg-yellow-400"
-                                         end
-                      tooltip_text = "#{auditionable.name} (#{audition.response_status.to_s.capitalize})"
-                    %>
-                    <div class="relative">
-                      <% if headshot %>
-                        <%= image_tag headshot,
-                              class: "w-9 h-9 rounded-md object-cover cursor-pointer",
-                              onclick: click_handler,
-                              data: { controller: "tooltip", tooltip_text: tooltip_text } %>
-                      <% else %>
-                        <div class="w-9 h-9 rounded-md bg-gray-200 text-gray-700 flex items-center justify-center font-bold text-xs cursor-pointer"
-                             onclick="<%= click_handler %>"
-                             data-controller="tooltip"
-                             data-tooltip-text="<%= tooltip_text %>">
-                          <%= auditionable.respond_to?(:initials) ? auditionable.initials : auditionable.name.to_s[0..1].upcase %>
-                        </div>
-                      <% end %>
-                      <% if status_dot_class %>
-                        <span class="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-white <%= status_dot_class %>"></span>
-                      <% end %>
-                    </div>
-                  <% end %>
-                <% end %>
-              </div>
-              </div>
-              <% end %>
-              <%# Always-visible actions on the right — Edit, then Delete. %>
-              <div class="flex-shrink-0 flex items-center gap-2 px-3 border-l border-gray-200">
-                <%= render "shared/button", text: "Edit", variant: "secondary", size: "small", type: :button, icon: "pencil",
-                      data: { action: "click->audition-session-modal#openEditModal", "session-id": session.id } %>
-                <button type="button"
-                      data-controller="modal" data-action="click->modal#open" data-modal-id="confirm-delete-audition-session-<%= session.id %>"
-                      class="inline-flex items-center justify-center gap-2 font-medium rounded transition-colors cursor-pointer whitespace-nowrap bg-pink-500 hover:bg-pink-600 text-white px-3 py-1.5 text-sm border-0">
-                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0"/>
-                  </svg>
-                  <span>Delete</span>
-                </button>
-              </div>
-            </div>
+    <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div class="min-w-0 space-y-4">
+        <% if can && waiting.positive? %>
+          <div class="flex flex-wrap items-center gap-3 rounded-xl border border-pink-300 bg-white px-4 py-3" data-notify-bar>
+            <p class="flex-1 text-[15px] font-semibold text-gray-900"><%= pluralize(waiting, "invitation") %> <%= waiting == 1 ? "is" : "are" %> waiting to be sent.</p>
+            <%= render "shared/button", text: "Notify", variant: "primary", size: "medium", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "audition-notify" } %>
           </div>
         <% end %>
-      <% else %>
-        <p class="text-gray-500 text-sm">No sessions scheduled yet.</p>
+
+        <section class="overflow-hidden rounded-xl border border-gray-200 bg-white" data-session="<%= @session.id %>">
+          <div class="flex items-start gap-3 border-b border-gray-200 px-5 py-4">
+            <div class="min-w-0 flex-1">
+              <h2 class="text-lg font-semibold text-gray-900"><%= @session.start_at.strftime("%A, %B %-d · %-l:%M %p") %><%= " to #{@session.end_at.strftime('%-l:%M %p')}" if @session.end_at %></h2>
+              <p class="text-[15px] text-gray-600"><%= [ @session.location&.name, (spots ? "#{@sittings.size} of #{spots}" : pluralize(@sittings.size, "person")) ].compact.join(" · ") %></p>
+            </div>
+            <% if can %>
+              <%= render "shared/action_menu", id: "session-#{@session.id}-menu", title: "This session", label: "More for this session", items: [
+                    { text: "Change the session", data: { controller: "modal", action: "click->modal#open", modal_id: "change-session" } },
+                    { text: "Delete the session", data: { controller: "modal", action: "click->modal#open", modal_id: "delete-session" } } ] %>
+            <% end %>
+          </div>
+          <div class="divide-y divide-gray-200" data-spots>
+            <% @sittings.each_with_index do |sitting, index| %>
+              <% person = sitting.auditionable %>
+              <% status, tone = sitting.declined? ? [ "Can’t make it", "bg-gray-100 text-gray-700" ] : (sitting.accepted? ? [ "Accepted", "bg-green-100 text-green-800" ] : (sitting.invited_at ? [ "Invited", "bg-gray-100 text-gray-700" ] : [ "Invited, not sent", "bg-amber-100 text-amber-800" ])) %>
+              <div class="flex items-center gap-3 px-5 py-3" data-spot="<%= index + 1 %>">
+                <span class="w-6 flex-none text-right text-sm font-semibold text-gray-500"><%= index + 1 %></span>
+                <%= face_for(person, size: 10) %>
+                <%# Their card: in the right column on a computer, the People page's sheet on a phone. %>
+                <%= link_to person.name, here.call(person: person.id), data: { turbo_action: "replace" }, class: "max-lg:hidden min-w-0 flex-1 truncate text-[15px] font-medium text-gray-900 hover:underline" %>
+                <%= link_to person.name, manage_audition_path(@audition, person: person.id), class: "lg:hidden min-w-0 flex-1 truncate text-[15px] font-medium text-gray-900 hover:underline" %>
+                <span class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-[13px] font-medium <%= tone %>"><%= status %></span>
+                <% if can %>
+                  <%= render "shared/action_menu", id: "spot-#{sitting.id}", title: person.name, label: "More for #{person.name}", items: [
+                        *(@sessions.reject { |s| s.id == @session.id || s.full? }.map { |s| { text: "Move to #{s.start_at.strftime('%a, %b %-d, %-l:%M %p')}", path: manage_audition_session_person_path(@audition, @session, person, to: s.id, list: @list), method: :patch } }),
+                        { text: "Take #{person.first_name.presence || person.name} out of the session", path: manage_audition_session_person_path(@audition, @session, person, list: @list), method: :delete } ] %>
+                <% end %>
+              </div>
+            <% end %>
+            <% open_spots.times do |i| %>
+              <% choosing = i.zero? && can && !@card %>
+              <% inside = capture do %>
+                <span class="w-6 flex-none text-right text-sm font-semibold text-gray-500"><%= @sittings.size + i + 1 %></span>
+                <span class="text-[15px] <%= choosing ? 'font-medium text-pink-700' : 'text-gray-500' %>"><%= choosing ? "Choosing…" : "Open" %></span>
+              <% end %>
+              <% if can %>
+                <%# Pressing an open spot brings up who to choose for it. %>
+                <%= link_to inside, "#{here.call}#choose", data: { turbo_action: "replace", open_spot: true }, aria: { label: "Choose someone for spot #{first_open}" },
+                      class: "flex items-center gap-3 px-5 py-3 hover:bg-gray-50 #{'bg-pink-50 shadow-[inset_3px_0_0_#ec4899] hover:bg-pink-50' if choosing}" %>
+              <% else %>
+                <div class="flex items-center gap-3 px-5 py-3" data-open-spot><%= inside %></div>
+              <% end %>
+            <% end %>
+          </div>
+        </section>
+      </div>
+
+      <% if @card %>
+        <div class="min-w-0 lg:sticky lg:top-4" data-session-card>
+          <% if can && open_spots.positive? %>
+            <%= link_to here.call, data: { turbo_action: "replace" }, class: "mb-3 inline-block" do %>
+              <%= render "shared/button", text: "Choose someone for spot #{first_open}", variant: "secondary", size: "small", type: :button %>
+            <% end %>
+          <% end %>
+          <%= render "manage/audition_people/card_frame", row: @card, audition: @audition %>
+        </div>
+      <% elsif can %>
+        <section id="choose" class="min-w-0 scroll-mt-4 overflow-hidden rounded-xl border border-gray-200 bg-white lg:sticky lg:top-4" data-choose data-controller="list-find">
+          <div class="border-b border-gray-200 px-5 py-4">
+            <h2 class="text-base font-semibold text-gray-900"><%= open_spots.positive? ? "Choose someone for spot #{first_open}" : "This session is full" %></h2>
+            <% if list.size > 1 %>
+              <%= search_field_tag :find, nil, placeholder: "Find a person", autocomplete: "off", aria: { label: "Find a person" },
+                    data: { list_find_target: "input", action: "input->list-find#filter" },
+                    class: "mt-3 block w-full rounded-lg border border-gray-300 px-3 py-2 text-[15px] focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500" %>
+            <% end %>
+            <div class="mt-3 flex gap-2">
+              <%= link_to "Not in a session #{@free.size}", here.call(list: nil), class: "inline-flex h-8 items-center rounded-full border px-3 text-sm font-medium #{@list == 'free' ? 'border-pink-500 bg-pink-50 text-pink-700' : 'border-gray-300 text-gray-700'}" %>
+              <%= link_to "Everyone in person #{@people.size}", here.call(list: "everyone"), class: "inline-flex h-8 items-center rounded-full border px-3 text-sm font-medium #{@list == 'everyone' ? 'border-pink-500 bg-pink-50 text-pink-700' : 'border-gray-300 text-gray-700'}" %>
+            </div>
+          </div>
+          <% if list.empty? %>
+            <p class="px-5 py-4 text-[15px] text-gray-600"><%= @list == "free" ? "Everyone auditioning in person is in a session." : "Nobody auditioning in person has sent an audition request yet." %></p>
+          <% else %>
+            <div class="max-h-[32rem] divide-y divide-gray-100 overflow-y-auto">
+              <% list.each do |row| %>
+                <% inside = @sittings.any? { |s| s.auditionable_id == row.person.id } %>
+                <% can_come = { "available" => "Can make it", "unavailable" => "Can’t make it" }[@can_come[row.person.id].to_s] %>
+                <%= button_to manage_audition_session_people_path(@audition, @session, person_id: row.person.id, list: @list), method: :post, disabled: inside || open_spots.zero?,
+                      class: "flex w-full items-center gap-3 px-5 py-2.5 text-left #{inside || open_spots.zero? ? 'opacity-50' : 'cursor-pointer hover:bg-gray-50'}",
+                      form: { data: { list_find_target: "row", name: row.person.name } } do %>
+                  <%= face_for(row.person, size: 9) %>
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate text-[15px] font-medium text-gray-900"><%= row.person.name %></span>
+                    <span class="block truncate text-sm text-gray-600"><%= [ (audition_vote_words(row) if @audition.voting_enabled), can_come, (inside ? "In this session" : nil), (row.audition && !inside ? "In #{row.audition.audition_session.start_at.strftime('%b %-d, %-l:%M %p')}" : nil) ].compact.join(" · ") %></span>
+                  </span>
+                <% end %>
+              <% end %>
+              <p class="hidden px-5 py-4 text-[15px] text-gray-600" data-list-find-target="none">Nobody by that name.</p>
+            </div>
+          <% end %>
+          <p class="border-t border-gray-200 px-5 py-3 text-sm text-gray-600">Pressing a name puts them in the next open spot. They are invited when you press Notify. Pressing a name in the session opens their card.</p>
+        </section>
       <% end %>
     </div>
 
-    <!-- Action Buttons -->
-    <div class="mt-3 flex flex-wrap gap-2">
-      <% if @audition_sessions.any? %>
-        <%= render "shared/button",
-          text: "Schedule Auditionees",
-          variant: "primary",
-          size: "medium",
-          icon: "user-group",
-          path: manage_schedule_auditions_signups_auditions_cycle_path(@production, @audition_cycle) %>
-      <% end %>
-      <%= render "shared/button",
-        text: "New Audition Sessions",
-        variant: "secondary",
-        size: "medium",
-        type: :button,
-        icon: "plus",
-        data: {
-          action: "click->audition-session-modal#openGenerateModal"
-        } %>
-    </div>
-  </div>
-
-  <%= render "modals" %>
-  <%= render "generate_modal" %>
-
-</div>
+    <% if can %>
+      <%= render "manage/audition_sessions/session_window", audition: @audition, session: @session %>
+      <%= render "shared/confirm_modal", id: "delete-session", title: "Delete this session?",
+            message: @sittings.any? ? "The #{pluralize(@sittings.size, 'person')} in it are taken out of it. Anyone already invited should hear from you." : "Nobody is in it.",
+            confirm_text: "Delete", url: manage_audition_session_path(@audition, @session), method: :delete %>
+    <% end %>
+  <% end %>
+  <% if can %>
+    <%= render "manage/audition_sessions/add_window", audition: @audition %>
+    <%= render "manage/audition_notify/window", audition: @audition, notify: @notify if @notify&.any? %>
+  <% end %>
+<% end %>

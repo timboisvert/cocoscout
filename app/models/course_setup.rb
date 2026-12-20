@@ -15,6 +15,10 @@ class CourseSetup < ApplicationRecord
   validates :price_cents, numericality: { greater_than_or_equal_to: 0 }, allow_nil: true
   validates :capacity, numericality: { greater_than: 0 }, allow_nil: true
   validates :fee_mode, inclusion: { in: TicketingProfile::FEE_MODES }, allow_nil: true
+  validates :pricing, inclusion: { in: TicketTier::PRICINGS }
+  validate :pay_what_you_can_minimum
+
+  def pay_what_you_can? = pricing == "pay_what_you_can"
 
   before_save :own_what_differs
   after_save :copy_to_runs, unless: :skip_copy
@@ -99,7 +103,7 @@ class CourseSetup < ApplicationRecord
 
     course_rows = CoursePricePeriod.of_course(production.id).map { |period| [ period.price_cents, period.ends_days_before ] }
     same_periods = early ? course_rows == [ early ] : (inherit_when_blank || course_rows.empty?)
-    own_prices = offering.price_cents != setup.price_cents || !same_periods
+    own_prices = offering.price_cents != setup.price_cents || offering.pricing != setup.pricing || !same_periods
     offering.update!(own_prices: own_prices, own_capacity: offering.capacity != setup.capacity)
     offering.price_periods.create!(name: "Early bird", price_cents: early[0], ends_days_before: early[1]) if own_prices && early
   end
@@ -117,5 +121,13 @@ class CourseSetup < ApplicationRecord
   def copy_to_runs
     runs.where(own_prices: false).update_all(price_cents: price_cents) if saved_change_to_price_cents? && price_cents
     runs.where(own_capacity: false).update_all(capacity: capacity) if saved_change_to_capacity?
+    runs.where(own_prices: false).update_all(pricing: pricing) if saved_change_to_pricing?
+  end
+
+  # A minimum is $1.00 or more; $0.00 is no minimum.
+  def pay_what_you_can_minimum
+    return unless pay_what_you_can? && price_cents.to_i.positive? && price_cents < TicketTier::PWYC_LEAST_PAID_CENTS
+
+    errors.add(:base, "Enter a minimum amount of at least $1.00, or turn off the minimum.")
   end
 end

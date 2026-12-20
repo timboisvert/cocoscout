@@ -180,7 +180,7 @@
               <p class="text-sm text-gray-700">
                 <% case answer.answer %>
                 <% when "cocoscout" %>
-                  <% if answer.tiers.empty? %>
+                  <% if answer.tiers.empty? && !answer.pay_what_you_can? %>
                     On CocoScout: the tickets are still to be entered in Ticketing, so nothing new goes on sale.
                   <% elsif answer.ticketing["cocoscout"] == "on_sale" %>
                     On CocoScout: nights added go on sale when the amendment takes effect; prices change for sales from now on, and seats never drop below what's sold.
@@ -196,7 +196,19 @@
                 <% end %>
               </p>
               <% if answer.cocoscout? %>
-                <% if answer.tiers.any? %>
+                <% was = ContractTicketsAnswer.way_of(@contract.draft_ticketing)[:pricing] %>
+                <% if answer.pay_what_you_can? %>
+                  <dl class="mt-2 space-y-1 text-sm text-gray-700" data-amend-pwyc>
+                    <div class="flex items-center justify-between"><dt>How they're priced</dt><dd class="font-medium"><%= answer.way_words %></dd></div>
+                    <% if answer.quantity %><div class="flex items-center justify-between"><dt>Tickets to sell</dt><dd class="font-medium"><%= answer.quantity %> each night</dd></div><% end %>
+                  </dl>
+                <% end %>
+                <% if was != answer.pricing && (setup = @contract.production&.production_ticketing) && (kept = PricingWay.keeping(setup)).any? %>
+                  <p class="mt-2 text-sm text-gray-700" data-amend-kept>
+                    Nights that have sold tickets keep the way they're priced: <%= kept.map { |listing| listing.show.date_and_time.strftime("%A, %B %-d") }.to_sentence %>.
+                  </p>
+                <% end %>
+                <% if answer.tiers.any? && !answer.pay_what_you_can? %>
                   <ul class="mt-2 space-y-1 text-sm text-gray-700">
                     <% answer.tiers.each do |tier| %>
                       <li class="flex items-center justify-between">
@@ -206,7 +218,7 @@
                     <% end %>
                   </ul>
                 <% end %>
-                <% answer.discounts.each do |discount| %>
+                <% (answer.pay_what_you_can? ? [] : answer.discounts).each do |discount| %>
                   <p class="text-sm text-gray-600 mt-2">
                     Discount <span class="font-medium"><%= discount["code"] %></span>:
                     <%= discount["amount_type"] == "percent" ? "#{discount["amount"]}% off" : "#{number_to_currency(discount["amount"])} off" %>

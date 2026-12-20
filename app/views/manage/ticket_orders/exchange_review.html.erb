@@ -71,7 +71,7 @@
                   <%= check_box_tag "ticket_ids[]", ticket.id, @ticket_ids.include?(ticket.id), id: "move_ticket_#{ticket.id}",
                         data: { action: "change->auto-submit#submit" },
                         class: "h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %>
-                  <span class="text-sm text-gray-900"><%= ticket.ticket_tier.name %> <span class="text-gray-500"><%= ticket_price(ticket.price_cents - ticket.discount_cents) %></span></span>
+                  <span class="text-sm text-gray-900"><%= ticket.ticket_tier.name %> <span class="text-gray-500"><%= ticket.ticket_tier.pay_what_you_can? ? number_to_currency((ticket.price_cents - ticket.discount_cents) / 100.0) : ticket_price(ticket.price_cents - ticket.discount_cents) %></span></span>
                 </label>
               </li>
             <% end %>
@@ -82,10 +82,10 @@
               <% @tier_map.each do |old_tier_id, new_tier_id| %>
                 <% old_tier = @movable.map(&:ticket_tier).find { |t| t.id == old_tier_id } %>
                 <%# A type without seats for these tickets can't be picked; on their own date, neither can the type they already are. %>
-                <% options = @target.ticket_tiers.reject(&:archived_at).reject { |t| same_date && t.id == old_tier_id }.map do |t|
+                <% options = @target.ticket_tiers.select(&:live?).reject { |t| same_date && t.id == old_tier_id }.map do |t|
                      left = @seats_left[t.id]
                      full = left && left < @moving.fetch(old_tier_id, 0)
-                     label = "#{t.name} (#{ticket_price(t.price_cents)})"
+                     label = t.pay_what_you_can? ? "#{t.name} (#{t.price_cents.positive? ? "from #{ticket_price(t.price_cents)}" : 'any amount'}, they keep what they paid)" : "#{t.name} (#{ticket_price(t.price_cents)})"
                      label += left.zero? ? " · no seats left" : " · only #{left} left" if full
                      [ label, t.id, { disabled: full && t.id != new_tier_id } ]
                    end %>

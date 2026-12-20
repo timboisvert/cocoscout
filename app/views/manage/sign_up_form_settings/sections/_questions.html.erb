@@ -1,0 +1,56 @@
+<%= render layout: "manage/sign_up_form_settings/card", locals: { title: "What the form says", intro: "Its name, and the words people read before and after signing up." } do %>
+  <div>
+    <label for="name" class="block text-sm font-semibold text-gray-900 mb-1.5">Name</label>
+    <%= text_field_tag :name, @sign_up_form.name, maxlength: 120, required: true,
+          class: "block w-full min-h-[40px] px-3 py-2 bg-white border border-gray-300 rounded-lg text-[15px] text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500" %>
+  </div>
+  <div>
+    <p class="text-sm font-semibold text-gray-900 mb-1.5">At the top of the form</p>
+    <%= rich_text_area_tag :instruction_text, @sign_up_form.instruction_text&.body&.to_trix_html, class: "w-full prose max-w-none", data: { controller: "trix-no-files" } %>
+  </div>
+  <div>
+    <p class="text-sm font-semibold text-gray-900 mb-1.5">After they sign up</p>
+    <%= rich_text_area_tag :success_text, @sign_up_form.success_text&.body&.to_trix_html, class: "w-full prose max-w-none", data: { controller: "trix-no-files" } %>
+  </div>
+<% end %>
+
+<div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="question-list"
+     data-controller="question-modal" data-create-path="<%= manage_create_question_signups_form_path(@production, @sign_up_form) %>" data-has-errors="false">
+  <div class="px-6 py-4 border-b border-gray-200 flex flex-wrap items-start justify-between gap-3">
+    <div>
+      <h2 class="text-lg font-semibold text-gray-900">Questions</h2>
+      <p class="text-sm text-gray-600 mt-1">Asked on the form, after the spot.</p>
+    </div>
+    <%= render "shared/button", text: "Add a question", variant: "secondary", size: "small", type: :button, data: { action: "question-modal#openForNew" } %>
+  </div>
+  <% if @questions.any? %>
+    <div class="divide-y divide-gray-200" data-controller="question-order" data-question-order-url="<%= manage_reorder_questions_signups_form_path(@production, @sign_up_form) %>">
+      <% @questions.each do |question| %>
+        <div class="flex items-center gap-3 px-6 py-3 bg-white" draggable="true" data-question-order-target="item" data-id="<%= question.id %>"
+             data-action="dragstart->question-order#startDrag dragend->question-order#endDrag dragover->question-order#dragOver drop->question-order#drop">
+          <span class="flex-none text-gray-400 cursor-move touch-none" title="Drag to reorder" data-question-order-target="handle"
+                data-action="touchstart->question-order#touchStart touchmove->question-order#touchMove touchend->question-order#touchEnd">
+            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8h16M4 16h16"/></svg>
+          </span>
+          <div class="min-w-0 flex-1">
+            <p class="text-[15px] font-semibold text-gray-900"><%= question.text %></p>
+            <p class="text-sm text-gray-600"><%= question.question_type_class&.label || question.question_type.to_s.humanize %><%= question.required ? ", required" : ", not required" %><%= question.question_options.any? ? ": #{question.question_options.map(&:text).join(', ')}" : "" %></p>
+          </div>
+          <% delete_id = "delete-question-#{question.id}" %>
+          <%= render "shared/row_actions", id: "question-#{question.id}", title: question.text,
+                edit: { text: "Change", data: { action: "question-modal#openForEdit", question_text: question.text, question_type: question.question_type,
+                        question_required: question.required, question_casting: question.show_when_casting,
+                        question_options: question.question_options.map { |o| { id: o.id, text: o.text } }.to_json,
+                        update_path: manage_update_question_signups_form_path(@production, @sign_up_form, question_id: question.id) } },
+                remove: { text: "Delete", data: { controller: "modal", action: "click->modal#open", modal_id: delete_id } } %>
+          <%= render "shared/confirm_modal", id: delete_id, title: "Delete this question?",
+                message: "The answers people already gave to it are deleted with it.", confirm_text: "Delete",
+                url: manage_destroy_question_signups_form_path(@production, @sign_up_form, question_id: question.id), method: :delete %>
+        </div>
+      <% end %>
+    </div>
+  <% else %>
+    <p class="px-6 py-5 text-sm text-gray-600">No questions. The form asks only for the spot.</p>
+  <% end %>
+  <%= render "shared/question_modal", casting: true %>
+</div>

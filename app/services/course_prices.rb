@@ -24,6 +24,11 @@ class CoursePrices
   end
 
   def self.current(offering, on: today(offering))
+    # Pay what you can has no periods: the price is the minimum (Tim, 2026-12-19).
+    if offering.pay_what_you_can?
+      return Price.new(price_cents: offering.price_cents, name: nil, period: nil, last_day: nil, regular_cents: offering.price_cents)
+    end
+
     row = schedule(offering).find { |r| r.covers?(on) }
     if row
       Price.new(price_cents: row.period.price_cents, name: row.period.name.presence, period: row.period, last_day: row.last_day,

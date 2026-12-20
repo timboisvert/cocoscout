@@ -115,6 +115,7 @@ class TicketPassCredits
 
     tier ||= coverage.tier_at(listing)
     raise Error, "That show has no tickets to use a credit on." unless tier
+    raise Error, "A pass credit can't be used on a Pay what you can date." if tier.pay_what_you_can?
     raise Error, "#{tier.name} isn't available for that show." unless tier.available?
 
     value = holding.credit_value_cents

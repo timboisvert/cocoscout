@@ -13,13 +13,13 @@
   to = auditions.ends_at
   count = auditions.sessions.size
   booked = auditions.booked
-  name = "Auditions: #{auditions.production.name}"
+  name = auditions.cycle.display_name
   hours = to && to > from ? "#{from.strftime('%-l:%M %p')}–#{to.strftime('%-l:%M %p')}" : from.strftime("%-l:%M %p")
   sessions_words = pluralize(count, "session")
   booked_words = booked.positive? ? "#{booked} booked" : "nobody booked yet"
   tone = booked.positive? ? :ok : :none
 %>
-<%= link_to manage_signups_auditions_cycle_sessions_path(auditions.production, auditions.cycle),
+<%= link_to manage_audition_sessions_path(auditions.cycle),
       class: "w-full text-left rounded-lg border border-gray-200 bg-white hover:border-pink-200 #{phone ? 'px-3 py-2.5' : 'px-1.5 py-1'} flex flex-col gap-1",
       data: { home_auditions: auditions.cycle.id },
       aria: { label: "#{name}, #{from.strftime('%A, %b %-d')}, #{hours}: open its sessions" },

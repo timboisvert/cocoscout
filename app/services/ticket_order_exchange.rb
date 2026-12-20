@@ -60,7 +60,7 @@ class TicketOrderExchange
   # manager chose another. On their own date there's no default: changing
   # the type is the point.
   def self.tier_map(tickets, target, chosen = {})
-    tiers = target.ticket_tiers.reject(&:archived_at)
+    tiers = target.ticket_tiers.select(&:live?)
     chosen = chosen.to_h.transform_keys(&:to_i)
     same_date = tickets.first && tickets.first.ticket_listing_id == target.id
     tickets.map(&:ticket_tier).uniq.to_h do |tier|
@@ -72,7 +72,7 @@ class TicketOrderExchange
   # Seats left for each ticket type on the target, counting back the seats
   # these tickets give up when they're on the same date. nil = no limit.
   def self.seats_left(target, tickets, inventory = inventory_for(target, tickets))
-    target.ticket_tiers.reject(&:archived_at).to_h { |tier| [ tier.id, inventory.remaining(tier: tier) ] }
+    target.ticket_tiers.select(&:live?).to_h { |tier| [ tier.id, inventory.remaining(tier: tier) ] }
   end
 
   def self.inventory_for(target, tickets)
@@ -84,7 +84,7 @@ class TicketOrderExchange
   # allowance a theater makes.
   def self.plan(order, target:, ticket_ids: nil, chosen_tiers: {}, outside_policy: false)
     raise Error, "Only a paid order's tickets can move." unless order.paid? && order.money_path.in?(%w[cocoscout none])
-    raise Error, "Tickets paid with a gift certificate can't be moved yet. Refund them instead and let them buy again." if order.gift_certificate_cents.positive?
+    raise Error, "Tickets paid with a gift certificate can't be moved yet. Refund them instead and let them purchase again." if order.gift_certificate_cents.positive?
     if order.ticket_listing.show.date_and_time <= Time.current && !outside_policy
       raise Error, "The show has happened, so moving its tickets is outside the refund policy. Turn on Move anyway to move them."
     end
@@ -95,7 +95,7 @@ class TicketOrderExchange
     raise Error, "Choose the tickets to move." if tickets.empty?
 
     map = tier_map(tickets, target, chosen_tiers)
-    tiers = target.ticket_tiers.reject(&:archived_at).index_by(&:id)
+    tiers = target.ticket_tiers.select(&:live?).index_by(&:id)
     rows = tickets.map { |ticket| row_for(ticket, tiers[map[ticket.ticket_tier_id]], target) }
     if target.id == order.ticket_listing_id && (same = rows.find { |row| (row.bundle_tier || row.tier) == (row.ticket.bundle_tier || row.ticket.ticket_tier) })
       raise Error, "#{same.ticket.ticket_tier.name} tickets are already #{same.tier.name}. Choose another ticket type, or untick them."
@@ -105,7 +105,7 @@ class TicketOrderExchange
 
     old_amount = old_rows.sum(&:amount_cents)
     new_amount = rows.sum(&:amount_cents)
-    raise Error, "With tax, the new tickets cost more than these did. Refund them instead and let them buy again." if new_amount > old_amount
+    raise Error, "With tax, the new tickets cost more than these did. Refund them instead and let them purchase again." if new_amount > old_amount
 
     paid_moving = tickets.count { |t| t.price_cents > t.discount_cents }
     Plan.new(order: order, target: target, rows: rows,
@@ -314,7 +314,21 @@ class TicketOrderExchange
       raise Error, ticket.ticket_listing_id == target.id ? "Choose the ticket type #{ticket.ticket_tier.name} tickets become." :
                                                            "Choose what #{ticket.ticket_tier.name} tickets become on the new date."
     end
-    return free_row(ticket, tier) if ticket.price_cents <= ticket.discount_cents
+    paid_for = ticket.price_cents - ticket.discount_cents.to_i
+    # A ticket nothing was paid for moves as it is, except onto a date
+    # whose Pay what you can minimum it does not meet (refused below).
+    return free_row(ticket, tier) if paid_for <= 0 && !(tier.pay_what_you_can? && tier.price_cents.to_i.positive?)
+    # Into Pay what you can (Tim, 2026-12-19): the ticket keeps what was paid,
+    # its tax and fees, when that meets the new date's minimum. Paying more
+    # than the minimum is allowed, so nothing is refunded.
+    if tier.pay_what_you_can?
+      paid = ticket.price_cents - ticket.discount_cents.to_i
+      if paid < tier.price_cents
+        raise Error, "#{tier.name} on #{target.show.date_and_time.strftime('%a %b %-d')} has a minimum of #{money(tier.price_cents)}, " \
+                     "more than the #{money(paid)} they paid. Refund them instead and let them purchase again."
+      end
+      return Row.new(ticket: ticket, tier: tier, price_cents: ticket.price_cents, discount_cents: ticket.discount_cents, tax_lines: original_tax(ticket))
+    end
     bundle = bundle_for(ticket, tier)
     return bundle_row(ticket, bundle, target) if bundle
     if tier.bundle?
@@ -322,7 +336,7 @@ class TicketOrderExchange
     end
     if tier.price_cents > ticket.price_cents
       raise Error, "#{tier.name} costs #{money(tier.price_cents)} on #{target.show.date_and_time.strftime('%a %b %-d')}, " \
-                   "more than their #{money(ticket.price_cents)} ticket. Refund them instead and let them buy again."
+                   "more than their #{money(ticket.price_cents)} ticket. Refund them instead and let them purchase again."
     end
     return Row.new(ticket: ticket, tier: tier, price_cents: ticket.price_cents, discount_cents: ticket.discount_cents, tax_lines: original_tax(ticket)) if tier.price_cents == ticket.price_cents
 
@@ -371,7 +385,7 @@ class TicketOrderExchange
     end
     if bundle.price_cents > was
       raise Error, "#{bundle.name} costs #{money(bundle.price_cents)} on #{target.show.date_and_time.strftime('%a %b %-d')}, " \
-                   "more than the #{money(was)} they paid for theirs. Refund them instead and let them buy again."
+                   "more than the #{money(was)} they paid for theirs. Refund them instead and let them purchase again."
     end
 
     price = TicketTier.split(bundle.price_cents, size).max

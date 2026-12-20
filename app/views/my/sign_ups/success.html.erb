@@ -1,153 +1,73 @@
+<% content_for :title, "You're signed up" %>
 <%
-  is_queued = @my_registrations&.any?(&:queued?)
-  page_title = is_queued ? "Joined Queue" : "Sign-up Confirmed"
+  show = @show
+  location = show&.location
+  list = @sign_up_form.slot_generation_mode == "open_list" || @sign_up_form.auto_assign?
+  default_lede = if location && show
+                   "See you at #{location.name}."
+                 else
+                   "Your spot is saved."
+                 end
+  cancel_cid = "cancel-sign-up-#{@instance&.id}"
+  cutoff_hours = @sign_up_form.cancel_cutoff_hours.to_i
 %>
-<% content_for :title, page_title %>
-
-<div class="min-h-screen bg-gray-50 py-12">
-  <div class="max-w-2xl mx-auto px-4">
-    <!-- Success Header -->
-    <div class="mb-8">
-      <div class="flex items-center gap-4 mb-3">
-        <div class="flex-shrink-0 flex items-center justify-center h-12 w-12 rounded-full <%= is_queued ? 'bg-amber-100' : 'bg-pink-100' %>">
-          <svg class="h-6 w-6 <%= is_queued ? 'text-amber-600' : 'text-pink-600' %>" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/>
-          </svg>
-        </div>
-        <h1 class="text-2xl font-bold text-gray-900 coustard-regular"><%= is_queued ? "You're in the Queue!" : "You're Signed Up!" %></h1>
-      </div>
-      <% if @sign_up_form.success_text.present? %>
-        <p class="text-gray-600"><%= @sign_up_form.success_text %></p>
-      <% elsif is_queued %>
-        <p class="text-gray-600">The organizer will assign you to a slot.</p>
-      <% else %>
-        <p class="text-gray-600">Your registration has been confirmed.</p>
-      <% end %>
+<%= render layout: "public_forms/done", locals: {
+      title: (@sign_up_form.slot_generation_mode == "open_list" ? "You're on the list" : "You're signed up"),
+      lede: (@sign_up_form.success_text.presence || default_lede),
+      person: Current.user.person } do %>
+  <div class="flex justify-between gap-3">
+    <div class="min-w-0">
+      <div class="text-[15px] font-semibold text-gray-900"><%= @sign_up_form.name %></div>
+      <% if show %><div class="text-sm text-gray-600"><%= public_form_when(show.date_and_time) %></div><% end %>
     </div>
-
-    <!-- Registration Details Card -->
-    <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
-      <% if @instance&.show %>
-        <div class="mb-5">
-          <%= render "shared/show_row", show: @instance.show, show_location: true %>
-        </div>
-      <% end %>
-
-      <% if @my_registrations.present? %>
-        <%
-          queued_regs = @my_registrations.select(&:queued?)
-          assigned_regs = @my_registrations.reject(&:queued?)
-        %>
-        <% if queued_regs.any? %>
-          <%# Queued registration (admin_assigns mode) %>
-          <div class="bg-amber-50 rounded-lg p-4 mb-5 border border-amber-100">
-            <p class="text-xs font-medium text-amber-600 uppercase tracking-wide mb-1">Queue Position</p>
-            <p class="text-lg font-semibold text-gray-900">#<%= queued_regs.first.position %></p>
-            <p class="text-sm text-amber-700 mt-2">The organizer will assign you to a slot. You'll be notified when that happens.</p>
-          </div>
-        <% elsif assigned_regs.any? %>
-          <div class="bg-pink-50 rounded-lg p-4 mb-5 border border-pink-100">
-            <p class="text-xs font-medium text-pink-500 uppercase tracking-wide mb-1">
-              Your Position<%= assigned_regs.count > 1 ? 's' : '' %>
-            </p>
-            <% if assigned_regs.count == 1 %>
-              <p class="text-lg font-semibold text-gray-900"><%= assigned_regs.first.sign_up_slot.display_name %></p>
-            <% else %>
-              <ul class="space-y-1">
-                <% assigned_regs.each do |reg| %>
-                  <li class="text-lg font-semibold text-gray-900"><%= reg.sign_up_slot.display_name %></li>
-                <% end %>
-              </ul>
-            <% end %>
-          </div>
-        <% end %>
-
-        <% if @can_register_more %>
-          <div class="mb-5 p-3 bg-blue-50 border border-blue-100 rounded-lg">
-            <p class="text-sm text-blue-800">
-              You can register for <%= @registrations_remaining %> more slot<%= @registrations_remaining == 1 ? '' : 's' %>.
-            </p>
-          </div>
-        <% end %>
-      <% end %>
-
-      <!-- Action Buttons -->
-      <div class="flex flex-wrap gap-3">
-        <% if @can_register_more || @sign_up_form.allow_edit %>
-          <%= render "shared/button",
-            text: @can_register_more ? "Add Another Position" : "View Registration",
-            path: my_sign_up_form_path(@code),
-            variant: "outline",
-            icon: "eye"
-          %>
-        <% end %>
-
-        <% if @sign_up_form.allow_cancel %>
-          <% cancel_regs_cid = "confirm-cancel-registrations" %>
-          <%= render "shared/button",
-            text: "Cancel Registration#{@my_registrations.count > 1 ? 's' : ''}",
-            variant: "outline",
-            icon: "x-mark",
-            type: :button,
-            data: { controller: "modal", action: "click->modal#open", modal_id: cancel_regs_cid }
-          %>
-          <%= render "shared/confirm_modal", id: cancel_regs_cid,
-                title: "Cancel registration?",
-                message: "Are you sure? This will cancel all your registrations.",
-                confirm_text: "Cancel Registration#{@my_registrations.count > 1 ? 's' : ''}",
-                url: my_cancel_sign_up_registration_path(@code), method: :post %>
+    <%# Only a spot with a time or a name is shown; a number means nothing to them. %>
+    <% named = @my_registrations.filter_map(&:sign_up_slot).select { |slot| spot_has_its_own_name?(slot) } %>
+    <% if named.any? %>
+      <div class="flex flex-col gap-1 items-end flex-none">
+        <% named.each do |slot| %>
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-pink-100 text-pink-800" data-my-spot><%= spot_name(slot) %></span>
         <% end %>
       </div>
-    </div>
-
-    <% if authenticated? %>
-      <!-- Profile CTA -->
-      <%= link_to edit_profile_path(Current.user.person), class: "block mt-6 group" do %>
-        <div class="bg-white rounded-xl border border-gray-200 p-5 hover:border-pink-300 hover:shadow-sm transition-all">
-          <div class="flex items-center gap-4">
-            <div class="flex-shrink-0 h-10 w-10 rounded-full bg-pink-100 flex items-center justify-center group-hover:bg-pink-200 transition-colors">
-              <svg class="h-5 w-5 text-pink-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
-              </svg>
-            </div>
-            <div class="flex-1">
-              <p class="font-medium text-gray-900 group-hover:text-pink-600 transition-colors">While you're here, polish your profile</p>
-              <p class="text-gray-500 text-sm mt-0.5">Fresh headshots and an updated bio help you stand out</p>
-            </div>
-            <svg class="h-5 w-5 text-gray-300 group-hover:text-pink-400 group-hover:translate-x-1 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
-            </svg>
-          </div>
-        </div>
-      <% end %>
-    <% else %>
-      <!-- Sign Up CTA for unauthenticated users -->
-      <%= link_to signup_path, class: "block mt-6 group" do %>
-        <div class="bg-white rounded-xl border border-gray-200 p-5 hover:border-pink-300 hover:shadow-sm transition-all">
-          <div class="flex items-center gap-4">
-            <div class="flex-shrink-0 h-10 w-10 rounded-full bg-pink-100 flex items-center justify-center group-hover:bg-pink-200 transition-colors">
-              <svg class="h-5 w-5 text-pink-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/>
-              </svg>
-            </div>
-            <div class="flex-1">
-              <p class="font-medium text-gray-900 group-hover:text-pink-600 transition-colors">Create your free CocoScout account</p>
-              <p class="text-gray-500 text-sm mt-0.5">Track auditions, manage availability, and get discovered</p>
-            </div>
-            <svg class="h-5 w-5 text-gray-300 group-hover:text-pink-400 group-hover:translate-x-1 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
-            </svg>
-          </div>
-        </div>
-      <% end %>
     <% end %>
-
-    <!-- CocoScout Footer -->
-    <div class="mt-8 pb-8 text-center">
-      <%= link_to root_path, class: "inline-flex items-center gap-2 text-gray-400 hover:text-pink-500 transition-colors" do %>
-        <%= image_tag "cocoscoutsmall.png", class: "h-5 w-5", alt: "CocoScout" %>
-        <span class="text-sm font-medium">CocoScout</span>
+  </div>
+  <div class="flex flex-col sm:flex-row gap-2 sm:flex-wrap">
+    <% if show %>
+      <%= render "shared/button", text: "Add to calendar", variant: "secondary", path: my_sign_up_calendar_path(@code, instance_id: @instance.id), classes: "min-h-10 rounded-lg" %>
+    <% end %>
+    <% if @can_change && !list %>
+      <%= render "shared/button", text: "Change spot", variant: "secondary", path: my_sign_up_form_path(@code, instance_id: @instance.id, change: @my_registrations.first.id), classes: "min-h-10 rounded-lg" %>
+    <% end %>
+    <% if @registrations_remaining.positive? && @sign_up_form.status_service.accepting_registrations? %>
+      <%= render "shared/button", text: "Take another spot", variant: "secondary", path: my_sign_up_form_path(@code, instance_id: @instance.id), classes: "min-h-10 rounded-lg" %>
+    <% end %>
+    <% if @can_cancel %>
+      <%= render "shared/button", text: (@my_registrations.many? ? "Cancel my spots" : "Cancel my spot"), variant: "secondary", type: :button, classes: "min-h-10 rounded-lg",
+            data: { controller: "modal", action: "click->modal#open", modal_id: cancel_cid } %>
+    <% end %>
+  </div>
+  <% if @can_cancel || @can_change %>
+    <div class="text-[13px] text-gray-600">
+      <%# Changing and canceling each have their own deadline. %>
+      <%
+        until_words = ->(hours) { hours.positive? ? "until #{pluralize(hours, 'hour')} before sign-ups close" : "until sign-ups close" }
+        change_hours = @sign_up_form.edit_cutoff_hours.to_i
+      %>
+      <% if @can_change && !list && @can_cancel && change_hours != cutoff_hours %>
+        You can change your spot <%= until_words.call(change_hours) %>, and cancel <%= until_words.call(cutoff_hours) %>.
+      <% elsif @can_change && !list && @can_cancel %>
+        You can change or cancel <%= until_words.call(cutoff_hours) %>.
+      <% elsif @can_change && !list %>
+        You can change your spot <%= until_words.call(change_hours) %>.
+      <% else %>
+        You can cancel <%= until_words.call(cutoff_hours) %>.
       <% end %>
     </div>
-  </div>
-</div>
+  <% end %>
+<% end %>
+<% if @can_cancel %>
+  <%= render "shared/confirm_modal", id: cancel_cid,
+        title: (@my_registrations.many? ? "Cancel your spots?" : "Cancel your spot?"),
+        message: "#{@sign_up_form.name}#{show ? ", #{public_form_when(show.date_and_time)}" : ""}. Someone else can take it once it's canceled.",
+        confirm_text: (@my_registrations.many? ? "Cancel my spots" : "Cancel my spot"),
+        url: my_cancel_sign_up_registration_path(@code, instance_id: @instance&.id), method: :post %>
+<% end %>

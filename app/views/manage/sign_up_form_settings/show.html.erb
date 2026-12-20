@@ -1,0 +1,16 @@
+<% content_for :title, "#{@sign_up_form.name} settings" %>
+<%#
+  A sign-up's Settings (1.5.3): one page on the settings frame, its sections
+  down the left. Each section is its own card and its own Save.
+%>
+<%= render layout: "shared/settings_layout", locals: {
+  title: "Settings",
+  breadcrumbs: [ [ "Sign-ups", manage_signups_path ], [ @sign_up_form.name, manage_signups_form_path(@production, @sign_up_form) ] ],
+  sections: Manage::SignUpFormSettingsController::SECTIONS.map { |key, label|
+    { key: key, label: label, path: manage_settings_section_signups_form_path(@production, @sign_up_form, section: key) } },
+  current: @section
+} do %>
+  <%= render "manage/sign_up_form_settings/sections/#{@section}" %>
+<% end %>
+
+<%= render "manage/sign_up_form_settings/ask" if @ask %>

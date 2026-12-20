@@ -31,7 +31,7 @@ RSpec.describe "The empty-state component", type: :request do
     get my_shows_path
     expect(empty_states(response.body).map { |e| e["data-empty-state"] }).to include("calendar")
     get my_auditions_path
-    expect(response.body).to include("No upcoming auditions")
+    expect(response.body).to include("No auditions yet")
     expect(empty_states(response.body)).to be_present
     get my_payments_path
     expect(empty_states(response.body).map { |e| e["data-empty-state"] }).to include("money")

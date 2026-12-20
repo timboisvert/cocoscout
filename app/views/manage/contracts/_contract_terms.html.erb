@@ -11,6 +11,10 @@
 <%
   tiers = contract.draft_ticketing["tiers"] || []
   discounts = Contract.ticketing_discounts(contract.draft_ticketing)
+  # Pay what you can (Tim, 2026-12-19): the nights' one way, in place of the tiers.
+  way = ContractTicketsAnswer.way_of(contract.draft_ticketing)
+  pwyc = way[:pricing] == "pay_what_you_can" && contract.cocoscout_ticketing_mode != "none"
+  tiers = [] if pwyc
   services = contract.draft_services
   pdf_doc = contract.signed_pdf_document
 
@@ -64,7 +68,12 @@
         <% if show_ticketing %>
           <div class="rounded-lg border border-gray-200 bg-gray-50 p-3">
             <h4 class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Ticketing</h4>
-            <% if tiers.any? %>
+            <% if pwyc %>
+              <p class="text-sm text-gray-900" data-contract-pwyc-terms>
+                <%= contract.organization.name %> sells tickets for these nights on CocoScout, priced pay what you can: each buyer chooses what they pay<%= way[:minimum_cents].positive? ? ", with a minimum of #{number_to_currency(way[:minimum_cents] / 100.0)} for each ticket" : "" %>.<% if way[:quantity] %> Up to <%= way[:quantity] %> tickets are sold for each night.<% end %>
+              </p>
+              <p class="text-sm text-gray-600 mt-1">Ticket revenue in the deal is what buyers paid.</p>
+            <% elsif tiers.any? %>
               <ul class="divide-y divide-gray-200">
                 <% tiers.each do |tier| %>
                   <li class="flex items-center justify-between py-1.5 text-sm">

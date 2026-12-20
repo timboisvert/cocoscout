@@ -39,22 +39,10 @@
         <div class="flex-1">
           <div class="font-semibold text-gray-900">Leave registrations where they are</div>
           <div class="text-sm text-gray-600">
-            Registrations stay attached to their current slots. Slot times (e.g. "5:00 PM") don't change even though the show moved. Pick this if folks signed up for a specific time and shouldn't be shifted.
+            Registrations stay in their spots and move with the date.
           </div>
         </div>
       </label>
-
-      <% if @uses_time_based_slots %>
-        <label class="flex items-start gap-3 p-4 border border-gray-200 rounded-lg cursor-pointer hover:border-pink-400 transition-colors">
-          <input type="radio" name="strategy" value="regenerate" class="mt-1 accent-pink-500" />
-          <div class="flex-1">
-            <div class="font-semibold text-gray-900">Move registrations with the show</div>
-            <div class="text-sm text-gray-600">
-              Slot names get regenerated based on the new show time. Registrations stay attached to their slot by position, so a person in the 1st slot stays in the 1st slot but the slot is now named for the new time. Time-based forms only.
-            </div>
-          </div>
-        </label>
-      <% end %>
 
       <label class="flex items-start gap-3 p-4 border border-gray-200 rounded-lg cursor-pointer hover:border-pink-400 transition-colors">
         <input type="radio" name="strategy" value="cancel" class="mt-1 accent-pink-500" />
