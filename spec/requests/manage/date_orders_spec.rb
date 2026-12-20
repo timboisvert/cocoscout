@@ -25,21 +25,26 @@ RSpec.describe "Manage::DateOrders", type: :request do
   def acts(of = show) = of.custom_roles.reload.order(:position, :created_at).reject(&:standing?).map(&:name)
   def copy(name) = show.custom_roles.find_by(name: name)
 
-  it "shows the date's own order, and says it is only this date's" do
+  # The running order is changed on the cast page (Tim, 2026-12-20: "get rid of this /order page")
+  it "sends the old order page to the cast page, where the date's own order is changed" do
     get manage_casting_show_order_path(production, show)
+    expect(response).to redirect_to(manage_casting_show_cast_path(production, show))
 
+    get manage_casting_show_cast_path(production, show)
     expect(response).to have_http_status(:ok)
-    expect(response.body).to include("Only for #{show.date_and_time.strftime('%A, %B %-d')}")
-    expect(response.body).to include(manage_update_casting_show_role_path(production, show, copy("Magic")))
+    expect(response.body).to include(manage_update_casting_show_role_path(production, show, copy("Magic")), "data-order-role", "role-grip")
     expect(response.body).not_to include("Save as a lineup to reuse")
   end
 
   it "reorders the acts, drawn again with their new numbers" do
     post manage_reorder_casting_show_roles_path(production, show), params: { role_ids: [ copy("MC").id, copy("Variety").id, copy("Magic").id ] }, headers: xhr
 
-    expect(response).to have_http_status(:ok)
+    # The board draws itself again (casting#board)
+    expect(response).to have_http_status(:no_content)
     expect(acts).to eq(%w[Variety Magic])
-    expect(response.body.index("role-name-#{copy('Variety').id}")).to be < response.body.index("role-name-#{copy('Magic').id}")
+    get manage_casting_show_board_path(production, show), headers: xhr
+    rows = response.parsed_body["roles_html"]
+    expect(rows.index("data-order-role=\"#{copy('Variety').id}\"")).to be < rows.index("data-order-role=\"#{copy('Magic').id}\"")
     expect(production.roles.production_roles.map(&:name)).to eq(%w[Magic Variety MC])
   end
 
@@ -89,12 +94,12 @@ RSpec.describe "Manage::DateOrders", type: :request do
 
   it "deletes an act with whoever is cast in it, on this date only" do
     create(:show_person_role_assignment, show: show, role: copy("Magic"), assignable: performer)
-    get manage_casting_show_order_path(production, show)
+    get manage_casting_show_cast_path(production, show)
     expect(response.body).to include("Trixie Tassels is cast in it")
 
     delete manage_destroy_casting_show_role_path(production, show, copy("Magic"))
 
-    expect(response).to redirect_to(manage_casting_show_order_path(production, show))
+    expect(response).to redirect_to(manage_casting_show_cast_path(production, show))
     expect(acts).to eq(%w[Variety])
     expect(show.show_person_role_assignments.count).to eq(0)
     expect(magic.reload).to be_present
@@ -108,7 +113,7 @@ RSpec.describe "Manage::DateOrders", type: :request do
     end
 
     it "says who comes out before it's done" do
-      get manage_casting_show_order_path(production, show)
+      get manage_casting_show_cast_path(production, show)
 
       expect(response.body).to include("Use the production’s running order again")
       expect(response.body).to include("Jolly Juggler (Juggling (Act 3)) comes out of the cast")
@@ -117,7 +122,7 @@ RSpec.describe "Manage::DateOrders", type: :request do
     it "keeps whoever the production's order has a match for" do
       post manage_reset_casting_show_order_path(production, show)
 
-      expect(response).to redirect_to(manage_casting_show_order_path(production, show))
+      expect(response).to redirect_to(manage_casting_show_cast_path(production, show))
       expect(acts).to eq(%w[Magic Variety])
       expect(show.show_person_role_assignments.reload.map { |cast| [ cast.assignable, cast.role.name ] }).to eq([ [ performer, "Magic" ] ])
       expect(show.reload.running_order_matches_default?).to be(true)

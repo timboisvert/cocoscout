@@ -117,7 +117,7 @@
     <% end %>
         <% rows.each_with_index do |role, i| %>
           <% label = role_display_name(role, numbers, show: @show) %>
-          <div data-position="<%= i %>" data-row-key="role-<%= role.id %>" data-role-id="<%= role.id %>" data-role-name="<%= role.name %>" data-url="<%= order_url_for(:update, role) %>"
+          <div data-position="<%= i %>" data-row-key="role-<%= role.id %>" data-order-role="<%= role.id %>" data-role-id="<%= role.id %>" data-role-name="<%= role.name %>" data-url="<%= order_url_for(:update, role) %>"
                class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 px-3 py-2 <%= role.break? ? 'bg-gray-50' : ('bg-white' if segment) %> <%= 'border-x border-b border-gray-200' if segment %> <%= 'rounded-b-xl' if segment && role == rows.last %>">
             <%# A chosen show goes on at its own time, so it is never moved here. %>
             <% sorted = timed && role.guest_show? %>
@@ -144,7 +144,7 @@
               </span>
             <% end %>
             <% if role.show_spot? %>
-              <span class="min-w-0 flex-1 text-[15px] font-medium text-gray-900" data-guest-show="<%= role.guest_show_id || 'to-choose' %>"><%= role.name %><% if !timed && SpotTimes.words(role) %> <span class="font-normal text-gray-600">· <%= SpotTimes.words(role) %></span><% end %></span>
+              <span class="min-w-0 flex-1 text-[15px] font-medium text-gray-900" data-guest-show="<%= role.guest_show_id || 'to-choose' %>"><%= role.spot_title %><% if !timed && SpotTimes.words(role) %> <span class="font-normal text-gray-600">· <%= SpotTimes.words(role) %></span><% end %></span>
               <span class="min-w-0 truncate rounded-full empty:hidden <%= role.guest_show? ? 'bg-pink-50 text-pink-800' : 'bg-amber-50 text-amber-800' %> px-2.5 py-0.5 text-[13px] font-medium"><%= role.guest_show? ? (role.guest_show.space_rental_id ? "Contracted show" : "Existing show") : (@show ? "To be chosen" : "Chosen on each date") %></span>
             <% elsif role.break? %>
               <span class="min-w-0 flex-1 sm:w-80 sm:flex-none truncate text-sm font-medium text-gray-600"><%= role.name %></span>

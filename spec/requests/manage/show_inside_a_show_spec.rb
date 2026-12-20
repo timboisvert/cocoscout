@@ -31,7 +31,7 @@ RSpec.describe "A show inside a show, and times", type: :request do
   def act(name) = show.reload.available_roles.find_by!(name: name)
 
   it "puts a show in the order as a spot nobody is cast in" do
-    get manage_casting_show_order_path(production, show)
+    get manage_casting_show_cast_path(production, show)
     expect(page.at_css("#guest-show-sheet").text.squish).to include("Add a show", "What A Year!", "8:15 PM to 8:45 PM", "Where it goes in the running order")
 
     post manage_casting_show_order_add_show_path(production, show), params: { guest_show_id: guest.id }
@@ -45,9 +45,18 @@ RSpec.describe "A show inside a show, and times", type: :request do
 
     create(:show_person_role_assignment, show: guest, role: create(:role, production: other_production, name: "Host"), assignable: bo)
     get manage_casting_show_cast_path(production, show)
+    # On the left, "Show" and its time; on the right, the show's own name, and
+    # nobody in it (Tim, 2026-12-20)
     row = page.at_css("[data-guest-show='#{guest.id}']").text.squish
-    expect(row).to include("Existing show from What A Year!", "In it: Bo Finch.")
+    expect(row).to include("Show", guest.display_name)
+    expect(row).not_to include("Existing show", "In it:", "Bo Finch")
     expect(page.at_css("[data-role-heading='#{spot.id}']").text.squish).to include("8:15 to 8:45 PM")
+
+    # Renamed, it reads the show's new name everywhere it's listed
+    guest.update!(secondary_name: "Laugh-Along, Live!")
+    get manage_casting_show_cast_path(production, show)
+    expect(page.at_css("[data-guest-show='#{guest.id}'] [data-guest-show-name]").text.squish).to eq("Laugh-Along, Live!")
+    expect(page.at_css("#guest-show-after").text).to include("After Laugh-Along, Live!")
 
     # A show that is not on during it cannot be placed
     elsewhere = create(:show, production: other_production, date_and_time: night + 3.days)
@@ -65,16 +74,16 @@ RSpec.describe "A show inside a show, and times", type: :request do
 
     # By times, the order sorts itself: 7:45, the 8:15 show, 9:00
     patch manage_casting_show_order_times_path(production, show), params: { own_times: "1" }
-    get manage_casting_show_order_path(production, show)
-    expect(show.reload.available_roles.map(&:name)).to eq([ "Magic", guest.display_name.presence || "What A Year!", "Clown" ])
+    expect(show.reload.available_roles.map(&:spot_title)).to eq([ "Magic", guest.display_name, "Clown" ])
 
     # A time changed later moves its spot
     patch manage_update_casting_show_role_path(production, show, act("Clown")), params: { role: { starts_at: "19:00" } }, xhr: true
     expect(show.reload.available_roles.map(&:name).first).to eq("Clown")
 
-    get manage_casting_show_order_path(production, show)
-    expect(page.css("[data-row-times] input[type=time]").size).to eq(2)
-    expect(page.at_css("[data-order-menu]").text.squish).to include("Use the production’s running order again")
+    get manage_casting_show_cast_path(production, show)
+    # Each act's time is changed from its menu; the show keeps its own
+    expect(page.css("[data-order-role]").count { |row| row.text.include?("Change the name, the time, or who can fill it") }).to eq(2)
+    expect(page.at_css("[data-board-bar]").text.squish).to include("Use the production’s running order again")
   end
 
   it "keeps a spot for a show not chosen yet, and takes the show later" do
@@ -90,13 +99,9 @@ RSpec.describe "A show inside a show, and times", type: :request do
     expect(page.at_css("[data-show-choices]").text.squish).to include("Choose a show", "8:15 to 8:45 PM", "What A Year!")
     expect(page.css("[data-show-choice]").size).to eq(1)
 
-    get manage_casting_show_order_path(production, show, choose: spot.id)
-    expect(page.at_css("#guest-show-sheet").text.squish).to include("Choose the show", "What A Year!")
-    expect(page.at_css("#guest-show-sheet [data-show-to-choose]")).to be_nil
-
     post manage_casting_show_order_add_show_path(production, show), params: { guest_show_id: guest.id, slot: spot.id, return_to: "cast" }
     expect(response).to redirect_to(manage_casting_show_cast_path(production, show))
-    expect([ spot.reload.guest_show_id, spot.show_to_choose?, spot.name, spot.starts_minute ]).to eq([ guest.id, false, guest.display_name.presence || "What A Year!", nil ])
+    expect([ spot.reload.guest_show_id, spot.show_to_choose?, spot.spot_title, spot.starts_minute ]).to eq([ guest.id, false, guest.display_name, nil ])
   end
 
   # Tim, 2026-12-18: "there won't be a choice on the Casting settings anymore
@@ -113,14 +118,14 @@ RSpec.describe "A show inside a show, and times", type: :request do
     get manage_casting_show_cast_path(production, show)
     expect(page.at_css("[data-spot][data-person-id='#{ada.id}']").text).to include("Set call time")
 
-    # Whether each act has a time is in the running order's own menu
-    get manage_casting_show_order_path(production, show)
-    expect(page.at_css("[data-order-menu]").text).to include("Give each act a time")
+    # Whether each act has a time is in the running order's own menu, on the cast page
+    expect(page.at_css("[data-board-bar]").text).to include("Give each act a time")
     patch manage_casting_show_order_times_path(production, show), params: { own_times: "1" }
+    expect(response).to redirect_to(manage_casting_show_cast_path(production, show))
     expect([ show.reload.order_by_times?, production.reload.order_by_times? ]).to eq([ true, false ])
-    get manage_casting_show_order_path(production, show)
-    expect(page.at_css("[data-order-menu]").text).to include("Don’t give each act a time")
-    expect(page.css("[data-role-order] [data-row-times] input[type='time']")).not_to be_empty
+    get manage_casting_show_cast_path(production, show)
+    expect(page.at_css("[data-board-bar]").text).to include("Don’t give each act a time")
+    expect(page.at_css("[data-order-role='#{act('Magic').id}']").text).to include("Change the name, the time, or who can fill it")
   end
 
   it "swaps the times of two spots that are swapped, and keeps a spot's length" do
@@ -161,9 +166,9 @@ RSpec.describe "A show inside a show, and times", type: :request do
     post manage_casting_show_order_add_show_path(production, show), params: { guest_show_id: guest.id }
     LinkedCastSync.new(show.reload).push!
 
-    theirs = second.reload.available_roles.index_by(&:name)
+    theirs = second.reload.available_roles.index_by(&:spot_title)
     expect(SpotTimes.words(theirs["Magic"])).to eq("9:45 to 10:00 PM")
-    spot = theirs[guest.display_name.presence || "What A Year!"]
+    spot = theirs["Show"]
     # The 8:15 show is not on during the 9:30 date, so its spot waits for one
     expect([ spot.show_spot?, spot.show_to_choose?, spot.intermission? ]).to eq([ true, true, false ])
   end
@@ -176,8 +181,30 @@ RSpec.describe "A show inside a show, and times", type: :request do
     get manage_casting_production_path(production)
     stack = page.at_css("[data-face-stack]")
     expect(stack.css("[data-front-face], [data-front-show]").map { |one| one["data-tooltip-text"] }).to eq(
-      [ "Ada Lark - Magic (Act 1)", "#{guest.display_name.presence || 'What A Year!'} - a show - 8:15 to 8:45 PM" ] # a spot nobody has chosen a show for is not drawn, like a spot nobody is cast in
+      [ "Ada Lark - Magic (Act 1)", "#{guest.display_name} - a show - 8:15 to 8:45 PM" ] # a spot nobody has chosen a show for is not drawn, like a spot nobody is cast in
     )
+  end
+
+  # Tim, 2026-12-20: a date with every act cast and its show still to choose
+  # said "Every spot is cast" and "11 of 11 cast".
+  it "counts a spot kept for a show as open until its show is chosen" do
+    create(:show_person_role_assignment, show: show, role: act("Magic"), assignable: ada)
+    post manage_casting_show_order_add_show_path(production, show), params: { guest_show_id: "later", starts_at: "21:00" }
+    expect(show.reload.casting_progress.values_at(:filled, :total)).to eq([ 1, 2 ])
+    expect(show).not_to be_fully_cast
+
+    get manage_casting_production_path(production)
+    expect(page.at_css("[data-front-row='#{show.id}']").text.squish).to include("1 of 2")
+
+    get manage_casting_show_cast_path(production, show)
+    expect(page.text.squish).to include("1 of 2 cast")
+    expect(page.css("[data-guest-show] [data-choose-show]").size).to eq(1)
+
+    # A chosen show fills it
+    spot = show.available_roles.find(&:show_to_choose?)
+    spot.update!(guest_show: guest, show_spot: nil)
+    expect(show.reload.casting_progress.values_at(:filled, :total)).to eq([ 2, 2 ])
+    expect(show).to be_fully_cast
   end
 
   it "notifies a contracted show's contract only as a ticked line in the Notify window, once" do

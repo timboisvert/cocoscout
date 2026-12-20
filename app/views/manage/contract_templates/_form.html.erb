@@ -61,7 +61,7 @@
           <div><code class="bg-pink-100 px-1 rounded">{{<%= field %>}}</code> — <%= label %></div>
         <% end %>
       </div>
-      <p class="text-xs text-pink-700 mt-3">By default, the contract's booked dates, financial terms, and services are appended automatically as a "Deal Terms" schedule at the end — you don't need to write those in. To place the dates/stage/rent grid <em>inside</em> your own wording instead (e.g. a "License Period and Fees" section), drop the <code class="bg-pink-100 px-1 rounded">{{license_schedule}}</code> variable where you want it, and <code class="bg-pink-100 px-1 rounded">{{services}}</code> wherever the services being rendered should appear; using either one skips the automatic schedule.</p>
+      <p class="text-xs text-pink-700 mt-3">By default, the contract's booked dates, financial terms, and services are appended automatically as a "Deal Terms" schedule at the end — you don't need to write those in. To place the grid of dates, stages, and money <em>inside</em> your own wording instead (e.g. a "License Period and Fees" section), drop the <code class="bg-pink-100 px-1 rounded">{{license_schedule}}</code> variable where you want it, and <code class="bg-pink-100 px-1 rounded">{{services}}</code> wherever the services being rendered should appear; using either one skips the automatic schedule.</p>
     </div>
 
     <div data-controller="merge-field">

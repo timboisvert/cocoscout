@@ -11,6 +11,10 @@ class TicketsController < ApplicationController
 
   allow_unauthenticated_access
 
+  # How many dates the box office page's full list shows before
+  # "Show more dates".
+  DATES_PER_PAGE = 30
+
   before_action :set_box_office, except: :ticket
   before_action :remember_campaign
 
@@ -56,7 +60,16 @@ class TicketsController < ApplicationController
       @coming_up = @listings.first(6)
       @coming_up_heading = "Coming up"
     end
-    @by_day = @listings.group_by { |l| l.show.date_and_time.to_date }
+    # The full list comes a page at a time (Tim, 2026-12-20: a box office
+    # with 185 dates was 22 screens on a phone): the next DATES_PER_PAGE
+    # dates, finishing the day the last one falls on, and Show more dates
+    # brings the next page in under them.
+    days = @listings.group_by { |l| l.show.date_and_time.to_date }
+    @date_pages = params[:dates].to_i.clamp(1, 100)
+    shown = 0
+    @by_day = days.take_while { |_, on_day| (shown < DATES_PER_PAGE * @date_pages).tap { shown += on_day.size } }.to_h
+    @dates_shown = @by_day.values.sum(&:size)
+    @dates_left = @listings.size - @dates_shown
     @tonight = @listings.select { |l| l.show.date_and_time.to_date == today }
     @production_rows = @listings.group_by(&:production).map do |production, dates|
       { production: production, next: dates.first, count: dates.size, from: dates.filter_map { |l| helpers.listing_from_price_cents(l) }.min }

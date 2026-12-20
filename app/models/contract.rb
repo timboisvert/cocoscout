@@ -2796,16 +2796,19 @@ class Contract < ApplicationRecord
     # A show running at its own time inside the booking gets its own column,
     # and the booking's columns say they're the booking's (Tim, 2026-11-20).
     show_times = rows.any? { |r| r[:show_time] }
-    heads = show_times ? %w[Dates Event Booking\ starts Booking\ ends Show\ time Stage Rent] : %w[Dates Event Start End Stage Rent]
+    money_head, mixed = license_money_heading(rows)
+    heads = show_times ? [ "Dates", "Event", "Booking starts", "Booking ends", "Show time", "Stage", money_head ] : [ "Dates", "Event", "Start", "End", "Stage", money_head ]
     out = +%(<table><thead><tr>#{heads.map { |h| "<th>#{h}</th>" }.join}</tr></thead><tbody>)
     if rows.empty?
       out << %(<tr><td colspan="#{heads.size}">Dates to be confirmed.</td></tr>)
     else
       rows.each do |r|
+        money = r[:rent]
+        money = "#{r[:we_pay] ? 'We pay' : 'They pay'} #{money}" if mixed && money.start_with?("$")
         out << "<tr>"
         out << %(<td>#{esc.(r[:date])}</td><td>#{esc.(r[:event])}</td><td>#{esc.(r[:start])}</td><td>#{esc.(r[:end])}</td>)
         out << %(<td>#{esc.(r[:show_time] || "Same as the booking")}</td>) if show_times
-        out << %(<td>#{esc.(r[:stage])}</td><td>#{esc.(r[:rent])}</td>)
+        out << %(<td>#{esc.(r[:stage])}</td><td>#{esc.(money)}</td>)
         out << "</tr>"
       end
     end
@@ -2927,8 +2930,42 @@ class Contract < ApplicationRecord
         end: ends_at ? ends_at.strftime("%-l:%M %p") : "—",
         show_time: booking_show_times(b)&.then { |t| [ t[:starts_at], t[:ends_at] ].compact.map { |x| x.strftime("%-l:%M %p") }.join("–") },
         stage: space_id ? (space_names[space_id] || "Stage") : "Entire venue",
-        rent: settled.include?(starts_at.to_i) ? "Settled" : (license_date_rent(b) || rent_by_date[starts_at.to_date] || rent_label)
+        rent: settled.include?(starts_at.to_i) ? "Settled" : (license_date_rent(b) || rent_by_date[starts_at.to_date] || rent_label),
+        we_pay: license_row_we_pay?(b)
       }
+    end
+  end
+
+  # The money column is named by who pays: "Rent" when they pay us, "We
+  # pay" when we pay them. A $100 fee to a performer sat under "Rent", as if
+  # they paid it (Tim, 2026-12-20). Dates going both ways (we pay for the
+  # shows, they pay for a rehearsal) make it "Payment", and each amount says
+  # who pays it. Returns the heading and whether the cells say who pays.
+  def license_money_heading(rows)
+    ways = rows.map { |r| r[:we_pay] }.uniq
+    ways = [ license_deal_we_pay? ] if ways.empty?
+    return [ "Payment", true ] if ways.size > 1
+
+    [ ways.first ? "We pay" : "Rent", false ]
+  end
+
+  # A date with its own rate (a rehearsal) goes that rate's way; every other
+  # date goes the deal's way.
+  def license_row_we_pay?(booking)
+    rate = event_rate_for_type(booking["event_type"].presence || "show")
+    return rate["direction"] == "outgoing" if rate
+
+    license_deal_we_pay?
+  end
+
+  # Only a flat fee or a per-event fee can be ours to pay. A revenue share
+  # and ticket revenue less our fee both read as our cut, which is rent.
+  def license_deal_we_pay?
+    cfg = draft_payment_config
+    case draft_payment_structure
+    when "flat_fee" then cfg["flat_fee_direction"] == "outgoing"
+    when "per_event" then cfg["per_event_direction"] == "outgoing"
+    else false
     end
   end
 

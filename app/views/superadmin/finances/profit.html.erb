@@ -32,12 +32,12 @@
     <div class="rounded-lg border border-gray-200 bg-white p-4">
       <div class="text-sm text-gray-600">Earned</div>
       <div class="text-2xl font-bold tabular-nums text-gray-900 mt-0.5"><%= usd(@finances.income_cents) %></div>
-      <p class="text-xs text-gray-500 mt-1">Fees, plans, and usage</p>
+      <p class="text-xs text-gray-500 mt-1"><%= @finances.expected ? "Fees, plans, and usage, with what's still to come this month" : "Fees, plans, and usage" %></p>
     </div>
     <div class="rounded-lg border border-gray-200 bg-white p-4">
       <div class="text-sm text-gray-600">Went on to Stripe</div>
       <div class="text-2xl font-bold tabular-nums text-gray-900 mt-0.5"><%= usd(-@finances.stripe_costs_cents) %></div>
-      <p class="text-xs text-gray-500 mt-1">Its fees on those payments; none without them</p>
+      <p class="text-xs text-gray-500 mt-1"><%= @finances.expected ? "Its fees on those payments, with what's still to come" : "Its fees on those payments; none without them" %></p>
     </div>
     <div class="rounded-lg border border-gray-200 bg-white p-4">
       <div class="text-sm text-gray-600"><%= after_stripe.negative? ? "Short after Stripe" : "Left after Stripe" %></div>
@@ -49,10 +49,20 @@
     <div class="rounded-lg border border-gray-200 bg-white p-4">
       <div class="text-sm text-gray-600">Building and running</div>
       <div class="text-2xl font-bold tabular-nums text-gray-900 mt-0.5"><%= usd(@finances.outside_cost_cents) %></div>
-      <p class="text-xs text-gray-500 mt-1">Amazon, Claude, and the like; owed with no payments at all</p>
+      <p class="text-xs text-gray-500 mt-1"><%= @finances.expected ? "Amazon, Claude, and the like, with bills still to come" : "Amazon, Claude, and the like; owed with no payments at all" %></p>
     </div>
     <% net = @finances.net_cents %>
-    <% if net.negative? %>
+    <% if (month_end = @finances.expected) %>
+      <%# This month: what the profit is likely to be when it ends (Tim, 2026-12-20). How it's worked out is in a window. %>
+      <% ahead = net %>
+      <% net = @finances.counted_net_cents %>
+      <button type="button" class="col-span-2 lg:col-span-1 flex flex-col justify-start rounded-lg border border-gray-200 bg-white p-4 text-left hover:border-gray-300 cursor-pointer" data-month-end
+              data-controller="modal" data-action="click->modal#open" data-modal-id="month-end">
+        <div class="text-sm text-gray-600"><%= ahead.negative? ? "Likely loss" : "Likely profit" %> by <%= Date.current.end_of_month.strftime("%B %-d") %></div>
+        <div class="text-2xl font-bold tabular-nums text-gray-900 mt-0.5"><%= usd(ahead.abs) %></div>
+        <p class="text-xs text-gray-500 mt-1"><%= net.negative? ? "Short #{usd(-net)}" : "#{usd(net)} profit" %> so far</p>
+      </button>
+    <% elsif net.negative? %>
       <div class="col-span-2 lg:col-span-1 rounded-lg border border-amber-200 bg-amber-50 p-4">
         <div class="text-sm text-amber-800">Spent more than earned</div>
         <div class="text-2xl font-bold tabular-nums text-amber-900 mt-0.5"><%= usd(-net) %></div>
@@ -127,11 +137,38 @@
         </tr>
       </tfoot>
     </table>
-    <p class="px-4 py-2 border-t border-gray-200 text-xs text-gray-500">Each month counts what it earned and what it cost, whenever the money moved. To Stripe is its fees on that month's payments; Building and running is what CocoScout cost to make and keep up, payments or not: a usage bill is the month it covers, Stripe's monthly fees are the month they're for, and so is each bill on <%= link_to "Costs", finances_costs_path, class: "text-pink-600 hover:underline" %> (Amazon, Claude). Click a month to see where its money came from and went.</p>
+    <p class="px-4 py-2 border-t border-gray-200 text-xs text-gray-500">Each month counts what was earned and spent for it, whenever the money moved: a ticket's fees are its show's month, a course's the month it starts, a usage bill and Stripe's monthly fees the month they cover, and each bill on <%= link_to "Costs", finances_costs_path, class: "text-pink-600 hover:underline" %> the month it's for (a year's bill a twelfth in each month). To Stripe is its fees on that month's payments; Building and running is what CocoScout cost to make and keep up, payments or not. Click a month to see where its money came from and went.</p>
   </div>
   <% @monthly.each do |row| %>
     <% next unless row[:earned_cents].nonzero? || row[:spent_cents].nonzero? %>
     <%= render "superadmin/finances/month_modal", month: row[:month], row: row %>
+  <% end %>
+
+  <% if (month_end = @finances.expected) %>
+    <% ahead = @finances.net_cents %>
+    <% so_far = @finances.counted_net_cents %>
+    <div id="month-end" class="hidden fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center sm:p-4"
+         data-controller="modal" data-action="click->modal#closeOnBackdrop">
+      <div class="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full sm:max-w-lg sm:mx-4 overflow-hidden max-h-[90vh] flex flex-col" data-action="click->modal#stopPropagation">
+        <div class="flex items-center justify-between bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4">
+          <h3 class="text-lg font-semibold text-white"><%= Date.current.strftime("%B") %>, by its end</h3>
+          <button type="button" data-action="click->modal#close" class="rounded-full p-1 text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+          </button>
+        </div>
+        <div class="px-6 py-5 overflow-y-auto text-sm" data-month-end-lines>
+          <div class="flex justify-between gap-4 py-1.5 text-gray-900"><span>Profit so far</span><span class="tabular-nums"><%= so_far.negative? ? "short #{usd(-so_far)}" : usd(so_far) %></span></div>
+          <% month_end.lines.each do |words, cents| %>
+            <div class="flex justify-between gap-4 py-1.5 border-t border-gray-100 text-gray-700"><span><%= words %></span><span class="tabular-nums"><%= cents.negative? ? "less #{usd(-cents)}" : "plus #{usd(cents)}" %></span></div>
+          <% end %>
+          <div class="flex justify-between gap-4 py-1.5 border-t border-gray-200 font-semibold text-gray-900"><span><%= ahead.negative? ? "Likely loss" : "Likely profit" %></span><span class="tabular-nums"><%= usd(ahead.abs) %></span></div>
+          <p class="mt-3 text-xs text-gray-500">An estimate. <%= month_end.basis %></p>
+        </div>
+        <div class="px-4 sm:px-6 pt-3 pb-[calc(env(safe-area-inset-bottom)+12px)] sm:py-4 bg-gray-50 border-t border-gray-200 flex justify-end">
+          <%= render "shared/button", text: "Close", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>
+        </div>
+      </div>
+    </div>
   <% end %>
 
   <%# Did they pay? Every bill sent in the period. %>

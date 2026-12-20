@@ -27,8 +27,8 @@ module Manage
       # The request that is out, and who a new one would go to
       @availability_request = AvailabilityRequest.current_for(@production)
       @can_request = Current.user.manager_for_production?(@production)
-      @not_answered = AvailabilityRequests.people_for(@production, @shows) if @can_request
       @with_accounts = @people.count { |person| person.user_id.present? } if @can_request
+      @request_list = AvailabilityRequests.choices(@production, @shows) if @can_request && @with_accounts.positive?
 
       # Fetch all availabilities for these shows in one query
       # Use .map(&:id) on already-loaded array instead of .pluck which triggers another query
@@ -96,7 +96,7 @@ module Manage
         nil
       end
       made = AvailabilityRequests.create(production: @production, shows: shows, by: Current.user, reply_by: reply_by,
-                                         note: params[:note], everyone: params[:people] == "everyone")
+                                         note: params[:note], person_ids: Array(params[:person_ids]))
       if made.persisted?
         count = made.person_ids.size
         redirect_to manage_casting_availability_path(@production), notice: "Availability was requested from #{count} #{'person'.pluralize(count)}.", status: :see_other

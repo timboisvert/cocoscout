@@ -33,8 +33,10 @@ RSpec.describe "Requesting availability", type: :request do
     expect(response.body).not_to include("Questionnaires", "questionnaires/new")
     window = page.at_css("#request-availability")
     expect(window["class"]).to include("hidden")
-    expect(window.text.squish).to include("Request availability", "People who have not answered every date", "1 person: Bo Finch.", "Everyone this production casts from", "Answer by", "Send the request")
+    expect(window.text.squish).to include("Request availability", "Who it goes to", "1 of 2 people with a CocoScout account", "Answer by", "Send the request")
     expect(window.css("input[name='show_ids[]'][checked]").size).to eq(2)
+    # Ticked to begin with: whoever has not answered every date
+    expect(window.css("input[name='person_ids[]']").to_h { |box| [ box["value"].to_i, box["checked"].present? ] }).to eq(ada.id => false, bo.id => true)
 
     get manage_casting_availability_path(production, request: 1)
     expect(page.at_css("#request-availability")["class"]).not_to include("hidden")
@@ -43,7 +45,7 @@ RSpec.describe "Requesting availability", type: :request do
   it "sends to whoever has not answered, says where it stands, and reminds them" do
     expect {
       perform_enqueued_jobs do
-        post manage_casting_availability_request_path(production), params: { show_ids: [ first.id, second.id ], people: "missing", reply_by: 5.days.from_now.to_date.iso8601, note: "Tech week is the 3rd." }
+        post manage_casting_availability_request_path(production), params: { show_ids: [ first.id, second.id ], person_ids: [ bo.id ], reply_by: 5.days.from_now.to_date.iso8601, note: "Tech week is the 3rd." }
       end
     }.to change { Notification.where(user: bo.user).count }.by(1).and change { Notification.where(user: ada.user).count }.by(0)
     made = AvailabilityRequest.last
@@ -66,17 +68,54 @@ RSpec.describe "Requesting availability", type: :request do
     expect(page.at_css("[data-availability-request]")).to be_nil
   end
 
-  it "goes to everyone when chosen, and needs a date" do
-    post manage_casting_availability_request_path(production), params: { show_ids: [ first.id ], people: "everyone", reply_by: 5.days.from_now.to_date.iso8601 }
+  it "goes to the people ticked who this production casts from, and needs a date and a person" do
+    stranger = create(:person, name: "Cy Wren", user: create(:user)).tap { |p| org.people << p }
+    post manage_casting_availability_request_path(production), params: { show_ids: [ first.id ], person_ids: [ ada.id, bo.id, stranger.id ], reply_by: 5.days.from_now.to_date.iso8601 }
     expect(AvailabilityRequest.last.person_ids).to contain_exactly(ada.id, bo.id)
 
     expect {
-      post manage_casting_availability_request_path(production), params: { show_ids: [], people: "everyone", reply_by: 5.days.from_now.to_date.iso8601 }
+      post manage_casting_availability_request_path(production), params: { show_ids: [], person_ids: [ bo.id ], reply_by: 5.days.from_now.to_date.iso8601 }
+    }.not_to change(AvailabilityRequest, :count)
+    expect {
+      post manage_casting_availability_request_path(production), params: { show_ids: [ first.id ], reply_by: 5.days.from_now.to_date.iso8601 }
     }.not_to change(AvailabilityRequest, :count)
   end
 
+  # Tim, 2026-12-19, on Ronnie's worry that a performer in a pool five
+  # productions use would have every date of all five to answer: a
+  # production asks without a request only its own pool and pools kept for
+  # it among chosen productions. Anyone else is asked when a request names
+  # them, for the dates it names.
+  it "asks on My Tasks only from a production's own pool and chosen pools, and others when a request names them" do
+    open_pool = create(:talent_pool, :for_any, organization: org, name: "Burlesque performers")
+    kept = create(:talent_pool, :for_any, organization: org, name: "Saturday company", any_production: false)
+    kept.keep_for!([ production ])
+    production.talent_pool_shares.create!(talent_pool: open_pool)
+    cy = create(:person, name: "Cy Wren", user: create(:user)).tap { |p| org.people << p }
+    di = create(:person, name: "Di Moss", user: create(:user)).tap { |p| org.people << p }
+    create(:talent_pool_membership, talent_pool: open_pool, member: cy)
+    create(:talent_pool_membership, talent_pool: kept, member: di)
+
+    asked = ->(person) { CastFrom.asked_shows([ person.id ]).map(&:id) }
+    expect(asked.call(bo)).to contain_exactly(first.id, second.id)
+    expect(asked.call(di)).to contain_exactly(first.id, second.id)
+    expect(asked.call(cy)).to be_empty
+    expect(production.cast_from_ids).to include(cy.id) # still someone to cast
+
+    get manage_casting_availability_path(production)
+    window = page.at_css("#request-availability")
+    ticks = window.css("input[name='person_ids[]']").to_h { |box| [ box["value"].to_i, box["checked"].present? ] }
+    expect(ticks).to eq(ada.id => false, bo.id => true, cy.id => false, di.id => true)
+    expect(window.css("button").map { |button| button.text.squish }).to include("Burlesque performers (1)", "Saturday company (1)")
+
+    post manage_casting_availability_request_path(production), params: { show_ids: [ second.id ], person_ids: [ cy.id ], reply_by: 5.days.from_now.to_date.iso8601 }
+    expect(asked.call(cy)).to eq([ second.id ])
+    expect(TaskListService.new(cy.user).open_availability_items.map { |item| item[:show].id }).to eq([ second.id ])
+    expect(TaskListService.new(bo.user).open_availability_items.map { |item| item[:show].id }).to contain_exactly(first.id, second.id)
+  end
+
   it "shows the performer who requested it and by when, on My Tasks" do
-    post manage_casting_availability_request_path(production), params: { show_ids: [ first.id, second.id ], people: "missing", reply_by: 5.days.from_now.to_date.iso8601 }
+    post manage_casting_availability_request_path(production), params: { show_ids: [ first.id, second.id ], person_ids: [ bo.id ], reply_by: 5.days.from_now.to_date.iso8601 }
     delete signout_path rescue nil
     post handle_signin_path, params: { email_address: bo.user.email_address, password: bo.user.password }
     get my_tasks_path

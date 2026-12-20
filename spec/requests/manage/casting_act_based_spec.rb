@@ -410,7 +410,7 @@ RSpec.describe "Manage::Casting act-based board", type: :request do
     it "keeps the role vocabulary and plain names" do
       get manage_casting_show_cast_path(production, show)
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include('data-label="Magic"', "0 of 2 cast", "’s roles", "Casting settings")
+      expect(response.body).to include('data-label="Magic"', "0 of 2 cast", "Add a role", "Casting settings")
       expect(response.body).not_to include("Running order")
     end
   end

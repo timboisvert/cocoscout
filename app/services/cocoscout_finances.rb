@@ -27,12 +27,29 @@ class CocoScoutFinances
 
   attr_reader :period
 
-  def initialize(period = "this_month", now: Time.current, give_back: nil)
+  # expected: for This month, also what the month is still owed (bills not
+  # sent yet, tickets still to sell, fees and bills still to come), each in
+  # its own stream and marked expected (MonthEndProfit; Tim, 2026-12-20).
+  def initialize(period = "this_month", now: Time.current, give_back: nil, expected: false)
     # A named period, or one month ("2026-10").
     @period = PERIODS.key?(period) || month_period?(period) ? period : "this_month"
     @now = now
     @give_back = give_back
+    @expected = expected && @period == "this_month"
   end
+
+  # What's still to come this month, or nil.
+  def expected
+    return @month_end if defined?(@month_end)
+
+    @month_end = @expected ? MonthEndProfit.new(now: @now) : nil
+  end
+
+  # The profit counted so far, without what's expected.
+  def counted_net_cents = net_cents - expected_part(:net_cents)
+
+  # One of the expected amounts, or 0 when nothing is expected.
+  def expected_part(name) = expected ? expected.public_send(name) : 0
 
   def month_period?(value) = value.to_s.match?(/\A\d{4}-(0[1-9]|1[0-2])\z/)
 
@@ -47,18 +64,22 @@ class CocoScoutFinances
       return @range ||= first..first.end_of_month
     end
 
+    # This month and this year are whole: tickets already sold for a show
+    # later this month are this month's money.
     @range ||= case period
     when "last_month" then (@now - 1.month).beginning_of_month..(@now - 1.month).end_of_month
     when "last_30_days" then (@now - 30.days)..@now
-    when "this_year" then @now.beginning_of_year..@now
+    when "this_year" then @now.beginning_of_year..@now.end_of_year
     when "all_time" then nil
-    else @now.beginning_of_month..@now
+    else @now.beginning_of_month..@now.end_of_month
     end
   end
 
+  # By the day each dollar is for, not the day it moved (Tim, 2026-12-20):
+  # a ticket's fee is its show's, whenever it sold.
   def entries
     scope = CocoScoutLedgerEntry.all
-    range ? scope.where(occurred_at: range) : scope
+    range ? scope.where(applies_on: range.first.to_date..range.last.to_date) : scope
   end
 
   def by_type(group)
@@ -98,7 +119,7 @@ class CocoScoutFinances
   end
 
   def outside_cost_cents
-    @outside_cost_cents ||= outside_costs.sum(:amount_cents) + commission_cents
+    @outside_cost_cents ||= outside_costs.sum { |bill| bill.cents_in(range) } + commission_cents + expected_part(:costs_cents)
   end
 
   # What sales reps earned (Superadmin, Sales), each month whole: a cost in
@@ -116,10 +137,12 @@ class CocoScoutFinances
   # Positive cents; a part with nothing in it is left out.
   def fixed_costs
     @fixed_costs ||= begin
-      sums = outside_costs.group(:vendor, :category).sum(:amount_cents)
+      sums = outside_costs.each_with_object(Hash.new(0)) { |bill, by| by[[ bill.vendor, bill.category ]] += bill.cents_in(range) }.reject { |_, cents| cents.zero? }
       CompanyExpense::PARTS.filter_map do |key, name|
         lines = sums.select { |(_, category), _| CompanyExpense.part_of(category) == key }.sort_by { |_, cents| -cents }
                     .map { |(vendor, category), cents| [ "#{vendor} (#{CompanyExpense.category_label(category).downcase})", cents ] }
+        lines += (expected&.costs || []).select { |_, category, _| CompanyExpense.part_of(category) == key }
+                                        .map { |vendor, category, cents| [ "#{vendor} (#{CompanyExpense.category_label(category).downcase}), expected", cents ] }
         { key: key, name: name, lines: lines, cents: lines.sum(&:last) } if lines.any?
       end + commission_costs
     end
@@ -130,10 +153,12 @@ class CocoScoutFinances
     lines.any? ? [ { key: :commission, name: "Sales commission", lines: lines, cents: lines.sum(&:last) } ] : []
   end
 
-  def income_cents = by_type(:income).sum { |_, cents| cents } + adjustment_cents
+  def income_cents = by_type(:income).sum { |_, cents| cents } + adjustment_cents + expected_income_cents
+
+  def expected_income_cents = expected_part(:tickets_cents) + expected_part(:pro_cents) + expected_part(:usage_cents)
 
   # Stripe's fees for the period, below zero: tied to payments.
-  def stripe_costs_cents = by_type(:cost).sum { |_, cents| cents }
+  def stripe_costs_cents = by_type(:cost).sum { |_, cents| cents } - expected_part(:stripe_fees_cents)
 
   # What payments left us: earned, less what went on to Stripe.
   def after_stripe_cents = income_cents + stripe_costs_cents
@@ -158,7 +183,8 @@ class CocoScoutFinances
           [ "50¢ ticket fees#{" (#{ActiveSupport::NumberHelper.number_to_delimited(tickets)} #{'ticket'.pluralize(tickets)})" if tickets.positive?}", income["ticket_fee"] ],
           [ "Card processing buyers paid us", income["ticket_processing"] ],
           [ "Stripe's card processing on tickets", processing[:tickets] ],
-          [ "Fees given back on refunds", income["ticket_refund"] ]
+          [ "Fees given back on refunds", income["ticket_refund"] ],
+          [ "Tickets still to sell for this month's shows, expected", expected&.tickets_cents ]
         ] ],
         [ :courses, "Courses", [
           [ "Course fees (50¢ per registration; 10% before December 2026)", income["course_fee"] ],
@@ -175,6 +201,7 @@ class CocoScoutFinances
           [ "Pro bills sent, not yet paid", unpaid_cents("pro") ],
           [ "Credit given back on Pro bills", adjustment_cents(kind: "pro", what: :credit, sign: :less) ],
           [ "Pro bills paid with credit given earlier", adjustment_cents(kind: "pro", what: :credit, sign: :more) ],
+          [ "Pro on this month's bills, still to be sent, expected", expected&.pro_cents ],
           [ "Stripe's processing on those bills", processing[:pro] ]
         ] ],
         [ :usage, "Usage ($5 a staff member, $3 everyone else paid, $5 a bank debit past 2)", [
@@ -183,12 +210,14 @@ class CocoScoutFinances
           [ "Charged too much, owed back", adjustment_cents(kind: "usage", what: :owed_back) ],
           [ "Credit given back on usage bills", adjustment_cents(kind: "usage", what: :credit, sign: :less) ],
           [ "Usage bills paid with credit given earlier", adjustment_cents(kind: "usage", what: :credit, sign: :more) ],
+          [ "Usage on this month's bills, still to be sent, expected", expected&.usage_cents ],
           [ "Stripe's processing on those bills", processing[:usage] ]
         ] ],
         [ :running, "Stripe's platform fees", stripe_fee_lines + [
           [ "Bank-debit fees on payout runs and top-ups (we absorb them)", entries.where(entry_type: "funding_cost").sum(:amount_cents) ],
           [ "Stripe's processing on other charges", processing[:running] ],
-          [ "Other Stripe income", income["other_income"] ]
+          [ "Other Stripe income", income["other_income"] ],
+          [ "Stripe's fees still to come this month, expected", -expected_part(:stripe_fees_cents) ]
         ] ]
       ]
       list.filter_map do |key, name, lines|
@@ -199,22 +228,23 @@ class CocoScoutFinances
   end
 
   # Earned, spent and kept, month by month, newest first, from the first
-  # month with any money (at least twelve), the current one so far. Earned
+  # month with any money (at least twelve), the current one so far. Each
+  # dollar is in the month it's for (applies_on), whenever it moved. Earned
   # counts bills sent and not yet paid; unpaid_cents says how much of it.
   # Spent is in two parts: stripe_cents (fees tied to payments) and
   # fixed_cents (building and running, each bill in the month it's for);
   # after_stripe_cents is what payments left before building and running.
   def self.monthly(months: nil, now: Time.current, give_back: nil)
-    first = [ CocoScoutLedgerEntry.minimum(:occurred_at), CompanyExpense.confirmed.minimum(:period_month)&.in_time_zone ].compact.min
+    first = [ CocoScoutLedgerEntry.minimum(:applies_on), CompanyExpense.confirmed.minimum(:period_month) ].compact.min
     months ||= [ first ? ((now.year * 12 + now.month) - (first.year * 12 + first.month) + 1) : 1, 12 ].max
     from = (now - (months - 1).months).beginning_of_month
     by_month = bill_adjustments(give_back: give_back).group_by { |at, *| at.to_date.beginning_of_month }
-    zone = ActiveRecord::Base.connection.quote(Time.zone.tzinfo.name)
-    month = Arel.sql("DATE_TRUNC('month', occurred_at AT TIME ZONE 'UTC' AT TIME ZONE #{zone})::date")
-    income = CocoScoutLedgerEntry.where(occurred_at: from..now, entry_type: CocoScoutLedgerEntry.types_in(:income)).group(month).sum(:amount_cents)
-    costs = CocoScoutLedgerEntry.where(occurred_at: from..now, entry_type: CocoScoutLedgerEntry.types_in(:cost)).group(month).sum(:amount_cents)
-    fees = CocoScoutLedgerEntry.where(occurred_at: from..now, entry_type: "ticket_fee").group(month).sum(:amount_cents)
-    outside = CompanyExpense.confirmed.where(period_month: from.to_date..now.to_date).group(:period_month).sum(:amount_cents)
+    month = Arel.sql("DATE_TRUNC('month', applies_on)::date")
+    days = from.to_date..now.to_date.end_of_month
+    income = CocoScoutLedgerEntry.where(applies_on: days, entry_type: CocoScoutLedgerEntry.types_in(:income)).group(month).sum(:amount_cents)
+    costs = CocoScoutLedgerEntry.where(applies_on: days, entry_type: CocoScoutLedgerEntry.types_in(:cost)).group(month).sum(:amount_cents)
+    fees = CocoScoutLedgerEntry.where(applies_on: days, entry_type: "ticket_fee").group(month).sum(:amount_cents)
+    outside = CompanyExpense.cents_by_month(CompanyExpense.counted_in(days))
     commissions = CommissionEntry.where(month: from.to_date..now.to_date).group(:month).sum(:commission_cents)
     (0...months).map do |back|
       day = (now - back.months).to_date.beginning_of_month

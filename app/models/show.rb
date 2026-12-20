@@ -523,14 +523,18 @@ class Show < ApplicationRecord
 
   # Check if show is fully cast (all role slots have assignments)
   def fully_cast?
-    total_slots = available_roles.castable.sum(:quantity)
-    total_slots == show_person_role_assignments.count
+    progress = casting_progress
+    progress[:total] == progress[:filled]
   end
 
-  # Returns casting progress for this show
+  # Returns casting progress for this show. A spot kept for a show is one
+  # spot, open until a show is chosen for it: it's stored as a break, like an
+  # intermission, and was left out, so a date with its show still to choose
+  # said "11 of 11 cast" (Tim, 2026-12-20).
   def casting_progress
-    total_slots = available_roles.castable.sum(:quantity)
-    filled_slots = show_person_role_assignments.count
+    roles = available_roles.to_a
+    total_slots = roles.reject(&:break?).sum(&:quantity) + roles.count(&:show_spot?)
+    filled_slots = show_person_role_assignments.count + roles.count(&:guest_show?)
     {
       total: total_slots,
       filled: filled_slots,

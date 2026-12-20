@@ -18,7 +18,9 @@ module Manage
       @role = @show.available_roles.find(params.expect(:role_id))
       @role.association(:production).target = @production
       @replacing = @show.show_person_role_assignments.where(role: @role).find(params[:assignment_id]) if params[:assignment_id].present?
-      @choices = CastingChoices.new(**choosing(@role), from: params[:from], does: params[:does], query: params[:q], available: { "1" => true, "0" => false }[params[:available]])
+      keep_filters if params[:from].present?
+      @choices = CastingChoices.new(**choosing(@role), from: params[:from], does: params[:does], query: params[:q], available: { "1" => true, "0" => false }[params[:available]],
+                                                       kept: Current.user.page_choices[kept_key])
       render partial: params[:only] == "people" ? "manage/casting/choices" : "manage/casting/choosing"
     end
 
@@ -41,6 +43,18 @@ module Manage
     end
 
     private
+
+    # "Choose from" and "What they do", kept on this person's account for the
+    # production, for the next spot they press (CastingChoices kept:).
+    def kept_key = "casting_#{@production.id}"
+
+    def keep_filters
+      chosen = { "from" => params[:from].to_s, "does" => params[:does].to_s }
+      chosen.merge!("show" => @show.id, "available" => params[:available].to_s) if params[:available].present?
+      return if Current.user.page_choices[kept_key] == chosen
+
+      Current.user.update_column(:page_choices, Current.user.page_choices.merge(kept_key => chosen))
+    end
 
     def choosing(role)
       { show: @show, role: role, pools: visible_pools.includes(:production).to_a, applications: applications, misses: sees_misses? }

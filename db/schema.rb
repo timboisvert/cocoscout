@@ -920,6 +920,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_170000) do
     t.string "description"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.date "applies_on", null: false
+    t.index ["applies_on"], name: "index_cocoscout_ledger_entries_on_applies_on"
     t.index ["entry_type"], name: "index_cocoscout_ledger_entries_on_entry_type"
     t.index ["occurred_at"], name: "index_cocoscout_ledger_entries_on_occurred_at"
     t.index ["organization_id"], name: "index_cocoscout_ledger_entries_on_organization_id"
@@ -1004,6 +1006,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_170000) do
     t.datetime "confirmed_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.integer "covers_months", default: 1, null: false
     t.index ["period_month"], name: "index_company_expenses_on_period_month"
     t.index ["vendor", "bill_number"], name: "index_company_expenses_on_vendor_and_bill_number", unique: true, where: "(bill_number IS NOT NULL)"
   end

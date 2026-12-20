@@ -22,10 +22,16 @@ module Superadmin
       @to_check = CompanyExpense.to_check.with_attached_documents.order(:created_at, :id).to_a
       @bills = CompanyExpense.confirmed.for_year(@year).with_attached_documents.newest_first.to_a
       @years = CompanyExpense.years
-      @vendors = @bills.group_by(&:vendor).sort_by { |_, bills| -bills.sum(&:amount_cents) }.map(&:first)
       last = @year == Date.current.year ? Date.current.month : 12
       @months = (1..last).map { |month| Date.new(@year, month, 1) }
-      @by_month = @bills.group_by(&:period_month)
+      # What each vendor's bills count for in each month: a year's bill a
+      # twelfth in each of its months, last year's too (Tim, 2026-12-20).
+      @spread = Hash.new(0)
+      CompanyExpense.counted_in(Date.new(@year, 1, 1)..Date.new(@year, 12, 31)).each do |bill|
+        bill.months_and_cents.each { |month, cents| @spread[[ month, bill.vendor ]] += cents if month.year == @year }
+      end
+      @vendors = @spread.group_by { |(_, vendor), _| vendor }.sort_by { |_, rows| -rows.sum(&:last) }.map(&:first)
+      @busy = @spread.keys.map(&:first).uniq
       @known_vendors = CompanyExpense.distinct.order(:vendor).pluck(:vendor)
     end
 
@@ -160,11 +166,12 @@ module Superadmin
     # The form's dollars and "2026-10" month, as the model keeps them.
     def expense_params
       raw = params.fetch(:company_expense, {}).permit(:vendor, :category, :description, :bill_number, :bill_total, :share_percent,
-                                                      :period_month, :billed_on, :paid_on, :paid_by, :note)
+                                                      :period_month, :covers_months, :billed_on, :paid_on, :paid_by, :note)
       attrs = raw.slice(:vendor, :category, :description, :bill_number, :paid_by, :note).to_h
       attrs[:bill_total_cents] = raw[:bill_total].to_s.delete("$, ").presence&.then { |amount| (amount.to_d * 100).round.to_i } if raw.key?(:bill_total)
       attrs[:share_percent] = raw[:share_percent].to_s.delete("% ").presence&.to_d || 100 if raw.key?(:share_percent)
       attrs[:period_month] = parse_month(raw[:period_month]) if raw.key?(:period_month)
+      attrs[:covers_months] = raw[:covers_months].to_i == 12 ? 12 : 1 if raw.key?(:covers_months)
       attrs[:billed_on] = parse_day(raw[:billed_on]) if raw.key?(:billed_on)
       attrs[:paid_on] = parse_day(raw[:paid_on]) if raw.key?(:paid_on)
       attrs

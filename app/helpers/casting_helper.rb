@@ -202,9 +202,8 @@ module CastingHelper
   # its own way marked "Changed" when it does.
   def casting_date_settings_sections(production, show)
     changed = show.uses_custom_casting_source? || show.uses_custom_casting_mode?
-    [ { key: "casting", label: "Casting", path: manage_casting_show_settings_path(production, show), badge: (changed ? "Changed" : nil) },
-      { key: "roles", label: casting_structure_label(show), path: manage_casting_show_order_path(production, show),
-        badge: (show.running_order_matches_default? ? nil : "Changed") } ]
+    # The date's running order is changed on its cast page.
+    [ { key: "casting", label: "Casting", path: manage_casting_show_settings_path(production, show), badge: (changed ? "Changed" : nil) } ]
   end
 
   def casting_date_breadcrumbs(production, show)

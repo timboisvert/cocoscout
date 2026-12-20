@@ -34,7 +34,8 @@ module Superadmin
         end
         format.csv do
           finances = CocoScoutFinances.new(params[:period], give_back: UsageOverbilling.all_rows)
-          send_data ledger_csv(finances.entries.includes(:organization).order(:occurred_at), finances.outside_costs.order(:period_month, :vendor, :id), finances.commissions),
+          send_data ledger_csv(finances.entries.includes(:organization).order(:applies_on, :occurred_at), finances.outside_costs.order(:period_month, :vendor, :id),
+                               finances.commissions, range: finances.range),
                     filename: "cocoscout-ledger-#{finances.period}-#{Date.current.iso8601}.csv", type: "text/csv"
         end
       end
@@ -44,7 +45,7 @@ module Superadmin
     # month by month since it started.
     def profit
       @give_back = UsageOverbilling.all_rows
-      @finances = CocoScoutFinances.new(params[:period], give_back: @give_back)
+      @finances = CocoScoutFinances.new(params[:period], give_back: @give_back, expected: true)
       @monthly = CocoScoutFinances.monthly(give_back: @give_back)
     end
 
@@ -282,22 +283,26 @@ module Superadmin
     end
 
     # CocoScout's ledger for the period, then the bills paid outside Stripe
-    # (the Costs page), each dated to the month it's for, then what sales
-    # reps earned each month.
-    def ledger_csv(entries, outside_costs = [], commissions = nil)
+    # (the Costs page), then what sales reps earned each month. Each line is
+    # dated to the day it's for, with the day the money moved beside it (a
+    # ticket sold in November for a December show is December's).
+    def ledger_csv(entries, outside_costs = [], commissions = nil, range: nil)
       require "csv"
       CSV.generate do |csv|
-        csv << [ "Date", "Kind", "Organization", "Amount", "Description" ]
-        entries.find_each do |entry|
-          csv << [ entry.occurred_at.in_time_zone.to_date.iso8601, entry.label, entry.organization&.name,
+        csv << [ "For", "Money moved", "Kind", "Organization", "Amount", "Description" ]
+        entries.each do |entry|
+          csv << [ entry.applies_on.iso8601, entry.occurred_at.in_time_zone.to_date.iso8601, entry.label, entry.organization&.name,
                    format("%.2f", entry.amount_cents / 100.0), entry.description ]
         end
         outside_costs.each do |bill|
-          csv << [ bill.period_month.iso8601, "#{bill.category_label} (paid outside Stripe)", nil, format("%.2f", -bill.amount_cents / 100.0),
-                   [ bill.vendor, bill.description, bill.bill_number ].compact.join(" ") ]
+          cents = bill.cents_in(range)
+          next if cents.zero? && bill.amount_cents.nonzero?
+
+          csv << [ bill.period_month.iso8601, (bill.paid_on || bill.billed_on)&.iso8601, "#{bill.category_label} (paid outside Stripe)", nil, format("%.2f", -cents / 100.0),
+                   [ bill.vendor, bill.description, bill.bill_number, ("spread over a year" if bill.a_year?) ].compact.join(" ") ]
         end
         commissions&.joins(:sales_rep)&.group(:month, "sales_reps.name")&.sum(:commission_cents)&.sort&.each do |(month, rep), cents|
-          csv << [ month.iso8601, "Sales commission", nil, format("%.2f", -cents / 100.0), rep ]
+          csv << [ month.iso8601, nil, "Sales commission", nil, format("%.2f", -cents / 100.0), rep ]
         end
       end
     end

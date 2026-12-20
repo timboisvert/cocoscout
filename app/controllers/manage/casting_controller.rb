@@ -3,12 +3,13 @@
 module Manage
   class CastingController < Manage::ManageController
     include CastablePeople
+    include TalentPoolAccess
 
     before_action :set_production, except: [ :org_index ]
     before_action :check_production_access, except: [ :org_index ]
     before_action :check_not_third_party, except: [ :org_index ]
     before_action :set_show,
-                  only: %i[show_cast assign_person_to_role assign_guest_to_role remove_person_from_role replace_assignment move_assignment create_vacancy notify_cast reopen_casting copy_cast_to_linked set_call_time show_choices]
+                  only: %i[show_cast board assign_person_to_role assign_guest_to_role remove_person_from_role replace_assignment move_assignment create_vacancy notify_cast reopen_casting copy_cast_to_linked set_call_time show_choices]
     # Production team viewers look; managers change things (Tim, 2026-10-17).
     before_action :ensure_user_is_manager, except: %i[index org_index show_cast]
 
@@ -21,9 +22,11 @@ module Manage
       @filter = params[:filter] == "past" ? "past" : "upcoming"
       shown = @production_filter ? @productions.where(id: @production_filter) : @productions
       @front = CastingFrontPage.new(shown, past: @filter == "past", all: params[:all].present?)
-      pools = Current.organization.talent_pools
-      @pool_count = pools.count
-      @pool_people = TalentPoolMembership.where(talent_pool: pools, member_type: "Person").distinct.count(:member_id)
+      # What Talent pools lists (TalentPoolAccess#listed_pools), never every
+      # production's own pool, empty or not (Tim, 2026-12-19: "124 pools").
+      pools, = listed_pools
+      @pool_count = pools.size
+      @pool_people = TalentPoolMembership.where(talent_pool_id: pools.map(&:id), member_type: "Person").distinct.count(:member_id)
       # A role that is really a shift, offered to the owner and managers (StaffingOffer)
       @staffing_offer = StaffingOffer.new(Current.organization).offers.first if Current.user.superadmin? || Current.organization.manageable_by?(Current.user)
     end
@@ -55,11 +58,7 @@ module Manage
       # The same board three ways: to cast on, to read once the cast is
       # finalized (with "They can't make it" and reopening), and to look at
       # for someone who changes nothing.
-      @board = if !helpers.current_user_can_manage?(@production) then :look
-      elsif @show.casting_finalized? then :finalized
-      else :cast
-      end
-
+      @board = board_mode
       load_board
       @sign_up_registrations = @show.sign_up_registrations.includes(person: { profile_headshots: { image_attachment: :blob } }).to_a
 
@@ -67,6 +66,12 @@ module Manage
       dates = @production.shows.where(casting_enabled: true, canceled: false).where.not(id: @show.id)
       @earlier = dates.where(date_and_time: ...@show.date_and_time).order(date_and_time: :desc).first
       @later = dates.where(date_and_time: @show.date_and_time..).order(:date_and_time).first
+    end
+
+    # The board drawn again after its running order was changed on it
+    # (role_editor_controller, from Manage::DateOrdersController).
+    def board
+      render_board(push: false)
     end
 
     def assign_person_to_role
@@ -402,8 +407,7 @@ module Manage
     # What the board is drawn from: its roles or acts, who is cast in each,
     # and what there is to know about them.
     def load_board
-      # Every change comes from the board being cast on
-      @board ||= :cast
+      @board ||= board_mode
       @roles = @show.available_roles.reload.to_a
       # Every role on this board belongs to @production: pin the association so
       # per-role mode checks (Role#act?/#display_name) don't each hit the DB.
@@ -426,10 +430,20 @@ module Manage
       @removed_email_draft = EmailDraft.new(title: default_removed_email_subject, body: default_removed_email_body)
     end
 
+    # The same board three ways: to cast on, to read once the cast is
+    # finalized (with "They can't make it" and reopening), and to look at
+    # for someone who changes nothing.
+    def board_mode
+      if !helpers.current_user_can_manage?(@production) then :look
+      elsif @show.casting_finalized? then :finalized
+      else :cast
+      end
+    end
+
     # The board's pieces, drawn again after a change.
-    def render_board(**more)
+    def render_board(push: true, **more)
       # Linked dates that keep one cast take this change with it.
-      LinkedCastSync.new(@show).push!
+      LinkedCastSync.new(@show).push! if push
       SpotTimes.sort!(@show)
       load_board
       draw = ->(partial) { render_to_string(partial: "manage/casting/#{partial}", formats: [ :html ]) }

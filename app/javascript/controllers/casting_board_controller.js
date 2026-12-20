@@ -6,8 +6,8 @@ import { confirmDialog } from "controllers/lib/confirm_dialog"
 // on a phone). Press a name there to read about them. Every change is sent as
 // it's made, and the server's answer is the board drawn again.
 export default class extends Controller {
-  static targets = ["bar", "rows", "foot", "notify", "failed", "left", "card", "picker", "choosing", "filters", "people", "idle", "idleOpen", "idleDone", "start", "note", "moves", "task"]
-  static values = { chooseUrl: String, personUrl: String, showsUrl: String, assignUrl: String, guestUrl: String, replaceUrl: String, moveUrl: String, removeUrl: String }
+  static targets = ["bar", "rows", "foot", "notify", "failed", "left", "card", "picker", "choosing", "filters", "people", "idle", "idleOpen", "idleDone", "idleEmpty", "start", "note", "moves", "task"]
+  static values = { chooseUrl: String, personUrl: String, showsUrl: String, assignUrl: String, guestUrl: String, replaceUrl: String, moveUrl: String, removeUrl: String, boardUrl: String }
 
   disconnect() { this.untip() }
 
@@ -19,7 +19,13 @@ export default class extends Controller {
   // --- the spot being chosen for ---
 
   choose(event) { this.chooseFor(this.spotOf(event.currentTarget)) }
-  start() { const first = this.openSpots[0]; if (first) this.chooseFor(first) }
+  start() {
+    const first = this.openSpots[0]
+    if (!first) return
+    // A spot kept for a show opens the shows that can go in it.
+    if (first.matches("[data-guest-show]")) first.querySelector("[data-choose-show]").click()
+    else this.chooseFor(first)
+  }
   chooseGuest(event) { this.chooseFor(this.spotOf(event.currentTarget)); this.openGuest() }
 
   async chooseFor(row) {
@@ -58,7 +64,12 @@ export default class extends Controller {
   }
 
   get markedRow() { return this.rowsTarget.querySelector("[data-chosen]") }
-  get openSpots() { return [...this.rowsTarget.querySelectorAll("[data-spot]")].filter(row => !row.dataset.assignmentId) }
+  // Empty spots in the order's order, a spot kept for a show that has none
+  // chosen among them.
+  get openSpots() {
+    return [...this.rowsTarget.querySelectorAll("[data-spot], [data-guest-show]")]
+      .filter(row => row.matches("[data-guest-show]") ? row.querySelector("[data-choose-show]") : !row.dataset.assignmentId)
+  }
   get wide() { return window.matchMedia("(min-width: 1024px)").matches }
   spotOf(element) { return element.closest("[data-spot]") }
 
@@ -71,8 +82,10 @@ export default class extends Controller {
   drawIdle() {
     if (!this.hasIdleOpenTarget) return
     const first = this.openSpots[0]
+    const empty = !this.rowsTarget.querySelector("[data-spot], [data-guest-show]")
     this.idleOpenTarget.hidden = !first
-    this.idleDoneTarget.hidden = Boolean(first)
+    this.idleDoneTarget.hidden = Boolean(first) || empty
+    if (this.hasIdleEmptyTarget) this.idleEmptyTarget.hidden = !empty
     const words = this.startTarget.querySelector("button span") || this.startTarget.querySelector("button")
     if (first) words.textContent = `Start with ${first.dataset.label}`
   }
@@ -348,6 +361,70 @@ export default class extends Controller {
     if (was.assignment || !this.wide || !following) return this.stop()
     this.chooseFor(following)
     following.scrollIntoView({ block: "nearest" })
+  }
+
+  // The running order was changed on the board (role_editor_controller): the
+  // board is drawn again as it is now.
+  async refresh() {
+    const response = await fetch(this.boardUrlValue, { headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" } }).catch(() => null)
+    const data = response?.ok ? await response.json().catch(() => null) : null
+    if (!data) return this.fail("The board couldn’t be drawn again. Reload the page to see the change.")
+    this.draw(data, false)
+  }
+
+  // --- a person dragged onto another spot: they move there, or trade ---
+
+  // Only a press outside the grip (which moves the whole act) starts it.
+  armDrag(event) {
+    const row = event.currentTarget
+    if (event.button !== 0 || event.target.closest(".role-grip, [data-controller~='action-menu'], [role='menu']")) return
+    row.setAttribute("draggable", "true")
+    document.addEventListener("mouseup", () => row.removeAttribute("draggable"), { once: true })
+  }
+
+  dragPerson(event) {
+    const row = event.currentTarget
+    if (event.target !== row) return
+    event.stopPropagation()
+    this.dragging = { assignment: row.dataset.assignmentId, role: row.dataset.roleId, name: row.dataset.name }
+    event.dataTransfer.effectAllowed = "move"
+    event.dataTransfer.setData("text/plain", row.dataset.name || "")
+    setTimeout(() => row.classList.add("opacity-40"), 0)
+  }
+
+  dragEnd(event) {
+    event.currentTarget.removeAttribute("draggable")
+    event.currentTarget.classList.remove("opacity-40")
+    this.rowsTarget.querySelectorAll("[data-drop]").forEach(row => delete row.dataset.drop)
+    this.dragging = null
+  }
+
+  dragOver(event) {
+    const row = event.currentTarget
+    if (!this.dragging || row.dataset.roleId === this.dragging.role) return
+    event.preventDefault()
+    event.stopPropagation()
+    event.dataTransfer.dropEffect = "move"
+    if (row.hasAttribute("data-drop")) return
+    this.rowsTarget.querySelectorAll("[data-drop]").forEach(other => delete other.dataset.drop)
+    row.dataset.drop = ""
+    const words = row.querySelector("[data-drop-words]")
+    if (words) words.textContent = row.dataset.assignmentId ? `Trade with ${this.dragging.name}` : `Move ${this.dragging.name} here`
+  }
+
+  dragLeave(event) {
+    if (!event.currentTarget.contains(event.relatedTarget)) delete event.currentTarget.dataset.drop
+  }
+
+  dropPerson(event) {
+    const row = event.currentTarget
+    if (!this.dragging || row.dataset.roleId === this.dragging.role) return
+    event.preventDefault()
+    event.stopPropagation()
+    delete row.dataset.drop
+    const { assignment } = this.dragging
+    this.dragging = null
+    this.change(this.moveUrlValue, { assignment_id: assignment, role_id: row.dataset.roleId })
   }
 
   // --- someone's recent performances ---

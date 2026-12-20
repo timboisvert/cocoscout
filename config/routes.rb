@@ -1538,6 +1538,7 @@ Rails.application.routes.draw do
 
     # Casting > Shows (new URL pattern: /manage/casting/:production_id/:show_id)
     get "/casting/:production_id/:show_id/cast", to: "casting#show_cast", as: "casting_show_cast"
+    get "/casting/:production_id/:show_id/board", to: "casting#board", as: "casting_show_board"
     # One date's casting settings: what it does its own way
     get   "/casting/:production_id/:show_id/settings", to: "date_casting_settings#show", as: "casting_show_settings"
     patch "/casting/:production_id/:show_id/settings", to: "date_casting_settings#update"

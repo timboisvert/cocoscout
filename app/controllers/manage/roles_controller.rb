@@ -100,6 +100,8 @@ module Manage
     def update_segment
       segment = segment_owner.order_segments.find(params.expect(:segment_id))
       given = params.fetch(:segment, {})
+      return move_segment(segment, given[:move].to_s) if %w[up down].include?(given[:move].to_s)
+
       segment.name = given[:name].to_s.strip.presence if given.key?(:name)
       segment.assign_attributes(segment_fields(given))
       segment.ends_minute = nil unless segment.starts_minute
@@ -138,6 +140,21 @@ module Manage
     end
 
     private
+
+    # A segment moved before the one above it, or after the one below, with
+    # everything in it (keep_order puts its acts in their new place).
+    def move_segment(segment, way)
+      list = segment_owner.order_segments.to_a
+      at = list.index(segment)
+      to = way == "up" ? at - 1 : at + 1
+      if to >= 0 && to < list.size
+        list[at], list[to] = list[to], list[at]
+        list.each_with_index { |one, i| one.update_columns(position: i) unless one.position == i }
+      end
+      return show_order if request.xhr?
+
+      redirect_to order_path, status: :see_other, notice: "#{segment.label} was moved."
+    end
 
     # The order page sends, with a new order, the segment each row now stands
     # under: a row dragged or moved across a heading changes segment.

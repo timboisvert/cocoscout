@@ -188,7 +188,8 @@ RSpec.describe Ticketing::Donations do
       expect(financials.tickets_and_products_revenue).to eq(financials.total_revenue.to_f - 28.62)
       expect(BooksOutsidePoster.send(:other_revenue_cents, financials)).to eq(0)
 
-      piece = SettleUp.day(org, listing.show.date_and_time.in_time_zone(org.time_zone).to_date).shows.find { |s| s.show == listing.show }
+      # The show's Settle up day, which is the day before when it starts before the day does (a run after midnight)
+      piece = SettleUp.day(org, SettlementDay.day_for(org, listing.show.date_and_time)).shows.find { |s| s.show == listing.show }
       expect([ piece.donations_cents, piece.other_revenue_cents, piece.in_cents ]).to eq([ 2_862, 0, 2_862 ])
       expect(SettleUp.door_cash_by_listing_ids([ listing.id ])).to eq(listing.id => [ 0, 0, 0, 1_000, 1 ])
       expect(SettleUp.door_cash_donations_for(listing)).to eq([ 1_000, 1 ])

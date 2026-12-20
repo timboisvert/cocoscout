@@ -61,6 +61,39 @@ RSpec.describe "The casting board", type: :request do
       get manage_casting_show_choose_path(production, show, role_id: act("Magic").id, only: "people", q: "wren", from: "contacts")
       expect(page.css("[data-choice]").map { |row| row["data-person-id"] }).to eq([ cy.id.to_s ])
     end
+    # Ronnie, 2026-12-19: after casting someone, the next spot opened on the
+    # first choices again, so the filters were set again for every spot.
+    it "opens the next spot on the last “Choose from” and “What they do”, for this person and this production" do
+      cy = create(:person, name: "Cy Wren").tap { |p| org.people << p }
+      burlesque = org.casting_labels.create!(kind: CastingLabel::DOES, name: "Burlesque")
+      CastingLabels.new(org).set!(cy, does: [ "Burlesque" ])
+
+      get manage_casting_show_choose_path(production, show, role_id: act("Magic").id)
+      expect(page.at_css("select[name=from] option[selected]")["value"]).to eq("pools")
+
+      get manage_casting_show_choose_path(production, show, role_id: act("Magic").id, only: "people", from: "contacts", does: burlesque.id, available: "0")
+      expect(page.css("[data-choice]").map { |row| row["data-person-id"] }).to eq([ cy.id.to_s ])
+
+      get manage_casting_show_choose_path(production, show, role_id: act("Variety").id)
+      expect(page.at_css("select[name=from] option[selected]")["value"]).to eq("contacts")
+      expect(page.at_css("select[name=does] option[selected]")["value"]).to eq(burlesque.id.to_s)
+      expect(page.at_css("input[type=checkbox][name=available]")["checked"]).to be_nil # switched off by hand, for this date
+      expect(owner.reload.page_choices["casting_#{production.id}"]).to eq("from" => "contacts", "does" => burlesque.id.to_s, "show" => show.id, "available" => "0")
+
+      # Another date of the production opens on what its own people answered.
+      later = create(:show, production: production, date_and_time: 3.weeks.from_now)
+      create(:show_availability, :available, show: later, available_entity: cy)
+      get manage_casting_show_choose_path(production, later, role_id: later.custom_roles.find_by!(name: "Magic").id)
+      expect(page.at_css("input[type=checkbox][name=available]")["checked"]).to be_present
+      expect(page.at_css("select[name=from] option[selected]")["value"]).to eq("contacts")
+
+      # Another production opens on its own first choices.
+      other = create(:production, organization: org, casting_mode: "act_based")
+      create(:role, production: other, name: "Song", position: 0)
+      date = create(:show, production: other, date_and_time: 3.weeks.from_now)
+      get manage_casting_show_choose_path(other, date, role_id: date.custom_roles.first.id)
+      expect(page.at_css("select[name=does] option[selected]")["value"]).to eq("")
+    end
   end
 
   describe "one person's card" do
