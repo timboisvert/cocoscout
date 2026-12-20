@@ -31,7 +31,7 @@ RSpec.describe "A show inside a show, and times", type: :request do
   def act(name) = show.reload.available_roles.find_by!(name: name)
 
   it "puts a show in the order as a spot nobody is cast in" do
-    get manage_casting_show_order_path(production, show)
+    get manage_casting_show_cast_path(production, show)
     expect(page.at_css("#guest-show-sheet").text.squish).to include("Add a show", "What A Year!", "8:15 PM to 8:45 PM", "Where it goes in the running order")
 
     post manage_casting_show_order_add_show_path(production, show), params: { guest_show_id: guest.id }
@@ -56,8 +56,7 @@ RSpec.describe "A show inside a show, and times", type: :request do
     guest.update!(secondary_name: "Laugh-Along, Live!")
     get manage_casting_show_cast_path(production, show)
     expect(page.at_css("[data-guest-show='#{guest.id}'] [data-guest-show-name]").text.squish).to eq("Laugh-Along, Live!")
-    get manage_casting_show_order_path(production, show)
-    expect(page.at_css("[data-guest-show='#{guest.id}']").text.squish).to include("Laugh-Along, Live!")
+    expect(page.at_css("#guest-show-after").text).to include("After Laugh-Along, Live!")
 
     # A show that is not on during it cannot be placed
     elsewhere = create(:show, production: other_production, date_and_time: night + 3.days)
@@ -75,15 +74,15 @@ RSpec.describe "A show inside a show, and times", type: :request do
 
     # By times, the order sorts itself: 7:45, the 8:15 show, 9:00
     patch manage_casting_show_order_times_path(production, show), params: { own_times: "1" }
-    get manage_casting_show_order_path(production, show)
     expect(show.reload.available_roles.map(&:spot_title)).to eq([ "Magic", guest.display_name, "Clown" ])
 
     # A time changed later moves its spot
     patch manage_update_casting_show_role_path(production, show, act("Clown")), params: { role: { starts_at: "19:00" } }, xhr: true
     expect(show.reload.available_roles.map(&:name).first).to eq("Clown")
 
-    get manage_casting_show_order_path(production, show)
-    expect(page.css("[data-row-times] input[type=time]").size).to eq(2)
+    get manage_casting_show_cast_path(production, show)
+    # Each act's time is changed from its menu; the show keeps its own
+    expect(page.css("[data-order-role]").count { |row| row.text.include?("Change the name, the time, or who can fill it") }).to eq(2)
     expect(page.at_css("[data-order-menu]").text.squish).to include("Use the production’s running order again")
   end
 
@@ -99,10 +98,6 @@ RSpec.describe "A show inside a show, and times", type: :request do
     get manage_casting_show_show_choices_path(production, show, slot: spot.id), xhr: true
     expect(page.at_css("[data-show-choices]").text.squish).to include("Choose a show", "8:15 to 8:45 PM", "What A Year!")
     expect(page.css("[data-show-choice]").size).to eq(1)
-
-    get manage_casting_show_order_path(production, show, choose: spot.id)
-    expect(page.at_css("#guest-show-sheet").text.squish).to include("Choose the show", "What A Year!")
-    expect(page.at_css("#guest-show-sheet [data-show-to-choose]")).to be_nil
 
     post manage_casting_show_order_add_show_path(production, show), params: { guest_show_id: guest.id, slot: spot.id, return_to: "cast" }
     expect(response).to redirect_to(manage_casting_show_cast_path(production, show))
@@ -123,14 +118,14 @@ RSpec.describe "A show inside a show, and times", type: :request do
     get manage_casting_show_cast_path(production, show)
     expect(page.at_css("[data-spot][data-person-id='#{ada.id}']").text).to include("Set call time")
 
-    # Whether each act has a time is in the running order's own menu
-    get manage_casting_show_order_path(production, show)
+    # Whether each act has a time is in the running order's own menu, on the cast page
     expect(page.at_css("[data-order-menu]").text).to include("Give each act a time")
     patch manage_casting_show_order_times_path(production, show), params: { own_times: "1" }
+    expect(response).to redirect_to(manage_casting_show_cast_path(production, show))
     expect([ show.reload.order_by_times?, production.reload.order_by_times? ]).to eq([ true, false ])
-    get manage_casting_show_order_path(production, show)
+    get manage_casting_show_cast_path(production, show)
     expect(page.at_css("[data-order-menu]").text).to include("Don’t give each act a time")
-    expect(page.css("[data-role-order] [data-row-times] input[type='time']")).not_to be_empty
+    expect(page.at_css("[data-order-role='#{act('Magic').id}']").text).to include("Change the name, the time, or who can fill it")
   end
 
   it "swaps the times of two spots that are swapped, and keeps a spot's length" do

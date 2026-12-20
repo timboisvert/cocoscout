@@ -4,9 +4,14 @@ import { Controller } from "@hotwired/stimulus"
 // change is sent as it's made, one at a time and in the order they were made,
 // and the server's answer is the order drawn again. Whatever is still being
 // typed when that arrives stays typed, with the cursor where it was.
+//
+// On a date's cast page (board: true) the running order is the casting board
+// itself: after each change this says "changed", and the board draws itself
+// again (casting_board_controller#refresh). Rows are [data-order-role], one
+// for each act or role, however many spots it has.
 export default class extends Controller {
   static targets = ["order", "window", "addWindow", "failed"]
-  static values = { orderUrl: String, createUrl: String, newUrl: String }
+  static values = { orderUrl: String, createUrl: String, newUrl: String, board: Boolean }
 
   connect() { this.queue = Promise.resolve() }
 
@@ -42,7 +47,7 @@ export default class extends Controller {
   showInto(event) { const field = document.getElementById("guest-show-segment"); if (field) field.value = event.params.segment || "" }
 
   addLike(event) {
-    const fields = { like: this.row(event.currentTarget).dataset.roleId }
+    const fields = { like: this.row(event.currentTarget).dataset.orderRole }
     if (event.params.cast) fields.with_cast = "1"
     this.send(this.createUrlValue, "POST", fields)
   }
@@ -55,10 +60,11 @@ export default class extends Controller {
     const body = new FormData()
     // A row is in the segment whose heading it stands under.
     let segment = null
-    this.orderTarget.querySelectorAll("[data-role-id], [data-segment][data-drop-only]").forEach(row => {
-      if (!row.dataset.roleId) return segment = row.dataset.segment
-      body.append("role_ids[]", row.dataset.roleId)
-      if (segment) body.append(`segments[${row.dataset.roleId}]`, segment)
+    this.orderTarget.querySelectorAll("[data-order-role], [data-segment][data-drop-only]").forEach(row => {
+      const id = row.dataset.orderRole
+      if (!id) return segment = row.dataset.segment
+      body.append("role_ids[]", id)
+      if (segment) body.append(`segments[${id}]`, segment)
     })
     this.send(this.orderUrlValue, "POST", body)
   }
@@ -174,7 +180,7 @@ export default class extends Controller {
 
   // --- sending and drawing ---
 
-  row(element) { return element.closest("[data-role-id]") }
+  row(element) { return element.closest("[data-order-role]") }
   rowUrl(element) { return this.row(element).dataset.url }
 
   send(url, method, fields, field = null, undo = null) {
@@ -198,7 +204,8 @@ export default class extends Controller {
     const headers = { Accept: "text/html", "X-Requested-With": "XMLHttpRequest", "X-CSRF-Token": document.querySelector("[name='csrf-token']")?.content }
     const response = await fetch(url, { method: "POST", body, headers, keepalive: true }).catch(() => null)
     if (response?.ok && !response.redirected) {
-      this.draw(await response.text())
+      if (this.boardValue) this.dispatch("changed")
+      else this.draw(await response.text())
       return ""
     }
     const data = response?.status === 422 ? await response.json().catch(() => null) : null

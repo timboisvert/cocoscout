@@ -16,7 +16,12 @@
   } %>
 
   <%# Someone who only looks gets the same page with nothing to press (the board's script finds no actions). %>
-    <div data-controller="casting-board" data-action="keydown.esc@window->casting-board#escape submit@document->casting-board#saveLabels"
+    <%# The running order is changed on this page too (role-editor, board: true): after
+        each change the board is drawn again (casting-board#refresh). %>
+    <div data-controller="casting-board<%= ' role-editor' unless @board == :look %>" data-action="keydown.esc@window->casting-board#escape submit@document->casting-board#saveLabels role-editor:changed->casting-board#refresh"
+         data-casting-board-board-url-value="<%= manage_casting_show_board_path(@production, @show) %>"
+         <% unless @board == :look %>data-role-editor-board-value="true" data-role-editor-order-url-value="<%= manage_reorder_casting_show_roles_path(@production, @show) %>"
+         data-role-editor-new-url-value="<%= manage_new_casting_show_role_path(@production, @show) %>" data-role-editor-create-url-value="<%= manage_create_casting_show_role_path(@production, @show) %>"<% end %>
          data-casting-board-choose-url-value="<%= manage_casting_show_choose_path(@production, @show) %>"
          data-casting-board-person-url-value="<%= manage_casting_show_person_path(@production, @show, 0) %>"
          data-casting-board-shows-url-value="<%= manage_casting_show_show_choices_path(@production, @show) %>"
@@ -33,12 +38,12 @@
         </div>
       </div>
 
-      <p class="mb-4 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-[15px] text-red-800 empty:hidden" data-casting-board-target="failed" role="alert"></p>
+      <p class="mb-4 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-[15px] text-red-800 empty:hidden" data-casting-board-target="failed" data-role-editor-target="failed" role="alert"></p>
 
-      <div class="grid grid-cols-1 items-start gap-5 <%= 'lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' if @roles.any? %>">
+      <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div class="min-w-0">
           <div data-casting-board-target="left">
-            <div data-casting-board-target="rows" class="group/board"><%= render "manage/casting/board_rows" %></div>
+            <div data-casting-board-target="rows" data-role-editor-target="order" class="group/board"><%= render "manage/casting/board_rows" %></div>
             <%= render "manage/casting/attendees" if @sign_up_registrations.any? %>
           </div>
           <%# One person's card: over the board on a computer, a sheet on a phone. %>
@@ -46,8 +51,7 @@
                class="lg:sticky lg:top-4 max-lg:fixed max-lg:inset-0 max-lg:z-[60] max-lg:flex max-lg:items-end max-lg:bg-black/50 [&[hidden]]:hidden"></div>
         </div>
 
-        <% if @roles.any? %>
-          <%# Who to choose: beside the board on a computer, a sheet on a phone. %>
+        <%# Who to choose: beside the board on a computer, a sheet on a phone. %>
           <div data-casting-board-target="picker" data-action="click->casting-board#backdrop"
                class="min-w-0 lg:sticky lg:top-4 max-lg:fixed max-lg:inset-0 max-lg:z-50 max-lg:flex max-lg:items-end max-lg:bg-black/50 max-lg:not-data-[open]:hidden">
             <div data-casting-board-target="task" class="max-lg:hidden"><%= render "manage/casting/board_task" %></div>
@@ -65,6 +69,11 @@
                 <p class="mx-auto mt-1 max-w-sm text-[15px] text-gray-600">Press any empty spot, and the people who can fill it show here.</p>
                 <div class="mt-4 inline-block" data-casting-board-target="start"><%= render "shared/button", text: "Start with the first one", variant: "primary", size: "medium", type: :button, data: { action: "click->casting-board#start" } %></div>
               </div>
+              <%# Nothing in the order yet: nothing is cast, and nothing is said to be. %>
+              <div data-casting-board-target="idleEmpty" hidden>
+                <h2 class="text-lg font-semibold text-gray-900">Nothing to cast yet</h2>
+                <p class="mx-auto mt-1 max-w-sm text-[15px] text-gray-600">Add to the <%= @show.act_based? ? "running order" : "roles" %>, and the people who can fill each spot show here.</p>
+              </div>
               <div data-casting-board-target="idleDone" hidden>
                 <h2 class="text-lg font-semibold text-gray-900">Every spot is cast</h2>
                 <p class="mx-auto mt-1 max-w-sm text-[15px] text-gray-600">Press a name to read about them. The menu beside it has everything else, such as choosing someone else.</p>
@@ -72,7 +81,6 @@
               <% end %>
             </section>
           </div>
-        <% end %>
       </div>
 
       <div class="lg:hidden h-20" aria-hidden="true"></div>
@@ -80,6 +88,21 @@
       <div data-casting-board-target="foot"><%= render "manage/casting/board_foot" %></div>
       <div data-casting-board-target="notify"><%= render "manage/casting/notify_modal" if editing || (@board == :finalized && GuestShowNotice.pending(@show).any?) %></div>
       <%= render "manage/casting/board_windows" unless @board == :look %>
+      <% unless @board == :look %>
+        <%# An act's or role's window, and the one that adds one (role_editor_controller). %>
+        <%= render layout: "shared/sheet", locals: { id: "role-sheet", title: "", footer: safe_join([
+              render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }),
+              render("shared/button", text: "Save", variant: "primary", size: "medium", type: :submit, form_id: "role-form") ]), size: "lg" } do %>
+          <div data-role-editor-target="window" class="min-h-[12rem]"></div>
+        <% end %>
+        <%= render layout: "shared/sheet", locals: { id: "add-role-sheet", title: "", footer: safe_join([
+              tag.div(render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, classes: "w-full", data: { action: "click->modal#close" }), data: { add_for: "kind" }),
+              (tag.div(render("shared/button", text: "Back", variant: "secondary", size: "medium", type: :button, classes: "w-full", data: { action: "click->role-editor#backToKind" }), data: { add_for: "details" }, class: "sm:mr-auto", hidden: true) if @show.act_based?),
+              tag.div(render("shared/button", text: "Save and add another", variant: "secondary", size: "medium", type: :button, classes: "w-full", data: { action: "click->role-editor#addAnother" }), data: { add_for: "details" }, hidden: true),
+              tag.div(render("shared/button", text: "Save", variant: "primary", size: "medium", type: :submit, form_id: "add-role-form", classes: "w-full"), data: { add_for: "details" }, hidden: true) ].compact), size: "lg" } do %>
+          <div data-role-editor-target="addWindow" class="min-h-[12rem]"></div>
+        <% end %>
+      <% end %>
       <% if @board == :finalized %>
         <%= render "shared/confirm_modal", id: "reopen-casting-#{@show.id}", title: "Reopen casting?",
               message: "You can change who is cast, and the cast is finalized again once everyone is notified.#{' The dates linked to this one reopen too.' if @linked_shows.any?(&:casting_finalized?)}",

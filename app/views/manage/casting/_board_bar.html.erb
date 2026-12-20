@@ -38,7 +38,6 @@
     </button>
   <% end %>
   <% menu = [
-       ({ text: "Edit this #{front_kind(@show)}’s #{@show.act_based? ? 'running order' : 'roles'}", path: manage_casting_show_order_path(@production, @show) } if @board == :cast),
        ({ text: "Message the cast", data: compose } if cast_people.any? && @board != :look),
        ({ text: "Casting settings for this #{front_kind(@show)}", path: manage_casting_show_settings_path(@production, @show) } if @board == :cast),
        { text: front_view_words(@show), path: manage_show_path(@production, @show) } ].compact %>

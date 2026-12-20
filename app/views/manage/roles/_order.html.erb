@@ -117,7 +117,7 @@
     <% end %>
         <% rows.each_with_index do |role, i| %>
           <% label = role_display_name(role, numbers, show: @show) %>
-          <div data-position="<%= i %>" data-row-key="role-<%= role.id %>" data-role-id="<%= role.id %>" data-role-name="<%= role.name %>" data-url="<%= order_url_for(:update, role) %>"
+          <div data-position="<%= i %>" data-row-key="role-<%= role.id %>" data-order-role="<%= role.id %>" data-role-id="<%= role.id %>" data-role-name="<%= role.name %>" data-url="<%= order_url_for(:update, role) %>"
                class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 px-3 py-2 <%= role.break? ? 'bg-gray-50' : ('bg-white' if segment) %> <%= 'border-x border-b border-gray-200' if segment %> <%= 'rounded-b-xl' if segment && role == rows.last %>">
             <%# A chosen show goes on at its own time, so it is never moved here. %>
             <% sorted = timed && role.guest_show? %>

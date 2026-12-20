@@ -1,14 +1,20 @@
 # frozen_string_literal: true
 
 module Manage
-  # One date's own running order, or its own roles, in the same editor as the
-  # production's (RolesController). A date that still uses the production's
-  # gets a copy of it at the first change, with its cast kept.
+  # One date's own running order, or its own roles, changed on its cast page
+  # (Tim, 2026-12-20: "get rid of this /order page ... editing the running
+  # order happens right here on the same page"). A date that still uses the
+  # production's gets a copy of it at the first change, with its cast kept.
   class DateOrdersController < Manage::RolesController
     before_action :take_own_order, only: %i[create update destroy reorder add_show times add_segment update_segment remove_segment]
     # Linked dates that keep one cast take the change to the roles too.
     after_action :reach_linked_dates, only: %i[create update destroy reorder reset add_show times add_segment update_segment remove_segment]
     helper_method :guest_show_choices
+
+    # The order is on the cast page now; an old link goes there.
+    def index
+      redirect_to order_path, status: :see_other
+    end
 
     # A role can't hold fewer people than are cast in it.
     def update
@@ -35,9 +41,7 @@ module Manage
         # The spot keeps its own name; the show's is read from the show (Role#spot_title).
         slot.update!(guest_show: guest, starts_minute: nil, ends_minute: nil)
         keep_time_order
-        # Chosen from the cast page, it goes back there
-        back = params[:return_to] == "cast" ? manage_casting_show_cast_path(@production, @show) : order_path
-        return redirect_to(back, notice: "#{guest.display_name} is in this #{helpers.front_kind(@show)} at #{guest.date_and_time.strftime('%-l:%M %p')}.", status: :see_other)
+        return redirect_to(order_path, notice: "#{guest.display_name} is in this #{helpers.front_kind(@show)} at #{guest.date_and_time.strftime('%-l:%M %p')}.", status: :see_other)
       end
 
       @role = new_role(name: Role::SHOW_SPOT_NAMES.fetch(kind || "later"),
@@ -82,6 +86,7 @@ module Manage
     # only numbered. A date in segments answers segment by segment.
     def times
       @show.update_columns(order_by_times: params[:own_times] == "1", updated_at: Time.current)
+      keep_order
       redirect_to order_path, status: :see_other,
                   notice: (params[:own_times] == "1" ? "Each act has a time now. Enter them in the Starts column." : "The acts are numbered, with no times of their own.")
     end
@@ -131,7 +136,23 @@ module Manage
     def take_own_order
       @copied = @show.ensure_custom_running_order!
       @show.reload
+      own_segment_params
       @role = find_role(params[:id]) if params[:id]
+    end
+
+    # A page drawn while the date still used the production's order names
+    # the production's segments; the date's copy of each is at the same place.
+    def own_segment_params
+      params[:segment_id] = own_segment_id(params[:segment_id]) if params[:segment_id].present?
+      params[:role][:order_segment_id] = own_segment_id(params[:role][:order_segment_id]) if params[:role].is_a?(ActionController::Parameters) && params[:role][:order_segment_id].present?
+      params[:segments]&.each_key { |key| params[:segments][key] = own_segment_id(params[:segments][key]) } if params[:segments].is_a?(ActionController::Parameters)
+    end
+
+    def own_segment_id(id)
+      return id if @show.order_segments.any? { |one| one.id == id.to_i }
+
+      from = @production.order_segments.find { |one| one.id == id.to_i } or return id
+      @show.order_segments.find { |one| one.position == from.position }&.id || id
     end
 
     def ordered_roles = @show.available_roles
@@ -153,7 +174,16 @@ module Manage
     def guest_show_choices = @guest_show_choices ||= @show.shows_on_during
 
     def order_acts? = @show.act_based?
-    def order_path = manage_casting_show_order_path(@production, @show)
+    def order_path = manage_casting_show_cast_path(@production, @show)
+
+    # The cast page draws its board again itself (casting#board), so a change
+    # sent from it is answered with nothing to draw.
+    def show_order
+      return redirect_to(order_path, status: :see_other) unless request.xhr?
+
+      keep_order
+      head :no_content
+    end
 
     def order_url_for(what, role = nil)
       case what

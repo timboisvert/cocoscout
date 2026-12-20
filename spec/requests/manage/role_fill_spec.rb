@@ -119,7 +119,9 @@ RSpec.describe "Who can fill it", type: :request do
     get manage_edit_casting_show_role_path(production, show, act), headers: xhr
     expect(page.css("input[name='does[]'][checked]").map { |box| box["value"] }).to eq([ "Clown" ])
     patch manage_update_casting_show_role_path(production, show, act), params: { fill: "chosen", does: [], person_ids: [ theo.id ] }, headers: xhr
-    expect(page.text).to include("These people: Theo")
+    # Changed from its window on the cast page, which draws itself again
+    expect(response).to have_http_status(:no_content)
+    expect([ act.reload.fill_rule, act.fill_person_ids ]).to eq([ "chosen", [ theo.id ] ])
     expect(production.roles.first.fill_rule).to eq("does")
   end
 
