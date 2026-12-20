@@ -78,7 +78,11 @@ module Manage
       report = CourseSalesReport.new(Current.organization, from: @period[:from], to: @period[:to], production_ids: [ course.id ])
       if view == "price"
         first_column = col("Price")
-        rows = report.by_price(course).map { |row| [ row.key, *figures(row) ] }
+        rows = report.by_price(course).map do |row|
+          # Pay what you can says what each student paid on average.
+          key = row.key == TicketTier::PWYC_NAME && row.registrations.positive? ? "#{row.key}, average #{helpers.number_to_currency(row.sales_cents / 100.0 / row.registrations)}" : row.key
+          [ key, *figures(row) ]
+        end
       else
         first_column = col("Run")
         rows = report.by_run(course).map { |row| [ { text: run_label(row.key), path: manage_course_offering_path(row.key) }, *figures(row) ] }

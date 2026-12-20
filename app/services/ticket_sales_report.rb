@@ -24,7 +24,16 @@ class TicketSalesReport
   Summary = Data.define(:tickets, :comps, :orders, :gross_cents, :product_cents, :tax_cents, :platform_fee_cents,
                         :processing_cents, :buyer_fee_cents, :refunded_cents, :net_cents, :outside, :outside_cents)
   ShowRow = Data.define(:listing, :tickets, :outside, :comps, :gross_cents, :outside_cents, :product_cents, :refunded_cents, :net_cents, :money_state)
-  TypeRow = Data.define(:name, :tickets, :gross_cents)
+  TypeRow = Data.define(:name, :tickets, :gross_cents, :pay_what_you_can) do
+    def average_cents = tickets.positive? ? (gross_cents.to_f / tickets).round : 0
+  end
+  # Pay what you can tickets by what their buyers chose (Pay what you can,
+  # Tim 2026-12-19): each amount offered, another amount, and $0.00, with
+  # the least, the most, and the middle paid, and how many orders covered
+  # the fees. chose: [[cents or :another, tickets]].
+  Choices = Data.define(:tickets, :gross_cents, :chose, :least_cents, :most_cents, :median_cents, :covered_orders, :minimums) do
+    def average_cents = tickets.positive? ? (gross_cents.to_f / tickets).round : 0
+  end
   ChannelRow = Data.define(:channel, :label, :orders, :tickets, :gross_cents)
   DateRow = Data.define(:from, :to, :orders, :tickets, :comps, :gross_cents, :product_cents, :tax_cents, :fee_cents, :refunded_cents, :net_cents)
   BuyerRow = Data.define(:name, :email, :phone, :show, :show_at, :code, :bought_at, :tickets, :products, :total_cents, :channel, :status)
@@ -73,9 +82,39 @@ class TicketSalesReport
 
   # Ticket types by name across the period's shows.
   def by_type
-    @by_type ||= paid_tickets.group_by { |t| t.ticket_tier.name }.map do |name, tickets|
-      TypeRow.new(name: name, tickets: tickets.size, gross_cents: tickets.sum { |t| face(t) })
+    @by_type ||= paid_tickets.group_by { |t| [ t.ticket_tier.name, t.ticket_tier.pay_what_you_can? ] }.map do |(name, pwyc), tickets|
+      TypeRow.new(name: name, tickets: tickets.size, gross_cents: tickets.sum { |t| face(t) }, pay_what_you_can: pwyc)
     end.sort_by { |row| [ -row.gross_cents, row.name ] }
+  end
+
+  # What Pay what you can buyers chose in the period; nil when none sold.
+  def pwyc_choices
+    return @pwyc_choices if defined?(@pwyc_choices)
+
+    tickets = paid_tickets.select { |t| t.ticket_tier.pay_what_you_can? }
+    return @pwyc_choices = nil if tickets.empty?
+
+    listings = TicketListing.where(id: tickets.map { |t| t.ticket_tier.ticket_listing_id }.uniq).index_by(&:id)
+    options = listings.transform_values { |listing| PricingOptions.for(listing) }
+    chosen = TicketOrder.where(id: tickets.map(&:ticket_order_id).uniq).pluck(:id, :pwyc_amount_cents, :pwyc_cover_fees)
+    amount_by_order = chosen.to_h { |id, cents, _| [ id, cents ] }
+    offered = options.values.flat_map(&:offered).uniq.sort
+    counts = Hash.new(0)
+    tickets.each do |ticket|
+      cents = amount_by_order[ticket.ticket_order_id] || ticket.price_cents
+      offered_here = options[ticket.ticket_tier.ticket_listing_id]&.offered || []
+      counts[offered_here.include?(cents) ? cents : :another] += 1
+    end
+    faces = tickets.map { |t| face(t) }.sort
+    middle = faces.size / 2
+    @pwyc_choices = Choices.new(
+      tickets: tickets.size, gross_cents: faces.sum,
+      chose: offered.map { |cents| [ cents, counts[cents] ] } + [ [ :another, counts[:another] ] ],
+      least_cents: faces.first, most_cents: faces.last,
+      median_cents: faces.size.odd? ? faces[middle] : ((faces[middle - 1] + faces[middle]) / 2.0).round,
+      covered_orders: chosen.count { |_, _, covered| covered },
+      minimums: options.values.map(&:minimum_cents).uniq.sort
+    )
   end
 
   # Where the orders came from.

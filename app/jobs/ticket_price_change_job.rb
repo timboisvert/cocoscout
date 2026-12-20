@@ -11,6 +11,7 @@ class TicketPriceChangeJob < ApplicationJob
     ProductionTicketing.joins(:price_rules).merge(TicketPriceRule.enabled).distinct.includes(:production).find_each do |setup|
       setup.production.ticket_listings.on_sale_now.includes(:show, :ticket_tiers).find_each do |listing|
         listing.ticket_tiers.active.each do |tier|
+          next if tier.pay_what_you_can? # no list price to change
           now = TicketPricing.current_price_cents(listing, tier)
           last = TicketPriceChange.where(ticket_listing: listing, ticket_tier: tier).recent.first
           was = last ? last.to_cents : tier.price_cents

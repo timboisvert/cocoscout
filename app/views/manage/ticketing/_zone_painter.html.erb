@@ -28,6 +28,9 @@
      data-zone-painter-map-value="<%= (set_map || Ticketing::ZoneMap.read(tiers)).to_json %>">
   <%= render "shared/section_heading", title: (local_assigns[:title] || "Zones and prices"), intro: (local_assigns[:intro] || "Choose a ticket type, then drag across the rows it covers. A row with no ticket type is not for sale.") do %>
     <p class="text-sm text-gray-600 text-right">A full house at these prices is <span class="block text-lg font-bold tabular-nums text-gray-900" data-zone-painter-target="fullHouse"><%= number_to_currency((set_map ? local_assigns[:full_house_cents].to_i : charts.sum { |chart| Ticketing::ZoneMap.full_house_cents(tiers, chart) }) / 100.0) %></span></p>
+    <% if (pwyc = tiers.find { |t| t.respond_to?(:pay_what_you_can?) && t.pay_what_you_can? }) %>
+      <p class="text-xs text-gray-500 text-right" data-full-house-pwyc><%= pwyc.price_cents.to_i.positive? ? "Counting Pay what you can seats at their #{number_to_currency(pwyc.price_cents / 100.0)} minimum." : "Counting Pay what you can seats at $0.00, since they have no minimum." %></p>
+    <% end %>
   <% end %>
   <%= hidden_field_tag "zone_map", "", id: nil, data: { zone_painter_target: "input" } %>
   <div class="grid grid-cols-1 lg:grid-cols-[20rem_minmax(0,1fr)] gap-6 px-6 py-5">

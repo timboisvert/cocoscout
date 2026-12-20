@@ -12,7 +12,8 @@
   rules = setup.price_rules.in_order.includes(:ticket_tier).to_a
   numbers = rules.each_with_index.to_h { |rule, i| [ rule.id, i + 1 ] }
   tiers = setup.ticket_tiers.active.to_a
-  types = tiers.reject(&:bundle?)
+  # A Pay what you can ticket has no list price for rules to move or chart.
+  types = tiers.reject { |t| t.bundle? || t.pay_what_you_can? }
   coming = setup.listings.where.not(status: "canceled").includes(:show, :ticket_tiers).select { |l| l.show.date_and_time > Time.current }.sort_by { |l| l.show.date_and_time }.first(8)
   changes = TicketPriceChange.where(ticket_listing_id: setup.listings.select(:id)).recent.includes(:ticket_listing, :ticket_tier, :ticket_price_rule).limit(20).to_a
   copy_of = ->(listing, type) { listing.ticket_tiers.find { |c| c.source_tier_id == type.id || c.id == type.id } }

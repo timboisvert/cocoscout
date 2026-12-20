@@ -95,6 +95,7 @@ class CourseSalesReport
 
   def price_label(registration)
     return "Added by hand" if registration.channel == "manual"
+    return TicketTier::PWYC_NAME if registration.pay_what_you_can?
 
     registration.price_name.presence || "Regular price"
   end
