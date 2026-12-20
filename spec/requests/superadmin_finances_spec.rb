@@ -34,8 +34,11 @@ RSpec.describe "Superadmin Finances - Org Payouts", type: :request do
       expect(response.body).not_to include("-$500.00", "theater")
       # This month's tile is what the month will likely end at (Tim, 2026-12-20)
       get finances_profit_path
-      expect(Nokogiri::HTML(response.body).at_css("[data-month-end]").text.squish)
-        .to include("Likely loss by #{Date.current.end_of_month.strftime('%B %-d')}", "Short $500.00 so far", "An estimate. Each from")
+      page = Nokogiri::HTML(response.body)
+      expect(page.at_css("[data-month-end]").text.squish).to include("Likely loss by #{Date.current.end_of_month.strftime('%B %-d')}", "Short $500.00 so far")
+      # How it's worked out is in its window
+      expect(page.at_css("[data-month-end]").text).not_to include("An estimate")
+      expect(page.at_css("#month-end [data-month-end-lines]").text.squish).to include("Profit so far short $500.00", "An estimate. Each from")
     end
 
     it "says what's ours to withdraw, what's owed to us, and where each stream's profit comes from" do
