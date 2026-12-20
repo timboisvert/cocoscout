@@ -34,6 +34,18 @@ module Api
       rows.map do |row|
         row = row.respond_to?(:to_unsafe_h) ? row.to_unsafe_h : row.to_h
         row = row.stringify_keys
+        # Pay what you can: one ticket, minimum_cents in place of price_cents.
+        if row["pricing"].to_s == "pay_what_you_can"
+          minimum = row.key?("minimum_cents") ? row["minimum_cents"] : row["price_cents"]
+          minimum = minimum.nil? ? 0 : minimum
+          unless minimum.to_s.match?(/\A\d+\z/) && (minimum.to_i.zero? || minimum.to_i >= TicketTier::PWYC_LEAST_PAID_CENTS)
+            raise error("invalid_minimum", "minimum_cents is 0 for no minimum, or 100 ($1.00) or more.", status: :bad_request)
+          end
+
+          attrs = { pricing: "pay_what_you_can", name: row["name"].to_s.squish.presence || TicketTier::PWYC_NAME, price_cents: minimum.to_i }
+          attrs[:quantity] = row["quantity"].presence&.to_i if row.key?("quantity")
+          next attrs
+        end
         name = row["name"].to_s.squish
         unless name.present? && row["price_cents"].to_s.match?(/\A\d+\z/)
           raise error("bad_parameter", "Each ticket type needs a name and a price_cents of 0 or more.", status: :bad_request)
@@ -59,6 +71,7 @@ module Api
       end
 
       rows = tier_rows(body["ticket_types"])
+      pwyc = pay_what_you_can_row(rows)
       setup = ProductionTicketing.for(production)
       if rows.empty? && setup.ticket_tiers.none? { |t| t.live? }
         raise error("missing_parameter", "ticket_types is required: #{production.name} has no ticket types yet.", status: :bad_request)
@@ -76,7 +89,14 @@ module Api
         attrs[:max_per_order] = body["max_per_order"].presence&.to_i if body.key?("max_per_order")
         was = setup.dup
         setup.update!(attrs) if attrs.any?
-        upsert_tiers!(setup.ticket_tiers, rows)
+        if pwyc
+          setup.save! if setup.new_record?
+          PricingWay.switch!(setup, to: "pay_what_you_can") unless setup.ticket_tiers.active.pay_what_you_can.exists?
+          setup.ticket_tiers.active.pay_what_you_can.first.update!(pwyc.except(:pricing))
+        else
+          PricingWay.switch!(setup, to: "fixed") if setup.persisted? && setup.ticket_tiers.active.pay_what_you_can.exists?
+          upsert_tiers!(setup.ticket_tiers, rows)
+        end
         TicketsAnswer.apply!(production, mode: "cocoscout")
         # Dates still on the old schedule move to the new one, as on the page.
         if %w[schedule_mode opens_days_before online_close_minutes].any? { |a| was.public_send(a) != setup.public_send(a) }
@@ -84,8 +104,18 @@ module Api
         end
       end
       production.reload
-    rescue TicketsAnswer::Error => e
+    rescue TicketsAnswer::Error, PricingWay::Error => e
       raise error("cannot_change", e.message)
+    end
+
+    # A Pay what you can row, which is a date's only ticket type.
+    def pay_what_you_can_row(rows)
+      pwyc = rows.find { |row| row[:pricing] == "pay_what_you_can" }
+      if pwyc && rows.size > 1
+        raise error("one_way", "A date is priced one way: send one Pay what you can ticket type, or fixed-price ones.", status: :bad_request)
+      end
+
+      pwyc
     end
 
     # Ticketing for a date just added (POST /v1/shows with ticketing):
@@ -121,7 +151,10 @@ module Api
         raise error("not_included", "#{production.name} doesn't sell tickets for a #{show.event_type.to_s.humanize(capitalize: false)}. Add it as a show, or choose which events it sells in Ticketing.")
       end
 
-      own_types!(listing, rows) if rows.any? && !same_types?(setup.ticket_tiers.select { |t| t.live? }, rows)
+      if pay_what_you_can_row(rows) && !setup.ticket_tiers.active.pay_what_you_can.exists?
+        raise error("one_way", "#{production.name} is priced at a fixed price. To price this date Pay what you can, use POST /v1/ticket_types with show_id and pricing: \"pay_what_you_can\".")
+      end
+      own_types!(listing, rows) if rows.any? && !pay_what_you_can_row(rows) && !same_types?(setup.ticket_tiers.select { |t| t.live? }, rows)
       listing.update!(fee_mode: mode) if mode && listing.effective_fee_mode != mode
       listing.update!(status: status) if listing.status != status && !(status == "on_sale" && listing.status == "on_sale")
       listing

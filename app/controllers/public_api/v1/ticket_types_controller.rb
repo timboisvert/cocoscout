@@ -9,7 +9,12 @@ module PublicApi
       FIELDS = %i[name description price_cents quantity hidden unlock_code min_per_order max_per_order sells_at].freeze
 
       # POST /v1/ticket_types { production_id | show_id, name, price_cents, quantity, ... }
+      # pricing: "pay_what_you_can" (Pay what you can, Tim 2026-12-19) prices
+      # the production or the date that way: its one ticket, at minimum_cents
+      # (0 or none for no minimum), and its fixed types are put away.
       def create
+        return create_pay_what_you_can if body[:pricing].to_s == "pay_what_you_can"
+
         tier = if body[:production_id].present?
           setup = production_ticketing(body[:production_id])
           setup.ticket_tiers.new(position: setup.ticket_tiers.maximum(:position).to_i + 1)
@@ -27,7 +32,10 @@ module PublicApi
 
       def update
         tier = find_tier
-        tier.update!(attributes)
+        if body.key?(:pricing) && body[:pricing].to_s != (tier.pay_what_you_can? ? "pay_what_you_can" : "fixed")
+          raise Error.new("pricing_is_the_ways", "A ticket type keeps its pricing. To price these dates the other way, create a ticket type with pricing: \"#{tier.pay_what_you_can? ? 'fixed' : 'pay_what_you_can'}\".")
+        end
+        tier.update!(attributes.merge(minimum_attributes(tier)))
         after_change(tier)
         render_one present(tier)
       end
@@ -41,6 +49,33 @@ module PublicApi
       end
 
       private
+
+      def create_pay_what_you_can
+        owner = if body[:production_id].present? then production_ticketing(body[:production_id])
+        elsif body[:show_id].present? then own_priced_listing(body[:show_id])
+        else raise Error.new("missing_parameter", "production_id or show_id is required.", status: :bad_request)
+        end
+        PricingWay.switch!(owner, to: "pay_what_you_can")
+        tier = owner.ticket_tiers.active.pay_what_you_can.first
+        tier.update!(attributes.except(:price_cents).merge(minimum_attributes(tier)))
+        after_change(tier)
+        render_one present(tier), status: :created
+      rescue PricingWay::Error => e
+        raise Error.new("pay_what_you_can", e.message)
+      end
+
+      # A Pay what you can ticket's minimum: 0 (or null) for none, else $1.00 or more.
+      def minimum_attributes(tier)
+        return {} unless tier.pay_what_you_can?
+
+        cents = body.key?(:minimum_cents) ? body[:minimum_cents] : (body[:price_cents] if body.key?(:price_cents))
+        return {} if cents.nil? && !body.key?(:minimum_cents)
+
+        cents = cents.to_i
+        raise Error.new("invalid_minimum", "minimum_cents is 0 for no minimum, or 100 ($1.00) or more.") if cents.negative? || (cents.positive? && cents < TicketTier::PWYC_LEAST_PAID_CENTS)
+
+        { price_cents: cents }
+      end
 
       def attributes
         FIELDS.each_with_object({}) { |field, attrs| attrs[field] = body[field] if body.key?(field) }
@@ -77,7 +112,8 @@ module PublicApi
       end
 
       def present(tier)
-        { id: tier.id, name: tier.name, description: tier.description.presence, price_cents: tier.price_cents, quantity: tier.quantity,
+        { id: tier.id, name: tier.name, description: tier.description.presence, pricing: tier.pay_what_you_can? ? "pay_what_you_can" : "fixed",
+          price_cents: tier.price_cents, minimum_cents: (tier.price_cents if tier.pay_what_you_can?), quantity: tier.quantity,
           hidden: tier.hidden == true, sold_where: tier.sells_at, archived: tier.archived_at.present?,
           production_id: tier.production_ticketing&.production_id, show_id: tier.ticket_listing&.show_id }
       end

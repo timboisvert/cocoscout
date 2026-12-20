@@ -120,8 +120,11 @@ module Api
           id: tier.id,
           name: tier.name,
           description: tier.description.presence,
+          pricing: tier.pay_what_you_can? ? "pay_what_you_can" : "fixed",
+          # Pay what you can: price_cents is the minimum (0 with none).
           price_cents: tier.price_cents,
           all_in_cents: TicketPricing.all_in_price_cents(listing, tier),
+          pay_what_you_can: (pay_what_you_can(PricingOptions.for(listing)) if tier.pay_what_you_can?),
           seats_left: inventory.remaining(tier: tier),
           admits: tier.respond_to?(:admits) ? (tier.admits || 1) : 1,
           sold_where: tier.sells_at,
@@ -129,6 +132,11 @@ module Api
           on_sale: tier.selling?
         }
       end
+    end
+
+    # The amounts a Pay what you can buyer chooses from (PricingOptions).
+    def pay_what_you_can(options)
+      { minimum_cents: options.minimum_cents, amounts_cents: options.amounts, another_amount: options.another_amount? }
     end
 
     def venue(show)
@@ -168,8 +176,10 @@ module Api
         refunded_cents: stats.refunded_cents,
         by_channel: stats.by_channel,
         ticket_types: stats.by_tier.map do |row|
-          { id: row.tier.id, name: row.tier.name, sold: row.sold, comps: row.comps, sold_elsewhere: row.outside,
-            seats_left: row.remaining, gross_cents: row.gross_cents }
+          { id: row.tier.id, name: row.tier.name, pricing: row.tier.pay_what_you_can? ? "pay_what_you_can" : "fixed",
+            sold: row.sold, comps: row.comps, sold_elsewhere: row.outside, seats_left: row.remaining, gross_cents: row.gross_cents,
+            # Pay what you can: what each paid ticket brought in on average.
+            average_paid_cents: (row.sold_here.positive? ? (row.gross_cents.to_f / row.sold_here).round : nil if row.tier.pay_what_you_can?) }.compact
         end
       }
     end
@@ -234,7 +244,11 @@ module Api
     # checkout page, which works without it (Api::SampleCheckout).
     def checkout(order, sample_url: nil)
       holding = order.status == "pending" && order.expires_at&.future?
+      pwyc = PayWhatYouCanCheckout.new(order)
       order(order).merge(
+        # Pay what you can with no amount yet: the buyer chooses on the
+        # page, and total_cents is counted at the minimum until then.
+        amount_to_choose: (holding && pwyc.offered? && !pwyc.chosen?),
         status: holding ? "holding" : (order.status == "pending" ? "expired" : order.status),
         expires_at: holding ? order.expires_at.iso8601 : nil,
         checkout_token: order.token,
@@ -272,6 +286,7 @@ module Api
         code: ticket.code,
         status: ticket.status,
         ticket_type: { id: ticket.ticket_tier_id, name: ticket.ticket_tier&.name },
+        pricing: (ticket.ticket_tier&.pay_what_you_can? ? "pay_what_you_can" : "fixed"),
         show_id: ticket.ticket_listing&.show_id,
         holder_name: ticket.holder_name.presence || ticket.ticket_order&.buyer_name,
         price_cents: ticket.price_cents,
@@ -338,7 +353,9 @@ module Api
         status: offering.status,
         description: offering.description&.to_plain_text.presence,
         instructor: offering.instructor_name.presence,
+        pricing: offering.pricing,
         price_cents: offering.price_cents,
+        pay_what_you_can: (pay_what_you_can(PricingOptions.for_course(offering)) if offering.pay_what_you_can?),
         current_price_cents: current.price_cents,
         current_price: { name: current.name, price_cents: current.price_cents, through: current.last_day&.iso8601 },
         prices: CoursePrices.schedule(offering).map { |row| { name: row.period.name, price_cents: row.period.price_cents, from: row.first_day&.iso8601, through: row.last_day&.iso8601 } },
@@ -368,7 +385,8 @@ module Api
         course_id: registration.course_offering_id,
         status: registration.status,
         student: { name: person&.name, email: person&.email.presence || registration.user&.email_address },
-        price_name: registration.price_name,
+        pricing: registration.pay_what_you_can? ? "pay_what_you_can" : "fixed",
+        price_name: registration.pay_what_you_can? ? TicketTier::PWYC_NAME : registration.price_name,
         amount_cents: registration.amount_cents,
         tax_cents: registration.tax_cents,
         fees_cents: registration.buyer_fee_cents.to_i,

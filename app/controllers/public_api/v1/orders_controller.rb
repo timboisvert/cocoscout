@@ -36,7 +36,8 @@ module PublicApi
         buyer = body[:buyer].respond_to?(:to_unsafe_h) ? body[:buyer] : {}
         order = Api::ElsewhereSale.record!(listing: listing, quantities: Api::Params.quantities(body), buyer_name: buyer[:name],
                                            buyer_email: buyer[:email], api_key: current_key, note: body[:note],
-                                           email_tickets: Api::Params.bool(body[:email_tickets], default: true))
+                                           email_tickets: Api::Params.bool(body[:email_tickets], default: true),
+                                           amount_cents: Api::Params.amount_cents(body, keys: %w[price_cents amount_cents]))
         render_one Api::Presenters.order(order.reload), status: :created
       rescue TicketCheckout::Error => e
         raise Error.new("cannot_sell", e.message)

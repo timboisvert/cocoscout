@@ -14,9 +14,10 @@ module Api
     PURPOSE = "api-sample-checkout"
     LASTS = 1.day
 
-    # quantities: { ticket_type_id => how many }
-    def token(listing, quantities, code = nil)
-      verifier.generate({ "l" => listing.id, "q" => quantities.to_h { |id, count| [ id.to_s, count.to_i ] }, "c" => code.presence },
+    # quantities: { ticket_type_id => how many }; amount: a Pay what you
+    # can ticket's chosen amount (nil prices it at the minimum).
+    def token(listing, quantities, code = nil, amount = nil)
+      verifier.generate({ "l" => listing.id, "q" => quantities.to_h { |id, count| [ id.to_s, count.to_i ] }, "c" => code.presence, "a" => amount },
                         expires_in: LASTS, purpose: PURPOSE)
     end
 
@@ -26,8 +27,8 @@ module Api
       data.is_a?(Hash) ? data : nil
     end
 
-    def url(listing, quantities, code = nil)
-      Api::Presenters.url(:tickets_sample_checkout_url, token: token(listing, quantities, code))
+    def url(listing, quantities, code = nil, amount = nil)
+      Api::Presenters.url(:tickets_sample_checkout_url, token: token(listing, quantities, code, amount))
     end
 
     def verifier

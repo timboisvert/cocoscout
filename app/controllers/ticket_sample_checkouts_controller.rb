@@ -31,7 +31,7 @@ class TicketSampleCheckoutsController < ApplicationController
   # The real checkout, tried and undone: its lines and its total.
   def price(data)
     Api::TestMode.dry_run do
-      order = TicketCheckout.start!(listing: @listing, quantities: data["q"], code: data["c"], channel: "api")
+      order = TicketCheckout.start!(listing: @listing, quantities: data["q"], code: data["c"], channel: "api", amount_cents: data["a"])
       @lines = helpers.checkout_summary_lines(order)
       @total_cents = (order.ticket_purchase || order).total_cents
     end

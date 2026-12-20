@@ -17,13 +17,15 @@ module PublicApi
         quantities = Api::Params.quantities(body)
         box_office_open!
         room_to_hold!(quantities.values.sum)
+        # A Pay what you can line may say what the buyer pays for each
+        # ticket; without one, the buyer chooses on the checkout page.
         order = TicketCheckout.start!(listing: listing, quantities: quantities, code: body[:discount_code].presence,
-                                      channel: "api", client_ip: request.remote_ip)
+                                      channel: "api", client_ip: request.remote_ip, amount_cents: Api::Params.amount_cents(body))
         buyer = body[:buyer].respond_to?(:to_unsafe_h) ? body[:buyer] : {}
         order.update!(api_key: current_key, buyer_name: buyer[:name].to_s.squish.presence || order.buyer_name,
                       buyer_email: buyer[:email].to_s.strip.downcase.presence || order.buyer_email)
         # A test key's order is undone, so its link is the sample checkout page.
-        sample = Api::TestMode.on? ? Api::SampleCheckout.url(listing, quantities, body[:discount_code].presence) : nil
+        sample = Api::TestMode.on? ? Api::SampleCheckout.url(listing, quantities, body[:discount_code].presence, order.pwyc_amount_cents) : nil
         render_one Api::Presenters.checkout(order, sample_url: sample), status: :created
       rescue TicketCheckout::Error => e
         raise Error.new("cannot_sell", e.message)
