@@ -71,6 +71,29 @@ module Manage
                   notice: mode == "buyer" ? "Students pay the fees on top of your prices." : "The fees come out of your prices."
     end
 
+    # How courses can be priced (Pay what you can, Tim 2026-12-19): the same
+    # box the box office has, for courses. Off for every organization until
+    # it's switched on, and it can't be switched off while a course uses it.
+    def update_pricing
+      organization = Current.organization
+      section = manage_course_settings_section_path(section: "fees")
+      if params[:course_pwyc_enabled] == "1"
+        organization.update!(course_pwyc_enabled: true,
+                             course_pwyc_amounts: PricingOptions.amounts_from(params.dig(:course, :pwyc_amounts)).presence || PricingOptions::DEFAULT_AMOUNTS,
+                             course_pwyc_another_amount: params.dig(:course, :pwyc_another_amount) == "1")
+        amounts = organization.course_pwyc_amounts.map { |c| helpers.number_to_currency(c / 100.0).delete_suffix(".00") }.to_sentence
+        redirect_to section, notice: "Saved. Courses and runs can choose Pay what you can, from #{amounts}#{', or another amount' if organization.course_pwyc_another_amount?}."
+      else
+        users = PricingOptions.course_users(organization)
+        if users.any?
+          return redirect_to(section, alert: "Change #{users.first(5).to_sentence}#{" and #{users.size - 5} more" if users.size > 5} to a fixed price first. Pay what you can can't be switched off while they use it.")
+        end
+
+        organization.update!(course_pwyc_enabled: false)
+        redirect_to section, notice: "Saved. Courses are priced at a fixed price."
+      end
+    end
+
     # How many students a run takes, for every course without its own, and
     # whether students see how many seats are left.
     def update_seats

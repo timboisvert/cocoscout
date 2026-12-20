@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_20_150000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_20_160000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1462,6 +1462,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_150000) do
     t.boolean "own_capacity", default: false, null: false
     t.datetime "head_start_until"
     t.boolean "own_instructors", default: false, null: false
+    t.string "pricing", default: "fixed", null: false
+    t.integer "pwyc_amounts", array: true
+    t.boolean "pwyc_another_amount"
     t.index ["cancelled_by_user_id"], name: "index_course_offerings_on_cancelled_by_user_id"
     t.index ["contract_id"], name: "index_course_offerings_on_contract_id"
     t.index ["created_by_user_id"], name: "index_course_offerings_on_created_by_user_id"
@@ -1530,6 +1533,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_150000) do
     t.datetime "approved_at"
     t.datetime "declined_at"
     t.bigint "decided_by_id"
+    t.boolean "pwyc_chosen"
+    t.boolean "pwyc_cover_fees"
     t.index ["added_by_id"], name: "index_course_registrations_on_added_by_id"
     t.index ["api_key_id"], name: "index_course_registrations_on_api_key_id"
     t.index ["course_offering_id", "person_id"], name: "idx_course_registrations_active_unique", unique: true, where: "((status)::text <> ALL (ARRAY[('cancelled'::character varying)::text, ('refunded'::character varying)::text, ('expired'::character varying)::text, ('declined'::character varying)::text]))"
@@ -1556,6 +1561,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_150000) do
     t.boolean "show_seats_left", default: true, null: false
     t.boolean "own_seats", default: false, null: false
     t.boolean "own_approval", default: false, null: false
+    t.string "pricing", default: "fixed", null: false
+    t.integer "pwyc_amounts", array: true
+    t.boolean "pwyc_another_amount"
     t.index ["production_id"], name: "index_course_setups_on_production_id", unique: true
   end
 
@@ -3082,6 +3090,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_150000) do
     t.boolean "stipends_enabled", default: false, null: false
     t.jsonb "stipend_rules", default: {}, null: false
     t.string "staffing_offers_kept", default: [], null: false, array: true
+    t.boolean "course_pwyc_enabled", default: false, null: false
+    t.integer "course_pwyc_amounts", default: [1000, 2000, 3000], null: false, array: true
+    t.boolean "course_pwyc_another_amount", default: true, null: false
     t.index ["books_categories_set_up_by_id"], name: "index_organizations_on_books_categories_set_up_by_id"
     t.index ["books_locked_by_id"], name: "index_organizations_on_books_locked_by_id"
     t.index ["invite_token"], name: "index_organizations_on_invite_token", unique: true

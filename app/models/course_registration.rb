@@ -105,6 +105,32 @@ class CourseRegistration < ApplicationRecord
     amount_cents.to_i + tax_cents.to_i + buyer_fee_cents.to_i
   end
 
+  # Pay what you can (Tim, 2026-12-19): pwyc_chosen is nil at a fixed price,
+  # false while the student has yet to choose, true once they have.
+  def pay_what_you_can? = !pwyc_chosen.nil?
+
+  # What the student chose for the course: all in, the course and its tax;
+  # shown before taxes and fees, the course alone.
+  def pwyc_amount_cents
+    course_offering.production.organization.course_prices_before_extras? ? amount_cents.to_i : amount_cents.to_i + tax_cents.to_i
+  end
+
+  # Cover the fees is asked when the amount holds them: all in, something
+  # to pay, and the course passes the fees on.
+  def pwyc_fees_asked?
+    pay_what_you_can? && pwyc_chosen && pwyc_amount_cents.positive? &&
+      !course_offering.production.organization.course_prices_before_extras? && course_offering.effective_fee_mode == "buyer"
+  end
+
+  # What the box on checkout asks next: the amount, the fees, or nothing.
+  def pwyc_state
+    return :ready unless pay_what_you_can?
+    return :choose unless pwyc_chosen
+    return :fees if pwyc_fees_asked? && pwyc_cover_fees.nil?
+
+    :ready
+  end
+
   # Priced like a ticket (50 cents and card processing), not the old 10%.
   def ticket_fees? = fee_mode.present?
 

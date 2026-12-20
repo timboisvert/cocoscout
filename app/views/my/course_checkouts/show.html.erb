@@ -23,9 +23,17 @@
 <div class="mx-auto max-w-xl space-y-5">
   <h1 class="text-center text-3xl sm:text-4xl coustard-regular text-gray-900"><%= requesting ? "Request a seat" : "Checkout" %></h1>
 
+  <% pwyc_open = registration.pay_what_you_can? && (registration.pwyc_state != :ready || params[:change].present?) %>
   <% if @expired %>
     <%= render "shared/checkout/expired", held: "your seat", back_path: back_path, back_text: "Back to the course" %>
+  <% elsif pwyc_open %>
+    <%# Pay what you can: the choices first, then the payment. %>
+    <%= render "my/course_checkouts/pay_what_you_can", registration: registration, offering: offering %>
+    <p class="text-center text-sm text-gray-600">Your seat is held until <%= registration.expires_at.in_time_zone(CoursePrices.zone(offering.production.organization)).strftime("%-l:%M %p") %>. <%= link_to "Back to the course", back_path, class: "underline hover:text-gray-900" %></p>
   <% else %>
+    <% if registration.pay_what_you_can? %>
+      <%= render "my/course_checkouts/pay_what_you_can", registration: registration, offering: offering %>
+    <% end %>
     <%= form_with url: my_course_checkout_pay_path(code: offering.short_code, token: registration.token), method: :post, class: "space-y-5",
           data: {
             controller: "checkout",

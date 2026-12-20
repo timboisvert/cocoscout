@@ -18,7 +18,7 @@
           <% end %>
           <div class="min-w-[12rem] flex-1">
             <p class="text-sm font-medium text-gray-900"><%= person.name %></p>
-            <p class="text-xs text-gray-500">Requested <%= registration.requested_at&.in_time_zone(CoursePrices.zone(Current.organization))&.strftime("%B %-d at %-l:%M %p") %> · <%= registration.total_cents.positive? ? "#{amount} if approved" : "Nothing to pay" %></p>
+            <p class="text-xs text-gray-500">Requested <%= registration.requested_at&.in_time_zone(CoursePrices.zone(Current.organization))&.strftime("%B %-d at %-l:%M %p") %> · <% if registration.pay_what_you_can? %>Pay what you can, <%= number_to_currency(registration.pwyc_amount_cents / 100.0) %><%= " and covers the fees" if registration.pwyc_cover_fees %> · <% end %><%= registration.total_cents.positive? ? "#{amount} if approved" : "Nothing to pay" %></p>
           </div>
           <% if current_user_can_manage? %>
             <%= form_with url: manage_course_registration_approve_path(registration), method: :post do %>

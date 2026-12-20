@@ -1,0 +1,37 @@
+<%# How courses can be priced (Pay what you can, Tim 2026-12-19), under
+    Fees: the box office's box, for courses. Fixed price is always enabled;
+    Pay what you can is off until it's switched on here. Saved by
+    update_pricing. %>
+<% options = PricingOptions.for_courses(@organization) %>
+<%= form_with url: manage_course_settings_pricing_path, method: :patch, data: { controller: "fieldset-toggle" } do %>
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="course-pricing">
+    <%= render "shared/section_heading", title: "How courses can be priced",
+          intro: "The ways your courses can choose from. Each course chooses one way, and a run with its own prices can choose the other." %>
+    <div class="divide-y divide-gray-100">
+      <div class="px-6 py-4 flex items-start gap-3" data-pricing-way="fixed">
+        <%= render "shared/toggle_switch", name: "fixed_price", checked: true, disabled: true, id: "course_fixed_price", aria_label: "Fixed price" %>
+        <div class="min-w-0">
+          <p class="text-sm font-medium text-gray-900">Fixed price</p>
+          <p class="text-xs text-gray-600 mt-0.5">A price for each course, with price periods if you want them. Always enabled.</p>
+        </div>
+      </div>
+      <div class="px-6 py-4" data-pricing-way="pay_what_you_can">
+        <div class="flex items-start gap-3">
+          <%= render "shared/toggle_switch", name: "course_pwyc_enabled", checked: @organization.course_pwyc_enabled?, hidden_false: true, id: "course_pwyc_enabled",
+                aria_label: "Pay what you can", data: { fieldset_toggle_target: "switch", action: "change->fieldset-toggle#toggle" } %>
+          <label for="course_pwyc_enabled" class="min-w-0 cursor-pointer">
+            <span class="block text-sm font-medium text-gray-900">Pay what you can</span>
+            <span class="block text-xs text-gray-600 mt-0.5">Courses and runs can choose it: each student chooses what they pay, at or above a minimum the course can set.</span>
+          </label>
+        </div>
+        <fieldset <%= "disabled" unless @organization.course_pwyc_enabled? %> data-fieldset-toggle-target="fields" class="mt-4 ml-14" data-hide-when-off <%= "hidden" unless @organization.course_pwyc_enabled? %>>
+          <%= render "manage/pricing/amount_fields", scope: "course", amounts: options.all_amounts, another: options.another_amount?, who: "students",
+                heading: "The amounts students choose from, unless a course has its own" %>
+        </fieldset>
+      </div>
+    </div>
+    <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+      <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+    </div>
+  </div>
+<% end %>

@@ -92,7 +92,11 @@
         <% end %>
       </div>
       <div class="text-right flex-shrink-0">
-        <% if breakdown.rows.size > 1 %>
+        <% if offering.pay_what_you_can? %>
+          <%# Pay what you can (Tim, 2026-12-19): chosen at checkout. %>
+          <div class="text-lg font-semibold text-gray-900" data-shown-price>Pay what you can</div>
+          <div class="text-xs text-gray-600"><%= offering.price_cents.to_i.positive? ? "from #{ticket_price(offering.price_cents)}" : "Any amount" %></div>
+        <% elsif breakdown.rows.size > 1 %>
           <details>
             <summary class="<%= summary_class %> text-lg font-semibold text-gray-900">
               <% if regular_total %><span class="text-sm font-normal text-gray-400 line-through mr-1"><%= number_to_currency(regular_total / 100.0) %></span><% end %>

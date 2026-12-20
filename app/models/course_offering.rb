@@ -69,6 +69,13 @@ class CourseOffering < ApplicationRecord
   # own choice, or the course's, or the organization's (Courses settings).
   validates :fee_mode, inclusion: { in: TicketingProfile::FEE_MODES }, allow_nil: true
 
+  # Pay what you can (Tim, 2026-12-19): each student chooses what they pay,
+  # at or above price_cents, the minimum. Copied from the course unless this
+  # run has its own prices.
+  validates :pricing, inclusion: { in: TicketTier::PRICINGS }
+
+  def pay_what_you_can? = pricing == "pay_what_you_can"
+
   def effective_fee_mode
     fee_mode.presence || course_setup&.fee_mode.presence || production&.organization&.course_fee_mode.presence || "buyer"
   end
@@ -124,16 +131,26 @@ class CourseOffering < ApplicationRecord
     return if setup.nil?
 
     self.price_cents = setup.price_cents if !own_prices? && setup.price_cents
+    self.pricing = setup.pricing unless own_prices?
     self.capacity = setup.capacity unless own_capacity?
   end
 
+  # "Pay what you can, from $40.00" for a Pay what you can run.
   def formatted_price
+    return pwyc_words if pay_what_you_can?
+
     format_cents(price_cents)
   end
 
   # What someone registering now pays.
   def formatted_current_price
+    return pwyc_words if pay_what_you_can?
+
     format_cents(current_price_cents)
+  end
+
+  def pwyc_words
+    price_cents.to_i.positive? ? "#{TicketTier::PWYC_NAME}, from #{format_cents(price_cents)}" : TicketTier::PWYC_NAME
   end
 
 

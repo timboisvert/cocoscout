@@ -37,8 +37,26 @@ class CoursePricing
       processing_cents: priced.processing_cents, buyer_fee_cents: 0, cocoscout_fee_cents: base_cents + tax_cents - priced.org_net_cents }
   end
 
-  def self.quote(offering, price_cents = offering.current_price_cents, fee_mode: offering.effective_fee_mode)
-    priced(CourseTax.quote(offering, price_cents), fee_mode)
+  def self.quote(offering, price_cents = offering.current_price_cents, fee_mode: offering.effective_fee_mode, tax_mode: nil)
+    priced(CourseTax.quote(offering, price_cents, mode: tax_mode), fee_mode)
+  end
+
+  # Pay what you can (Tim, 2026-12-19): the amount a student chooses reads
+  # as the course's prices read. All in, it holds the fees and the tax, so
+  # the organization absorbs the fees unless the student covers them; shown
+  # before taxes and fees, both go on top as for a fixed price.
+  def self.pwyc_fee_mode(offering, covered: false)
+    return offering.effective_fee_mode if offering.production.organization.course_prices_before_extras?
+
+    covered ? "buyer" : "org"
+  end
+
+  def self.pwyc_tax_mode(offering)
+    offering.production.organization.course_prices_before_extras? ? nil : "included"
+  end
+
+  def self.pwyc_quote(offering, amount_cents, covered: false)
+    quote(offering, amount_cents, fee_mode: pwyc_fee_mode(offering, covered: covered), tax_mode: pwyc_tax_mode(offering))
   end
 
   # A price under the organization's own settings, before there is a course

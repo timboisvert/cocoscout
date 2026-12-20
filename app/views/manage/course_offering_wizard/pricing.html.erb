@@ -2,7 +2,11 @@
   <h2 class="text-lg font-bold text-gray-900 mb-1">Pricing</h2>
   <p class="text-sm text-gray-600 mb-6">Set the price of one registration. Enter 0 for a course that costs nothing. You can also offer an early bird price.</p>
 
-  <%= form_with url: manage_course_wizard_pricing_path, method: :post, local: true do |form| %>
+  <%# Pay what you can (Tim, 2026-12-19): once Courses settings allow it, the run chooses how it's priced first. %>
+  <% ways = Current.organization.course_pwyc_enabled? %>
+  <% way_record = CourseOffering.new(pricing: @wizard_state[:pricing].presence || "fixed", price_cents: @wizard_state[:price_cents], pwyc_amounts: @wizard_state[:pwyc_amounts]) %>
+  <%= form_with url: manage_course_wizard_pricing_path, method: :post, local: true, data: (ways ? { controller: "show-when" } : {}) do |form| %>
+    <% fixed_fields = capture do %>
     <%= tag.div data: course_fee_calculator_data(Current.organization, Current.organization.course_fee_mode) do %>
 
       <div>
@@ -11,9 +15,9 @@
         </label>
         <div class="relative w-48">
           <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">$</span>
-          <input type="number" name="price_dollars" id="price_dollars" required
+          <input type="number" name="price_dollars" id="price_dollars" <%= "required" unless ways %>
                  min="0" step="0.01"
-                 value="<%= @wizard_state[:price_cents] ? (@wizard_state[:price_cents].to_f / 100).round(2) : '' %>"
+                 value="<%= @wizard_state[:price_cents] && @wizard_state[:pricing] != "pay_what_you_can" ? (@wizard_state[:price_cents].to_f / 100).round(2) : '' %>"
                  placeholder="150.00"
                  data-fee-calculator-target="priceInput"
                  data-action="input->fee-calculator#calculate"
@@ -98,6 +102,13 @@
         <%= render "manage/course_offerings/fee_breakdown", tax_label: course_tax_label(Current.organization) %>
       </div>
 
+    <% end %>
+    <% end %>
+    <% if ways %>
+      <%= render("manage/course_setups/pwyc_fields", record: way_record, key: "wizard", only: "this run", options: PricingOptions.for_courses(Current.organization),
+            whose: "your Courses settings'") { fixed_fields } %>
+    <% else %>
+      <%= fixed_fields %>
     <% end %>
 
     <div class="mt-8 flex items-center justify-between">

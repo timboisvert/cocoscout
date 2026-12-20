@@ -22,7 +22,9 @@
     current = offering.current_price
     added = offering.production.organization.course_prices_before_extras? ? course_price_note(offering, current.price_cents) : nil
     price = "#{ticket_price(course_shown_price_cents(offering, current.price_cents))}#{" #{added}" if added} per person"
-    if current.period?
+    if offering.pay_what_you_can?
+      price = offering.pwyc_words
+    elsif current.period?
       later = CoursePrices.current(offering, on: current.last_day + 1)
       price += " through #{current.last_day.strftime('%A, %B %-d')}, then #{ticket_price(course_shown_price_cents(offering, later.price_cents))}"
     end

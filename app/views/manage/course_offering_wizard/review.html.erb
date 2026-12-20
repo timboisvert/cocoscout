@@ -222,7 +222,11 @@
         <div>
           <dt class="text-gray-500">Price</dt>
           <dd class="font-medium text-gray-900">
-            $<%= "%.2f" % (@wizard_state[:price_cents].to_f / 100) %>
+            <% if @wizard_state[:pricing] == "pay_what_you_can" %>
+              Pay what you can<%= ", from $#{'%.2f' % (@wizard_state[:price_cents].to_f / 100)}" if @wizard_state[:price_cents].to_i.positive? %>
+            <% else %>
+              $<%= "%.2f" % (@wizard_state[:price_cents].to_f / 100) %>
+            <% end %>
           </dd>
         </div>
         <% if @wizard_state[:early_bird_price_cents].present? %>
@@ -241,7 +245,7 @@
 
       <%# What one registration comes to, priced like a ticket (CoursePricing). %>
       <% price_cents = @wizard_state[:price_cents].to_i %>
-      <% if price_cents.positive? %>
+      <% if price_cents.positive? && @wizard_state[:pricing] != "pay_what_you_can" %>
         <% priced = CoursePricing.preview(Current.organization, price_cents) %>
         <% fee_mode = priced.fee_mode %>
         <% tax_cents = priced.tax_cents %>

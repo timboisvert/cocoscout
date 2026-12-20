@@ -24,6 +24,32 @@ class PricingOptions
 
   attr_reader :organization, :tier, :source
 
+  # Courses (Tim, 2026-12-19): the same choices, from Courses settings. The
+  # organization stands in for the box office, and a course or run's own
+  # price_cents is its minimum.
+  CourseProfile = Struct.new(:organization) do
+    def pwyc_enabled? = organization.course_pwyc_enabled?
+    def pwyc_amounts = organization.course_pwyc_amounts
+    def pwyc_another_amount = organization.course_pwyc_another_amount
+  end
+  Floor = Struct.new(:price_cents)
+
+  def self.for_courses(organization)
+    new(profile: CourseProfile.new(organization), own: nil, source: :courses)
+  end
+
+  # A course (CourseSetup) or a run (CourseOffering): the run's own amounts
+  # while it has its own prices, else the course's, else Courses settings'.
+  def self.for_course(record)
+    setup = record.is_a?(CourseSetup) ? record : CourseSetup.for(record.production)
+    own, source = if record.is_a?(CourseOffering) && record.own_prices? && record.pwyc_amounts.present? then [ record, :run ]
+    elsif setup.pwyc_amounts.present? then [ setup, :course ]
+    else [ nil, :courses ]
+    end
+    floor = record.pricing == "pay_what_you_can" ? Floor.new(record.price_cents.to_i) : nil
+    new(profile: CourseProfile.new(record.production.organization), own: own, source: source, tier: floor)
+  end
+
   def self.for_organization(organization)
     new(profile: TicketingProfile.for(organization), own: nil, source: :box_office)
   end
@@ -107,6 +133,14 @@ class PricingOptions
                          .select { |listing| listing.show.date_and_time&.future? }
                          .map { |listing| "#{listing.show.production.name}, #{listing.show.date_and_time.strftime('%B %-d')}" }
     (productions + dates).uniq
+  end
+
+  # The courses and runs priced Pay what you can now, by name.
+  def self.course_users(organization)
+    production_ids = Production.where(organization_id: organization.id).select(:id)
+    courses = CourseSetup.where(production_id: production_ids, pricing: "pay_what_you_can").includes(:production).map { |s| s.production.name }
+    runs = CourseOffering.where(production_id: production_ids, pricing: "pay_what_you_can", own_prices: true, status: CourseSetup::LIVE_STATUSES).map(&:title)
+    (courses + runs).uniq
   end
 
   # Whole-dollar amounts from $1 to $10,000, each once, smallest first.

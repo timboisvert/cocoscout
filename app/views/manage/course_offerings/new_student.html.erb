@@ -4,6 +4,10 @@
   seats = @course_offering.spots_remaining
   quote = CourseTax.quote(@course_offering)
   price = number_to_currency(quote.total_cents / 100.0)
+  # Pay what you can (Tim, 2026-12-19): what they paid is entered, the minimum filled in.
+  pwyc = @course_offering.pay_what_you_can?
+  minimum = @course_offering.price_cents.to_i
+  price = "the amount below" if pwyc
 %>
 
 <div class="w-full mb-10">
@@ -36,6 +40,16 @@
       <div>
         <label for="paid_via" class="block text-sm font-medium text-gray-700 mb-1.5">How they paid</label>
         <%= select_tag :paid_via, options_for_select(CourseStudents::PAID_VIA.map { |k| [ k == "free" ? "Free (no charge)" : "#{CourseStudents::PAID_WORDS[k]} · #{price}", k ] }, @paid_via), class: "#{input_class} max-w-xs" %>
+        <% if pwyc %>
+          <div class="mt-3" data-student-amount>
+            <label for="amount" class="block text-sm font-medium text-gray-700 mb-1.5">What they paid</label>
+            <div class="relative w-40">
+              <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-gray-500">$</span>
+              <%= text_field_tag :amount, @amount || (format("%.2f", minimum / 100.0) if minimum.positive?), inputmode: "decimal", placeholder: "0.00", class: "#{input_class} pl-7 tabular-nums" %>
+            </div>
+            <p class="text-xs text-gray-500 mt-1"><%= minimum.positive? ? "An amount from #{number_to_currency(minimum / 100.0)} up." : "Any amount." %> Not used for a seat at no charge.</p>
+          </div>
+        <% end %>
         <p class="text-xs text-gray-500 mt-1">Money paid another way never touches CocoScout: no fee, nothing to refund through Stripe. It counts toward the instructor's share<%= quote.tax_cents.positive? ? " and the tax you collect" : "" %>.</p>
       </div>
       <label class="flex items-center gap-2 text-sm text-gray-700">

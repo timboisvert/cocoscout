@@ -20,7 +20,8 @@ module My
 
     # "Register": hold the seat, then the checkout page.
     def create
-      registration = CourseCheckout.start!(offering: @course_offering, user: Current.user, entry: course_place)
+      amount = PricingOptions.cents_from(params[:pwyc_other].presence || params[:pwyc_amount]) if @course_offering.pay_what_you_can?
+      registration = CourseCheckout.start!(offering: @course_offering, user: Current.user, entry: course_place, amount_cents: amount)
       redirect_to my_course_checkout_show_path(code: @course_offering.short_code, token: registration.token)
     rescue CourseCheckout::Error => e
       redirect_to my_course_show_path(code: @course_offering.short_code), alert: e.message
@@ -41,12 +42,31 @@ module My
       @follow_ticked = FollowCheckout.ticked_by_default?(@storefront_organization)
     end
 
+    # Pay what you can (Tim, 2026-12-19): the amount the student chose for
+    # the course, or whether they cover the fees. Back to checkout either way.
+    def amount
+      if params.key?(:covered)
+        CourseCheckout.choose_fees!(@registration, params[:covered] == "1")
+      else
+        cents = PricingOptions.cents_from(params[:pwyc_other].presence || params[:pwyc_amount])
+        raise CourseCheckout::Error, "Enter an amount, like 25 or 25.00." if cents.nil?
+
+        CourseCheckout.choose_amount!(@registration, cents)
+      end
+      redirect_to my_course_checkout_show_path(code: @course_offering.short_code, token: @registration.token)
+    rescue CourseCheckout::Error => e
+      redirect_to my_course_checkout_show_path(code: @course_offering.short_code, token: @registration.token, change: 1), alert: e.message
+    end
+
     # Finish a free registration, or hand back the PaymentIntent's client
     # secret for Stripe to confirm.
     def pay
       return render(json: { redirect: my_course_success_path(code: @course_offering.short_code, token: @registration.token) }) if @registration.confirmed?
       return render(json: { error: "Your hold on your seat ran out. Please start again." }, status: :unprocessable_content) if @registration.hold_expired? || !@registration.pending?
       return render(json: { error: "Please try again." }, status: :unprocessable_content) unless human_pace?
+      unless @registration.pwyc_state == :ready
+        return render(json: { error: "Choose what you would like to pay first." }, status: :unprocessable_content)
+      end
 
       remember_boxes
       if CourseApproval.requesting?(@registration)

@@ -2,6 +2,14 @@
 <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="course-periods">
   <%= render "shared/section_heading", title: "Prices by period",
         intro: "A different price for a stretch of days: an early price, a price for the last week. Each ends a number of days before a run's first session, so it lands on the right day for every run. A registration keeps the price of the day it was made." %>
+  <% if setup.pay_what_you_can? %>
+    <%# Periods step aside while the course is Pay what you can, and are kept (Tim, 2026-12-19). %>
+    <% kept = @periods.map { |period| "#{period.name.presence || 'A period'} (#{number_to_currency(period.price_cents / 100.0)}, #{CoursePrices.rule_words(period).sub(/\AEnds/, 'ends')})" } %>
+    <p class="px-6 py-5 text-sm text-gray-700" data-periods-step-aside>
+      Prices by period don't apply while this course is Pay what you can.<% if kept.any? %> <%= kept.to_sentence %> <%= kept.size == 1 ? "is" : "are" %> kept and come<%= "s" if kept.size == 1 %> back if the course returns to a fixed price.<% end %>
+    </p>
+  <% else %>
   <%= render "manage/course_setups/periods", owner: course, periods: @periods, regular_cents: setup.price_cents,
         first_session: first_session, editable: current_user_can_manage?, fee_mode: fee_mode, each_run: true %>
+  <% end %>
 </div>

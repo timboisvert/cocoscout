@@ -326,6 +326,22 @@ module Manage
     end
 
     def save_pricing
+      # Pay what you can (Tim, 2026-12-19): the minimum and any amounts of
+      # the run's own, saved on the course or the run once it's made.
+      if params[:pricing] == "pay_what_you_can"
+        choice = CoursePricingWay.read(Current.organization, params)
+        if choice.is_a?(String)
+          @step = 4
+          flash.now[:alert] = choice
+          return render(:pricing, status: :unprocessable_content)
+        end
+        @wizard_state.merge!(pricing: "pay_what_you_can", price_cents: choice.minimum_cents, pwyc_amounts: choice.amounts, pwyc_another: choice.another,
+                             early_bird_price_cents: nil, early_bird_days_before: nil, early_bird_deadline: nil, currency: params[:currency].presence || "usd")
+        save_wizard_state
+        return redirect_to(manage_course_wizard_details_path)
+      end
+      @wizard_state[:pricing] = "fixed"
+
       # $0 is a price: a course at $0 carries no fees.
       price_dollars = params[:price_dollars].to_s.strip
       if price_dollars.blank? || price_dollars.to_f.negative?
@@ -484,6 +500,7 @@ module Manage
           instructor_name: @wizard_state[:instructor_name],
           instructor_person: instructor_people.first,
           price_cents: @wizard_state[:price_cents],
+          pricing: @wizard_state[:pricing].presence || "fixed",
           currency: @wizard_state[:currency] || "usd",
           capacity: @wizard_state[:capacity],
           opens_at: reg_opens_at,
@@ -521,10 +538,24 @@ module Manage
 
         # The course's prices and seats, or this run's own (CourseSetup).
         early_price = @wizard_state[:early_bird_price_cents].presence
+        first_run = CourseSetup.find_by(production_id: @production.id).nil?
         CourseSetup.adopt_run!(@offering,
                                early_price_cents: early_price,
                                early_days_before: early_price && (@wizard_state[:early_bird_days_before] || CoursePricePeriod::DEFAULT_DAYS_BEFORE),
                                inherit_when_blank: @wizard_state[:early_bird_prefilled] != true)
+        if @wizard_state[:pricing] == "pay_what_you_can"
+          # The first run makes the course Pay what you can; a later run that
+          # differs from its course has its own prices.
+          choice = CoursePricingWay::Choice.new(minimum_cents: @wizard_state[:price_cents].to_i, amounts: @wizard_state[:pwyc_amounts].presence,
+                                                another: @wizard_state[:pwyc_another])
+          setup = CourseSetup.find_by!(production_id: @production.id)
+          if first_run
+            CoursePricingWay.apply!(setup, choice)
+            @offering.reload
+          elsif @offering.own_prices? || choice.amounts
+            CoursePricingWay.apply!(@offering, choice)
+          end
+        end
 
         # A new course that approves each registration (CourseApproval).
         # Only when it differs from Courses settings': otherwise the course uses theirs.
@@ -665,6 +696,7 @@ module Manage
       # it has just one, is offered as the early bird price.
       setup = production.course_setup
       @wizard_state[:price_cents] = setup&.price_cents || latest.price_cents
+      @wizard_state[:pricing] = setup&.pricing || latest.pricing
       @wizard_state[:currency] = latest.currency
       @wizard_state[:capacity] = setup ? setup.capacity : latest.capacity
       periods = CoursePricePeriod.of_course(production.id).to_a

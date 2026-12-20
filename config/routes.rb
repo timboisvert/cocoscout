@@ -1061,6 +1061,7 @@ Rails.application.routes.draw do
       post "/checkout",             to: "course_checkouts#create", as: "course_checkout"
       get  "/checkout/:token",      to: "course_checkouts#show",   as: "course_checkout_show"
       post "/checkout/:token/pay",  to: "course_checkouts#pay",    as: "course_checkout_pay"
+      post "/checkout/:token/amount", to: "course_checkouts#amount", as: "course_checkout_amount"
       get  "/checkout/:token/done", to: "course_checkouts#done",   as: "course_checkout_done"
       get  "/checkout/:token/requested", to: "course_checkouts#requested", as: "course_checkout_requested"
       get "/success",  to: "course_registrations#success",  as: "course_success"
@@ -2790,6 +2791,7 @@ Rails.application.routes.draw do
     # Named sections, declared last so the specific routes above win.
     patch  "courses/settings/tax",             to: "course_settings#update_tax",     as: "course_settings_tax"
     patch  "courses/settings/fees",            to: "course_settings#update_fees",    as: "course_settings_fees"
+    patch  "courses/settings/pricing",         to: "course_settings#update_pricing", as: "course_settings_pricing"
     patch  "courses/settings/seats",           to: "course_settings#update_seats",   as: "course_settings_seats"
     patch  "courses/settings/approval",        to: "course_settings#update_approval", as: "course_settings_approval"
     patch  "courses/settings/reminders",       to: "course_settings#update_reminders", as: "course_settings_reminders"

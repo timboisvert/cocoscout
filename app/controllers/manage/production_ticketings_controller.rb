@@ -651,8 +651,11 @@ module Manage
       manage_edit_production_ticketing_path(@production, section: key)
     end
 
+    # Pricing rules leave a Pay what you can production's list: there is no
+    # list price to move (Tim, 2026-12-19).
     def sections
-      SECTIONS.map { |key, label| { key: key, label: label, path: section_path(key), group: SECTION_GROUPS[key] } }
+      pwyc = @setup&.persisted? && @setup.ticket_tiers.active.pay_what_you_can.exists?
+      SECTIONS.reject { |key, _| key == "pricing" && pwyc }.map { |key, label| { key: key, label: label, path: section_path(key), group: SECTION_GROUPS[key] } }
     end
     helper_method :sections
   end
