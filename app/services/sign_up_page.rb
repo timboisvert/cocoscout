@@ -76,32 +76,26 @@ class SignUpPage
     end
   end
 
-  # The words in the date's pill.
+  # The words in the date's pill, with the times themselves (Tim,
+  # 2026-12-19: "Closes when it starts" was not specific enough): "Open
+  # until January 7 at 7:30 PM", "Opens January 14 at 12:00 PM", "Closed
+  # December 10 at 7:30 PM".
   def closing_words
     return "" unless instance
 
-    now = Time.current
-    if instance.opens_at.present? && instance.opens_at > now
-      "Opens #{instance.opens_at.strftime('%A, %B %-d at %-l:%M %p').squish}"
-    elsif instance.closes_at.present? && instance.closes_at <= now
-      "Closed"
-    else
-      self.class.closing_rule(form)
+    case date_state
+    when :opens then "Opens #{moment(instance.opens_at)}"
+    when :closed then "Closed #{moment(instance.closes_at)}"
+    else instance.closes_at.present? ? "Open until #{moment(instance.closes_at)}" : "Open"
     end
   end
 
-  def self.closing_rule(form)
-    case form.closes_mode
-    when "event_end" then "Closes when it ends"
-    when "custom"
-      hours = form.closes_offset_value.to_i
-      unit = form.closes_offset_unit == "days" ? "day" : "hour"
-      return "Closes when it starts" if hours.zero?
-
-      "Closes #{hours.abs} #{unit.pluralize(hours.abs)} #{hours.positive? ? 'before' : 'after'} it starts"
-    else "Closes when it starts"
-    end
+  # "January 7 at 7:30 PM": always the day too (Tim, 2026-12-19: "Opens at
+  # 12:00 PM" on what day?).
+  def moment(time)
+    time.in_time_zone.strftime("%B %-d at %-l:%M %p").squish
   end
+  private :moment
 
   def rows
     return [] unless instance

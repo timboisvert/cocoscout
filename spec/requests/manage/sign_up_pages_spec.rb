@@ -112,7 +112,9 @@ RSpec.describe "A sign-up's pages", type: :request do
       expect(rows.first.text).to include("Maya Chen")
       expect(rows.first.css("[role=menuitem], button, a").map { |el| el.text.squish }).to include("Move to another spot", "What they do", "Add to a talent pool", "Cast in a show", "Cancel this spot")
       expect(rows.map { |row| row["data-spot-row"] }).to eq(%w[taken open open open])
-      expect(html.at_css("[data-sign-up-date-tools] [data-date-state=open]").text).to eq("Closes when it starts")
+      # The pill gives the day and time it closes (Tim, 2026-12-19).
+      closes = instance.closes_at.in_time_zone
+      expect(html.at_css("[data-sign-up-date-tools] [data-date-state=open]").text).to eq("Open until #{closes.strftime('%B %-d at %-l:%M %p').squish}")
       # Option D (Tim, 2026-12-19): the sign-up's own things up top, the
       # link bar with Visit, Copy, and QR among them, and Settings.
       header = html.at_css("[data-sign-up-header]")
