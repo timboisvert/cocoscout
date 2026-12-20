@@ -62,15 +62,16 @@
             <% end %>
           </div>
         <% end %>
-        <div class="flex flex-wrap items-center gap-3 text-sm text-gray-600">
-          <% removed = @audition.audition_requests.archived.count %>
-          <% if params[:removed] == "1" %>
-            <%= link_to "Back to the list", path.call(removed: nil), class: "underline hover:text-gray-900" %>
-          <% elsif removed.positive? %>
-            <%= link_to "Removed #{removed}", path.call(removed: "1", stage: nil), class: "underline hover:text-gray-900" %>
-          <% end %>
-        </div>
       <% end %>
+      <%# Under the list whether or not it has rows: the last person taken off can still be brought back. %>
+      <div class="flex flex-wrap items-center gap-3 text-sm text-gray-600">
+        <% removed = @audition.audition_requests.archived.count %>
+        <% if params[:removed] == "1" %>
+          <%= link_to "Back to the list", path.call(removed: nil), class: "underline hover:text-gray-900" %>
+        <% elsif removed.positive? %>
+          <%= link_to "Removed #{removed}", path.call(removed: "1", stage: nil), class: "underline hover:text-gray-900" %>
+        <% end %>
+      </div>
     </div>
 
     <%# Who is chosen: their card, or Decide. A sheet on a phone. %>

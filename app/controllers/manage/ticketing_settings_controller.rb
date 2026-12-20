@@ -165,7 +165,9 @@ module Manage
                   pwyc_another_amount: raw[:pwyc_another_amount] == "1" }
       else
         if (users = PricingOptions.users(Current.organization)).any?
-          return redirect_to(section_path("tax"), alert: "Change #{users.first(5).to_sentence}#{" and #{users.size - 5} more" if users.size > 5} to a fixed price first. Pay what you can can't be switched off while they use it.")
+          # Refused, with a window that lists what still uses it.
+          flash[:pwyc_in_use] = users
+          return redirect_to(section_path("tax"))
         end
 
         attrs = { pwyc_enabled: false }

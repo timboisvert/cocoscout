@@ -48,8 +48,8 @@ RSpec.describe "Pay what you can tickets", type: :request do
 
     picker = doc.at_css("[data-controller='pwyc-picker']")
     expect(picker).to be_present
-    expect(picker.text.squish).to include("Tickets: pay what you can", "Every seat is the same. Pay what works for you.",
-                                          "How many tickets?", "What would you like to pay for each ticket?",
+    expect(picker.text.squish).to include("Pay what you can", "Every seat is the same. Pay what works for you.",
+                                          "What would you like to pay for each ticket?",
                                           "The minimum is $5.00 for each ticket.")
     expect(picker.css("[data-pwyc-picker-target='choice']").map { |b| b.text.squish }).to eq([ "$10", "$20", "$30" ])
     expect(picker.css("button").map { |b| b.text.squish }).to include("Another amount")

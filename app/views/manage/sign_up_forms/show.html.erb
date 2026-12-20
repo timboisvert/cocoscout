@@ -228,7 +228,7 @@
     <% end %>
 
     <%= render "shared/confirm_modal", id: "archive-sign-up", title: "Archive #{@sign_up_form.name}?",
-          message: "Nobody can sign up while it is archived. Its dates and the people signed up stay, and you can restore it from the archived sign-ups.",
+          message: "Nobody can sign up while it is archived. Its dates and the people signed up stay, and you can restore it from Archived on the Sign-ups page.",
           confirm_text: "Archive", url: manage_archive_signups_form_path(@production, @sign_up_form), method: :patch %>
 
     <%= render "shared/people_picker", id: "sign-up-picker", title: "Add someone", scope: "people",

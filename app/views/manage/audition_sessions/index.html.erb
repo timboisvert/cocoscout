@@ -63,7 +63,9 @@
               <div class="flex items-center gap-3 px-5 py-3" data-spot="<%= index + 1 %>">
                 <span class="w-6 flex-none text-right text-sm font-semibold text-gray-500"><%= index + 1 %></span>
                 <%= face_for(person, size: 10) %>
-                <%= link_to person.name, manage_audition_path(@audition, person: person.id), class: "min-w-0 flex-1 truncate text-[15px] font-medium text-gray-900 hover:underline" %>
+                <%# Their card: in the right column on a computer, the People page's sheet on a phone. %>
+                <%= link_to person.name, here.call(person: person.id), data: { turbo_action: "replace" }, class: "max-lg:hidden min-w-0 flex-1 truncate text-[15px] font-medium text-gray-900 hover:underline" %>
+                <%= link_to person.name, manage_audition_path(@audition, person: person.id), class: "lg:hidden min-w-0 flex-1 truncate text-[15px] font-medium text-gray-900 hover:underline" %>
                 <span class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-[13px] font-medium <%= tone %>"><%= status %></span>
                 <% if can %>
                   <%= render "shared/action_menu", id: "spot-#{sitting.id}", title: person.name, label: "More for #{person.name}", items: [
@@ -73,17 +75,34 @@
               </div>
             <% end %>
             <% open_spots.times do |i| %>
-              <div class="flex items-center gap-3 px-5 py-3 <%= 'bg-pink-50 shadow-[inset_3px_0_0_#ec4899]' if i.zero? && can %>" data-open-spot>
+              <% choosing = i.zero? && can && !@card %>
+              <% inside = capture do %>
                 <span class="w-6 flex-none text-right text-sm font-semibold text-gray-500"><%= @sittings.size + i + 1 %></span>
-                <span class="text-[15px] <%= i.zero? && can ? 'font-medium text-pink-700' : 'text-gray-500' %>"><%= i.zero? && can ? "Choosing…" : "Open" %></span>
-              </div>
+                <span class="text-[15px] <%= choosing ? 'font-medium text-pink-700' : 'text-gray-500' %>"><%= choosing ? "Choosing…" : "Open" %></span>
+              <% end %>
+              <% if can %>
+                <%# Pressing an open spot brings up who to choose for it. %>
+                <%= link_to inside, "#{here.call}#choose", data: { turbo_action: "replace", open_spot: true }, aria: { label: "Choose someone for spot #{first_open}" },
+                      class: "flex items-center gap-3 px-5 py-3 hover:bg-gray-50 #{'bg-pink-50 shadow-[inset_3px_0_0_#ec4899] hover:bg-pink-50' if choosing}" %>
+              <% else %>
+                <div class="flex items-center gap-3 px-5 py-3" data-open-spot><%= inside %></div>
+              <% end %>
             <% end %>
           </div>
         </section>
       </div>
 
-      <% if can %>
-        <section class="min-w-0 overflow-hidden rounded-xl border border-gray-200 bg-white lg:sticky lg:top-4" data-choose data-controller="list-find">
+      <% if @card %>
+        <div class="min-w-0 lg:sticky lg:top-4" data-session-card>
+          <% if can && open_spots.positive? %>
+            <%= link_to here.call, data: { turbo_action: "replace" }, class: "mb-3 inline-block" do %>
+              <%= render "shared/button", text: "Choose someone for spot #{first_open}", variant: "secondary", size: "small", type: :button %>
+            <% end %>
+          <% end %>
+          <%= render "manage/audition_people/card_frame", row: @card, audition: @audition %>
+        </div>
+      <% elsif can %>
+        <section id="choose" class="min-w-0 scroll-mt-4 overflow-hidden rounded-xl border border-gray-200 bg-white lg:sticky lg:top-4" data-choose data-controller="list-find">
           <div class="border-b border-gray-200 px-5 py-4">
             <h2 class="text-base font-semibold text-gray-900"><%= open_spots.positive? ? "Choose someone for spot #{first_open}" : "This session is full" %></h2>
             <% if list.size > 1 %>
@@ -116,7 +135,7 @@
               <p class="hidden px-5 py-4 text-[15px] text-gray-600" data-list-find-target="none">Nobody by that name.</p>
             </div>
           <% end %>
-          <p class="border-t border-gray-200 px-5 py-3 text-sm text-gray-600">Pressing a name puts them in the next open spot, invited and not yet sent. Pressing a name in the session opens their card.</p>
+          <p class="border-t border-gray-200 px-5 py-3 text-sm text-gray-600">Pressing a name puts them in the next open spot. They are invited when you press Notify. Pressing a name in the session opens their card.</p>
         </section>
       <% end %>
     </div>

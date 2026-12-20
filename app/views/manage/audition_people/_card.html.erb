@@ -15,11 +15,14 @@
   my_vote = request.audition_request_votes.find_by(user: Current.user)&.vote
   notes = request.audition_request_votes.includes(user: :default_person).where.not(comment: [ nil, "" ]).order(:updated_at)
   menu = []
+  # The card sits in a frame: what changes the list beside it, or leaves the
+  # page, loads the whole page.
+  top = { turbo_frame: "_top" }
   if can_change_audition?
-    menu << (row.decision ? { text: "Take the decision back", path: manage_audition_person_decide_path(audition, person), method: :delete } : nil)
-    menu << (request.archived? ? { text: "Bring #{first} back to the list", path: manage_audition_person_restore_path(audition, person), method: :patch } : { text: "Take #{first} off the list", path: manage_audition_person_remove_path(audition, person), method: :patch })
+    menu << (row.decision ? { text: "Take the decision back", path: manage_audition_person_decide_path(audition, person), method: :delete, data: top } : nil)
+    menu << (request.archived? ? { text: "Bring #{first} back to the list", path: manage_audition_person_restore_path(audition, person), method: :patch, data: top } : { text: "Take #{first} off the list", path: manage_audition_person_remove_path(audition, person), method: :patch, data: top })
   end
-  menu << { text: "Open #{first} in Contacts", path: manage_person_path(person) }
+  menu << { text: "Open #{first} in Contacts", path: manage_person_path(person), data: top }
   menu.compact!
   card = ProfileCard.new(person, organization: audition.organization)
   can_do = shows.any? ? "Available for #{can_dates} of the #{pluralize(shows.size, 'date')} asked about." : nil
@@ -60,7 +63,7 @@
       <p class="mt-1 text-[15px] text-gray-900">
         <% if row.audition %>
           <%= row.audition.audition_session.start_at.strftime("%A, %B %-d, %-l:%M %p") %>
-          <span class="text-gray-600">· <%= row.audition.accepted? ? "Coming" : (row.audition.declined? ? "Can’t make it" : (row.audition.invited_at ? "Invited, no answer yet" : "Not invited yet")) %></span>
+          <span class="text-gray-600">· <%= audition_sitting_words(row.audition) %></span>
         <% elsif request.in_person? %>
           In person, not in a session yet
         <% else %>
@@ -144,7 +147,7 @@
   <% if can_change_audition? && !request.archived? %>
     <div class="<%= section %>" data-card-decide>
       <% if row.decision %>
-        <p class="mb-3 text-[15px] text-gray-900" data-decision-words><%= audition_decision_words(row.decision) %><span class="text-gray-600"><%= row.decision.notified? ? " #{first} is notified." : " #{first} is not notified yet." %></span></p>
+        <p class="mb-3 text-[15px] text-gray-900" data-decision-words><%= audition_decision_made(row.decision) %><span class="text-gray-600"><%= row.decision.notified? ? " #{first} is notified." : " #{first} is not notified yet." %></span></p>
       <% end %>
       <%= link_to manage_audition_person_decide_path(audition, person), data: { turbo_frame: "audition-side" }, class: "block" do %>
         <%= render "shared/button", text: row.decision ? "Change the decision" : "Decide", variant: row.decision ? "secondary" : "primary", size: "medium", type: :button, classes: "w-full" %>

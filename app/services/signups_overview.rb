@@ -54,7 +54,10 @@ class SignupsOverview
       end
 
     dates = form.sign_up_form_instances.size
-    kind = form.single_event? ? "One date" : (form.repeated? ? "Every date" : "#{dates} #{'date'.pluralize(dates)}")
+    # A sign-up for every date of a kind says the kind ("Every open mic").
+    kinds = form.event_matching == "event_types" ? Array(form.event_type_filter).compact_blank : []
+    every = kinds.any? ? "Every #{kinds.map { |k| k.to_s.humanize(capitalize: false) }.to_sentence(two_words_connector: ' and ', last_word_connector: ', and ')}" : "Every date"
+    kind = form.single_event? ? "One date" : (form.repeated? ? every : "#{dates} #{'date'.pluralize(dates)}")
     detail =
       if !current then nil
       elsif upcoming && status[:total_registrations].to_i.positive? then "#{next_date.strftime('%A, %B %-d')} · #{status[:total_registrations]} signed up"

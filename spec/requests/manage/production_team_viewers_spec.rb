@@ -73,7 +73,6 @@ RSpec.describe "Production team viewers", type: :request do
     # [page, the write controls on it]
     def pages
       [
-        [ manage_signups_forms_path(production), [ "New sign-up" ] ],
         [ manage_signups_form_path(production, form),
           [ manage_toggle_active_signups_form_path(production, form), manage_settings_signups_form_path(production, form),
             manage_archive_signups_form_path(production, form) ] ],
@@ -96,7 +95,7 @@ RSpec.describe "Production team viewers", type: :request do
     it "renders the rest of what a viewer can open" do
       [ viewer, producer ].each do |user|
         sign_in(user)
-        [ manage_signups_forms_archived_path(production), manage_course_offerings_path,
+        [ manage_course_offerings_path,
           manage_course_offering_attendance_path(course), manage_casting_availability_path(production),
           manage_show_modal_casting_availability_path(production, show) ].each do |path|
           get path

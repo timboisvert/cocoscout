@@ -47,7 +47,10 @@ RSpec.describe "Pay what you can settings", type: :request do
       patch tickets_url, params: { pricing_way: "pay_what_you_can" }
 
       patch manage_ticketing_settings_pricing_path, params: { ticketing_profile: { pwyc_enabled: "0" } }
-      expect(flash[:alert]).to eq("Change Hamlet in the Park to a fixed price first. Pay what you can can't be switched off while they use it.")
+      follow_redirect!
+      window = Nokogiri::HTML(response.body).at_css("#pwyc-in-use")
+      expect(window.text.squish).to include("Change these productions and dates to a fixed price first. Pay what you can can't be switched off while they use it.")
+      expect(window.css("[data-pwyc-in-use] li").map { |li| li.text.squish }).to eq([ "Hamlet in the Park" ])
       expect(profile.reload.pwyc_enabled).to be(true)
     end
   end

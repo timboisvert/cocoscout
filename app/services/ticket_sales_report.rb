@@ -106,7 +106,8 @@ class TicketSalesReport
     tickets.each do |ticket|
       cents = amount_by_order[ticket.ticket_order_id] || ticket.price_cents
       offered_here = options[ticket.ticket_tier.ticket_listing_id]&.offered || []
-      counts[offered_here.include?(cents) ? cents : :another] += 1
+      # $0.00 is counted by itself, never as another amount.
+      counts[offered_here.include?(cents) ? cents : (cents.to_i.zero? ? 0 : :another)] += 1
     end
     # What each buyer chose, tax inside it included, so the least can
     # never read under the minimum.
@@ -114,7 +115,7 @@ class TicketSalesReport
     middle = faces.size / 2
     @pwyc_choices = Choices.new(
       tickets: tickets.size, gross_cents: tickets.sum { |t| face(t) }, paid_cents: faces.sum,
-      chose: offered.map { |cents| [ cents, counts[cents] ] } + [ [ :another, counts[:another] ] ],
+      chose: (offered | (counts[0].positive? ? [ 0 ] : [])).sort.map { |cents| [ cents, counts[cents] ] } + [ [ :another, counts[:another] ] ],
       least_cents: faces.first, most_cents: faces.last,
       median_cents: faces.size.odd? ? faces[middle] : ((faces[middle - 1] + faces[middle]) / 2.0).round,
       covered_orders: chosen.count { |_, _, covered| covered },

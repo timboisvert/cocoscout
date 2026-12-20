@@ -86,7 +86,8 @@ module Manage
       else
         users = PricingOptions.course_users(organization)
         if users.any?
-          return redirect_to(section, alert: "Change #{users.first(5).to_sentence}#{" and #{users.size - 5} more" if users.size > 5} to a fixed price first. Pay what you can can't be switched off while they use it.")
+          flash[:pwyc_in_use] = users
+          return redirect_to(section)
         end
 
         organization.update!(course_pwyc_enabled: false)

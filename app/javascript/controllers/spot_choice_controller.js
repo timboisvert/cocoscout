@@ -51,7 +51,8 @@ export default class extends Controller {
     this.label(name)
 
     if (!this.lockingValue) {
-      this.say(this.wide.matches ? "" : [name, this.dateValue].filter(Boolean).join(" · "))
+      const spot = /^\d+$/.test(name) ? `Spot ${name}` : name
+      this.say(this.wide.matches ? "" : [spot, this.dateValue].filter(Boolean).join(" · "))
       return
     }
 
@@ -134,8 +135,9 @@ export default class extends Controller {
     this.noteTarget.classList.toggle("text-gray-600", !counting)
   }
 
+  // A spot that is only a number reads "spot 2", never a bare "2".
   lower(name) {
-    return (name || "").replace(/^Spot /, "spot ")
+    return (name || "").replace(/^Spot /, "spot ").replace(/^(\d+)$/, "spot $1")
   }
 
   release(id) {

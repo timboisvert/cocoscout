@@ -123,7 +123,9 @@ module Api
           pricing: tier.pay_what_you_can? ? "pay_what_you_can" : "fixed",
           # Pay what you can: price_cents is the minimum (0 with none).
           price_cents: tier.price_cents,
-          all_in_cents: TicketPricing.all_in_price_cents(listing, tier),
+          # Pay what you can on a page that adds taxes and fees: what a
+          # ticket costs in all depends on the amount, so none is given.
+          all_in_cents: (TicketPricing.all_in_price_cents(listing, tier) unless tier.pay_what_you_can? && listing.prices_before_extras?),
           pay_what_you_can: (pay_what_you_can(PricingOptions.for(listing)) if tier.pay_what_you_can?),
           seats_left: inventory.remaining(tier: tier),
           admits: tier.respond_to?(:admits) ? (tier.admits || 1) : 1,
@@ -202,6 +204,7 @@ module Api
         ticket_types: tiers.map do |tier|
           { id: tier.id, name: tier.name, description: tier.description.presence, price_cents: tier.price_cents, quantity: tier.quantity,
             pricing: tier.pricing, minimum_cents: (tier.price_cents if tier.pay_what_you_can?),
+            pay_what_you_can: (pay_what_you_can(PricingOptions.for_production(setup)) if tier.pay_what_you_can?),
             hidden: tier.hidden == true, sold_where: tier.sells_at }
         end,
         shows_on_sale: selling ? setup.listings.where(status: "on_sale").joins(:show).where("shows.date_and_time > ?", Time.current).count : 0,

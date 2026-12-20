@@ -120,6 +120,39 @@ RSpec.describe "An audition's page", type: :request do
       expect(Audition.exists?(sitting.id)).to be(false)
     end
 
+    it "lists who to choose by yes votes, opens an open spot's list, and puts a person's card in the right column" do
+      session = create(:audition_session, audition_cycle: audition, location: location, start_at: 1.week.from_now, end_at: 1.week.from_now + 2.hours, maximum_auditionees: 3)
+      audition.update!(voting_enabled: true)
+      zed = create(:person, name: "Abe Zed")
+      liked = create(:person, name: "Zoe Liked")
+      create(:audition_request, audition_cycle: audition, requestable: zed)
+      AuditionRequestVote.create!(audition_request: create(:audition_request, audition_cycle: audition, requestable: liked), user: owner, vote: :yes)
+      post manage_audition_session_people_path(audition, session, person_id: dana.id)
+
+      get manage_audition_sessions_path(audition, session: session.id)
+      expect(page.css("[data-choose] [data-list-find-target='row']").map { |row| row["data-name"] }).to eq([ "Zoe Liked", "Abe Zed" ])
+      open_spot = page.at_css("a[data-open-spot]")
+      expect(open_spot["href"]).to eq("#{manage_audition_sessions_path(audition, session: session.id)}#choose")
+      expect(open_spot.text.squish).to eq("2 Choosing…")
+      expect(page.at_css("[data-spot='1'] a[href='#{manage_audition_sessions_path(audition, session: session.id, person: dana.id)}']")).to be_present
+
+      get manage_audition_sessions_path(audition, session: session.id, person: dana.id)
+      column = page.at_css("[data-session-card]")
+      expect(column.at_css("[data-person-card='#{dana.id}']")).to be_present
+      expect(column.text).to include("Choose someone for spot 2")
+      expect(page.at_css("[data-choose]")).to be_nil
+      expect(page.at_css("a[data-open-spot]").text.squish).to eq("2 Open")
+    end
+
+    it "counts someone as Auditioned once a session with no end time is an hour past" do
+      session = create(:audition_session, audition_cycle: audition, location: location, start_at: 1.week.from_now, end_at: nil)
+      post manage_audition_session_people_path(audition, session, person_id: dana.id)
+      expect(AuditionPeople.new(audition).rows.sole.stage).to eq("invited")
+
+      session.update_columns(start_at: 2.hours.ago)
+      expect(AuditionPeople.new(audition).rows.sole.stage).to eq("auditioned")
+    end
+
     it "draws Everyone in person as people against sessions" do
       session = create(:audition_session, audition_cycle: audition, location: location, start_at: 1.week.from_now)
       AuditionSessionAvailability.create!(audition_session: session, available_entity: dana, status: :available)

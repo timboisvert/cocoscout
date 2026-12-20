@@ -101,7 +101,8 @@
       </div>
     <% end %>
 
-    <% if (cycle.auditions_by_in_person? || choice) && @audition_sessions.any? %>
+    <%# Asked only when the audition's Form says to ("Ask which sessions they can come to"). %>
+    <% if (cycle.auditions_by_in_person? || choice) && cycle.include_audition_availability_section && @audition_sessions.any? %>
       <div <%= "data-audition-way-target=part data-way=in_person" if choice %> <%= "hidden" if choice && @audition_request.auditioning_by != "in_person" %>>
         <%= hidden_field_tag :sessions_given, "1" %>
         <div class="flex flex-col gap-2">

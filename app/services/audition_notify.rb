@@ -24,7 +24,7 @@ class AuditionNotify
   GROUPS = {
     "invitation" => "Invited to a session",
     "pools" => "In a talent pool",
-    "cast" => "Cast in a show",
+    "cast" => "Cast",
     "not_this_time" => "Not this time"
   }.freeze
 

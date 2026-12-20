@@ -14,8 +14,10 @@ class SignUpSlot < ApplicationRecord
   scope :held, -> { where(is_held: true) }
   scope :direct, -> { where(sign_up_form_instance: nil) }
 
+  # A spot with a name or a time keeps it; one that is only a number (or
+  # has none) is "Spot 3".
   def display_name
-    name.presence || "Slot #{position}"
+    name.to_s.strip.match?(/\A(Slot )?\d*\z/) ? "Spot #{position}" : name
   end
 
   def available?

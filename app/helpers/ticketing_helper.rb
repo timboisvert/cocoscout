@@ -244,10 +244,14 @@ module TicketingHelper
   # you can, amount not chosen yet".
   def ticket_line_words(tier, count, rows, order: nil)
     return "#{count} × #{tier.name}" unless tier.pay_what_you_can?
-    return "#{count} × #{TicketTier::PWYC_NAME}, amount not chosen yet" if order && order.pending? && order.pwyc_amount_cents.nil?
+    return "#{count} × #{tier.name}, amount not chosen yet" if order && order.pending? && order.pwyc_amount_cents.nil?
 
-    cents = rows.first.price_cents
-    "#{count} × #{TicketTier::PWYC_NAME}, #{number_to_currency(cents / 100.0)}#{' each' if count > 1}"
+    # A cash total split unevenly (the odd cents on the first ticket) is
+    # said in all, never as "each".
+    prices = rows.map(&:price_cents)
+    return "#{count} × #{tier.name}, #{number_to_currency(prices.sum / 100.0)} in all" if prices.uniq.size > 1
+
+    "#{count} × #{tier.name}, #{number_to_currency(prices.first / 100.0)}#{' each' if count > 1}"
   end
 
   def ticket_summary_lines(order)

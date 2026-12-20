@@ -26,7 +26,7 @@ module Manage
     def tier_choices
       upcoming_listings.group_by { |listing| listing.production&.name || "Other" }.map do |production, dates|
         options = dates.flat_map do |listing|
-          listing.ticket_tiers.select { |tier| tier.live? && !tier.bundle? }.map do |tier|
+          listing.ticket_tiers.select { |tier| tier.live? && !tier.bundle? && !tier.pay_what_you_can? }.map do |tier|
             [ "#{listing.show.date_and_time.strftime('%a %b %-d, %-l:%M %p')} · #{tier.name}, #{helpers.number_to_currency(tier.price_cents / 100.0)}", tier.id ]
           end
         end

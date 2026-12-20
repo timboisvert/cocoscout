@@ -64,7 +64,7 @@
         <% end %>
         <%= render "shared/button", text: "Save the decision", variant: "primary", size: "medium", type: :submit %>
       </div>
-      <p class="px-5 pb-4 bg-gray-50 text-sm text-gray-600">Pools and the cast page change when you save. <%= one ? (one.first_name.presence || one.name) : "Nobody" %> <%= one ? "is notified" : "is notified" %> only when you press Notify.</p>
+      <p class="px-5 pb-4 bg-gray-50 text-sm text-gray-600">Pools and the cast page change when you save. <%= one ? "#{one.first_name.presence || one.name} is" : "They are" %> notified only when you press Notify.</p>
     </section>
   <% end %>
 <% end %>

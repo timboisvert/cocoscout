@@ -88,4 +88,32 @@ RSpec.describe "Manage sign-ups, organization level", type: :request do
     get manage_signups_production_path(circus)
     expect(response).to redirect_to(manage_signups_path)
   end
+
+  context "with an archived sign-up" do
+    let!(:form) { create(:sign_up_form, production: rising, scope: "repeated", name: "Rising Stars Sign-ups") }
+
+    before { form.archive! }
+
+    it "lists it under Archived, and restores it turned off" do
+      expect(page_doc.at_css("[data-signup-filters]").text).to include("Archived")
+
+      row = page_doc(show: "archived").at_css("[data-signup-row='archived-#{form.id}']")
+      expect(row.text.squish).to include("Rising Stars Sign-ups", "Rising Stars · Archived #{form.archived_at.strftime('%B %-d, %Y')}")
+      expect(row.at_css("form")["action"]).to eq(manage_unarchive_signups_form_path(rising, form))
+
+      patch manage_unarchive_signups_form_path(rising, form)
+      expect(flash[:notice]).to eq("Rising Stars Sign-ups is restored, and turned off until you turn it on.")
+      expect(form.reload).to have_attributes(archived_at: nil, active: false)
+      expect(page_doc.at_css("[data-signup-filters]").text).not_to include("Archived")
+    end
+
+    it "sends the old lists of sign-ups to this page" do
+      get manage_signups_all_forms_path
+      expect(response).to redirect_to(manage_signups_path)
+      get manage_signups_forms_path(rising)
+      expect(response).to redirect_to(manage_signups_path)
+      get manage_signups_forms_archived_path(rising)
+      expect(response).to redirect_to(manage_signups_path(show: "archived"))
+    end
+  end
 end

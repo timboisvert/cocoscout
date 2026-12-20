@@ -17,7 +17,7 @@
 <%= form_with url: tickets_start_checkout_path(org: profile.slug, event: listing.slug), method: :post,
       html: (local_assigns[:checkout_page] ? { target: "_blank" } : {}),
       data: { turbo: false, controller: "pwyc-picker", pwyc_picker_max_value: [ most, 0 ].max, pwyc_picker_listing_id_value: listing.id,
-              pwyc_picker_after_value: after_total.to_s, pwyc_picker_minimum_value: options.minimum_cents,
+              pwyc_picker_after_value: after_total.to_s, pwyc_picker_all_in_value: all_in, pwyc_picker_minimum_value: options.minimum_cents,
               pwyc_picker_another_value: options.another_amount? } do %>
   <%= hidden_field_tag :hold, nil, id: nil, data: { pwyc_picker_target: "hold" } %>
   <%= hidden_field_tag :embed, "1" if embed? && !local_assigns[:checkout_page] %>
@@ -30,15 +30,16 @@
   <%= hidden_field_tag "quantities[#{tier.id}]", 0, id: nil, data: { pwyc_picker_target: "quantity" } %>
   <%= hidden_field_tag :pwyc_amount, nil, id: nil, data: { pwyc_picker_target: "amount" } %>
 
-  <div class="<%= pad %> pt-5 pb-1" data-pwyc-picker-box>
-    <h2 class="font-semibold text-gray-900"><span class="sm:hidden"><%= TicketTier::PWYC_NAME %></span><span class="hidden sm:inline">Tickets: pay what you can</span></h2>
-    <% if tier.description.present? %><p class="text-sm text-gray-600 mt-0.5"><%= tier.description %></p><% end %>
-  </div>
-
-  <% if most.positive? %>
-    <div class="<%= pad %> py-3 flex items-center justify-between gap-3">
-      <span class="text-sm font-semibold text-gray-900"><span class="sm:hidden">Tickets</span><span class="hidden sm:inline">How many tickets?</span></span>
-      <div class="flex items-center gap-2">
+  <%# One row, as every ticket type is drawn: its name and words on the
+      left, how many on the right. %>
+  <div class="<%= pad %> py-4 flex items-center gap-3" data-pwyc-picker-box>
+    <div class="min-w-0 flex-1">
+      <h2 class="font-semibold text-gray-900"><%= tier.name %></h2>
+      <% if tier.description.present? %><p class="text-sm text-gray-600"><%= tier.description %></p><% end %>
+      <% if most.positive? && (low = listing.low_stock_note(left)) %><p class="text-xs font-semibold text-amber-700"><%= low %></p><% end %>
+    </div>
+    <% if most.positive? %>
+      <div class="flex items-center gap-2" role="group" aria-label="How many tickets">
         <%= render "shared/button", text: "−", variant: "secondary", size: "xs", type: :button, title: "One fewer ticket",
               classes: "w-11 h-11 !p-0 !rounded-full !text-xl disabled:opacity-40 disabled:cursor-default",
               data: { pwyc_picker_target: "minus", action: "pwyc-picker#fewer" } %>
@@ -47,12 +48,15 @@
               classes: "w-11 h-11 !p-0 !rounded-full !text-xl disabled:opacity-40 disabled:cursor-default",
               data: { pwyc_picker_target: "plus", action: "pwyc-picker#more" } %>
       </div>
-    </div>
-    <% if (low = listing.low_stock_note(left)) %><p class="<%= pad %> -mt-1 text-xs font-semibold text-amber-700"><%= low %></p><% end %>
+    <% end %>
+  </div>
 
-    <fieldset class="<%= pad %> pt-2 pb-4">
-      <legend class="text-sm font-semibold text-gray-900">What would you like to pay for each ticket?</legend>
-      <div class="mt-2 grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
+  <% if most.positive? %>
+    <%# The amounts in one even row, and another amount on a line of its own on a phone. %>
+    <% across = { 1 => "grid-cols-1", 2 => "grid-cols-2", 4 => "grid-cols-4" }.fetch(options.offered.size, "grid-cols-3") %>
+    <fieldset class="<%= pad %> pt-4 pb-4 border-t border-gray-100">
+      <legend class="float-left w-full text-sm text-gray-700">What would you like to pay for each ticket?</legend>
+      <div class="clear-both pt-2.5 grid <%= across %> sm:flex sm:flex-wrap gap-2">
         <% options.offered.each do |cents| %>
           <%= render "shared/button", text: money.call(cents).delete_suffix(".00"), variant: "secondary", size: "medium", type: :button,
                 classes: "!px-4 sm:min-w-[4.5rem] justify-center tabular-nums aria-pressed:!bg-pink-600 aria-pressed:!text-white aria-pressed:!border-pink-600",
@@ -60,7 +64,7 @@
         <% end %>
         <% if options.another_amount? %>
           <%= render "shared/button", text: "Another amount", variant: "secondary", size: "medium", type: :button,
-                classes: "!px-4 justify-center aria-pressed:!bg-pink-600 aria-pressed:!text-white aria-pressed:!border-pink-600",
+                classes: "!px-4 justify-center max-sm:col-span-full aria-pressed:!bg-pink-600 aria-pressed:!text-white aria-pressed:!border-pink-600",
                 data: { pwyc_picker_target: "anotherButton", action: "pwyc-picker#another" } %>
         <% end %>
       </div>
@@ -83,11 +87,13 @@
       <p class="mt-2 hidden text-xs font-medium text-red-600" data-pwyc-picker-target="error" role="alert"></p>
     </fieldset>
 
-    <div class="<%= pad %> py-4 border-t border-gray-100 space-y-3">
+    <%# On a phone the total and Continue stay pinned at the foot of the screen. %>
+    <div class="<%= pad %> py-4 border-t border-gray-100 space-y-3 max-sm:sticky max-sm:bottom-0 max-sm:z-10 max-sm:bg-white max-sm:rounded-b-2xl" data-pwyc-bar>
       <p class="hidden text-sm text-center text-pink-700 bg-pink-50 rounded-lg px-3 py-2" data-pwyc-picker-target="holdNote" aria-live="polite"></p>
-      <div class="flex items-baseline justify-between gap-3">
-        <span class="text-sm text-gray-700" data-pwyc-picker-target="summary">Choose how many and what you would like to pay</span>
-        <span class="text-lg font-bold tabular-nums text-gray-900" data-pwyc-picker-target="total"></span>
+      <%# On a phone the total sits over its words, so neither wraps. %>
+      <div class="flex max-sm:flex-col-reverse sm:items-baseline sm:justify-between gap-x-3 gap-y-0.5">
+        <span class="text-sm text-gray-700" data-pwyc-picker-target="summary">Choose how many tickets.</span>
+        <span class="text-lg font-bold tabular-nums text-gray-900 whitespace-nowrap" data-pwyc-picker-target="total"></span>
       </div>
       <%= render "shared/button", text: local_assigns[:submit_label].presence || "Continue to checkout", variant: "primary", size: "jumbo", type: :submit,
             classes: "disabled:opacity-50", data: { pwyc_picker_target: "submit" } %>

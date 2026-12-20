@@ -16,6 +16,9 @@
     <% else %>
       <p class="text-sm text-gray-700">
         <%= organization.name %> approves each registration for this course, and your seat is held while it decides.
+        <% if registration.pay_what_you_can? && registration.pwyc_chosen %>
+          You chose to pay <%= number_to_currency(registration.amount_cents / 100.0) %>.
+        <% end %>
         <% if registration.total_cents.positive? %>
           Your card is saved and nothing has been charged. It is charged <%= amount %> only if your request is approved.
         <% end %>

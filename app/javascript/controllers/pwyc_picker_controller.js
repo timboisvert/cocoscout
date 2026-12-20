@@ -9,7 +9,7 @@ import { Controller } from "@hotwired/stimulus"
 export default class extends Controller {
     static targets = ["count", "minus", "plus", "quantity", "amount", "choice", "anotherButton", "anotherBox",
                       "other", "summary", "total", "submit", "error", "hold", "holdNote"]
-    static values = { max: Number, listingId: Number, after: String, minimum: Number, another: Boolean }
+    static values = { max: Number, listingId: Number, after: String, minimum: Number, another: Boolean, allIn: Boolean }
 
     connect() {
         this.count = 0
@@ -91,9 +91,9 @@ export default class extends Controller {
             const each = this.count > 1 ? ` at ${this.money(this.cents)} each` : ` at ${this.money(this.cents)}`
             this.summaryTarget.textContent = `${this.count} ${this.count === 1 ? "ticket" : "tickets"}${each}${this.afterValue ? `, ${this.afterValue}` : ""}.`
             // With tax or fees on top, this is before them: the total comes at checkout.
-            this.totalTarget.textContent = `${this.afterValue ? "Subtotal" : "Total"} ${this.money(this.count * this.cents)}`
+            this.totalTarget.textContent = `${this.afterValue && !this.allInValue ? "Subtotal" : "Total"} ${this.money(this.count * this.cents)}`
         } else {
-            this.summaryTarget.textContent = this.count === 0 ? "Choose how many tickets." : "Choose what you would like to pay for each ticket."
+            this.summaryTarget.textContent = this.count === 0 ? "Choose how many tickets." : "Choose an amount."
             this.totalTarget.textContent = ""
         }
     }

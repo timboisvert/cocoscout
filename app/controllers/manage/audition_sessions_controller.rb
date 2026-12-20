@@ -20,13 +20,15 @@ module Manage
       @sittings = @session ? @session.auditions.includes(auditionable: { profile_headshots: { image_attachment: :blob } }).order(:created_at).to_a : []
       @free = @people.reject { |row| row.audition }
       @list = params[:list] == "everyone" ? "everyone" : "free"
+      # A person in the session, pressed: their card takes the right column.
+      @card = @people.find { |row| row.person.id == params[:person].to_i && @sittings.any? { |s| s.auditionable_id == row.person.id } } if params[:person].present?
       @can_come = @session ? AuditionSessionAvailability.where(audition_session: @session, available_entity_type: "Person").to_h { |a| [ a.available_entity_id, a.status ] } : {}
       @notify = AuditionNotify.new(@audition) if can_change_audition?
     end
 
     def everyone
       @sessions = sessions
-      @people = in_person_rows.sort_by { |row| [ -row.yes, -row.maybe, row.person.name.downcase ] }
+      @people = in_person_rows
       @in = Audition.where(audition_session_id: @sessions.map(&:id), auditionable_type: "Person").pluck(:auditionable_id, :audition_session_id).to_set
       @can_come = AuditionSessionAvailability.where(audition_session_id: @sessions.map(&:id), available_entity_type: "Person", status: :available)
                                              .pluck(:available_entity_id, :audition_session_id).to_set
@@ -113,8 +115,10 @@ module Manage
       @audition.audition_sessions.includes(:location, :auditions).order(:start_at).to_a
     end
 
+    # Everyone auditioning in person, most yes votes first.
     def in_person_rows
       AuditionPeople.new(@audition).rows.select { |row| row.request.in_person? }
+                    .sort_by { |row| [ -row.yes, -row.maybe, row.person.name.downcase ] }
     end
 
     def back_to_session

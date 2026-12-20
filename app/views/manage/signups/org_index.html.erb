@@ -10,6 +10,7 @@
   tone = { green: "bg-green-100 text-green-800", amber: "bg-amber-100 text-amber-800", gray: "bg-gray-100 text-gray-700" }
   chip = "inline-flex h-9 items-center rounded-full border px-3.5 text-sm font-medium"
   chips = [ [ "All", "all" ], [ "Auditions", "auditions" ], [ "Sign-ups", "forms" ], [ "Closed", "closed" ] ]
+  chips << [ "Archived", "archived" ] if @archived.any? || @show == "archived"
   can_signup = manages_any_production?
   new_items = []
   new_items << { text: "Audition", data: { controller: "modal", action: "click->modal#open", modal_id: "new-audition" } } if @can_create_audition
@@ -33,12 +34,32 @@
       <% chips.each do |words, key| %>
         <% on = @show == key %>
         <%= link_to manage_signups_path(show: (key unless key == "all")), class: "#{chip} #{on ? 'border-pink-500 bg-pink-50 text-pink-700' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'}", aria: { current: on ? "true" : nil } do %>
-          <%= words %><% if @counts[key].positive? && key != "closed" %><span class="ml-1.5 <%= on ? 'text-pink-700' : 'text-gray-500' %>"><%= @counts[key] %></span><% end %>
+          <%= words %><% if @counts[key].positive? && !%w[closed archived].include?(key) %><span class="ml-1.5 <%= on ? 'text-pink-700' : 'text-gray-500' %>"><%= @counts[key] %></span><% end %>
         <% end %>
       <% end %>
     </div>
 
-    <% if @rows.empty? %>
+    <% if @show == "archived" %>
+      <%# Archived sign-ups: each can be restored, and comes back turned off. %>
+      <% if @archived.empty? %>
+        <p class="rounded-xl border border-gray-200 bg-white px-6 py-6 text-[15px] text-gray-600">No sign-up is archived.</p>
+      <% else %>
+        <div class="overflow-hidden rounded-xl border border-gray-200 bg-white divide-y divide-gray-200" data-signup-archived>
+          <% @archived.each do |form| %>
+            <div class="flex items-center gap-3 px-4 py-3 sm:px-5" data-signup-row="archived-<%= form.id %>">
+              <%= render "shared/production_image", production: form.production, width: "w-10", classes: "flex-shrink-0", initials_class: "text-xs", fallback_aspect: "poster" %>
+              <div class="min-w-0 flex-1">
+                <p class="truncate text-[15px] font-semibold text-gray-900"><%= form.name %></p>
+                <p class="truncate text-sm text-gray-600"><%= form.production.name %> · Archived <%= form.archived_at.strftime("%B %-d, %Y") %></p>
+              </div>
+              <%= form_with url: manage_unarchive_signups_form_path(form.production, form), method: :patch do %>
+                <%= render "shared/button", text: "Restore", variant: "secondary", size: "small", type: :submit %>
+              <% end %>
+            </div>
+          <% end %>
+        </div>
+      <% end %>
+    <% elsif @rows.empty? %>
       <p class="rounded-xl border border-gray-200 bg-white px-6 py-6 text-[15px] text-gray-600"><%= @show == "closed" ? "Nothing here has closed." : "Nothing here is open, paused, or coming up." %></p>
     <% else %>
       <div class="overflow-hidden rounded-xl border border-gray-200 bg-white divide-y divide-gray-200" data-signup-rows>

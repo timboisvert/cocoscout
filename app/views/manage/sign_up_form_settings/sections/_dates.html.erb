@@ -1,6 +1,6 @@
 <% select_class = "block w-full min-h-[40px] px-3 py-2 bg-white border border-gray-300 rounded-lg text-[15px] text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500" %>
 <% if @sign_up_form.single_event? %>
-  <%= render layout: "manage/sign_up_form_settings/card", locals: { title: "Dates", intro: "This sign-up is for one date of #{@production.name}." } do %>
+  <%= render layout: "manage/sign_up_form_settings/card", locals: { title: "Dates", intro: "This sign-up is for one date of #{@production.name}#{'.' unless @production.name.match?(/[.!?]\z/)}" } do %>
     <% current = @sign_up_form.show %>
     <% options = @dates.map { |show| [ "#{show.date_and_time.strftime('%A, %B %-d')} · #{show.date_and_time.strftime('%-l:%M %p').strip}", show.id ] } %>
     <% options.unshift([ "#{current.date_and_time.strftime('%A, %B %-d')} · #{current.date_and_time.strftime('%-l:%M %p').strip}", current.id ]) if current && @dates.exclude?(current) %>

@@ -33,6 +33,12 @@ class AuditionSession < ApplicationRecord
     maximum_auditionees
   end
 
+  # It has happened: its end is past, or, with no end time, an hour after
+  # its start.
+  def over?
+    (end_at || (start_at && start_at + 1.hour))&.past? || false
+  end
+
   def full?
     capacity.present? && signups_count >= capacity
   end

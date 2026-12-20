@@ -13,7 +13,9 @@
   <% if choosing %>
     <h2 class="text-lg font-semibold text-gray-900">What would you like to pay for this course?</h2>
     <% if options.minimum? %><p class="text-sm text-gray-600 mt-1">The minimum is <%= money.(options.minimum_cents) %>.</p><% end %>
-    <div class="mt-4 flex flex-wrap gap-2">
+    <%# One even row of amounts on a phone, as on a ticket page. %>
+    <% across = { 1 => "grid-cols-1", 2 => "grid-cols-2", 4 => "grid-cols-4" }.fetch(options.offered.size, "grid-cols-3") %>
+    <div class="mt-4 grid <%= across %> sm:flex sm:flex-wrap gap-2">
       <% options.offered.each do |cents| %>
         <%= form_with url: url, method: :post, class: "contents" do %>
           <%= hidden_field_tag :pwyc_amount, format("%.2f", cents / 100.0), id: nil %>
@@ -23,13 +25,13 @@
     </div>
     <% if options.another_amount? %>
       <%= form_with url: url, method: :post, class: "mt-4 flex flex-wrap items-center gap-2" do %>
-        <label for="course_pwyc_other" class="text-sm text-gray-700">Another amount</label>
-        <div class="relative w-36">
+        <label for="course_pwyc_other" class="max-sm:w-full text-sm text-gray-700">Another amount</label>
+        <div class="relative max-sm:flex-1 sm:w-36">
           <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-gray-500">$</span>
           <%= text_field_tag :pwyc_other, nil, id: "course_pwyc_other", inputmode: "decimal", autocomplete: "off", placeholder: "0.00",
                 class: "block w-full pl-7 pr-3 py-2.5 bg-white border border-gray-300 rounded-lg text-sm text-gray-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" %>
         </div>
-        <%= render "shared/button", text: "Pay this amount", variant: "secondary", size: "small", type: :submit %>
+        <%= render "shared/button", text: "Pay this amount", variant: "secondary", size: "medium", type: :submit %>
       <% end %>
     <% end %>
   <% else %>

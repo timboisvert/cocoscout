@@ -23,7 +23,15 @@ export default class extends Controller {
         const open = this.element.querySelector("input[name='sign_up[spots]']:checked")?.value === "open"
         this.chooseTarget.disabled = open
         this.chooseCardTarget.classList.toggle("opacity-60", open)
-        if (open) this.nextTarget.checked = true
+        // An open list gives the next place; back on a number of spots, the
+        // choice returns to what it was before the list took it.
+        if (open) {
+            if (!this.wasOpen) this.choseBefore = this.chooseTarget.checked
+            this.nextTarget.checked = true
+        } else if (this.wasOpen && this.choseBefore) {
+            this.chooseTarget.checked = true
+        }
+        this.wasOpen = open
         // Holding spots back is for numbered spots only.
         if (this.hasHoldTarget) this.holdTarget.classList.toggle("hidden", open)
     }

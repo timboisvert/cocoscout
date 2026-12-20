@@ -115,7 +115,7 @@ module My
       SlotLockService.release(new_slot.id, lock_holder)
       SignUpRegistrantNotificationJob.perform_later(registration.id, :slot_changed)
       redirect_to my_sign_up_success_path(@code, instance_id: @instance.id),
-                  notice: "You're now in #{helpers.spot_name(new_slot).sub(/\ASpot /, 'spot ')}.", status: :see_other
+                  notice: "You're now in #{helpers.spot_words(new_slot)}.", status: :see_other
     end
 
     def cancel_registration
@@ -138,6 +138,8 @@ module My
       @next_instance = next_scheduled_instance
       @opens_at = @next_instance&.opens_at
       @opens_at = nil if @opens_at && @opens_at <= Time.current
+      # Turned off or archived, it says nothing about opening.
+      @opens_at = nil unless @sign_up_form.active? && !@sign_up_form.archived?
     end
 
     # Their spot on their calendar.
@@ -151,7 +153,7 @@ module My
         uid: "sign-up-registration-#{registration.id}@cocoscout.com",
         starts: show.date_and_time,
         ends: show.date_and_time + 2.hours,
-        summary: [ @sign_up_form.name, (helpers.spot_name(registration.sign_up_slot) if registration.sign_up_slot) ].compact.join(": "),
+        summary: [ @sign_up_form.name, (helpers.spot_words(registration.sign_up_slot).upcase_first if registration.sign_up_slot && !list_mode?) ].compact.join(": "),
         location: Ticketing::Calendar.place(show),
         description: "Your spot: #{my_sign_up_success_url(@code, instance_id: @instance.id)}"
       } ])
@@ -248,7 +250,9 @@ module My
         # false date crashed the page and skipped Choose a date.
         @instance ||= instance_from_param(@open_instances)
         @instance ||= instance_from_param if @sign_up_form.show_registrations
-        if @instance.nil? && @open_instances.size > 1
+        # A sign-up that is turned off or archived offers no dates: it goes
+        # on to the closed page.
+        if @instance.nil? && @open_instances.size > 1 && @sign_up_form.active? && !@sign_up_form.archived?
           @show_date_picker = true
           return
         end

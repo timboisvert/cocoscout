@@ -20,17 +20,21 @@ module Manage
         kind == :form ? manage_signups_form_path(record.production, record) : manage_audition_path(record)
       })
 
-      @show = %w[auditions forms closed].include?(params[:show]) ? params[:show] : "all"
+      # Archived sign-ups, to restore: only those of productions they manage.
+      @archived = SignUpForm.where(production: @productions.select { |production| Current.user.manager_for_production?(production) })
+                            .archived.includes(:production).order(archived_at: :desc).to_a
+      @show = %w[auditions forms closed archived].include?(params[:show]) ? params[:show] : "all"
       @counts = { "all" => overview.current.size, "auditions" => overview.current.count(&:audition?),
-                  "forms" => overview.current.count(&:form?), "closed" => overview.closed.size }
+                  "forms" => overview.current.count(&:form?), "closed" => overview.closed.size, "archived" => @archived.size }
       @rows =
         case @show
         when "auditions" then overview.current.select(&:audition?)
         when "forms" then overview.current.select(&:form?)
         when "closed" then overview.closed
+        when "archived" then []
         else overview.current
         end
-      @any_rows = overview.rows.any?
+      @any_rows = overview.rows.any? || @archived.any?
       @can_create_audition = helpers.manages_any_production? || can_create_organizations_audition?
       @audition_productions = @productions.select { |production| Current.user.manager_for_production?(production) }
       @new = %w[audition signup].include?(params[:new]) ? params[:new] : nil

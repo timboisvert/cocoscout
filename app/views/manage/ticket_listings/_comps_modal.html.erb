@@ -28,7 +28,8 @@
            elsif !t.available? then "#{TicketTier::AVAILABILITY_LABELS[t.effective_availability].downcase} here#{", #{left} left" if left}"
            elsif left then "#{left} left"
            end
-    "#{t.name} (#{ticket_price(t.price_cents)})#{" · #{note}" if note}"
+    # Pay what you can has no price of its own to show.
+    "#{t.name}#{" (#{ticket_price(t.price_cents)})" unless t.pay_what_you_can?}#{" · #{note}" if note}"
   end
   # No more than the seats left, the date's comps left (CompRules), or the giver's allowance.
   most = [ 20, remaining, listing.comps_left, local_assigns[:max] ].compact.min.clamp(1, 20)

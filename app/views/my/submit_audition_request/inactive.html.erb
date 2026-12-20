@@ -11,5 +11,5 @@
       [ "Audition requests are closed", "#{cycle.owner_name} isn't taking requests for this audition any more." ]
     end
 %>
-<%= render "public_forms/closed", title: audition_title(cycle), subtitle: "Send an audition request",
+<%= render "public_forms/closed", title: audition_title(cycle), subtitle: "Audition requests",
       headline: headline, body: body, more_path: public_form_more_path(cycle.organization) %>

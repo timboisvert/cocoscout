@@ -71,7 +71,7 @@
                   <%= check_box_tag "ticket_ids[]", ticket.id, @ticket_ids.include?(ticket.id), id: "move_ticket_#{ticket.id}",
                         data: { action: "change->auto-submit#submit" },
                         class: "h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %>
-                  <span class="text-sm text-gray-900"><%= ticket.ticket_tier.name %> <span class="text-gray-500"><%= ticket_price(ticket.price_cents - ticket.discount_cents) %></span></span>
+                  <span class="text-sm text-gray-900"><%= ticket.ticket_tier.name %> <span class="text-gray-500"><%= ticket.ticket_tier.pay_what_you_can? ? number_to_currency((ticket.price_cents - ticket.discount_cents) / 100.0) : ticket_price(ticket.price_cents - ticket.discount_cents) %></span></span>
                 </label>
               </li>
             <% end %>

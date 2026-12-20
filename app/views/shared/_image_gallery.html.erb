@@ -164,7 +164,7 @@
 
 <%# Self-contained modal for this gallery %>
 <% if gallery_images.any? %>
-<div id="<%= gallery_id %>" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4" data-action="click->image-gallery#closeModal keydown.escape->image-gallery#closeModal">
+<div id="<%= gallery_id %>" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4" data-action="click->image-gallery#closeModal keydown.esc->image-gallery#closeModal">
   <div class="relative max-w-6xl max-h-full" data-action="click->image-gallery#stopPropagation">
     <button type="button"
             data-action="click->image-gallery#closeModal"

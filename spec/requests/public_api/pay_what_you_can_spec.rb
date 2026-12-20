@@ -92,4 +92,24 @@ RSpec.describe "Public API: Pay what you can", type: :request do
     sales = rpc.call("how_is_it_selling", { show_id: show.id })
     expect(sales["ticket_types"].sole).to include("pricing" => "pay_what_you_can", "average_paid_cents" => 2_000)
   end
+
+  it "leaves a production at its fixed prices when POST /v1/ticket_types is refused" do
+    setup = ProductionTicketing.create!(production: production, organization: org, enabled: true)
+    general = setup.ticket_tiers.create!(name: "General", price_cents: 2_000, quantity: 60, position: 0)
+
+    api_post "/v1/ticket_types", token: token, body: { production_id: production.id, pricing: "pay_what_you_can", minimum_cents: 50 }
+    expect(json.dig("error", "type")).to eq("invalid_minimum")
+    expect(general.reload.put_away).to be(false)
+    expect(setup.ticket_tiers.active.pay_what_you_can).to be_empty
+  end
+
+  it "says how a production's types are priced, with what buyers choose from" do
+    setup = ProductionTicketing.create!(production: production, organization: org, enabled: true)
+    setup.ticket_tiers.create!(name: "Pay what you can", pricing: "pay_what_you_can", price_cents: 800, quantity: 30, position: 0)
+
+    api_get "/v1/productions/#{production.id}/ticketing", token: token
+    type = json["ticket_types"].sole
+    expect(type).to include("pricing" => "pay_what_you_can", "minimum_cents" => 800)
+    expect(type["pay_what_you_can"]).to include("minimum_cents" => 800, "amounts_cents" => [ 1_000, 2_000, 3_000 ])
+  end
 end

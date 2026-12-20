@@ -39,7 +39,7 @@ class SlotLockService
         else
           # Someone else has the lock
           ttl = redis.ttl(key)
-          { success: false, error: "Slot is being held by another user", expires_in: ttl > 0 ? ttl : nil }
+          { success: false, error: "Someone else is choosing that spot", expires_in: ttl > 0 ? ttl : nil }
         end
       end
     end

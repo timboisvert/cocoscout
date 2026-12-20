@@ -155,7 +155,7 @@ class PersonHistoryFeed
       Entry.new(
         occurred_at: session.start_at,
         kind: :audition,
-        title: "Auditioned",
+        title: session.start_at.future? ? "Audition scheduled" : "Auditioned",
         subtitle: cycle&.display_name,
         details: session.location&.name,
         url: cycle ? Rails.application.routes.url_helpers.manage_audition_sessions_path(cycle, session: session.id) : nil,

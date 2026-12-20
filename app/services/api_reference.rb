@@ -147,7 +147,7 @@ module ApiReference
                         body: [ f("name", "string", "Its name.", required: true), f("tagline", "string", "The one line under its name."), f("description", "string", "What it is.") ]),
                      ep("PATCH", "/productions/{id}", "Change a production", "Its name, tagline, or description.",
                         body: [ f("name", "string", "Its name."), f("tagline", "string", "The one line under its name."), f("description", "string", "What it is.") ]),
-                     ep("GET", "/productions/{id}/ticketing", "Get a production's ticketing", "Whether it sells on CocoScout, its ticket types, and who pays the fees.",
+                     ep("GET", "/productions/{id}/ticketing", "Get a production's ticketing", "Whether it sells on CocoScout, its ticket types (each with pricing, and for Pay what you can minimum_cents and pay_what_you_can), and who pays the fees.",
                         response: PRODUCTION_TICKETING_EXAMPLE),
                      ep("PUT", "/productions/{id}/ticketing", "Set up a production's ticketing",
                         "Starts the production selling on CocoScout: every upcoming date of it is listed with these ticket types, and the box office opens if it wasn't yet. Sent again, it changes what's there. Ticket types are matched by name: a new name is added, and a known one is changed.",
@@ -166,7 +166,7 @@ module ApiReference
                   f("venue", "object or null", "Location, room, and address. Null for an online show."),
                   f("status", "string", "on_sale, sold_out, scheduled, draft, paused, door_only, not_ticketed, past, or canceled."),
                   f("seats_left, capacity", "integer or null", "Across every ticket type. Null when there's no limit."),
-                  f("ticket_types", "array", "Each with id, name, pricing, price_cents, all_in_cents, and seats_left. Hidden types appear only with a read-and-write key. pricing is fixed or pay_what_you_can: a Pay what you can ticket's price_cents and all_in_cents are its minimum (0 with none), and pay_what_you_can gives minimum_cents, amounts_cents (the amounts buyers choose from), and another_amount (whether they may enter their own)."),
+                  f("ticket_types", "array", "Each with id, name, pricing, price_cents, all_in_cents, and seats_left. Hidden types appear only with a read-and-write key. all_in_cents is null for a Pay what you can type on a page that adds taxes and fees to the amount chosen. pricing is fixed or pay_what_you_can: a Pay what you can ticket's price_cents and all_in_cents are its minimum (0 with none), and pay_what_you_can gives minimum_cents, amounts_cents (the amounts buyers choose from), and another_amount (whether they may enter their own)."),
                   f("fees", "string or null", "Who pays the fees on this date: buyer or organization. Its own, or its production's, or the box office's."),
                   f("sales_open_at, sales_close_at", "string or null", "When online sales open and close, when the date has a set time for either."),
                   f("url", "string or null", "The show's page on your box office."),
@@ -184,7 +184,7 @@ module ApiReference
                        f("updated_since", "time", "Only shows changed since then, for keeping a copy in sync."), EMBED_VIEW ] + PAGING,
              response: { data: [ SHOW_EXAMPLE ], has_more: false, next: nil }),
           ep("GET", "/shows/{id}", "Get a show", "One date.", params: [ EMBED_VIEW ], response: SHOW_EXAMPLE),
-          ep("GET", "/shows/{id}/sales", "A show's sales", "Sold, comps, sold elsewhere, checked in, and money, by ticket type.",
+          ep("GET", "/shows/{id}/sales", "A show's sales", "Sold, comps, sold elsewhere, checked in, and money, by ticket type. Each type carries its pricing, and a Pay what you can type its average_paid_cents.",
              response: { show_id: 4812, ticketed: true, capacity: 68, sold: 42, paid: 36, comps: 6, sold_elsewhere: 4, checked_in: 0, gross_cents: 98700, net_cents: 93120,
                          tax_cents: 0, refunded_cents: 0, by_channel: { online: 31, embed: 5, comp: 6 },
                          ticket_types: [ { id: 912, name: "General", sold: 38, comps: 6, sold_elsewhere: 4, seats_left: 10, gross_cents: 76000 } ] }),
@@ -298,7 +298,7 @@ module ApiReference
       Resource.new(
         key: "tickets", name: "Tickets", intro: "One admission each, by the code in its QR. Listed for one show, it's the guest list.",
         fields: [ f("code", "string", "What the door scans."), f("status", "string", "valid, checked_in, refunded, void, or exchanged."),
-                  f("ticket_type", "object", "Its type's id and name."), f("holder_name", "string", "Whose it is."), f("checked_in_at", "string or null", "When it was used.") ],
+                  f("ticket_type", "object", "Its type's id and name."), f("pricing", "string", "fixed or pay_what_you_can; price_cents is then what this buyer chose to pay."), f("holder_name", "string", "Whose it is."), f("checked_in_at", "string or null", "When it was used.") ],
         example: ORDER_EXAMPLE[:tickets].first.merge(order_code: "K7Q2"),
         endpoints: [
           ep("GET", "/tickets", "List tickets", "Tickets held (valid or checked in) unless status says otherwise.",
@@ -369,7 +369,7 @@ module ApiReference
         endpoints: [
           ep("GET", "/courses", "List courses", "Courses that aren't drafts or archived.", params: [ f("status", "string", "open…"), f("include_drafts", "boolean", "Drafts too.") ] + PAGING),
           ep("GET", "/courses/{id}", "Get a course", "One course."),
-          ep("GET", "/courses/{id}/registrations", "List students", "Registrations: confirmed, cancelled, and refunded.", params: [ f("status", "string", "One status.") ] + PAGING),
+          ep("GET", "/courses/{id}/registrations", "List students", "Registrations: confirmed, cancelled, and refunded. Each carries pricing (fixed or pay_what_you_can) and price_name, which is Pay what you can when the student chose what to pay.", params: [ f("status", "string", "One status.") ] + PAGING),
           ep("POST", "/courses/{id}/checkouts", "Get a registration link", "Where a student registers and pays, and whether registration is open.")
         ]
       ),

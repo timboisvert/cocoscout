@@ -11,6 +11,13 @@ module PublicFormsHelper
 
   # One word for it: a spot (Tim's findings: never a slot or a position).
   # A named or timed spot keeps its name.
+  # In a sentence: "spot 5" for a spot that is only a number ("You're now
+  # in spot 5."), or its own name or time.
+  def spot_words(slot)
+    name = spot_name(slot)
+    name.match?(/\A\d+\z/) ? "spot #{name}" : name.sub(/\ASpot /, "spot ")
+  end
+
   def spot_name(slot)
     name = slot.name.to_s.strip
     name.present? && !name.match?(/\ASlot \d+\z/) ? name : "Spot #{slot.position}"

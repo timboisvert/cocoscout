@@ -99,4 +99,6 @@ Read from the docs but not yet tried, or not read at all:
 - That barcodes come with the attendee record.
 - 1,000 calls an hour per account: seat-count pushes are bundled (one per show every few seconds at most) to stay under it on a busy on-sale.
 
+Pay what you can (1.5.3): a date priced Pay what you can isn't sent to Eventbrite at first. Eventbrite's own "donation" ticket is the nearest match, and the 1.7 plan decides whether to use it.
+
 Sources: Eventbrite Platform docs (create-events, image-upload, authentication, webhooks, ticket-classes) and the API Terms of Use (updated 2025-05-30).

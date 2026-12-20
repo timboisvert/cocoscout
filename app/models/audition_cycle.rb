@@ -61,6 +61,10 @@ class AuditionCycle < ApplicationRecord
   # takes the production.
   before_save :closed_auditions_step_aside, if: -> { active && production_id.present? && !closed_for_good? }
 
+  # A new audition with sessions asks which sessions people can come to,
+  # until its Form says otherwise.
+  before_create { self.include_audition_availability_section = true if (auditions_by_in_person? || auditions_by_choice?) && !include_audition_availability_section_changed? }
+
   # Set default for reviewer_access_type
   after_initialize :set_default_reviewer_access_type, if: :new_record?
 

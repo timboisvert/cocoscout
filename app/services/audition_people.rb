@@ -79,7 +79,7 @@ class AuditionPeople
   def stage_of(decision, sitting)
     return "decided" if decision
     return "new" unless sitting
-    return "auditioned" if sitting.audition_session.end_at&.past? && !sitting.declined?
+    return "auditioned" if sitting.audition_session.over? && !sitting.declined?
 
     "invited"
   end

@@ -197,12 +197,13 @@ module My
     end
 
     # What their profile still needs before they can send it: a headshot
-    # always (producers see it with the request), and a résumé when the
-    # audition asks for one.
+    # and a résumé, when the audition's Form requires them (one box).
     def missing_profile_pieces(person)
+      return [] unless @audition_cycle.resume_required?
+
       missing = []
       missing << "a headshot" unless person.profile_headshots.exists?
-      missing << "a résumé" if @audition_cycle.resume_required? && !person.profile_resumes.exists?
+      missing << "a résumé" unless person.profile_resumes.exists?
       missing
     end
 
@@ -237,6 +238,8 @@ module My
     # Whether the form's list of sessions to tick applies to them: in person,
     # or their choice and they chose in person.
     def asks_for_sessions?
+      return false unless @audition_cycle.include_audition_availability_section
+
       @audition_cycle.auditions_by_in_person? ||
         (@audition_cycle.auditions_by_choice? && @audition_request.auditioning_by_in_person?)
     end

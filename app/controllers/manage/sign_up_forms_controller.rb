@@ -14,23 +14,19 @@ module Manage
     before_action :ensure_user_is_manager, except: %i[org_index index archived show preview print_list new create]
 
     # GET /signups/forms (org-wide)
+    # The old lists (before 1.5.3): everything is on the one Sign-ups list
+    # now, archived sign-ups too.
     def org_index
-      @productions = Current.user.accessible_productions.castable.includes(:sign_up_forms).order(:name)
-      @sign_up_forms = SignUpForm.where(production: @productions)
-                                 .not_archived
-                                 .includes(:production, :sign_up_form_instances, :sign_up_slots)
-                                 .order(created_at: :desc)
-      @forms_by_production = @sign_up_forms.group_by(&:production)
+      redirect_to manage_signups_path
     end
 
     # GET /signups/forms/:production_id (production-level)
     def index
-      @sign_up_forms = @production.sign_up_forms.not_archived.order(created_at: :desc)
-      @archived_count = @production.sign_up_forms.archived.count
+      redirect_to manage_signups_path
     end
 
     def archived
-      @sign_up_forms = @production.sign_up_forms.archived.order(archived_at: :desc)
+      redirect_to manage_signups_path(show: "archived")
     end
 
     # The window, open, for a link from anywhere (the Sign-ups home's New).
@@ -157,7 +153,7 @@ module Manage
 
     def unarchive
       @sign_up_form.unarchive!
-      redirect_to manage_signups_form_path(@production, @sign_up_form), notice: "#{@sign_up_form.name} was restored."
+      redirect_to manage_signups_form_path(@production, @sign_up_form), notice: "#{@sign_up_form.name} is restored, and turned off until you turn it on."
     end
 
     # To another production: only a sign-up for every date of a kind, which

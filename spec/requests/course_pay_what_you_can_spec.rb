@@ -129,7 +129,12 @@ RSpec.describe "Pay what you can for courses, as the organization sets it", type
     expect(Nokogiri::HTML(response.body).at_css("[data-price-now]").text.squish).to eq("Pay what you can from $40.00")
 
     patch manage_course_settings_pricing_path, params: { course_pwyc_enabled: "0" }
-    expect(flash[:alert]).to eq("Change Improv 101 to a fixed price first. Pay what you can can't be switched off while they use it.")
+    # Refused, with a window that names what uses it.
+    follow_redirect!
+    window = Nokogiri::HTML(response.body).at_css("#pwyc-in-use")
+    expect(window.text.squish).to include("Change these courses and runs to a fixed price first. Pay what you can can't be switched off while they use it.")
+    expect(window.css("[data-pwyc-in-use] li").map { |li| li.text.squish }).to eq([ "Improv 101" ])
+    expect(production.organization.reload.course_pwyc_enabled?).to be(true)
 
     patch manage_course_setup_path(production), params: { card: "price", pricing: "fixed", price_dollars: "180" }
     expect(offering.reload).to have_attributes(pricing: "fixed", price_cents: 18_000)

@@ -97,7 +97,7 @@
     <% if @slots.any? && (choosing || (!accepting && @registrations_visible) || (@my_registrations.any? && !@list_mode)) %>
       <div class="flex flex-col gap-2.5" data-spot-list>
         <h2 class="m-0 text-base font-bold text-gray-900">
-          <% if @changing %>Choose a new spot<% elsif choosing %>Choose a spot<% else %>Who's signed up<% end %>
+          <% if @changing %>Choose a new spot<% elsif choosing %>Choose a spot<% else %><%= @sign_up_form.show_registrations ? "Who's signed up" : "The spots" %><% end %>
         </h2>
         <% if choosing && @sign_up_form.registrations_per_person.to_i > 1 && @sign_up_form.registrations_per_person < 999 %>
           <p class="m-0 -mt-1 text-[13px] text-gray-600">Each person can take up to <%= pluralize(@sign_up_form.registrations_per_person, "spot") %>, one at a time.</p>

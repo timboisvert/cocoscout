@@ -27,9 +27,6 @@
             <div class="px-5 pt-5 pb-3">
               <p class="text-xs font-medium text-pink-600 uppercase tracking-wide mb-1.5"><%= organization.name %></p>
               <h3 class="text-lg font-bold text-gray-900 group-hover:text-pink-600 transition-colors leading-snug"><%= audition_title(cycle) %></h3>
-              <% if cycle.header_text.present? %>
-                <p class="text-sm text-gray-600 mt-1 line-clamp-2"><%= strip_tags(cycle.header_text) %></p>
-              <% end %>
             </div>
 
             <%# Details section %>
@@ -97,7 +94,7 @@
               <% else %>
                 <span class="text-sm text-gray-500">Open-ended</span>
               <% end %>
-              <span class="text-xs font-medium text-pink-600 group-hover:text-pink-700">Apply Now →</span>
+              <span class="text-xs font-medium text-pink-600 group-hover:text-pink-700">Send an audition request →</span>
             </div>
           </div>
         <% end %>

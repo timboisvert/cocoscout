@@ -1,4 +1,4 @@
-<%= render layout: "manage/sign_up_form_settings/card", locals: { title: "Emails", intro: "Everyone who signs up gets an email with their spot, and another if their spot is changed or canceled." } do %>
+<%= render layout: "manage/sign_up_form_settings/card", locals: { title: "Emails", intro: "Everyone who signs up is notified with their spot, and again when they change or cancel it. When you move or cancel someone's spot yourself, CocoScout doesn't notify them." } do %>
   <div class="flex items-start gap-3">
     <%= render "shared/toggle_switch", name: "notify_on_registration", checked: @sign_up_form.notify_on_registration?, hidden_false: true, aria_label: "Email the production team when someone signs up" %>
     <div class="min-w-0 text-sm">

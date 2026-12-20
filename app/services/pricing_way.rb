@@ -79,7 +79,10 @@ class PricingWay
                                         position: 0, sells_at: "everywhere")
     # By the seat, the one ticket sells every section the fixed types
     # sold, so the room isn't sold out until someone paints it.
-    TicketTierZone.where(ticket_tier_id: tiers.where.not(pricing: to).select(:id)).distinct.pluck(:seat_section_id).each do |section_id|
+    # A table sold whole is never Pay what you can, so its section is left out.
+    TicketTierZone.where(ticket_tier_id: tiers.where.not(pricing: to).select(:id))
+                  .where.not(seat_section_id: SeatSection.where(table_sale: "table").select(:id))
+                  .distinct.pluck(:seat_section_id).each do |section_id|
       ticket.zones.create!(seat_section_id: section_id)
     end
   end

@@ -46,7 +46,8 @@
       <dl class="px-6 py-4 space-y-1.5 text-sm <%= 'hidden' if comp %>">
         <% if q.tickets.any? %>
           <div class="flex justify-between gap-4">
-            <dt class="text-gray-600"><%= pluralize(q.tickets.size, "ticket") %><%= " (incl. tax)" if q.tax_cents.positive? %></dt>
+            <%# Named by type, so a Pay what you can ticket's amount is read as what the buyer chose. %>
+            <dt class="text-gray-600"><%= pluralize(q.tickets.size, "ticket") %>, <%= q.tickets.filter_map { |t| t.ticket_tier&.name }.uniq.to_sentence %><%= " (incl. tax)" if q.tax_cents.positive? %></dt>
             <dd class="tabular-nums"><%= number_to_currency(tickets_cents / 100.0) %></dd>
           </div>
         <% end %>

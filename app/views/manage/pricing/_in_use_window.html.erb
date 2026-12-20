@@ -1,0 +1,13 @@
+<%# Pay what you can can't be switched off while something uses it: the
+    window that lists them, opened when the switch was refused
+    (flash[:pwyc_in_use], names). Local: what ("ticket types" or "courses"). %>
+<% names = Array(flash[:pwyc_in_use]) %>
+<% if names.any? %>
+  <%= render layout: "shared/sheet", locals: { id: "pwyc-in-use", title: "Pay what you can is in use", open: true,
+        footer: render("shared/button", text: "OK", variant: "primary", size: "medium", type: :button, data: { action: "click->modal#close" }) } do %>
+    <p class="text-[15px] text-gray-900">Change these <%= what %> to a fixed price first. Pay what you can can't be switched off while they use it.</p>
+    <ul class="mt-3 divide-y divide-gray-100 rounded-lg border border-gray-200" data-pwyc-in-use>
+      <% names.each do |name| %><li class="px-3.5 py-2.5 text-[15px] text-gray-900"><%= name %></li><% end %>
+    </ul>
+  <% end %>
+<% end %>

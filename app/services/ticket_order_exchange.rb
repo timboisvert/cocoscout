@@ -314,7 +314,10 @@ class TicketOrderExchange
       raise Error, ticket.ticket_listing_id == target.id ? "Choose the ticket type #{ticket.ticket_tier.name} tickets become." :
                                                            "Choose what #{ticket.ticket_tier.name} tickets become on the new date."
     end
-    return free_row(ticket, tier) if ticket.price_cents <= ticket.discount_cents
+    paid_for = ticket.price_cents - ticket.discount_cents.to_i
+    # A ticket nothing was paid for moves as it is, except onto a date
+    # whose Pay what you can minimum it does not meet (refused below).
+    return free_row(ticket, tier) if paid_for <= 0 && !(tier.pay_what_you_can? && tier.price_cents.to_i.positive?)
     # Into Pay what you can (Tim, 2026-12-19): the ticket keeps what was paid,
     # its tax and fees, when that meets the new date's minimum. Paying more
     # than the minimum is allowed, so nothing is refunded.

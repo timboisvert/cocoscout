@@ -80,6 +80,35 @@ RSpec.describe "A performer's audition pages", type: :request do
     expect(AuditionSessionAvailability.find_by(available_entity: person, audition_session: sessions.first).status).to eq("available")
   end
 
+  it "asks which sessions they can make only while the audition's Form says to, and a new audition's does" do
+    cycle = cycle_for("in_person")
+    expect(cycle.include_audition_availability_section).to be(true)
+    create(:audition_session, audition_cycle: cycle, start_at: 3.days.from_now.change(hour: 18))
+    sign_in(user)
+
+    get my_submit_audition_request_form_path(token: cycle.token)
+    expect(response.body).to include("Which sessions can you make?")
+
+    cycle.update!(include_audition_availability_section: false, require_all_audition_availability: true)
+    get my_submit_audition_request_form_path(token: cycle.token)
+    expect(response.body).not_to include("Which sessions can you make?")
+    post my_submit_submit_audition_request_form_path(token: cycle.token), params: { requestable_id: person.id }
+    expect(response).to redirect_to(my_submit_audition_request_success_path(token: cycle.token))
+  end
+
+  it "requires a headshot and a résumé together, only while the Form's box is ticked" do
+    person.profile_headshots.destroy_all
+    sign_in(user)
+
+    cycle = cycle_for("request", resume_required: true)
+    post my_submit_submit_audition_request_form_path(token: cycle.token), params: { requestable_id: person.id }
+    expect(cycle.audition_requests).to be_empty
+
+    cycle.update!(resume_required: false)
+    post my_submit_submit_audition_request_form_path(token: cycle.token), params: { requestable_id: person.id }
+    expect(response).to redirect_to(my_submit_audition_request_success_path(token: cycle.token))
+  end
+
   it "books a session someone chooses, with a request beside it, so the team's Notify never invites them again" do
     cycle = cycle_for("self_booked")
     session = create(:audition_session, audition_cycle: cycle, start_at: 3.days.from_now.change(hour: 18), maximum_auditionees: 2)

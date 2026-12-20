@@ -43,19 +43,31 @@ module AuditionPagesHelper
     [ ("#{row.yes} yes" if row.yes.positive?), ("#{row.maybe} maybe" if row.maybe.positive?), ("#{row.no} no" if row.no.positive?) ].compact.join(" · ")
   end
 
+  # Where someone stands with their session, true before and after it.
+  def audition_sitting_words(sitting)
+    over = sitting.audition_session.over?
+    if sitting.declined? then over ? "Couldn’t make it" : "Can’t make it"
+    elsif sitting.accepted? then over ? "Said they would come" : "Coming"
+    elsif sitting.invited_at then over ? "Invited, never answered" : "Invited, no answer yet"
+    else over ? "Never invited" : "Not invited yet"
+    end
+  end
+
   # The pill on a person's row: their stage, and for a decision what it was.
   def audition_row_pill(audition, row)
     words = AuditionPeople.stage_words(audition, row.stage)
+    # In a session, and the invitation hasn't gone out yet.
+    words = "In a session" if row.stage == "invited" && row.audition && row.audition.invited_at.nil? && !audition.auditions_by_self_booked?
     return [ words, "bg-gray-100 text-gray-700" ] unless row.decision
 
     what =
       if row.decision.not_this_time? then "Not this time"
       elsif row.decision.audition_decision_casts.any? then "Cast"
       elsif row.decision.audition_decision_pools.any? then "In a talent pool"
-      else "What they do"
+      elsif row.does.any? then "What they do"
       end
     tone = row.decision.notified? ? "bg-green-100 text-green-800" : "bg-amber-100 text-amber-800"
-    [ "#{words} · #{what}", tone ]
+    [ [ words, what ].compact.join(" · "), tone ]
   end
 
   # A video link that plays in the page, or a link to it where it can't.
@@ -88,7 +100,9 @@ module AuditionPagesHelper
 
   # What a decision did, in a sentence: "In Comic-Tease!'s talent pool. Cast on
   # January 15 as Fan Dancer."
-  def audition_decision_words(decision)
+  # (Named apart from MyHelper#audition_decision_words, the performer's
+  # line, which every view would otherwise get.)
+  def audition_decision_made(decision)
     return "Not this time." if decision.not_this_time?
 
     parts = []
@@ -98,6 +112,6 @@ module AuditionPagesHelper
       "#{rows.map { |r| r.show.date_and_time.strftime('%B %-d') }.to_sentence} as #{role.name}"
     end
     parts << "Cast on #{casts.join('; ')}." if casts.any?
-    parts.any? ? parts.join(" ") : "Decided."
+    parts.any? ? parts.join(" ") : "Decided, with no talent pool or date."
   end
 end

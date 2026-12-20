@@ -56,6 +56,8 @@ module PublicApi
         end
         after_change(tier)
         render_one({ id: tier.id, deleted: true })
+      rescue PricingWay::Error => e
+        raise Error.new("pay_what_you_can", e.message)
       end
 
       private
@@ -65,9 +67,15 @@ module PublicApi
         elsif body[:show_id].present? then own_priced_listing(body[:show_id])
         else raise Error.new("missing_parameter", "production_id or show_id is required.", status: :bad_request)
         end
-        PricingWay.switch!(owner, to: "pay_what_you_can")
-        tier = owner.ticket_tiers.active.pay_what_you_can.first
-        tier.update!(attributes.except(:price_cents).merge(minimum_attributes(tier)))
+        # The minimum is read before anything changes, and a refusal later
+        # undoes the switch: a refused call leaves the dates as they were.
+        minimum = minimum_attributes(nil)
+        tier = nil
+        TicketTier.transaction do
+          PricingWay.switch!(owner, to: "pay_what_you_can")
+          tier = owner.ticket_tiers.active.pay_what_you_can.first
+          tier.update!(attributes.except(:price_cents).merge(minimum))
+        end
         after_change(tier)
         render_one present(tier), status: :created
       rescue PricingWay::Error => e
@@ -75,8 +83,9 @@ module PublicApi
       end
 
       # A Pay what you can ticket's minimum: 0 (or null) for none, else $1.00 or more.
+      # tier: nil when the Pay what you can ticket is about to be made.
       def minimum_attributes(tier)
-        return {} unless tier.pay_what_you_can?
+        return {} unless tier.nil? || tier.pay_what_you_can?
 
         cents = body.key?(:minimum_cents) ? body[:minimum_cents] : (body[:price_cents] if body.key?(:price_cents))
         return {} if cents.nil? && !body.key?(:minimum_cents)
@@ -125,7 +134,9 @@ module PublicApi
 
       def present(tier)
         { id: tier.id, name: tier.name, description: tier.description.presence, pricing: tier.pay_what_you_can? ? "pay_what_you_can" : "fixed",
-          price_cents: tier.price_cents, minimum_cents: (tier.price_cents if tier.pay_what_you_can?), quantity: tier.quantity,
+          price_cents: tier.price_cents, minimum_cents: (tier.price_cents if tier.pay_what_you_can?),
+          pay_what_you_can: (Api::Presenters.pay_what_you_can(tier.ticket_listing ? PricingOptions.for(tier.ticket_listing) : PricingOptions.for_production(tier.production_ticketing)) if tier.pay_what_you_can?),
+          quantity: tier.quantity,
           hidden: tier.hidden == true, sold_where: tier.sells_at, archived: tier.archived_at.present?,
           production_id: tier.production_ticketing&.production_id, show_id: tier.ticket_listing&.show_id }
       end

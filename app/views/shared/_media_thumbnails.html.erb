@@ -55,7 +55,7 @@
     </div>
 
     <%# Lightbox modal %>
-    <div id="<%= gallery_id %>" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4" data-action="click->image-gallery#closeModal keydown.escape->image-gallery#closeModal">
+    <div id="<%= gallery_id %>" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4" data-action="click->image-gallery#closeModal keydown.esc->image-gallery#closeModal">
       <div class="relative max-w-6xl max-h-full" data-action="click->image-gallery#stopPropagation">
         <button type="button" data-action="click->image-gallery#closeModal" class="absolute -top-12 right-0 text-white hover:text-gray-300 transition-colors cursor-pointer">
           <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
