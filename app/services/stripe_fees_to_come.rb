@@ -23,6 +23,9 @@ class StripeFeesToCome
     late_connect_cents + connect_cents + other_cents
   end
 
+  # Only this month's, for its profit: last month's late Connect fee is last month's.
+  def this_month_cents = connect_cents + other_cents
+
   # In words, and that it's a guess.
   def detail
     return "None expected: none were taken last month" if cents.zero? && guide.empty?

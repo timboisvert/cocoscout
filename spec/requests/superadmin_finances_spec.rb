@@ -29,9 +29,13 @@ RSpec.describe "Superadmin Finances - Org Payouts", type: :request do
       expect(response.body).to include("CocoScout is short", "What to do about it", "short until we add money or earn more", "Add $500.00 from our bank",
                                        "$1,309.85 of it held for organizations")
       expect(response.body).not_to include("-$309.85", "-$500.00", "theater")
-      get finances_profit_path
+      get finances_profit_path(period: "all_time")
       expect(response.body).to include("Spent more than earned", "$500.00 spent against $0.00 earned")
       expect(response.body).not_to include("-$500.00", "theater")
+      # This month's tile is what the month will likely end at (Tim, 2026-12-20)
+      get finances_profit_path
+      expect(Nokogiri::HTML(response.body).at_css("[data-month-end]").text.squish)
+        .to include("Likely loss by #{Date.current.end_of_month.strftime('%B %-d')}", "Short $500.00 so far", "An estimate. Each from")
     end
 
     it "says what's ours to withdraw, what's owed to us, and where each stream's profit comes from" do

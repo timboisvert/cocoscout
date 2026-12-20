@@ -47,6 +47,7 @@ module Superadmin
       @give_back = UsageOverbilling.all_rows
       @finances = CocoScoutFinances.new(params[:period], give_back: @give_back)
       @monthly = CocoScoutFinances.monthly(give_back: @give_back)
+      @month_end = MonthEndProfit.new(@finances) if @finances.period == "this_month"
     end
 
     # Where it's headed: the last full month carried forward on the page,

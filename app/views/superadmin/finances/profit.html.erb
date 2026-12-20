@@ -52,7 +52,21 @@
       <p class="text-xs text-gray-500 mt-1">Amazon, Claude, and the like; owed with no payments at all</p>
     </div>
     <% net = @finances.net_cents %>
-    <% if net.negative? %>
+    <% if @month_end %>
+      <%# This month: what the profit is likely to be when it ends (Tim, 2026-12-20). %>
+      <% ahead = @month_end.cents %>
+      <div class="col-span-2 lg:col-span-1 rounded-lg border <%= ahead.negative? ? 'border-amber-200 bg-amber-50' : 'border-green-200 bg-green-50' %> p-4" data-month-end>
+        <div class="text-sm <%= ahead.negative? ? 'text-amber-800' : 'text-gray-600' %>"><%= ahead.negative? ? "Likely loss" : "Likely profit" %> by <%= Date.current.end_of_month.strftime("%B %-d") %></div>
+        <div class="text-2xl font-bold tabular-nums <%= ahead.negative? ? 'text-amber-900' : 'text-gray-900' %> mt-0.5"><%= usd(ahead.abs) %></div>
+        <p class="text-xs text-gray-600 mt-1"><%= net.negative? ? "Short #{usd(-net)}" : "#{usd(net)} profit" %> so far, then:</p>
+        <ul class="mt-1 space-y-0.5 text-xs text-gray-600">
+          <% @month_end.lines.each do |words, cents| %>
+            <li class="flex justify-between gap-2"><span><%= words %></span><span class="tabular-nums whitespace-nowrap"><%= cents.negative? ? "less #{usd(-cents)}" : "plus #{usd(cents)}" %></span></li>
+          <% end %>
+        </ul>
+        <p class="text-xs text-gray-500 mt-1">An estimate. <%= @month_end.basis %></p>
+      </div>
+    <% elsif net.negative? %>
       <div class="col-span-2 lg:col-span-1 rounded-lg border border-amber-200 bg-amber-50 p-4">
         <div class="text-sm text-amber-800">Spent more than earned</div>
         <div class="text-2xl font-bold tabular-nums text-amber-900 mt-0.5"><%= usd(-net) %></div>
