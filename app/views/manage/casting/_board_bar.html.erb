@@ -37,7 +37,13 @@
       <% end %>
     </button>
   <% end %>
+  <%# The running order's own choices, rarely wanted, are here and not on the order (Tim, 2026-12-20). %>
+  <% ordering = @board != :look %>
+  <% in_segments = @show.act_based? && (@show.use_custom_roles? ? @show : @production).order_segments.any? %>
+  <% one_timed = !in_segments && @show.order_by_times? %>
   <% menu = [
+       ({ text: one_timed ? "Don’t give each act a time" : "Give each act a time", path: manage_casting_show_order_times_path(@production, @show, own_times: one_timed ? 0 : 1), method: :patch } if ordering && @show.act_based? && !in_segments && @roles.any? { |role| !role.standing? }),
+       ({ text: "Use the production’s #{@show.act_based? ? 'running order' : 'roles'} again", data: { controller: "modal", action: "click->modal#open", modal_id: "reset-order" } } if ordering && !@show.running_order_matches_default?),
        ({ text: "Message the cast", data: compose } if cast_people.any? && @board != :look),
        ({ text: "Casting settings for this #{front_kind(@show)}", path: manage_casting_show_settings_path(@production, @show) } if @board == :cast),
        { text: front_view_words(@show), path: manage_show_path(@production, @show) } ].compact %>

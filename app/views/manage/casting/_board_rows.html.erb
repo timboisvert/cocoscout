@@ -73,16 +73,16 @@
   }
   together = ->(first, second) { first.any? && second.any? ? first + [ { divider: true } ] + second : first + second }
 %>
-<section class="overflow-hidden rounded-xl border border-gray-200 bg-white" data-board-rows>
-  <div class="flex items-center justify-between gap-3 border-b border-gray-200 px-4.5 py-3">
+<%# In segments, each segment is a box of its own with a little space
+    between, as the order page had them (Tim, 2026-12-20). They are still one
+    list, so a row is dragged across from one to another. The order's own
+    choices (a time for each act, the production's order again) are in the
+    date's menu at the top (manage/casting/board_bar). %>
+<% box = "overflow-hidden rounded-xl border border-gray-200 bg-white" %>
+<div class="<%= box unless segmented %>" data-board-rows>
+  <div class="<%= box if segmented %>" data-order-top>
+  <div class="flex items-center justify-between gap-3 <%= 'border-b border-gray-200' unless segmented && whole.empty? %> px-4.5 py-3">
     <h2 class="text-lg font-semibold text-gray-900"><%= casting_structure_label(@show) %></h2>
-    <% if ordering %>
-      <%# Rarely wanted, so in the order's one dot menu. %>
-      <% menu = [
-           ({ text: one_timed ? "Don’t give each act a time" : "Give each act a time", path: manage_casting_show_order_times_path(@production, @show, own_times: one_timed ? 0 : 1), method: :patch } if acts && !segmented && lineup.any?),
-           ({ text: "Use the production’s #{acts ? 'running order' : 'roles'} again", data: opens.call("reset-order") } unless @show.running_order_matches_default?) ].compact %>
-      <div data-order-menu><%= render "shared/action_menu", id: "order-of-#{@show.id}", title: casting_structure_label(@show), label: "More for this #{acts ? 'running order' : 'list of roles'}", fixed: true, items: menu %></div>
-    <% end %>
   </div>
   <% if @roles.empty? && !segmented %>
     <p class="px-4.5 py-6 text-[15px] text-gray-700"><%= acts ? "There is no running order for this date yet." : "There are no roles for this date yet." %><%= " Add the first #{acts ? 'act' : 'role'} below." if ordering %></p>
@@ -90,15 +90,17 @@
   <% calls = @show.own_call_times? ? CastCallTime.where(show_id: @show.id).pluck(:person_id, :minute).to_h : {} %>
   <% lists.each do |kind, list_groups| %>
     <% listed = list_groups.flat_map(&:last) %>
-    <form data-controller="reorderable" data-reorderable-handle-value=".role-grip" data-action="submit->role-editor#reorder" class="<%= 'border-t border-gray-200' if kind == :order && whole.any? %>" data-order-list="<%= kind %>">
-      <div data-reorderable-target="list" class="divide-y divide-gray-200">
+    <% if segmented && kind == :order %></div><% end %><%# the top box ends where the segments start %>
+    <form data-controller="reorderable" data-reorderable-handle-value=".role-grip" data-action="submit->role-editor#reorder" class="<%= segmented && kind == :order ? '' : ('border-t border-gray-200' if kind == :order && whole.any?) %>" data-order-list="<%= kind %>">
+      <div data-reorderable-target="list" class="<%= 'divide-y divide-gray-200' unless segmented && kind == :order %>">
       <% list_groups.each do |segment, rows| %>
         <% timed = segment ? segment.own_times? : (kind == :order && one_timed) %>
         <% if segment %>
           <%# A segment's band: its name, its hours, its own Add, and one dot
               menu. A row dropped on it goes first in the segment. %>
-          <div data-drop-only data-segment="<%= segment.id %>" class="bg-gray-100 <%= fades %>">
-            <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 px-3.5 py-2">
+          <div data-drop-only data-segment="<%= segment.id %>" class="overflow-hidden border border-gray-200 bg-gray-100 <%= rows.empty? ? 'rounded-xl' : 'rounded-t-xl' %> mt-3 <%= fades %>">
+            <%# pr-3, as every row has, so the band's dot menu lines up with theirs %>
+            <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 pl-3.5 pr-3 py-2">
               <h3 class="text-[15px] font-semibold text-gray-900"><%= segment_names[segment.id] %></h3>
               <% if segment.hours %><span class="rounded-full bg-pink-50 px-2.5 py-0.5 text-[13px] font-medium text-pink-800 tabular-nums" data-segment-hours><%= segment.hours %></span><% end %>
               <% if segment.own_times? %><span class="text-sm text-gray-600" data-segment-timed>Each act has a time</span><% end %>
@@ -127,7 +129,8 @@
             grip = ordering ? (sorted ? spacer : render("shared/row_grip", handle: "role-grip", name: role_display_name(role, numbers, show: @show))) : "".html_safe
             mine = order_items.call(role, segment, listed, sorted)
           %>
-          <div data-position="<%= listed.index(role) %>" data-row-key="role-<%= role.id %>" data-order-role="<%= role.id %>" data-url="<%= manage_update_casting_show_role_path(@production, @show, role) %>" class="divide-y divide-gray-200">
+          <div data-position="<%= listed.index(role) %>" data-row-key="role-<%= role.id %>" data-order-role="<%= role.id %>" data-url="<%= manage_update_casting_show_role_path(@production, @show, role) %>"
+               class="divide-y divide-gray-200 <%= "border-x border-b border-gray-200 bg-white #{'overflow-hidden rounded-b-xl' if role == rows.last}" if segment %>">
           <% if role.show_spot? %>
             <%# A show in this spot: read from that show, never cast here. Or a
                 spot kept for a show nobody has chosen yet. %>
@@ -260,10 +263,11 @@
       </div>
     </form>
   <% end %>
+  <% unless segmented %></div><% end %>
 
   <% if ordering %>
-    <%# What is added goes in the order here; in segments, each has its own Add. %>
-    <div class="flex flex-wrap items-center gap-2.5 border-t border-gray-200 px-3.5 py-3" data-order-foot>
+    <%# What is added goes in the order here; in segments, each has its own Add, and this is a box of its own. %>
+    <div class="flex flex-wrap items-center gap-2.5 <%= segmented ? "mt-3 #{box}" : 'border-t border-gray-200' %> px-3.5 py-3" data-order-foot>
       <% if acts && segmented %>
         <%= render "shared/button", text: "Add a show role", icon: "plus", variant: "secondary", size: "small", type: :button, data: { action: "click->role-editor#openAdd", role_editor_kind_param: "show_role" } %>
         <%= render "shared/button", text: "Add a segment", icon: "plus", variant: "secondary", size: "small", type: :button, data: opens.call("add-segment") %>
@@ -276,7 +280,7 @@
       <% end %>
     </div>
   <% end %>
-</section>
+</div>
 
 <% if ordering %>
   <%# The windows that go with what is on the board now, drawn again with it. %>

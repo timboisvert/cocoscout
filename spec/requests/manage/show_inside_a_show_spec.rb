@@ -83,7 +83,7 @@ RSpec.describe "A show inside a show, and times", type: :request do
     get manage_casting_show_cast_path(production, show)
     # Each act's time is changed from its menu; the show keeps its own
     expect(page.css("[data-order-role]").count { |row| row.text.include?("Change the name, the time, or who can fill it") }).to eq(2)
-    expect(page.at_css("[data-order-menu]").text.squish).to include("Use the production’s running order again")
+    expect(page.at_css("[data-board-bar]").text.squish).to include("Use the production’s running order again")
   end
 
   it "keeps a spot for a show not chosen yet, and takes the show later" do
@@ -119,12 +119,12 @@ RSpec.describe "A show inside a show, and times", type: :request do
     expect(page.at_css("[data-spot][data-person-id='#{ada.id}']").text).to include("Set call time")
 
     # Whether each act has a time is in the running order's own menu, on the cast page
-    expect(page.at_css("[data-order-menu]").text).to include("Give each act a time")
+    expect(page.at_css("[data-board-bar]").text).to include("Give each act a time")
     patch manage_casting_show_order_times_path(production, show), params: { own_times: "1" }
     expect(response).to redirect_to(manage_casting_show_cast_path(production, show))
     expect([ show.reload.order_by_times?, production.reload.order_by_times? ]).to eq([ true, false ])
     get manage_casting_show_cast_path(production, show)
-    expect(page.at_css("[data-order-menu]").text).to include("Don’t give each act a time")
+    expect(page.at_css("[data-board-bar]").text).to include("Don’t give each act a time")
     expect(page.at_css("[data-order-role='#{act('Magic').id}']").text).to include("Change the name, the time, or who can fill it")
   end
 
