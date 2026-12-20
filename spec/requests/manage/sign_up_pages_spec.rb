@@ -127,20 +127,24 @@ RSpec.describe "A sign-up's pages", type: :request do
     end
 
     # Tim, 2026-12-19: the count is the public spots, with the open held-back
-    # ones noted after it, and a held spot keeps Add someone.
+    # ones noted after it. An empty spot is one button, "Open" or "Held
+    # back" with a + where a person's dots are, and the reason is said once.
     it "counts the public spots and notes the held-back ones still open" do
       held = instance.sign_up_slots.order(:position).to_a.last(2)
       held.each { |slot| slot.update!(is_held: true, held_reason: "Hold for walk-ins") }
       get manage_signups_form_path(production, form)
-      dates = Nokogiri::HTML(response.body).at_css("[data-sign-up-dates]").text
-      expect(dates).to include("1 of 2 · 2 held back")
-      # The row says what the spot is held for, as the comics' page does.
-      expect(Nokogiri::HTML(response.body).css("[data-spot-row]").select { |row| row.text.squish.include?("Hold for walk-ins") && row.text.include?("Add someone") }.size).to eq(2)
       page = Nokogiri::HTML(response.body)
-      # An open spot is quiet, as on main: + Add someone where "Open" was.
+      expect(page.at_css("[data-sign-up-dates]").text).to include("1 of 2 · 2 held back")
+      expect(page.at_css("[data-held-reasons]").text.squish).to eq("Held back: Hold for walk-ins")
+      held_rows = page.css("[data-spot-row=held]")
+      expect(held_rows.map { |row| row.text.squish }).to all(end_with("Held back"))
+      expect(held_rows.map(&:name)).to all(eq("button"))
+      expect(held_rows.map { |row| row["data-action"] }).to all(eq("add-sign-up-person#open"))
       open_row = page.css("[data-spot-row=open]").first
-      expect(open_row.text.squish).to end_with("Add someone")
-      expect(open_row.text).not_to include("Open")
+      expect(open_row.name).to eq("button")
+      expect(open_row.text.squish).to end_with("Open")
+      expect(open_row["aria-label"]).to start_with("Add someone to spot")
+      expect(page.css("[data-sign-up-spots]").text).not_to include("Add someone", "Hold for walk-ins")
       # Move offers the open spots first, the first of them chosen, and the
       # held-back ones after, under their own heading, never chosen.
       expect(page.at_css("#move-spot [data-move-spots=open] input[checked]")).to be_present

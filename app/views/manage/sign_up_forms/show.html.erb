@@ -92,11 +92,25 @@
         <div class="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <h2 class="text-lg font-semibold text-gray-900"><%= date_words.call(instance) %> · <%= instance.show.date_and_time.strftime("%-l:%M %p").strip %></h2>
           <p class="text-sm text-gray-600"><%= page.closing_words %></p>
+          <%# Why spots are held, said once here rather than on every held row. %>
+          <% held_reasons = page.rows.select { |row| row.kind == :held }.map { |row| row.slot.held_reason.to_s.strip }.reject(&:blank?).uniq %>
+          <% if held_reasons.any? %>
+            <p class="basis-full text-sm text-gray-600" data-held-reasons>Held back: <%= held_reasons.to_sentence %></p>
+          <% end %>
         </div>
         <div class="rounded-xl border border-gray-200 bg-white divide-y divide-gray-200" data-sign-up-spots>
           <% page.rows.each_with_index do |row, i| %>
-            <%# 56 high on a phone, 44 on a computer, so a 35-spot night stays short. %>
-            <div class="flex items-center gap-4 px-4 py-2.5 min-h-[56px] sm:py-1 sm:min-h-[44px]" data-spot-row="<%= row.kind %>">
+            <%# 56 high on a phone, 44 on a computer, so a 35-spot night stays short.
+                An empty spot is one button for the team: "Open" or "Held back"
+                where a name would be, and a + where a person's dots are
+                (Tim, 2026-12-19: not "Add someone" on every row). %>
+            <% adds = !row.taken? && can_manage %>
+            <% row_class = "flex items-center gap-4 px-4 py-2.5 min-h-[56px] sm:py-1 sm:min-h-[44px]" %>
+            <%= content_tag (adds ? :button : :div),
+                  class: (adds ? "#{row_class} group w-full text-left cursor-pointer hover:bg-gray-50 focus-visible:bg-gray-50 focus:outline-none" : row_class),
+                  type: (adds ? "button" : nil),
+                  aria: (adds ? { label: "Add someone to spot #{row.number}" } : nil),
+                  data: { spot_row: row.kind }.merge(adds ? { action: "add-sign-up-person#open", slot_id: row.slot.id, slot_name: (page.list? ? nil : row.number) } : {}) do %>
               <span class="w-7 flex-none text-[15px] font-semibold text-gray-700 tabular-nums"><%= row.number %></span>
               <% if row.taken? %>
                 <% registration = row.registration %>
@@ -126,25 +140,15 @@
                   <%= render "shared/action_menu", id: "spot-#{registration.id}", title: name, label: "Actions for #{name}", fixed: true, items: items %>
                 <% end %>
               <% else %>
-                <%
-                  add_data = { action: "add-sign-up-person#open", slot_id: row.slot.id, slot_name: (page.list? ? nil : row.number) }
-                  room = page.list? && page.room_left
-                %>
-                <% if row.kind == :held %>
-                  <span class="min-w-0 flex-1 text-[15px] text-gray-600"><%= row.slot.held_reason.presence || "Held back" %></span>
-                  <% if can_manage %>
-                    <%= render "shared/button", text: "Add someone", variant: "ghost", size: "small", icon: "plus", type: :button, classes: "-mr-2 font-normal text-gray-500", data: add_data %>
-                  <% end %>
-                <% elsif can_manage %>
-                  <%# An open spot is quiet, as on main: the row is the control. %>
-                  <%= render "shared/button", text: "Add someone", variant: "ghost", size: "small", icon: "plus", type: :button,
-                        classes: "-ml-2 flex-1 justify-start font-normal text-gray-500 min-h-[40px] sm:min-h-[32px]", data: add_data %>
-                  <% if room %><span class="flex-none text-sm text-gray-500">room for <%= room %> more</span><% end %>
-                <% else %>
-                  <span class="min-w-0 flex-1 text-[15px] text-gray-600"><%= room ? "Open · room for #{room} more" : "Open" %></span>
+                <% room = page.list? && page.room_left %>
+                <span class="min-w-0 flex-1 text-[15px] text-gray-600"><%= row.kind == :held ? "Held back" : (room ? "Open · room for #{room} more" : "Open") %></span>
+                <% if adds %>
+                  <span class="flex-none w-11 h-11 sm:w-9 sm:h-9 inline-flex items-center justify-center rounded-lg text-gray-400 group-hover:text-gray-700 group-focus-visible:text-gray-700" aria-hidden="true">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14"/></svg>
+                  </span>
                 <% end %>
               <% end %>
-            </div>
+            <% end %>
           <% end %>
         </div>
         <% if page.rows.none? %>
