@@ -173,7 +173,7 @@ class TicketingNotificationContent
 
   def self.milestone(listing, what: nil)
     stats = Ticketing::ListingStats.of(listing)
-    tiers = listing.ticket_tiers.active.map { |t| [ h(t.name), t.price_cents.zero? ? "Free" : money(t.price_cents), t.quantity ? t.quantity.to_s : "No limit" ] }
+    tiers = listing.ticket_tiers.active.map { |t| [ h(t.name), tier_price_words(t), t.quantity ? t.quantity.to_s : "No limit" ] }
     show_vars(listing).merge(what: h(what || "Every ticket"), remaining: stats.remaining.to_i, sold_line: sold_line(stats),
                              tiers_table: table([ "Ticket", "Price", "Seats" ], tiers),
                              public_url: routes.short_link_url(code: ShortLink.canonical_for!(listing.production).code, date: ShortLink.date_suffix(listing.show), **url_options))
@@ -329,5 +329,14 @@ class TicketingNotificationContent
       refunds_table: refund_rows.any? ? %(<h3 style="font-size:15px;margin:24px 0 8px">Refunded</h3>#{table([ 'Show', 'Tickets', 'Refunded' ], refund_rows)}) : "",
       anything: orders.any? || refunds.any?
     }
+  end
+
+  # A type's price in the email's table: Pay what you can reads its minimum.
+  def self.tier_price_words(tier)
+    if tier.pay_what_you_can?
+      return tier.price_cents.to_i.positive? ? "Pay what you can, from #{money(tier.price_cents)}" : "Pay what you can"
+    end
+
+    tier.price_cents.zero? ? "Free" : money(tier.price_cents)
   end
 end

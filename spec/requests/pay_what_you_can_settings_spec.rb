@@ -150,4 +150,22 @@ RSpec.describe "Pay what you can settings", type: :request do
       expect(listing.reload.ticket_tiers.active.map(&:name)).to eq([ "General" ])
     end
   end
+
+  describe "the Tickets question on a new production" do
+    let(:fresh) { create(:production, organization: org, name: "Community Night") }
+    let!(:night) { create(:show, production: fresh, date_and_time: 12.days.from_now.change(hour: 19)) }
+
+    it "asks how they are priced once the box office allows it, and sells one Pay what you can ticket" do
+      profile.update!(pwyc_enabled: true)
+      patch manage_production_tickets_path(fresh), params: { tickets: { mode: "cocoscout", pricing: "pay_what_you_can", pwyc_minimum_on: "1", pwyc_minimum: "0.25" } }
+      expect(flash[:alert]).to eq("Enter a minimum amount of at least $1.00, or turn off the minimum.")
+      get manage_path
+
+      patch manage_production_tickets_path(fresh), params: { tickets: { mode: "cocoscout", pricing: "pay_what_you_can", pwyc_minimum_on: "1", pwyc_minimum: "5", pwyc_quantity: "90" } }
+      expect(flash[:alert]).to be_nil
+      live = fresh.reload.production_ticketing.ticket_tiers.select(&:live?)
+      expect(live.map { |t| [ t.name, t.pricing, t.price_cents, t.quantity ] }).to eq([ [ "Pay what you can", "pay_what_you_can", 500, 90 ] ])
+      expect(TicketTier.words_with_price(live.first)).to eq("Pay what you can, from $5.00")
+    end
+  end
 end

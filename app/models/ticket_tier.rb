@@ -69,6 +69,15 @@ class TicketTier < ApplicationRecord
   end
 
   scope :pay_what_you_can, -> { where(pricing: "pay_what_you_can") }
+
+  # A type and its price in a sentence: "General $20.00", or "Pay what you
+  # can, from $10.00" (a minimum) and "Pay what you can" (none).
+  def self.words_with_price(tier)
+    money = ->(cents) { ActiveSupport::NumberHelper.number_to_currency(cents / 100.0) }
+    return "#{tier.name} #{money.(tier.price_cents.to_i)}" unless tier.pay_what_you_can?
+
+    tier.price_cents.to_i.positive? ? "#{PWYC_NAME}, from #{money.(tier.price_cents)}" : PWYC_NAME
+  end
   scope :fixed_price, -> { where(pricing: "fixed") }
 
   # A date's own say over one ticket type (Tim, 2026-10-07), from the ⋯ menu
