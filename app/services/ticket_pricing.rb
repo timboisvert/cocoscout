@@ -106,6 +106,9 @@ class TicketPricing
   # held at, so a flip never moves a checkout under way. Comps, groups,
   # subscriptions and passes never read this.
   def self.current_price_cents(listing, tier, at: Time.current)
+    # Pricing rules never move a Pay what you can minimum: there is no list price.
+    return tier.price_cents if tier.pay_what_you_can?
+
     rule = rule_for(listing, tier, at: at)
     return tier.price_cents unless rule
 

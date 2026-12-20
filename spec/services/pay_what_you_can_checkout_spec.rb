@@ -91,4 +91,53 @@ RSpec.describe PayWhatYouCanCheckout do
     order = start(1, amount_cents: 2_000, code: "ANYTHING")
     expect(order.ticket_discount_code).to be_nil
   end
+
+  describe "moving tickets" do
+    let(:other) { create(:ticket_listing, organization: org, show: create(:show, production: listing.production, date_and_time: listing.show.date_and_time + 1.day)) }
+    let!(:other_tier) { other.ticket_tiers.create!(name: "Pay what you can", pricing: "pay_what_you_can", price_cents: 1_500, quantity: 50) }
+
+    def paid(cents)
+      order = start(1, amount_cents: cents)
+      order.update!(buyer_name: "Ari Lane", buyer_email: "ari@example.com")
+      TicketOrderSettlement.settle!(order, payment_intent_id: "pi_#{order.id}")
+      order.reload
+    end
+
+    it "keeps what was paid on a Pay what you can date, held to its minimum" do
+      plan = TicketOrderExchange.plan(paid(2_000), target: other)
+      expect(plan.rows.map { |row| [ row.tier.id, row.price_cents ] }).to eq([ [ other_tier.id, 2_000 ] ])
+
+      expect { TicketOrderExchange.plan(paid(1_000), target: other) }
+        .to raise_error(TicketOrderExchange::Error, /has a minimum of \$15\.00, more than their \$10\.00 ticket/)
+    end
+
+    it "moves to a fixed-price date by its price, as any move" do
+      other_tier.update!(pricing: "fixed", price_cents: 1_200, name: "General")
+      plan = TicketOrderExchange.plan(paid(2_000), target: other, chosen_tiers: { tier.id => other_tier.id })
+      expect(plan.rows.map(&:price_cents)).to eq([ 1_200 ])
+    end
+  end
+
+  describe "a group sale" do
+    let(:attrs) do
+      { name: "Lincoln Park High", contact_name: "Dana Teacher", contact_email: "dana@lphs.test", seat_count: 10, comp_count: 0,
+        ticket_tier: tier, due_on: Date.current + 3, release_on: Date.current + 4 }
+    end
+
+    before { listing.show.update!(date_and_time: 10.days.from_now) }
+
+    it "asks for the group's price for each seat, held to the minimum" do
+      expect { Ticketing::GroupSales.book!(listing, attrs.merge(price_cents: nil), send_invoice: false) }
+        .to raise_error(Ticketing::GroupSales::Error, "Enter the group's price for each seat.")
+      expect { Ticketing::GroupSales.book!(listing, attrs.merge(price_cents: 400), send_invoice: false) }
+        .to raise_error(Ticketing::GroupSales::Error, "The minimum is $5.00 for each seat.")
+      expect(Ticketing::GroupSales.book!(listing, attrs.merge(price_cents: 800), send_invoice: false).total_cents).to eq(8_000)
+    end
+  end
+
+  it "takes no discount code and no pricing rule" do
+    code = org.ticket_discount_codes.create!(code: "SAVE5", kind: "fixed", amount_cents: 500)
+    expect(code.applies_to?(listing, tier)).to be(false)
+    expect(TicketPricing.current_price_cents(listing, tier)).to eq(500)
+  end
 end

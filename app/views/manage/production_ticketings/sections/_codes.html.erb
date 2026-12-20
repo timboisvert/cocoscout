@@ -7,7 +7,7 @@
   codes = production.organization.ticket_discount_codes.where(production: production, active: true).order(:code).to_a
   modal_id = "add-code-modal"
   # The types a code can be limited to: the production's own, still sold.
-  tiers = setup ? setup.ticket_tiers.reject(&:archived_at).to_a : []
+  tiers = setup ? setup.ticket_tiers.select(&:live?).to_a : []
 %>
 <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="codes">
   <%= render "shared/section_heading", title: "Discount codes",

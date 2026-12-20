@@ -33,10 +33,10 @@
             <label class="<%= label %>"><span>Paid seats</span><%= f.number_field :seat_count, min: 1, max: TicketGroupBooking::MAX_SEATS, required: true, class: input %></label>
             <label class="<%= label %>"><span>Chaperones <span class="font-normal text-gray-500">(no charge)</span></span><%= f.number_field :comp_count, min: 0, max: TicketGroupBooking::MAX_SEATS, class: input %></label>
             <label class="<%= label %>"><span>Ticket type</span>
-              <%= f.select :ticket_tier_id, options_for_select(@tiers.map { |t| [ "#{t.name}, #{number_to_currency(t.price_cents / 100.0)}", t.id, { data: { price: format('%.2f', t.price_cents / 100.0) } } ] }, @booking.ticket_tier_id), {}, class: input %></label>
+              <%= f.select :ticket_tier_id, options_for_select(@tiers.map { |t| t.pay_what_you_can? ? [ t.name, t.id, { data: { price: "" } } ] : [ "#{t.name}, #{number_to_currency(t.price_cents / 100.0)}", t.id, { data: { price: format('%.2f', t.price_cents / 100.0) } } ] }, @booking.ticket_tier_id), {}, class: input %></label>
             <label class="<%= label %>"><span>Group rate per seat</span>
               <div class="relative mt-1"><span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-sm text-gray-500">$</span>
-              <%= text_field_tag "ticket_group_booking[price]", (@booking.price_cents ? format("%.2f", @booking.price_cents / 100.0) : (@tiers.first && format("%.2f", @tiers.first.price_cents / 100.0))), inputmode: "decimal", class: input.sub("mt-1 ", "") + " pl-7" %></div></label>
+              <%= text_field_tag "ticket_group_booking[price]", (@booking.price_cents ? format("%.2f", @booking.price_cents / 100.0) : (@tiers.first && !@tiers.first.pay_what_you_can? && format("%.2f", @tiers.first.price_cents / 100.0))), inputmode: "decimal", class: input.sub("mt-1 ", "") + " pl-7" %></div></label>
           </div>
           <p class="text-xs text-gray-600">The group rate can be any amount. The invoice is that rate times the paid seats, with no fees added for the group. When it is paid on our pay page, CocoScout's fee is 50¢ per paid seat.<% if @listing.seated? %> The best seats of the ticket type are held together, and you can move the block on the chart afterward.<% end %></p>
         </fieldset>

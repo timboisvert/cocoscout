@@ -26,7 +26,12 @@ module Manage
       attrs = booking_params
       tier = @listing.ticket_tiers.active.find_by(id: attrs.delete(:ticket_tier_id))
       attrs[:ticket_tier] = tier
-      attrs[:price_cents] = attrs.key?(:price) ? (attrs.delete(:price).to_s.delete("$,").to_f * 100).round : tier&.price_cents
+      # Pay what you can: the field starts empty, and an empty one is asked for (GroupSales.book!).
+      typed = attrs.key?(:price) ? attrs.delete(:price).to_s.delete("$,").strip : nil
+      attrs[:price_cents] = if typed.nil? then (tier&.price_cents unless tier&.pay_what_you_can?)
+      elsif typed.empty? && tier&.pay_what_you_can? then nil
+      else (typed.to_f * 100).round
+      end
       @send_invoice = params[:send_invoice] != "0"
       @booking = Ticketing::GroupSales.book!(@listing, attrs, by: Current.user, send_invoice: @send_invoice)
       held = "#{helpers.pluralize(@booking.seats, 'seat')} held for #{@booking.name}."

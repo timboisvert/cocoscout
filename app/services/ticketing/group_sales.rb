@@ -27,11 +27,17 @@ module Ticketing
       raise Error, "This show has already happened." if show.date_and_time < Time.current
 
       booking = listing.group_bookings.new(attrs)
+      raise Error, "Enter the group's price for each seat." if booking.price_cents.nil? && booking.ticket_tier&.pay_what_you_can?
+
       booking.organization = listing.organization
       booking.created_by = by
       booking.status = "booked"
       raise Error, booking.errors.full_messages.to_sentence unless booking.valid?
       raise Error, "Pick one of this date's ticket types." if booking.ticket_tier.ticket_listing_id != listing.id || booking.ticket_tier.bundle?
+      # Pay what you can: the group's price per seat is entered, held to the minimum.
+      if (tier = booking.ticket_tier).pay_what_you_can? && tier.price_cents.positive? && booking.price_cents < tier.price_cents
+        raise Error, "The minimum is #{ActiveSupport::NumberHelper.number_to_currency(tier.price_cents / 100.0)} for each seat."
+      end
 
       seats = listing.seated? ? pick_seats(listing, booking.ticket_tier, booking.seats) : nil
       raise Inventory::SoldOut if listing.seated? && seats.nil?
