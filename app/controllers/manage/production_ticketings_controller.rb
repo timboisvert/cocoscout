@@ -269,7 +269,7 @@ module Manage
       ProductionTicketing.transaction do
         @setup.update!(ticket_tiers_attributes: rows.except(*later.keys))
         if later.any?
-          by_name = @setup.ticket_tiers.reload.select { |tier| tier.archived_at.nil? && !tier.bundle? }.index_by(&:name)
+          by_name = @setup.ticket_tiers.reload.select { |tier| tier.live? && !tier.bundle? }.index_by(&:name)
           later.each_value { |row| row["bundle_of_tier_id"] = by_name[row["bundle_of_tier_id"].delete_prefix("new:")]&.id }
           @setup.update!(ticket_tiers_attributes: later)
         end
@@ -629,7 +629,7 @@ module Manage
       @ticket_sets = TicketSet.for_picker(Current.organization, @set_room, charts: TicketSet.charts_selling(@production))
       @sets_replaceable = !@setup.persisted? || !Ticket.where(ticket_listing_id: @setup.listings.select(:id)).exists?
       @from_set = @sets_replaceable ? @ticket_sets.find { |set| set.id == params[:from_set].to_i } : nil
-      saved = @setup.persisted? && @setup.ticket_tiers.any? { |tier| tier.persisted? && tier.archived_at.nil? }
+      saved = @setup.persisted? && @setup.ticket_tiers.any? { |tier| tier.persisted? && tier.live? }
       @choosing_set = @ticket_sets.any? && @from_set.nil? && @sets_replaceable && (params[:choose] == "1" || (!saved && params[:enter] != "1"))
     end
 

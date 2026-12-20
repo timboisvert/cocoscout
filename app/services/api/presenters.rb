@@ -113,7 +113,7 @@ module Api
     end
 
     def ticket_types(listing, inventory = listing.inventory, write: false)
-      tiers = listing.ticket_tiers.select { |t| t.archived_at.nil? }
+      tiers = listing.ticket_tiers.select { |t| t.live? }
       tiers = tiers.reject { |t| t.hidden || t.unlisted? || !t.sells_online? } unless write
       tiers.map do |tier|
         {
@@ -180,7 +180,7 @@ module Api
       setup = production.production_ticketing
       profile = production.organization.ticketing_profile
       selling = setup&.enabled? == true
-      tiers = setup ? setup.ticket_tiers.select { |t| t.archived_at.nil? } : []
+      tiers = setup ? setup.ticket_tiers.select { |t| t.live? } : []
       {
         production_id: production.id,
         selling: selling,

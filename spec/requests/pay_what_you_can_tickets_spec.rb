@@ -26,6 +26,23 @@ RSpec.describe "Pay what you can tickets", type: :request do
     end
   end
 
+  it "names the way wherever the date is listed, never Free" do
+    expect(ApplicationController.helpers.listing_from_price_text(listing, ApplicationController.helpers.listing_from_price_cents(listing))).to eq("Pay what you can, from $5.00")
+    tier.update!(price_cents: 0)
+    expect(ApplicationController.helpers.listing_from_price_text(listing.reload, 0, word: "from")).to eq("Pay what you can")
+
+    get tickets_box_office_path(org: "lakeview-rep")
+    expect(response.body).to include("Pay what you can")
+    expect(response.body).not_to include("Free")
+  end
+
+  it "leaves a put-away ticket type off the public pages" do
+    put_away = listing.ticket_tiers.create!(name: "Balcony", price_cents: 4_000, put_away: true)
+    get tickets_event_path(org: "lakeview-rep", event: listing.slug)
+    expect(response.body).not_to include(put_away.name)
+    expect(ApplicationController.helpers.listing_public_tiers(listing.reload).map(&:name)).to eq([ "Pay what you can" ])
+  end
+
   it "asks how many and what to pay on the ticket page, with nothing chosen and no code field" do
     get tickets_event_path(org: "lakeview-rep", event: listing.slug)
 

@@ -324,17 +324,32 @@ module TicketingHelper
 
   # The lowest price a buyer can see for a show, for "From $21.42": all-in,
   # or the ticket's own price when the box office shows prices that way.
+  # A Pay what you can date's is its minimum (0 with none): the amount a
+  # buyer chooses already holds the fees and tax.
   def listing_from_price_cents(listing)
     listing_public_tiers(listing).map { |tier| TicketPricing.shown_price_cents(listing, tier) }.min
   end
 
+  # A date priced Pay what you can, in words: "Pay what you can, from
+  # $5.00", or "Pay what you can" with no minimum (never "Free" or "From
+  # $0.00"). Nil for a fixed-price date.
+  def listing_pwyc_words(listing)
+    tier = listing_public_tiers(listing).find(&:pay_what_you_can?)
+    return unless tier
+
+    tier.price_cents.positive? ? "#{TicketTier::PWYC_NAME}, from #{number_to_currency(tier.price_cents / 100.0)}" : TicketTier::PWYC_NAME
+  end
+
   def listing_public_tiers(listing)
-    listing.ticket_tiers.select { |tier| tier.archived_at.nil? && !tier.hidden? && tier.sells_online? }
+    listing.ticket_tiers.select { |tier| tier.live? && !tier.hidden? && tier.sells_online? }
   end
 
   # "Free", "From $21.42", or "From $20.00 + taxes & fees" when the box
   # office shows prices before taxes and fees and this date adds any.
   def listing_from_price_text(listing, from, word: "From")
+    if (pwyc = listing_pwyc_words(listing))
+      return pwyc
+    end
     return (word == "From" ? "Free" : "free") if from.zero?
 
     extras = if listing.prices_before_extras?

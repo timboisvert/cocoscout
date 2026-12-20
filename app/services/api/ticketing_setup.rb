@@ -60,7 +60,7 @@ module Api
 
       rows = tier_rows(body["ticket_types"])
       setup = ProductionTicketing.for(production)
-      if rows.empty? && setup.ticket_tiers.none? { |t| t.archived_at.nil? }
+      if rows.empty? && setup.ticket_tiers.none? { |t| t.live? }
         raise error("missing_parameter", "ticket_types is required: #{production.name} has no ticket types yet.", status: :bad_request)
       end
 
@@ -121,7 +121,7 @@ module Api
         raise error("not_included", "#{production.name} doesn't sell tickets for a #{show.event_type.to_s.humanize(capitalize: false)}. Add it as a show, or choose which events it sells in Ticketing.")
       end
 
-      own_types!(listing, rows) if rows.any? && !same_types?(setup.ticket_tiers.select { |t| t.archived_at.nil? }, rows)
+      own_types!(listing, rows) if rows.any? && !same_types?(setup.ticket_tiers.select { |t| t.live? }, rows)
       listing.update!(fee_mode: mode) if mode && listing.effective_fee_mode != mode
       listing.update!(status: status) if listing.status != status && !(status == "on_sale" && listing.status == "on_sale")
       listing
@@ -134,12 +134,12 @@ module Api
         listing.ticket_tiers.update_all(source_tier_id: nil, updated_at: Time.current)
       end
       named = rows.map { |row| row[:name].downcase }
-      listing.ticket_tiers.reload.select { |t| t.archived_at.nil? && named.exclude?(t.name.to_s.downcase) }.each(&:retire!)
+      listing.ticket_tiers.reload.select { |t| t.live? && named.exclude?(t.name.to_s.downcase) }.each(&:retire!)
       upsert_tiers!(listing.ticket_tiers, rows)
     end
 
     def upsert_tiers!(tiers, rows)
-      existing = tiers.reload.select { |t| t.archived_at.nil? }.index_by { |t| t.name.to_s.downcase }
+      existing = tiers.reload.select { |t| t.live? }.index_by { |t| t.name.to_s.downcase }
       position = tiers.maximum(:position).to_i
       rows.each do |row|
         if (tier = existing[row[:name].downcase])

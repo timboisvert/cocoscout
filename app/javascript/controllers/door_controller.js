@@ -1367,7 +1367,10 @@ export default class extends Controller {
         const sale = this.saleFrom(form)
         const refused = this.cantSell(sale, "Cash")
         if (refused) return this.showBanner("error", refused)
-        const action = this.enqueue("cash", { quantities: sale.quantities, products: sale.products, donation_cents: sale.donationCents, buyer_name: sale.name })
+        // Pay what you can: what they paid in all, from the sell sheet.
+        const pwycTotal = form.querySelector("[name='pwyc_total_cents']")?.value
+        const action = this.enqueue("cash", { quantities: sale.quantities, products: sale.products, donation_cents: sale.donationCents, buyer_name: sale.name,
+                                              pwyc_total_cents: pwycTotal ? Number(pwycTotal) : null })
         this.addSavedSale(sale, action, "Door")
         const collect = sale.totals.cash ? ` — collect ${this.money(sale.totals.cash)}` : ""
         this.showBanner("admitted", [`Sold ${sale.tickets.length} and checked them in${collect}`, sale.items.length ? "Hand over the products now. Sent when the connection is back." : "Sent when the connection is back."])
@@ -1382,6 +1385,7 @@ export default class extends Controller {
         const refused = this.cantSell(sale, label)
         if (refused) return this.showBanner("error", refused)
         if (!sale.totals.card) return this.showBanner("error", "A free ticket can't go on a card.")
+        if (form.querySelector("[data-door-pwyc]")) return this.showBanner("error", [`Pay what you can by ${label} needs a connection`, "Take cash or issue a comp."])
         const qrcode = await this.qrLibrary
         if (!qrcode || !this.guests.selling.pay_key || !window.crypto?.subtle) {
             return this.showBanner("error", [`${label} needs a connection on this device`, "Take cash or issue a comp."])

@@ -378,7 +378,7 @@ module Manage
       @set_groups = sets.group_by(&:location_space).sort_by { |room, _| room ? [ 0, room.place_name.downcase ] : [ 1, "" ] }
       @set_uses = ProductionTicketing.where(ticket_set_id: sets.map(&:id)).group(:ticket_set_id).count
       @set_sources = Current.organization.productions.active.joins(production_ticketing: :ticket_tiers)
-                            .where(ticket_tiers: { archived_at: nil }).distinct.order(:name).to_a
+                            .where(ticket_tiers: { archived_at: nil, put_away: false }).distinct.order(:name).to_a
     end
 
     def nothing_to_sell(chart) = "#{chart.name} has no seats or standing room yet. Add them in the designer first."

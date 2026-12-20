@@ -214,6 +214,10 @@ class TicketTier < ApplicationRecord
     price_cents.zero? && !pay_what_you_can?
   end
 
+  # Selling or ready to sell: not retired, and not the put-away way of a
+  # date or production priced the other way (PricingWay).
+  def live? = archived_at.nil? && !put_away
+
   def pay_what_you_can? = pricing == "pay_what_you_can"
 
   # The least a buyer can pay for one ticket (0: any amount).

@@ -129,7 +129,12 @@ class TicketDoor
   # recorded once it came back (TicketDoorActions). The people are in the
   # room, so nothing here turns them away: not the comp limit, not the seats
   # left. at: when the phone issued or sold them.
-  def sell(quantities, kind:, buyer_name: nil, buyer_email: nil, products: {}, already_in: false, at: nil)
+  #
+  # pwyc_total_cents: on a Pay what you can date, what the buyer paid in
+  # cash for all its tickets, split evenly with the odd cents on the first
+  # (Tim, 2026-12-19: "Enter what they paid in all"). Each share is held to
+  # the minimum; a share under it is a comp.
+  def sell(quantities, kind:, buyer_name: nil, buyer_email: nil, products: {}, already_in: false, at: nil, pwyc_total_cents: nil)
     raise ArgumentError, "kind must be cash or comp" unless %w[cash comp].include?(kind)
     raise TicketCheckout::Error, "This show was canceled." if @listing.status == "canceled" || @listing.show.canceled
 
@@ -170,13 +175,18 @@ class TicketDoor
       checked_in = ahead ? { status: "valid" } : { status: "checked_in", checked_in_at: at || Time.current, checked_in_by: @user }
       with_parties_seated(requests) do
         requests.each do |tier, count|
-          # A party at a whole-price table shares the table's one price.
-          shares = Ticketing::Tables.whole_table_shares(tier, tier.price_cents)
-          prices = shares + Array.new([ count - shares.size, 0 ].max) { tier.seat_prices }.flatten
+          prices = if tier.pay_what_you_can?
+            kind == "cash" ? self.class.pwyc_shares(tier, count, pwyc_total_cents, already_in: already_in) : Array.new(count, tier.price_cents)
+          else
+            # A party at a whole-price table shares the table's one price.
+            shares = Ticketing::Tables.whole_table_shares(tier, tier.price_cents)
+            shares + Array.new([ count - shares.size, 0 ].max) { tier.seat_prices }.flatten
+          end
           prices.each do |cents|
             ticket = order.tickets.create!(ticket_tier: tier.base_tier, bundle_tier: (tier if tier.bundle?), ticket_listing: @listing,
                                            **checked_in, price_cents: cents, discount_cents: kind == "comp" ? cents : 0)
-            record_tax(order, ticket, mode: @listing.cash_tax_mode) if kind == "cash"
+            # What they paid for Pay what you can holds its tax.
+            record_tax(order, ticket, mode: tier.pay_what_you_can? ? "included" : @listing.cash_tax_mode) if kind == "cash"
           end
         end
       end
@@ -196,6 +206,25 @@ class TicketDoor
     order
   rescue Ticketing::Inventory::SoldOut
     raise TicketCheckout::Error, "That's more than the seats left. Raise the seats on the show if the room has space."
+  end
+
+  # A cash total for count Pay what you can tickets, split evenly, the odd
+  # cents on the first. Each share at or above the minimum; with no
+  # connection (already_in) the people are in, so a missing total is the
+  # minimum and nothing is refused.
+  def self.pwyc_shares(tier, count, total_cents, already_in: false)
+    minimum = tier.price_cents.to_i
+    if total_cents.nil?
+      return Array.new(count, minimum) if already_in
+
+      raise TicketCheckout::Error, "Enter what they paid in all."
+    end
+    each, odd = total_cents.divmod(count)
+    if each < minimum && !already_in
+      money = ->(cents) { ActiveSupport::NumberHelper.number_to_currency(cents / 100.0) }
+      raise TicketCheckout::Error, "The minimum is #{money.(minimum)} for each ticket#{", #{money.(minimum * count)} for #{count}" if count > 1}. Issue a comp for less."
+    end
+    Array.new(count) { |index| index.zero? ? each + odd : each }
   end
 
   # The door's four numbers: in the room, sold (here or on other sites, comps

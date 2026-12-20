@@ -136,6 +136,10 @@ class TicketPricing
   end
 
   def self.all_in_price_cents(listing, tier, off: 0)
+    # Pay what you can: the amount chosen holds everything, so the least a
+    # ticket costs is its minimum (Tim, 2026-12-19).
+    return tier.price_cents if tier.pay_what_you_can?
+
     items = tier.seat_prices(current_price_cents(listing, tier)).zip(tier.seat_prices(off)).map do |cents, seat_off|
       { price_cents: cents, discount_cents: seat_off, tax_cents: TaxCalculator.for_ticket(listing, tier.base_tier, cents - seat_off).added_cents }
     end
@@ -158,6 +162,8 @@ class TicketPricing
   # off: what a discount code takes off one of them (the picker shows the
   # price with the code beside the price without it).
   def self.shown_price_cents(listing, tier, off: 0)
+    return tier.price_cents if tier.pay_what_you_can?
+
     listing.prices_before_extras? ? current_price_cents(listing, tier) - off : all_in_price_cents(listing, tier, off: off)
   end
 

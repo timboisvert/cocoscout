@@ -8,10 +8,11 @@ import { orderTotalCents, money } from "controllers/lib/ticket_pricing"
 // their own phone).
 export default class extends Controller {
     static targets = ["row", "input", "count", "minus", "plus", "cardButton", "cashButton", "compButton", "tapButton", "buyerName", "buyerEmail", "buyerError",
-                      "donation", "donationWords", "donationButton", "donationOtherButton", "donationOther", "donationAmount", "seatsPicked"]
+                      "donation", "donationWords", "donationButton", "donationOtherButton", "donationOther", "donationAmount", "seatsPicked",
+                      "pwycAmount", "pwycTotal", "pwycWords", "pwycButton", "pwycOtherButton", "pwycOther", "pwycTyped", "pwycCash"]
     static values = { feeMode: String, platformFee: Number, perMille: Number, fixed: Number, tapPerMille: Number, tapFixed: Number,
                       cardLabel: { type: String, default: "Card or phone pay" }, tapLabel: { type: String, default: "Tap to Pay on iPhone" },
-                      buyerRequired: Boolean }
+                      buyerRequired: Boolean, pwycInside: { type: Boolean, default: true } }
 
     connect() {
         this.render()
@@ -105,6 +106,41 @@ export default class extends Controller {
         this.render()
     }
 
+    // Pay what you can: one of the amounts (tapped again, it comes off), or
+    // another amount typed. The row's price follows it.
+    choosePwyc(event) {
+        const amount = event.currentTarget.dataset.amount
+        this.typingPwyc = false
+        this.pwycAmountTarget.value = this.pwycAmountTarget.value === amount ? "" : amount
+        this.pwycOtherTarget.classList.add("hidden")
+        this.render()
+    }
+
+    otherPwyc() {
+        this.typingPwyc = !this.typingPwyc
+        this.pwycAmountTarget.value = ""
+        this.pwycOtherTarget.classList.toggle("hidden", !this.typingPwyc)
+        if (this.typingPwyc) { this.pwycTypedTarget.value = ""; this.pwycTypedTarget.focus() }
+        this.render()
+    }
+
+    typedPwyc() {
+        const text = this.pwycTypedTarget.value.replace(/[$,\s]/g, "")
+        this.pwycAmountTarget.value = /^\d+(\.\d{1,2})?$/.test(text) ? text : ""
+        this.render()
+    }
+
+    pwycCents() {
+        if (!this.hasPwycAmountTarget || this.pwycAmountTarget.value === "") return null
+        return Math.round(Number(this.pwycAmountTarget.value) * 100)
+    }
+
+    pwycCashCents() {
+        if (!this.hasPwycCashTarget) return null
+        const text = this.pwycCashTarget.value.replace(/[$,\s]/g, "")
+        return /^\d+(\.\d{1,2})?$/.test(text) ? Math.round(Number(text) * 100) : null
+    }
+
     donationDollars() {
         return this.hasDonationTarget ? Number(this.donationTarget.value) || 0 : 0
     }
@@ -126,9 +162,26 @@ export default class extends Controller {
         let cash = 0
         let paid = 0
         let products = 0
+        // Pay what you can: the amount holds the fees and tax (when the box
+        // office shows prices all in), so it goes on top of each way as is.
+        let pwycCount = 0
+        let pwycSum = 0
+        const pwycEach = this.pwycCents()
         this.rowTargets.forEach((row) => {
             const n = Number(row.querySelector("[data-door-sell-target='input']").value)
+            if (row.dataset.pwyc) row.dataset.price = pwycEach ?? 0
             const price = Number(row.dataset.price)
+            if (row.dataset.pwyc) {
+                pwycCount += n
+                if (this.pwycInsideValue) {
+                    pwycSum += n * price
+                    count += n
+                    row.querySelector("[data-door-sell-target='count']").textContent = n
+                    row.querySelector("[data-door-sell-target='minus']").disabled = n === 0 || this.seated
+                    row.querySelector("[data-door-sell-target='plus']").disabled = n >= Number(row.dataset.max) || this.seated
+                    return
+                }
+            }
             const product = row.dataset.product === "1"
             // A 4-pack admits four: four tickets, four 50¢ fees.
             const admits = Number(row.dataset.admits || 1)
@@ -152,23 +205,42 @@ export default class extends Controller {
         this.renderDonation(gift)
 
         const card = orderTotalCents({ base, paid, feeMode: this.feeModeValue, platformFee: this.platformFeeValue,
-            perMille: this.perMilleValue, fixed: this.fixedValue })
+            perMille: this.perMilleValue, fixed: this.fixedValue }) + pwycSum
+        const pwycCash = this.pwycCashCents()
+        if (pwycCount > 0 && pwycCash !== null) cash += pwycCash - (this.pwycInsideValue ? 0 : pwycCount * (pwycEach ?? 0))
+        else if (this.pwycInsideValue) cash += pwycSum
+        if (this.hasPwycTotalTarget) this.pwycTotalTarget.value = pwycCount > 0 ? (pwycCash ?? (pwycEach === null ? "" : pwycCount * pwycEach)) : ""
+        this.renderPwyc(pwycEach)
+        const pwycOpen = pwycCount > 0 && pwycEach === null
         // What each way comes to, for selling with no connection (door#savedCash, door#savedCard).
         this.totals = { cash: cash + gift, card: card + gift }
-        this.label(this.cardButtonTarget, nothing ? this.cardLabelValue : `${this.cardLabelValue} · ${money(card + gift)}`)
-        this.label(this.cashButtonTarget, nothing ? "Cash" : `Cash · ${money(cash + gift)}`)
-        ;[this.cardButtonTarget, this.cashButtonTarget].forEach((button) => { button.disabled = nothing })
+        // No amount chosen yet: a card leaves it to the buyer's own phone, and
+        // cash waits for an amount or what they paid in all.
+        this.label(this.cardButtonTarget, nothing || pwycOpen ? this.cardLabelValue : `${this.cardLabelValue} · ${money(card + gift)}`)
+        const cashOpen = pwycOpen && pwycCash === null
+        this.label(this.cashButtonTarget, nothing || cashOpen ? "Cash" : `Cash · ${money(cash + gift)}`)
+        this.cardButtonTarget.disabled = nothing
+        this.cashButtonTarget.disabled = nothing || cashOpen
         // Tap to Pay (the app): the same sale at Stripe's in-person rate.
         if (this.hasTapButtonTarget) {
             const tap = orderTotalCents({ base, paid, feeMode: this.feeModeValue, platformFee: this.platformFeeValue,
-                perMille: this.tapPerMilleValue, fixed: this.tapFixedValue })
+                perMille: this.tapPerMilleValue, fixed: this.tapFixedValue }) + pwycSum
             // Never greyed out (Apple's Tap to Pay 5.3): with nothing picked it says so instead.
-            this.label(this.tapButtonTarget, nothing ? this.tapLabelValue : `${this.tapLabelValue} · ${money(tap + gift)}`)
+            this.label(this.tapButtonTarget, nothing || pwycOpen ? this.tapLabelValue : `${this.tapLabelValue} · ${money(tap + gift)}`)
         }
         // A free ticket can't go on a card, and a comp carries no products
         // and no donation.
-        if (card + gift === 0) this.cardButtonTarget.disabled = true
+        if (card + gift === 0 && !pwycOpen) this.cardButtonTarget.disabled = true
         this.compButtonTarget.disabled = count === 0 || products > 0 || gift > 0
+    }
+
+    renderPwyc(each) {
+        if (!this.hasPwycWordsTarget) return
+        this.pwycWordsTarget.textContent = each === null ? "Not chosen" : `${money(each)} each`
+        this.pwycButtonTargets.forEach((button) => {
+            button.setAttribute("aria-pressed", !this.typingPwyc && button.dataset.amount === this.pwycAmountTarget.value ? "true" : "false")
+        })
+        if (this.hasPwycOtherButtonTarget) this.pwycOtherButtonTarget.setAttribute("aria-pressed", this.typingPwyc ? "true" : "false")
     }
 
     renderDonation(gift) {
