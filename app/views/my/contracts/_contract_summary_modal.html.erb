@@ -30,6 +30,10 @@
   ticketing = contract.draft_ticketing || {}
   tiers = ticketing["tiers"] || []
   discounts = Contract.ticketing_discounts(ticketing)
+  # Pay what you can (Tim, 2026-12-19): the minimum in place of the tiers.
+  way = ContractTicketsAnswer.way_of(ticketing)
+  pwyc = way[:pricing] == "pay_what_you_can"
+  tiers, discounts = [], [] if pwyc
   documents = contract.contract_documents.to_a
 
   status_class = { "active" => "bg-green-100 text-green-700", "draft" => "bg-gray-100 text-gray-600",
@@ -174,6 +178,16 @@
         <% end %>
 
         <%# Ticketing (informational — relevant to revenue-share deals) %>
+        <% if pwyc %>
+          <div data-contract-summary-pwyc>
+            <h3 class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Tickets</h3>
+            <dl class="divide-y divide-gray-100 border border-gray-100 rounded-lg text-sm">
+              <div class="flex items-center justify-between px-3 py-2"><dt class="text-gray-900">Pay what you can</dt><dd class="font-medium text-gray-900"><%= way[:minimum_cents].positive? ? "Minimum #{number_to_currency(way[:minimum_cents] / 100.0)}" : "Any amount" %></dd></div>
+              <% if way[:quantity] %><div class="flex items-center justify-between px-3 py-2"><dt class="text-gray-900">Tickets each night</dt><dd class="font-medium text-gray-900"><%= way[:quantity] %></dd></div><% end %>
+            </dl>
+            <p class="text-xs text-gray-600 mt-2">For Pay what you can tickets, each buyer chooses what they pay.</p>
+          </div>
+        <% end %>
         <% if tiers.any? || discounts.any? %>
           <div>
             <h3 class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Ticketing</h3>
