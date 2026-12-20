@@ -113,17 +113,16 @@ RSpec.describe "A sign-up's pages", type: :request do
       expect(rows.first.css("[role=menuitem], button, a").map { |el| el.text.squish }).to include("Move to another spot", "What they do", "Add to a talent pool", "Cast in a show", "Cancel this spot")
       expect(rows.map { |row| row["data-spot-row"] }).to eq(%w[taken open open open])
       expect(response.body).to include("Closes when it starts")
-      # Share the link opens a window with the link, Visit, Copy, and QR.
-      share = html.at_css("#share-sign-up")
-      expect(response.body).to include("Share the link")
-      expect(share.at_css("[data-copy-url-target=button]")["data-url"]).to end_with("/s/#{form.short_code}")
-      expect(share.text.squish).to include("Visit", "Copy", "QR")
-      # Settings and Print are in the page's dot menu.
-      menu = html.css("[role=menuitem]").map { |el| el.text.squish }
-      expect(html.css("#sign-up-actions-sheet [role=menuitem]").map { |el| el.text.squish }.first).to eq("Share the link")
-      expect(menu).to include("Settings", "Print the list", "Preview the form")
-      # Nothing in the header but the name, its state, and the dot menu.
-      expect(html.at_css("[data-sign-up-header]").css("button:not([role=menuitem])").map { |button| button.text.squish }).not_to include("Share the link")
+      # Option D (Tim, 2026-12-19): the sign-up's own things up top, the
+      # link bar with Visit, Copy, and QR among them, and Settings.
+      header = html.at_css("[data-sign-up-header]")
+      expect(header.at_css("[data-sign-up-link] [data-copy-url-target=button]")["data-url"]).to end_with("/s/#{form.short_code}")
+      expect(header.at_css("[data-sign-up-link]").text.squish).to include("Visit", "Copy", "QR")
+      expect(header.at_css("[data-tool=Settings] a")["href"]).to eq(manage_settings_signups_form_path(production, form))
+      # The date's own things by its heading.
+      expect(html.css("[data-sign-up-date-tools] [data-tool]").map { |tool| tool["data-tool"] }).to eq([ "Print", "Message everyone" ])
+      # The dot menu keeps the rare ones only.
+      expect(html.css("#sign-up-actions-sheet [role=menuitem]").map { |el| el.text.squish }).to eq([ "Preview the form", "Turn off sign-ups", "Archive" ])
     end
 
     # Tim, 2026-12-19: the count is the public spots, with the open held-back
@@ -181,14 +180,14 @@ RSpec.describe "A sign-up's pages", type: :request do
       expect(page.at_css("#sign-up-form")["data-spot-choice-locking-value"]).to eq("false")
     end
 
-    it "takes attendance from the dot menu on the night and after, never ahead" do
+    it "takes attendance by the date on the night and after, never ahead" do
       get manage_signups_form_path(production, form, instance_id: instance.id)
-      expect(html.css("[role=menuitem]").map { |el| el.text.squish }).not_to include("Take attendance")
+      expect(html.css("[data-sign-up-date-tools] [data-tool]").map { |tool| tool["data-tool"] }).not_to include("Take attendance")
       expect(html.at_css("#sign-up-attendance")).to be_nil
 
       first_date.update!(date_and_time: 2.hours.ago)
       get manage_signups_form_path(production, form, instance_id: instance.id)
-      expect(html.css("[role=menuitem]").map { |el| el.text.squish }).to include("Take attendance")
+      expect(html.css("[data-sign-up-date-tools] [data-tool]").map { |tool| tool["data-tool"] }).to include("Take attendance")
       expect(html.at_css("#sign-up-attendance [data-attendance-modal-attendance-url-value]")).to be_present
     end
 

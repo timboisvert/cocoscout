@@ -2,7 +2,7 @@
 <%#
   A sign-up's page (1.5.3): its dates down the left, the chosen date's spots
   beside them, and each person's row ending in one dot menu. Everything else
-  is in Settings, or in the dot menu at the top.
+  is in Settings, by the date, or in the dot menu at the top.
 %>
 <%
   page = @page
@@ -29,35 +29,39 @@
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
   <%= render partial: "shared/top_menu", locals: { breadcrumbs: [ [ "Sign-ups", manage_signups_path ] ], text: @production.name, links: [] } %>
 
-  <%# The name, its state, and one dot menu, on one row at every size: on a
-      phone the name wraps beside them (Tim, 2026-12-19: nothing on a line
-      of its own). Sharing the link is in the menu, opening the link bar. %>
-  <div class="mb-6 flex items-center gap-3" data-sign-up-header>
-    <h1 class="min-w-0 flex-1 sm:flex-none sm:truncate text-[28px] sm:text-3xl leading-tight coustard-regular text-gray-900"><%= @sign_up_form.name %></h1>
-    <span class="flex-none rounded-full px-2.5 py-0.5 text-xs font-semibold <%= pill_tone %>" data-sign-up-state><%= pill_words %></span>
-    <div class="flex-none sm:ml-auto">
-      <%# Print is for anyone who can open the page; the rest are for who can change it. %>
-      <%= render "shared/action_menu", id: "sign-up-actions", title: @sign_up_form.name, label: "More for #{@sign_up_form.name}", items: [
-            ({ text: "Share the link", data: { controller: "modal", action: "click->modal#open", modal_id: "share-sign-up" } } if link),
-            ({ text: "Settings", path: manage_settings_signups_form_path(@production, @sign_up_form) } if can_manage),
-            { text: "Print the list", path: manage_print_list_signups_form_path(@production, @sign_up_form, instance_id: instance&.id), target: "_blank" },
-            *(can_manage ? [
-              ({ text: "Take attendance", data: { action: "signup-page#attendance" } } if attendance_day),
-              { text: "Preview the form", path: manage_preview_signups_form_path(@production, @sign_up_form) },
-              ({ text: "Message everyone on this date", data: { controller: "compose-message", action: "click->compose-message#openFromScript", compose_message_script_id_value: "sign-up-people" } } if people.any?),
-              { text: @sign_up_form.active? ? "Turn off sign-ups" : "Turn on sign-ups", path: manage_toggle_active_signups_form_path(@production, @sign_up_form), method: :patch },
-              ({ text: "Move to another production", data: { controller: "modal", action: "click->modal#open", modal_id: "move-production" } } if others.any?),
-              { text: "Archive", data: { controller: "modal", action: "click->modal#open", modal_id: "archive-sign-up" } }
-            ] : [])
-          ] %>
+  <%# Option D (Tim, 2026-12-19: "We've buried too much in the ... menu").
+      What is about the whole sign-up is up here: its name, its state, its
+      link with Copy and the QR code, and Settings. What is about one date
+      (Print, Message everyone, Take attendance) is by that date's heading.
+      The dot menu keeps the rare ones. On a phone the name wraps beside the
+      state, Settings, and the dots, and the link bar is beneath. %>
+  <%
+    rare = can_manage ? [
+      { text: "Preview the form", path: manage_preview_signups_form_path(@production, @sign_up_form) },
+      { text: @sign_up_form.active? ? "Turn off sign-ups" : "Turn on sign-ups", path: manage_toggle_active_signups_form_path(@production, @sign_up_form), method: :patch },
+      ({ text: "Move to another production", data: { controller: "modal", action: "click->modal#open", modal_id: "move-production" } } if others.any?),
+      { text: "Archive", data: { controller: "modal", action: "click->modal#open", modal_id: "archive-sign-up" } }
+    ].compact : []
+  %>
+  <div class="mb-6" data-sign-up-header>
+    <div class="flex items-center gap-3">
+      <h1 class="min-w-0 flex-1 sm:flex-none sm:truncate text-[28px] sm:text-3xl leading-tight coustard-regular text-gray-900"><%= @sign_up_form.name %></h1>
+      <span class="flex-none rounded-full px-2.5 py-0.5 text-xs font-semibold <%= pill_tone %>" data-sign-up-state><%= pill_words %></span>
+      <div class="flex-none sm:ml-auto flex items-center gap-2">
+        <% if can_manage %>
+          <%= render "manage/sign_up_forms/tool", text: "Settings", icon: "cog", path: manage_settings_signups_form_path(@production, @sign_up_form) %>
+        <% end %>
+        <% if rare.any? %>
+          <%= render "shared/action_menu", id: "sign-up-actions", title: @sign_up_form.name, label: "More for #{@sign_up_form.name}", items: rare %>
+        <% end %>
+      </div>
     </div>
-  </div>
-  <% if link %>
-    <%= render layout: "shared/sheet", locals: { id: "share-sign-up", title: "Share the link", size: "lg" } do %>
-      <%= render "shared/copy_url", url: link, show_qr: true, qr_title: "Scan to sign up",
-            help_text: "Anyone with this link can sign up. Print the QR code for the room." %>
+    <% if link %>
+      <div class="mt-3" data-sign-up-link>
+        <%= render "shared/copy_url", url: link, show_qr: true, qr_title: "Scan to sign up" %>
+      </div>
     <% end %>
-  <% end %>
+  </div>
 
   <% if can_manage && attendance_day %>
     <div id="sign-up-attendance"><%= render "shared/attendance_modal", show: instance.show, production: instance.show.production, hide_trigger: true %></div>
@@ -89,8 +93,20 @@
       </nav>
 
       <section class="min-w-0 flex-1" aria-label="Spots">
-        <div class="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h2 class="text-lg font-semibold text-gray-900"><%= date_words.call(instance) %> · <%= instance.show.date_and_time.strftime("%-l:%M %p").strip %></h2>
+        <%# The date's own buttons sit by its heading. %>
+        <div class="mb-1 flex items-center gap-3" data-sign-up-date-tools>
+          <h2 class="min-w-0 flex-1 text-lg font-semibold text-gray-900"><%= date_words.call(instance) %> · <%= instance.show.date_and_time.strftime("%-l:%M %p").strip %></h2>
+          <div class="flex-none flex items-center gap-2">
+            <%= render "manage/sign_up_forms/tool", text: "Print", icon: "print", path: manage_print_list_signups_form_path(@production, @sign_up_form, instance_id: instance.id), target: "_blank" %>
+            <% if can_manage && people.any? %>
+              <%= render "manage/sign_up_forms/tool", text: "Message everyone", icon: "envelope", data: { controller: "compose-message", action: "click->compose-message#openFromScript", compose_message_script_id_value: "sign-up-people" } %>
+            <% end %>
+            <% if can_manage && attendance_day %>
+              <%= render "manage/sign_up_forms/tool", text: "Take attendance", icon: "check-circle", data: { action: "signup-page#attendance" } %>
+            <% end %>
+          </div>
+        </div>
+        <div class="mb-2 flex flex-wrap items-baseline gap-x-4 gap-y-1">
           <p class="text-sm text-gray-600"><%= page.closing_words %></p>
           <%# Why spots are held, said once here rather than on every held row. %>
           <% held_reasons = page.rows.select { |row| row.kind == :held }.map { |row| row.slot.held_reason.to_s.strip }.reject(&:blank?).uniq %>
