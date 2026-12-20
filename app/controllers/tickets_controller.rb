@@ -64,12 +64,12 @@ class TicketsController < ApplicationController
     # with 185 dates was 22 screens on a phone): the next DATES_PER_PAGE
     # dates, finishing the day the last one falls on, and Show more dates
     # brings the next page in under them.
-    days = @listings.group_by { |l| l.show.date_and_time.to_date }
-    @date_pages = params[:dates].to_i.clamp(1, 100)
-    shown = 0
-    @by_day = days.take_while { |_, on_day| (shown < DATES_PER_PAGE * @date_pages).tap { shown += on_day.size } }.to_h
-    @dates_shown = @by_day.values.sum(&:size)
-    @dates_left = @listings.size - @dates_shown
+    all_pages = @listings.group_by { |l| l.show.date_and_time.to_date }.each_with_object([ {} ]) do |(day, on_day), pages|
+      pages << {} if pages.last.values.sum(&:size) >= DATES_PER_PAGE
+      pages.last[day] = on_day
+    end
+    @date_page_list = all_pages.first(params[:dates].to_i.clamp(1, 100))
+    @dates_left = @listings.size - @date_page_list.sum { |page| page.values.sum(&:size) }
     @tonight = @listings.select { |l| l.show.date_and_time.to_date == today }
     @production_rows = @listings.group_by(&:production).map do |production, dates|
       { production: production, next: dates.first, count: dates.size, from: dates.filter_map { |l| helpers.listing_from_price_cents(l) }.min }

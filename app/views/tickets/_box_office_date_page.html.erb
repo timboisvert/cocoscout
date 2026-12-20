@@ -1,0 +1,39 @@
+<%# One page of the box office's full list of dates, then a frame that
+    holds what comes after it: the next page when it has been asked for,
+    else the Show more dates row. The frame is only that last row, so
+    showing more adds dates under the ones the buyer is reading and the
+    page stays where it was (a frame around the whole list emptied it for a
+    moment, and the page jumped to the top). Locals: pages (each a hash of
+    day => listings), index. %>
+<% pages[index].each do |day, listings| %>
+  <div class="px-4 sm:px-5 py-2 bg-gray-50 text-[11px] font-semibold uppercase tracking-wide text-gray-500 border-t border-gray-200"><%= day.strftime("%A, %B %-d") %><%= ", #{day.year}" if day.year != Date.current.year %></div>
+  <% listings.each do |listing| %>
+    <% show = listing.show %>
+    <% note = public_listing_note(listing) %>
+    <% from = listing_from_price_cents(listing) %>
+    <%= link_to box_office_listing_path(listing), data: { turbo_frame: "_top" },
+          class: "flex items-center gap-3 sm:gap-4 px-4 sm:px-5 py-2.5 border-t border-gray-100 hover:bg-gray-50 transition-colors" do %>
+      <% price = from && note != "Sold out" ? listing_from_price_text(listing, from) : nil %>
+      <span class="w-16 sm:w-20 flex-shrink-0 text-sm font-semibold text-gray-900 tabular-nums"><%= show.date_and_time.strftime("%-l:%M %p") %></span>
+      <span class="min-w-0 flex-1">
+        <span class="block text-[15px] font-semibold text-gray-900 leading-snug sm:truncate"><%= listing.display_title %></span>
+        <span class="block text-xs text-gray-500"><%= [ (listing.display_title != listing.production.name ? listing.production.name : nil), public_place_name(show), sold_by_line(listing) ].compact.join(" · ") %><% if note %> · <span class="<%= note == 'Sold out' ? 'text-gray-500' : 'text-amber-700' %> font-medium"><%= note %></span><% end %><% if price %><span class="sm:hidden"> · <%= price.downcase %></span><% end %></span>
+      </span>
+      <% if price %><span class="hidden sm:block flex-shrink-0 text-sm font-semibold text-gray-900"><%= price %></span><% end %>
+    <% end %>
+  <% end %>
+<% end %>
+<%= turbo_frame_tag "more-dates-#{index + 1}", class: "block" do %>
+  <% if pages[index + 1] %>
+    <%= render "tickets/box_office_date_page", pages: pages, index: index + 1 %>
+  <% elsif @dates_left.positive? %>
+    <% last_day = pages[index].keys.last %>
+    <div class="px-4 sm:px-5 py-3 border-t border-gray-200 bg-gray-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3" data-more-dates>
+      <p class="page-faint text-sm text-gray-500">Showing dates through <%= last_day.strftime("%A, %B %-d") %><%= ", #{last_day.year}" if last_day.year != Date.current.year %>. <%= pluralize(@dates_left, "more date") %> after that.</p>
+      <%# The page's own address (the embedded page has another), with one more page of dates. %>
+      <%= link_to "#{request.path}?#{request.query_parameters.merge('dates' => pages.size + 1).to_query}", class: "flex-none" do %>
+        <%= render "shared/button", text: "Show more dates", variant: "secondary", size: "small" %>
+      <% end %>
+    </div>
+  <% end %>
+<% end %>
