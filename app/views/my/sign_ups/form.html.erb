@@ -134,8 +134,9 @@
                     data: { spot_choice_target: "spot", spot_name: spot_name(slot), action: "change->spot-choice#choose" } %>
               <b class="w-16 flex-none"><%= spot_name(slot) %></b>
               <span class="flex-1 min-w-0 truncate">
-                <span class="text-gray-600 group-has-[:checked]:hidden" data-spot-choice-target="rowWords"><%= open_words %><% if names.present? %> · <%= names %><% end %></span>
-                <span class="hidden group-has-[:checked]:inline"><%= @changing ? "Yours, if you move" : "Yours, if you sign up" %></span>
+                <%# A chosen spot keeps its words: its pink box and filled circle
+                    say it is chosen (Tim, 2026-12-19: not "Yours, if you sign up"). %>
+                <span class="text-gray-600" data-spot-choice-target="rowWords"><%= open_words %><% if names.present? %> · <%= names %><% end %></span>
               </span>
             </label>
           <% end %>
