@@ -61,4 +61,27 @@ RSpec.describe "The box office page's reads", type: :request do
   def create_ticket(order, listing)
     order.tickets.create!(ticket_listing: listing, ticket_tier: listing.ticket_tiers.first, status: "valid", price_cents: 2_000)
   end
+
+  # A box office with a long run was one page of every date, 22 screens on
+  # a phone (Tim, 2026-12-20).
+  describe "the full list of dates, a page at a time" do
+    before { 35.times { |i| date(i + 2) } }
+
+    it "shows the next 30, says how many are left, and shows more on request" do
+      get tickets_box_office_path(org: "starsandgarters")
+      expect(response.body.scan("data-turbo-frame=\"_top\"").size).to eq(30)
+      expect(response.body).to include("Show more dates", "5 more dates after that.", "dates=2")
+
+      get tickets_box_office_path(org: "starsandgarters", dates: 2)
+      expect(response.body.scan("data-turbo-frame=\"_top\"").size).to eq(35)
+      expect(response.body).not_to include("Show more dates")
+    end
+
+    it "finishes the day the thirtieth date falls on" do
+      late = Show.joins(:production).where(productions: { organization_id: org.id }).order(:date_and_time).offset(29).first
+      2.times { |i| create(:ticket_listing, show: create(:show, production: production, location: location, date_and_time: late.date_and_time + (i + 1).hours)).tap { |l| create(:ticket_tier, ticket_listing: l, price_cents: 2_000) } }
+      get tickets_box_office_path(org: "starsandgarters")
+      expect(response.body.scan("data-turbo-frame=\"_top\"").size).to eq(32)
+    end
+  end
 end
