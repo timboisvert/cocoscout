@@ -1,8 +1,15 @@
 <%#
-  One button on a sign-up's page: its words on a computer, its icon alone
-  on a phone, where the header and the date's row have no room for words.
-  Takes text, icon, and any of path, target, and data.
+  One button on a sign-up's page. With words, its words on a computer and
+  its icon alone on a phone, where the header has no room for words. With
+  words: false, its icon alone at every size, its text the tooltip (the
+  date's Print, Message everyone, and Take attendance). Takes text, icon,
+  and any of path, target, data, and words.
 %>
 <% opts = { text: text, icon: icon, variant: "secondary", size: "small", type: :button, path: local_assigns[:path], target: local_assigns[:target], data: local_assigns[:data] || {} }.compact %>
-<span class="hidden sm:block" data-tool="<%= text %>"><%= render "shared/button", **opts %></span>
-<span class="sm:hidden"><%= render "shared/button", **opts, icon_only: true, classes: "w-11 h-11 justify-center" %></span>
+<% square = { icon_only: true, classes: "w-11 h-11 sm:w-9 sm:h-9 justify-center" } %>
+<% if local_assigns[:words] == false %>
+  <span data-tool="<%= text %>"><%= render "shared/button", **opts, **square %></span>
+<% else %>
+  <span class="hidden sm:block" data-tool="<%= text %>"><%= render "shared/button", **opts %></span>
+  <span class="sm:hidden"><%= render "shared/button", **opts, **square %></span>
+<% end %>

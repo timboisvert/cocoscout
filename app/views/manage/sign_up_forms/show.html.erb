@@ -93,23 +93,25 @@
       </nav>
 
       <section class="min-w-0 flex-1" aria-label="Spots">
-        <%# The date's heading: its name and time, one line of how it stands,
-            and its own buttons at the right. On a phone the date row above
-            already names the date, so only the line and the buttons show
-            (Tim, 2026-12-19: nothing said twice). %>
-        <% held_reasons = page.rows.select { |row| row.kind == :held }.map { |row| row.slot.held_reason.to_s.strip }.reject(&:blank?).uniq %>
+        <%# The date's heading: its name and time, where it stands as a pill,
+            and its own buttons as icons at the right. On a phone the date
+            row above already names the date, so only the pill and the
+            buttons show (Tim, 2026-12-19: nothing said twice). %>
+        <%
+          date_pill = { opens: "bg-amber-100 text-amber-800", closed: "bg-gray-100 text-gray-700", open: "bg-green-100 text-green-800" }.fetch(page.date_state)
+        %>
         <div class="mb-3 flex items-center gap-3" data-sign-up-date-tools>
-          <div class="min-w-0 flex-1">
+          <div class="min-w-0 flex-1 flex flex-wrap items-center gap-x-3 gap-y-1">
             <h2 class="hidden md:block text-lg font-semibold text-gray-900"><%= date_words.call(instance) %> · <%= instance.show.date_and_time.strftime("%-l:%M %p").strip %></h2>
-            <p class="text-sm text-gray-600"><%= page.closing_words %><% if held_reasons.any? %><span class="hidden md:inline"> · <span data-held-reasons>Held back: <%= held_reasons.to_sentence %></span></span><% end %></p>
+            <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold <%= date_pill %>" data-date-state="<%= page.date_state %>"><%= page.closing_words %></span>
           </div>
           <div class="flex-none flex items-center gap-2">
-            <%= render "manage/sign_up_forms/tool", text: "Print", icon: "print", path: manage_print_list_signups_form_path(@production, @sign_up_form, instance_id: instance.id), target: "_blank" %>
+            <%= render "manage/sign_up_forms/tool", text: "Print the list", icon: "print", words: false, path: manage_print_list_signups_form_path(@production, @sign_up_form, instance_id: instance.id), target: "_blank" %>
             <% if can_manage && people.any? %>
-              <%= render "manage/sign_up_forms/tool", text: "Message everyone", icon: "envelope", data: { controller: "compose-message", action: "click->compose-message#openFromScript", compose_message_script_id_value: "sign-up-people" } %>
+              <%= render "manage/sign_up_forms/tool", text: "Message everyone", icon: "envelope", words: false, data: { controller: "compose-message", action: "click->compose-message#openFromScript", compose_message_script_id_value: "sign-up-people" } %>
             <% end %>
             <% if can_manage && attendance_day %>
-              <%= render "manage/sign_up_forms/tool", text: "Take attendance", icon: "check-circle", data: { action: "signup-page#attendance" } %>
+              <%= render "manage/sign_up_forms/tool", text: "Take attendance", icon: "check-circle", words: false, data: { action: "signup-page#attendance" } %>
             <% end %>
           </div>
         </div>

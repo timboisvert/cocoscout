@@ -112,7 +112,7 @@ RSpec.describe "A sign-up's pages", type: :request do
       expect(rows.first.text).to include("Maya Chen")
       expect(rows.first.css("[role=menuitem], button, a").map { |el| el.text.squish }).to include("Move to another spot", "What they do", "Add to a talent pool", "Cast in a show", "Cancel this spot")
       expect(rows.map { |row| row["data-spot-row"] }).to eq(%w[taken open open open])
-      expect(response.body).to include("Closes when it starts")
+      expect(html.at_css("[data-sign-up-date-tools] [data-date-state=open]").text).to eq("Closes when it starts")
       # Option D (Tim, 2026-12-19): the sign-up's own things up top, the
       # link bar with Visit, Copy, and QR among them, and Settings.
       header = html.at_css("[data-sign-up-header]")
@@ -120,21 +120,24 @@ RSpec.describe "A sign-up's pages", type: :request do
       expect(header.at_css("[data-sign-up-link]").text.squish).to include("Visit", "Copy", "QR")
       expect(header.at_css("[data-tool=Settings] a")["href"]).to eq(manage_settings_signups_form_path(production, form))
       # The date's own things by its heading.
-      expect(html.css("[data-sign-up-date-tools] [data-tool]").map { |tool| tool["data-tool"] }).to eq([ "Print", "Message everyone" ])
+      expect(html.css("[data-sign-up-date-tools] [data-tool]").map { |tool| tool["data-tool"] }).to eq([ "Print the list", "Message everyone" ])
+      # Icons alone, their words the tooltip (Tim, 2026-12-19).
+      expect(html.css("[data-sign-up-date-tools] [data-tool] a, [data-sign-up-date-tools] [data-tool] button").map { |el| [ el.text.squish, el["title"] ] }).to eq([ [ "", "Print the list" ], [ "", "Message everyone" ] ])
       # The dot menu keeps the rare ones only.
       expect(html.css("#sign-up-actions-sheet [role=menuitem]").map { |el| el.text.squish }).to eq([ "Preview the form", "Turn off sign-ups", "Archive" ])
     end
 
-    # Tim, 2026-12-19: the count is the public spots, with the open held-back
-    # ones noted after it. An empty spot is one button, "Open" or "Held
-    # back" with a + where a person's dots are, and the reason is said once.
-    it "counts the public spots and notes the held-back ones still open" do
+    # Tim, 2026-12-19: the count is the public spots, and says nothing of
+    # the held-back ones. An empty spot is one button, "Open" or "Held back"
+    # with a + where a person's dots are, and the reason is not on the page.
+    it "counts the public spots only, and draws held spots like open ones" do
       held = instance.sign_up_slots.order(:position).to_a.last(2)
       held.each { |slot| slot.update!(is_held: true, held_reason: "Hold for walk-ins") }
       get manage_signups_form_path(production, form)
       page = Nokogiri::HTML(response.body)
-      expect(page.at_css("[data-sign-up-dates]").text).to include("1 of 2 · 2 held back")
-      expect(page.at_css("[data-held-reasons]").text.squish).to eq("Held back: Hold for walk-ins")
+      expect(page.at_css("[data-sign-up-dates]").text.squish).to include("1 of 2")
+      expect(page.at_css("[data-sign-up-dates]").text).not_to include("held back")
+      expect(page.at_css("[data-sign-up-date-tools]").text).not_to include("Hold for walk-ins")
       held_rows = page.css("[data-spot-row=held]")
       expect(held_rows.map { |row| row.text.squish }).to all(end_with("Held back"))
       expect(held_rows.map(&:name)).to all(eq("button"))
@@ -157,7 +160,7 @@ RSpec.describe "A sign-up's pages", type: :request do
       org.people << ada
       post manage_register_signups_form_path(production, form), params: { slot_id: held.first.id, person_id: ada.id }
       get manage_signups_form_path(production, form)
-      expect(Nokogiri::HTML(response.body).at_css("[data-sign-up-dates]").text).to include("1 of 2 · 1 held back")
+      expect(Nokogiri::HTML(response.body).at_css("[data-sign-up-dates]").text.squish).to include("1 of 2")
 
       bea = create(:person, name: "Bea Bard")
       org.people << bea

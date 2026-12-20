@@ -47,19 +47,17 @@ class SignUpPage
   def earlier_count = @past.size
   def coming? = @coming.any?
 
-  # "7 of 12", "7 of 8 · 2 held back", "7 signed up", or "Opens December 29".
-  # The count is the public spots, the ones the form offers; spots held back
-  # for the team are noted after it while any is still open (Tim,
-  # 2026-12-19), so a held spot the team fills never reads "9 of 8".
+  # "7 of 12", "7 signed up", or "Opens December 29". The count is the
+  # public spots, the ones the form offers (Tim, 2026-12-19), so a held spot
+  # the team fills never reads "9 of 8"; how many are held back is not said
+  # here (Tim, later that day: "no reason to list the number held back").
   def date_note(one)
     return "Opens #{one.opens_at.strftime('%B %-d')}" if one.opens_at.present? && one.opens_at > Time.current && taken_counts[one.id].to_i.zero?
 
     capacity = capacities[one.id].to_i
     return "#{taken_counts[one.id].to_i} signed up" if capacity.zero? || capacity >= LIST_CAPACITY
 
-    held_open = held_capacities[one.id].to_i - held_taken_counts[one.id].to_i
-    note = "#{taken_counts[one.id].to_i - held_taken_counts[one.id].to_i} of #{capacity}"
-    held_open.positive? ? "#{note} · #{held_open} held back" : note
+    "#{taken_counts[one.id].to_i - held_taken_counts[one.id].to_i} of #{capacity}"
   end
 
   # When the next date coming up opens, for the sign-up's pill when none is
@@ -69,7 +67,16 @@ class SignUpPage
     @coming.filter_map { |one| one.opens_at if one.opens_at.present? && one.opens_at > now }.min
   end
 
-  # The words at the right of the date's heading.
+  # Where the chosen date stands, for its pill: :opens, :closed, or :open.
+  def date_state
+    now = Time.current
+    if instance.opens_at.present? && instance.opens_at > now then :opens
+    elsif instance.closes_at.present? && instance.closes_at <= now then :closed
+    else :open
+    end
+  end
+
+  # The words in the date's pill.
   def closing_words
     return "" unless instance
 
@@ -174,10 +181,6 @@ class SignUpPage
 
   def capacities
     @capacities ||= SignUpSlot.where(sign_up_form_instance_id: ids, is_held: false).group(:sign_up_form_instance_id).sum(:capacity)
-  end
-
-  def held_capacities
-    @held_capacities ||= SignUpSlot.where(sign_up_form_instance_id: ids, is_held: true).group(:sign_up_form_instance_id).sum(:capacity)
   end
 
   def held_taken_counts
