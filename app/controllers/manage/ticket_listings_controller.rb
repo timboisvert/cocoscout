@@ -537,9 +537,13 @@ module Manage
     def tier_attributes(rows)
       rows.to_h.transform_values do |row|
         row = row.to_h
-        price = row.delete("price").to_s.delete("$,").strip
-        row["price_cents"] = price.empty? ? 0 : (BigDecimal(price) * 100).round.to_i
-        row["quantity"] = row["quantity"].presence
+        # A row sent with only its id (a move in the list, a Remove) keeps
+        # its price and seats: only what was sent is changed.
+        if row.key?("price")
+          price = row.delete("price").to_s.delete("$,").strip
+          row["price_cents"] = price.empty? ? 0 : (BigDecimal(price) * 100).round.to_i
+        end
+        row["quantity"] = row["quantity"].presence if row.key?("quantity")
         row["admits"] = row["admits"].presence || 1 if row.key?("admits")
         row["bundle_of_tier_id"] = row["bundle_of_tier_id"].presence if row.key?("bundle_of_tier_id")
         if row["_destroy"] == "1" && row["id"].present? &&

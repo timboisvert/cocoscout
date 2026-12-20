@@ -108,7 +108,7 @@ RSpec.describe PayWhatYouCanCheckout do
       expect(plan.rows.map { |row| [ row.tier.id, row.price_cents ] }).to eq([ [ other_tier.id, 2_000 ] ])
 
       expect { TicketOrderExchange.plan(paid(1_000), target: other) }
-        .to raise_error(TicketOrderExchange::Error, /has a minimum of \$15\.00, more than their \$10\.00 ticket/)
+        .to raise_error(TicketOrderExchange::Error, /has a minimum of \$15\.00, more than the \$10\.00 they paid/)
     end
 
     it "moves to a fixed-price date by its price, as any move" do

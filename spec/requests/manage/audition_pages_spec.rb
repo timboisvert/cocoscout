@@ -58,12 +58,18 @@ RSpec.describe "An audition's page", type: :request do
 
     it "pauses, opens again, closes, and deletes" do
       audition = create(:audition_cycle, production: production)
+      # Preview the form goes to the performer's form (it was an error page).
+      get manage_audition_form_preview_path(audition)
+      expect(response).to redirect_to(my_submit_audition_request_form_path(token: audition.token, preview: 1))
       patch manage_pause_audition_path(audition)
       expect(audition.reload.paused_at).to be_present
       patch manage_reopen_audition_path(audition)
       expect(audition.reload.paused_at).to be_nil
       patch manage_close_audition_path(audition)
       expect(audition.reload.timeline_status).to eq(:closed)
+      # A closed audition frees its production for the next one (review, 2026-12-20).
+      post manage_auditions_path, params: { audition: { name: "Round two", for: audition.production_id || "organization", auditions_by: "request" } }
+      expect(AuditionCycle.order(:id).last.name).to eq("Round two")
       delete manage_audition_path(audition)
       expect(AuditionCycle.exists?(audition.id)).to be(false)
     end

@@ -84,7 +84,7 @@ class TicketOrderExchange
   # allowance a theater makes.
   def self.plan(order, target:, ticket_ids: nil, chosen_tiers: {}, outside_policy: false)
     raise Error, "Only a paid order's tickets can move." unless order.paid? && order.money_path.in?(%w[cocoscout none])
-    raise Error, "Tickets paid with a gift certificate can't be moved yet. Refund them instead and let them buy again." if order.gift_certificate_cents.positive?
+    raise Error, "Tickets paid with a gift certificate can't be moved yet. Refund them instead and let them purchase again." if order.gift_certificate_cents.positive?
     if order.ticket_listing.show.date_and_time <= Time.current && !outside_policy
       raise Error, "The show has happened, so moving its tickets is outside the refund policy. Turn on Move anyway to move them."
     end
@@ -105,7 +105,7 @@ class TicketOrderExchange
 
     old_amount = old_rows.sum(&:amount_cents)
     new_amount = rows.sum(&:amount_cents)
-    raise Error, "With tax, the new tickets cost more than these did. Refund them instead and let them buy again." if new_amount > old_amount
+    raise Error, "With tax, the new tickets cost more than these did. Refund them instead and let them purchase again." if new_amount > old_amount
 
     paid_moving = tickets.count { |t| t.price_cents > t.discount_cents }
     Plan.new(order: order, target: target, rows: rows,
@@ -322,7 +322,7 @@ class TicketOrderExchange
       paid = ticket.price_cents - ticket.discount_cents.to_i
       if paid < tier.price_cents
         raise Error, "#{tier.name} on #{target.show.date_and_time.strftime('%a %b %-d')} has a minimum of #{money(tier.price_cents)}, " \
-                     "more than the #{money(paid)} they paid. Refund them instead and let them buy again."
+                     "more than the #{money(paid)} they paid. Refund them instead and let them purchase again."
       end
       return Row.new(ticket: ticket, tier: tier, price_cents: ticket.price_cents, discount_cents: ticket.discount_cents, tax_lines: original_tax(ticket))
     end
@@ -333,7 +333,7 @@ class TicketOrderExchange
     end
     if tier.price_cents > ticket.price_cents
       raise Error, "#{tier.name} costs #{money(tier.price_cents)} on #{target.show.date_and_time.strftime('%a %b %-d')}, " \
-                   "more than their #{money(ticket.price_cents)} ticket. Refund them instead and let them buy again."
+                   "more than their #{money(ticket.price_cents)} ticket. Refund them instead and let them purchase again."
     end
     return Row.new(ticket: ticket, tier: tier, price_cents: ticket.price_cents, discount_cents: ticket.discount_cents, tax_lines: original_tax(ticket)) if tier.price_cents == ticket.price_cents
 
@@ -382,7 +382,7 @@ class TicketOrderExchange
     end
     if bundle.price_cents > was
       raise Error, "#{bundle.name} costs #{money(bundle.price_cents)} on #{target.show.date_and_time.strftime('%a %b %-d')}, " \
-                   "more than the #{money(was)} they paid for theirs. Refund them instead and let them buy again."
+                   "more than the #{money(was)} they paid for theirs. Refund them instead and let them purchase again."
     end
 
     price = TicketTier.split(bundle.price_cents, size).max

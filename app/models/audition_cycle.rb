@@ -56,6 +56,10 @@ class AuditionCycle < ApplicationRecord
   validate :form_must_be_reviewed_before_opening
   validate :closes_at_after_opens_at
   validate :only_one_active_per_production
+  # The database keeps one active audition to a production, so the closed
+  # ones step aside (active: false reads as closed everywhere) when another
+  # takes the production.
+  before_save :closed_auditions_step_aside, if: -> { active && production_id.present? && !closed_for_good? }
 
   # Set default for reviewer_access_type
   after_initialize :set_default_reviewer_access_type, if: :new_record?
@@ -247,6 +251,11 @@ class AuditionCycle < ApplicationRecord
     return unless AuditionCycle.holding_production.where(production_id: production_id).where.not(id: id).exists?
 
     errors.add(:base, "#{production.name} already has an audition. Close that one first.")
+  end
+
+  def closed_auditions_step_aside
+    AuditionCycle.where(production_id: production_id, active: true).where.not(id: id)
+                 .where("closes_at <= ?", Time.current).update_all(active: false)
   end
 
   def reviewer_count

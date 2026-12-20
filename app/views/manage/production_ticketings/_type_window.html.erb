@@ -9,7 +9,7 @@
   input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
   bundle = local_assigns[:bundle] || tier.bundle?
   key = tier.persisted? ? "t#{tier.id}" : (bundle ? "new_bundle" : "new_type")
-  scope = "production_ticketing[ticket_tiers_attributes][0]"
+  scope = "#{local_assigns[:scope_name] || 'production_ticketing'}[ticket_tiers_attributes][0]"
   title = tier.persisted? ? "Change #{tier.name}" : (bundle ? "Add a bundle" : "Add a ticket type")
   bases = local_assigns[:bases] || []
 %>
@@ -23,6 +23,7 @@
       </button>
     </div>
     <%= form_with url: url, method: :patch, class: "flex flex-col min-h-0", data: { turbo_action: "replace" } do %>
+      <% (local_assigns[:extras] || {}).each do |name, value| %><%= hidden_field_tag name, value, id: nil %><% end %>
       <% if tier.persisted? %>
         <%= hidden_field_tag "#{scope}[id]", tier.id, id: nil %>
       <% else %>

@@ -16,6 +16,9 @@
   rows = listing.ticket_tiers.active.reject(&:pay_what_you_can?)
   rows = [ TicketTier.new(position: 0) ] if rows.empty?
   bases = rows.select { |t| t.persisted? && !t.bundle? }.map { |t| [ t.name, t.id ] }
+  # This date's own fixed-price types read as rows, as a production's do,
+  # each changed in its window (Tim, 2026-12-19: the old box was too busy).
+  as_rows = own && !pwyc && rows.any?(&:persisted?)
 %>
 <%= form_with model: listing, url: manage_ticket_listing_path(listing), method: :patch do |f| %>
   <%= hidden_field_tag :section, "tickets" %>
@@ -40,7 +43,7 @@
       <% end %>
     </fieldset>
   <% end %>
-  <% unless pwyc %>
+  <% unless pwyc || as_rows %>
   <fieldset <%= "disabled" unless own %> data-fieldset-toggle-target="fields"
             class="min-w-0 px-6 py-5 space-y-3 disabled:opacity-50 disabled:pointer-events-none transition-opacity"
             data-controller="reorderable nested-form" data-reorderable-handle-value=".tier-drag-handle" data-reorderable-auto-save-value="false">
@@ -74,6 +77,16 @@
       <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
     </div>
   </div>
+<% end %>
+<% if as_rows %>
+  <div class="mt-6 bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="ticket-types">
+    <%= render "shared/section_heading", title: "Ticket types", intro: "What this date sells, and for how much. Drag a type, or use its menu, to change the order buyers see." %>
+    <%= render "manage/production_ticketings/type_rows", saved: rows.select(&:persisted?), bases: bases, url: manage_ticket_listing_path(listing),
+          scope_name: "ticket_listing", key: "date-#{listing.id}",
+          extras: { "section" => "tickets" }.merge(setup ? { "ticket_listing[own_prices]" => "1" } : {}),
+          sold_by_tier: rows.select(&:persisted?).to_h { |tier| [ tier.id, inventory.sold(tier: tier) ] } %>
+  </div>
+  <%= yield :type_windows %>
 <% end %>
 <% if pwyc && own %>
   <div class="mt-6">

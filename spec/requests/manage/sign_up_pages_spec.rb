@@ -306,5 +306,24 @@ RSpec.describe "A sign-up's pages", type: :request do
       patch manage_update_settings_signups_form_path(production, form, section: "holding"), params: { hold: "1", every: 2, reason: "Walk-ins", holdback_visible: "1" }
       expect(form.sign_up_form_holdouts.sole).to have_attributes(holdout_type: "every_n", holdout_value: 2, reason: "Walk-ins")
     end
+
+    # Review, 2026-12-20: switching holding off left the spots held.
+    it "frees the held spots when holding is switched off" do
+      patch manage_update_settings_signups_form_path(production, form, section: "holding"), params: { hold: "1", every: 2, reason: "Walk-ins", holdback_visible: "1" }
+      expect(form.sign_up_slots.where(is_held: true)).to exist
+      patch manage_update_settings_signups_form_path(production, form, section: "holding"), params: { hold: "0" }
+      expect(form.sign_up_form_holdouts.reload).to be_empty
+      expect(form.sign_up_slots.where(is_held: true)).not_to exist
+    end
+
+    # Review, 2026-12-20: with names hidden and no date open, the sign-up's
+    # link was an error page.
+    it "opens the sign-up's link when names are hidden" do
+      form.update!(show_registrations: false)
+      get my_sign_up_form_path(form.short_code)
+      expect(response.status).to be < 500
+      get my_sign_up_form_path(form.short_code, preview: 1)
+      expect(response).to have_http_status(:ok)
+    end
   end
 end
