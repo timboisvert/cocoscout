@@ -60,6 +60,10 @@ namespace :routes do
           # Home (V1.1): HomeHelper#home_day_path / #home_week_path build
           # manage_path with the day or week (and the 3/7-day choice) set.
           next if %w[home_day_path home_week_path].include?(helper_name)
+          # Public forms (1.5.3): PublicFormsHelper#public_form_directions_url
+          # is a map link for a location, and #public_form_more_path the
+          # organization's page to go on to; more_path is a partial's local.
+          next if %w[public_form_directions_url public_form_more_path more_path].include?(helper_name)
           # A production's page: ProductionPageHelper#production_page_needs_path
           # picks the real route a Needs doing line goes to (a vacancy, the
           # auditions, a show change).

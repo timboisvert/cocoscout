@@ -10,7 +10,16 @@
     { key: key, label: label, path: manage_settings_section_signups_form_path(@production, @sign_up_form, section: key) } },
   current: @section
 } do %>
-  <%= render "manage/sign_up_form_settings/sections/#{@section}" %>
+  <%# Each section's partial by name, never a path built from the address. %>
+  <%= render(case @section
+             when "spots" then "manage/sign_up_form_settings/sections/spots"
+             when "opening" then "manage/sign_up_form_settings/sections/opening"
+             when "changes" then "manage/sign_up_form_settings/sections/changes"
+             when "holding" then "manage/sign_up_form_settings/sections/holding"
+             when "questions" then "manage/sign_up_form_settings/sections/questions"
+             when "emails" then "manage/sign_up_form_settings/sections/emails"
+             else "manage/sign_up_form_settings/sections/dates"
+             end) %>
 <% end %>
 
 <%= render "manage/sign_up_form_settings/ask" if @ask %>

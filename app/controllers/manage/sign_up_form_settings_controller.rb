@@ -25,7 +25,16 @@ module Manage
     end
 
     def update
-      send("update_#{@section}")
+      # Each section by name, never a method built from the address.
+      case @section
+      when "dates" then update_dates
+      when "spots" then update_spots
+      when "opening" then update_opening
+      when "changes" then update_changes
+      when "holding" then update_holding
+      when "questions" then update_questions
+      when "emails" then update_emails
+      end
     end
 
     private
