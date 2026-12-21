@@ -145,9 +145,9 @@
             <% existing_headshot_url = coi&.headshot&.attached? ? url_for(coi.headshot.variant(resize_to_limit: [160, 160])) : "" %>
             <% edit_photo_mode = coi&.hide_photo? ? "none" : (coi&.headshot&.attached? ? "upload" : "profile") %>
             <% person_headshot_variant = person.safe_headshot_variant(:thumb) %>
-            <% course_photo_url = coi&.headshot&.attached? ? url_for(coi.headshot.variant(resize_to_fill: [ 480, 600 ])) : "" %>
+            <% course_photo_src = coi&.headshot&.attached? ? url_for(coi.headshot.variant(resize_to_fill: [ 480, 600 ])) : "" %>
             <%= render "manage/course_offerings/instructor_inputs", person: person, photo_mode: edit_photo_mode,
-                  course_photo_url: course_photo_url, bio: existing_bio, form_id: "instructor-form" %>
+                  course_photo_src: course_photo_src, bio: existing_bio, form_id: "instructor-form" %>
           <% end %>
         </div>
 

@@ -8,7 +8,7 @@
   the two alike.
 
   Locals: person, photo_mode ("profile", "upload", or "none"),
-  course_photo_url (the photo uploaded for this course, or ""), bio (its
+  course_photo_src (the photo uploaded for this course, or ""), bio (its
   HTML, or the plain lines of a bio typed before bios were rich text),
   form_id (optional, when the fields sit outside their form).
 %>
@@ -16,13 +16,13 @@
   form_id = local_assigns[:form_id]
   profile = person.safe_headshot_variant(:tile)
   profile_url = profile ? url_for(profile) : ""
-  shown = { "upload" => course_photo_url.presence, "profile" => profile_url.presence }[photo_mode]
+  shown = { "upload" => course_photo_src.presence, "profile" => profile_url.presence }[photo_mode]
   words = { "profile" => "Their profile picture is shown.", "upload" => "A photo chosen for this course is shown.", "none" => "No photo is shown." }
   raw_bio = bio.to_s
   bio_html = raw_bio.match?(/<(p|div|ul|ol|br|h\d|strong|em|a)\b/i) ? raw_bio : simple_format(raw_bio, {}, sanitize: false).to_s
   small = "text-xs font-medium text-gray-600 underline hover:text-gray-900 cursor-pointer"
 %>
-<div id="instructor-inputs-<%= person.id %>" data-profile-url="<%= profile_url %>" data-course-url="<%= course_photo_url %>" data-initials="<%= person.initials %>">
+<div id="instructor-inputs-<%= person.id %>" data-profile-url="<%= profile_url %>" data-course-url="<%= course_photo_src %>" data-initials="<%= person.initials %>">
   <%= hidden_field_tag "instructor_photo_modes[#{person.id}]", photo_mode, id: nil, form: form_id, data: { photo_mode: true } %>
   <div class="flex items-start gap-5">
     <label class="group relative block h-40 w-32 flex-none cursor-pointer overflow-hidden rounded-xl bg-gray-100 focus-within:ring-2 focus-within:ring-pink-500" title="Choose a photo">
