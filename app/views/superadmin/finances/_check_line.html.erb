@@ -15,7 +15,7 @@
     <% bits = [] %>
     <% bits << "a #{usd(check.difference_cents)} difference" if check.difference_cents.to_i.nonzero? %>
     <% bits << pluralize(check.unmatched_count, "Stripe line") + " unexplained" if check.unmatched_count.positive? %>
-    <% bits << pluralize(check.mismatch_count, "amount") + " that disagree" if check.mismatch_count.positive? %>
+    <% bits << pluralize(check.mismatch_count, "amount") + (check.mismatch_count == 1 ? " that disagrees" : " that disagree") if check.mismatch_count.positive? %>
     <% bits << pluralize(check.failed_webhook_count, "failed webhook") if check.failed_webhook_count.positive? %>
     <% bits << "the import isn't complete" unless check.details.fetch("import_complete", true) %>
     <%= bits.to_sentence %>.

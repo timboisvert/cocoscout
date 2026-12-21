@@ -72,7 +72,9 @@ class StripeTransactionMatcher
         return [ "donation", donation, purchase.total_cents ]
       end
       if (registration = CourseRegistration.find_by(stripe_payment_intent_id: pi))
-        return [ "course_registration", registration, registration.amount_cents + registration.tax_cents.to_i ]
+        # What the student was charged: the price, its tax, and the 50 cents
+        # and card processing when they are added on top (fee_mode "buyer").
+        return [ "course_registration", registration, registration.total_cents ]
       end
       if (payment = ContractPayment.find_by(stripe_payment_intent_id: pi))
         return [ "contract_payment", payment, payment.amount_cents ]
@@ -114,7 +116,7 @@ class StripeTransactionMatcher
     registration = CourseRegistration.find_by(stripe_refund_id: row.source_id) ||
                    (refs["payment_intent"].present? && CourseRegistration.find_by(stripe_payment_intent_id: refs["payment_intent"], status: "refunded"))
     if registration
-      return [ "course_refund", registration, -(registration.amount_cents + registration.tax_cents.to_i) ]
+      return [ "course_refund", registration, -(registration.refunded_cents || registration.total_cents) ]
     end
     if (pack = FollowerEmailBlock.find_by(stripe_refund_id: row.source_id))
       return [ "email_pack_refund", pack, -pack.price_cents ]

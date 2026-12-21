@@ -45,6 +45,20 @@ RSpec.describe "CocoScout's money" do
     expect(ours("processing_cost")).to eq(-152)
   end
 
+  # Production, 2026-12-21: a $39.00 registration with $4.00 tax and $2.11
+  # of fees added for the student was charged $45.11, and the check said it
+  # disagreed, expecting $43.00.
+  it "expects a course registration's charge to carry the fees added for the student" do
+    registration = create(:course_offering, production: create(:production, organization: org, production_type: "course"), price_cents: 3_900)
+                   .course_registrations.create!(person: create(:person), status: :confirmed, amount_cents: 3_900, tax_cents: 400, buyer_fee_cents: 211,
+                                                 fee_mode: "buyer", currency: "usd", registered_at: Time.current, paid_at: Time.current,
+                                                 stripe_payment_intent_id: "pi_fees", stripe_fee_cents: 161)
+    StripeBalanceTransaction.import!(line("txn_fees", type: "charge", category: "charge", amount: 4_511, fee: 161,
+                                                      source: { id: "ch_fees", object: "charge", payment_intent: "pi_fees" }))
+    row = StripeBalanceTransaction.find_by(stripe_id: "txn_fees")
+    expect([ row.matched, row.expected_cents, row.match_status ]).to eq([ registration, 4_511, "matched" ])
+  end
+
   it "accounts for every cent in Stripe, and lists what it can't" do
     order = sell_two_tickets
     registration = create(:course_offering, production: create(:production, organization: org, production_type: "course"), price_cents: 10_000)
