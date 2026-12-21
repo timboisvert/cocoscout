@@ -8,7 +8,8 @@
   the two alike.
 
   Locals: person, photo_mode ("profile", "upload", or "none"),
-  course_photo_url (the photo uploaded for this course, or ""), bio,
+  course_photo_url (the photo uploaded for this course, or ""), bio (its
+  HTML, or the plain lines of a bio typed before bios were rich text),
   form_id (optional, when the fields sit outside their form).
 %>
 <%
@@ -17,6 +18,8 @@
   profile_url = profile ? url_for(profile) : ""
   shown = { "upload" => course_photo_url.presence, "profile" => profile_url.presence }[photo_mode]
   words = { "profile" => "Their profile picture is shown.", "upload" => "A photo chosen for this course is shown.", "none" => "No photo is shown." }
+  raw_bio = bio.to_s
+  bio_html = raw_bio.match?(/<(p|div|ul|ol|br|h\d|strong|em|a)\b/i) ? raw_bio : simple_format(raw_bio, {}, sanitize: false).to_s
   small = "text-xs font-medium text-gray-600 underline hover:text-gray-900 cursor-pointer"
 %>
 <div id="instructor-inputs-<%= person.id %>" data-profile-url="<%= profile_url %>" data-course-url="<%= course_photo_url %>" data-initials="<%= person.initials %>">
@@ -42,10 +45,13 @@
     </div>
   </div>
   <div class="mt-5">
-    <label class="block text-sm font-medium text-gray-900 mb-1.5" for="instructor-bio-<%= person.id %>">Bio</label>
-    <%= text_area_tag "instructor_bios[#{person.id}]", bio, id: "instructor-bio-#{person.id}", rows: 9, form: form_id,
-          placeholder: "A few sentences about #{person.name}, as students read them on the course's page.",
-          class: "block w-full px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm text-[15px] leading-6 text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 resize-y" %>
-    <p class="mt-1 text-xs text-gray-500">Leave a blank line between paragraphs.</p>
+    <p class="block text-sm font-medium text-gray-900 mb-1.5">Bio</p>
+    <%# Rich text (Tim, 2026-12-21). A bio typed before then is plain lines: it opens as paragraphs. %>
+    <%= hidden_field_tag "instructor_bios[#{person.id}]", bio_html.to_str, id: "instructor-bio-#{person.id}", form: form_id %>
+    <%# Its tools are an element of their own, so they move with the fields into the window and back. %>
+    <trix-toolbar id="instructor-bio-tools-<%= person.id %>"></trix-toolbar>
+    <trix-editor input="instructor-bio-<%= person.id %>" toolbar="instructor-bio-tools-<%= person.id %>" aria-label="Bio"
+                 placeholder="A few sentences about <%= person.name %>, as students read them on the course's page."
+                 class="trix-content block w-full bg-white border border-gray-300 rounded-lg shadow-sm min-h-[180px] px-3 py-2 text-[15px] leading-6 text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"></trix-editor>
   </div>
 </div>

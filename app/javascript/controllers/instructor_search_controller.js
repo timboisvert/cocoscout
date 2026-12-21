@@ -376,11 +376,12 @@ export default class extends Controller {
         </div>
       </div>
       <div class="mt-5">
-        <label class="block text-sm font-medium text-gray-900 mb-1.5" for="instructor-bio-${id}">Bio</label>
-        <textarea name="instructor_bios[${id}]" id="instructor-bio-${id}" rows="9"${f}
-                  class="block w-full px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm text-[15px] leading-6 text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 resize-y"
-                  placeholder="A few sentences about ${this._esc(inst.name)}, as students read them on the course's page."></textarea>
-        <p class="mt-1 text-xs text-gray-500">Leave a blank line between paragraphs.</p>
+        <p class="block text-sm font-medium text-gray-900 mb-1.5">Bio</p>
+        <input type="hidden" name="instructor_bios[${id}]" id="instructor-bio-${id}" value=""${f}>
+        <trix-toolbar id="instructor-bio-tools-${id}"></trix-toolbar>
+        <trix-editor input="instructor-bio-${id}" toolbar="instructor-bio-tools-${id}" aria-label="Bio"
+                     placeholder="A few sentences about ${this._esc(inst.name)}, as students read them on the course's page."
+                     class="trix-content block w-full bg-white border border-gray-300 rounded-lg shadow-sm min-h-[180px] px-3 py-2 text-[15px] leading-6 text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"></trix-editor>
       </div>`
     this.fileInputsContainerTarget.appendChild(div)
   }

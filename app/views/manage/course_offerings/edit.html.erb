@@ -141,7 +141,7 @@
         <div class="hidden" data-instructor-search-target="fileInputsContainer">
           <% (@instructor_people || []).each do |person| %>
             <% coi = coi_by_person[person.id] %>
-            <% existing_bio = coi&.bio&.to_plain_text || "" %>
+            <% existing_bio = coi&.bio&.body&.to_html.to_s %>
             <% existing_headshot_url = coi&.headshot&.attached? ? url_for(coi.headshot.variant(resize_to_limit: [160, 160])) : "" %>
             <% edit_photo_mode = coi&.hide_photo? ? "none" : (coi&.headshot&.attached? ? "upload" : "profile") %>
             <% person_headshot_variant = person.safe_headshot_variant(:thumb) %>
