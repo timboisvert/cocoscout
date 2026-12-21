@@ -173,7 +173,7 @@ RSpec.describe "Access by section", type: :request do
     end
 
     it "starts a course" do
-      get manage_course_wizard_start_path
+      get manage_new_course_run_path
       expect(response).not_to redirect_to(manage_path)
     end
   end

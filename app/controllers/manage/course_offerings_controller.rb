@@ -122,7 +122,7 @@ module Manage
     def search_instructor
       query = params[:q].to_s.strip
       if query.length < 2
-        render partial: "manage/course_offering_wizard/instructor_search_results",
+        render partial: "manage/course_offerings/instructor_search_results",
                locals: { org_people: [], global_people: [], query: query, show_invite: false }
         return
       end
@@ -143,7 +143,7 @@ module Manage
         org_people.none? { |p| p.email&.downcase == query.downcase } &&
         global_people.none? { |p| p.email&.downcase == query.downcase }
 
-      render partial: "manage/course_offering_wizard/instructor_search_results",
+      render partial: "manage/course_offerings/instructor_search_results",
              locals: { org_people: org_people, global_people: global_people, query: query, show_invite: show_invite }
     end
 
@@ -379,6 +379,8 @@ module Manage
     end
 
     def open_registration
+      return redirect_to(manage_course_offering_path(@course_offering), alert: "Add the run's sessions before opening registration.") if @course_offering.sessions.none?
+
       @course_offering.update!(status: :open)
       redirect_to manage_course_offering_path(@course_offering), notice: "Registration is now open."
     end

@@ -86,7 +86,8 @@
       <h1 class="min-w-0 basis-full sm:basis-auto sm:truncate text-2xl sm:text-3xl leading-tight coustard-regular text-gray-900"><%= course.name %></h1>
       <span class="flex-none rounded-full px-2.5 py-0.5 text-xs font-semibold <%= tone %>" data-run-state><%= pill %></span>
       <div class="flex-none ml-auto flex items-center gap-2">
-        <% if can_manage && run.draft? %>
+        <%# A draft's own page ends in this button; its other sections keep it up here. %>
+        <% if can_manage && run.draft? && current != :students %>
           <%= form_with url: manage_open_course_offering_path(run), method: :post do %>
             <%= render "shared/button", text: "Open registration", variant: "primary", size: "small", type: :submit %>
           <% end %>

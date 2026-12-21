@@ -47,7 +47,9 @@ module CoursesHelper
     to_approve = CourseApproval.waiting(run).count
     in_line = run.waitlist_entries.where(status: %w[waiting offered invited]).count
     next_list = run.open? ? CourseWaitlistEntry.next_run_list.in_line.where(production_id: run.production_id).count : 0
-    sections = [ { key: :students, label: "Students", path: manage_course_offering_path(run), badge: run.confirmed_registrations_count } ]
+    # A draft nobody has registered for opens on what was set, not on a list of students.
+    first = run.draft? && run.course_registrations.none? ? { label: "Draft" } : { label: "Students", badge: run.confirmed_registrations_count }
+    sections = [ { key: :students, path: manage_course_offering_path(run), **first } ]
     sections << { key: :approve, label: "To approve", path: manage_course_offering_approvals_path(run), badge: to_approve } if to_approve.positive? || current == :approve
     if in_line.positive? || next_list.positive? || current == :waitlist || run.waitlist_entries.where(status: "claimed").exists?
       sections << { key: :waitlist, label: "Waitlist", path: manage_course_offering_waitlist_path(run), badge: in_line }

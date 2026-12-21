@@ -4,7 +4,7 @@
   # Settings is always the last one, on the right, and says only
   # "Settings"; the sales reports are "Reports" (Tim, 2026-12-09).
   courses_actions = [
-    *([ { icon: "clipboard-list", text: "Add a Course", description: "Start a new course, or add a run of an existing one", path: manage_course_wizard_start_path } ] if module_change?(:courses)),
+    *([ { icon: "clipboard-list", text: "Add a Course", description: "Start a new course, or add a run of an existing one", path: manage_new_course_run_path } ] if module_change?(:courses)),
     # The sales reports are for who manages Courses (ReportCatalog), not a viewer.
     *([ { icon: "chart-bar", text: "Reports", description: "Registrations and money by date, by course, by run, and by price", path: manage_course_sales_by_date_path } ] if ReportCatalog.new(Current.user, Current.organization).readable?(:course_sales_by_date)),
     *([ { icon: "cog", text: "Settings", description: "Fees, taxes, waitlists, reminders, and your bank account", path: manage_course_settings_path } ] if module_change?(:courses))
@@ -23,7 +23,7 @@
     courses_guide_body = <<~HTML.html_safe
       <p>A course goes from idea to paid-out in four steps:</p>
       <ol>
-        <li><strong>Set it up</strong> — the wizard walks you through the schedule, instructor, pricing, and details.</li>
+        <li><strong>Set it up</strong> — one window asks for the instructor, the schedule, and the price, and makes a draft.</li>
         <li><strong>Share the registration link</strong> — students sign up and pay online.</li>
         <li><strong>Run the course</strong> — CocoScout holds the money while it runs.</li>
         <li><strong>Get paid</strong> — after it wraps, your share goes to your bank and instructors are paid directly. Connect your bank account in Settings.</li>
@@ -35,7 +35,7 @@
         title: "How courses work",
         body: courses_guide_body,
         actions: [
-          *([ { text: "Add a course", path: manage_course_wizard_start_path },
+          *([ { text: "Add a course", path: manage_new_course_run_path },
               { text: "Settings", path: manage_course_settings_path } ] if module_change?(:courses))
         ] %>
 
@@ -126,7 +126,7 @@
           <div class="flex flex-wrap items-center gap-2">
             <% if current_user_can_manage?(course) %>
               <%= render "shared/button", text: "Course settings", variant: "secondary", size: "small", path: manage_course_setup_path(course) %>
-              <%= render "shared/button", text: "Add a run", variant: "secondary", size: "small", path: manage_course_wizard_start_path(course_id: course.id) %>
+              <%= render "shared/button", text: "Add a run", variant: "secondary", size: "small", path: manage_new_course_run_path(course_id: course.id) %>
             <% end %>
             <%= render "shared/button", text: "Public page", variant: "secondary", size: "small", path: course_page_path(key: course.public_key), target: "_blank", rel: "noopener" %>
           </div>
@@ -198,7 +198,7 @@
   </div>
 <% else %>
   <%= render "shared/empty_state", icon: "star", title: "No courses yet", body: "Create a course to start selling registrations online.",
-        actions: (module_change?(:courses) ? [ { text: "Create a course", path: manage_course_wizard_start_path } ] : []) %>
+        actions: (module_change?(:courses) ? [ { text: "Create a course", path: manage_new_course_run_path } ] : []) %>
 <% end %>
 
   <% if @archived_offerings.any? %>

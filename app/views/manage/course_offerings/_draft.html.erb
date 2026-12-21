@@ -1,0 +1,72 @@
+<%# A draft run's page (the courses refresh, decision 10): what was set when
+    the course was started, each line with Change, and the one pink button
+    that opens registration. Everything else is in the run's Settings.
+    Locals: run. %>
+<%
+  course = run.production
+  dates = run.sessions.includes(:location).to_a
+  rows = run.course_offering_instructors.includes(:person).order(:position).to_a
+  contract = run.contract if run.contract_id?
+  where = dates.filter_map { |date| date.is_online ? "Online" : date.location&.name }.uniq
+  money = ->(cents) { number_to_currency(cents / 100.0) }
+  edit = ->(tab) { manage_edit_course_offering_path(run, tab: tab) }
+
+  teaches = if rows.empty?
+    "Nobody yet"
+  else
+    rows.map { |row| contract ? row.person.name : "#{row.person.name} (#{CourseInstructors.pay_words(row.payout_type, row.payout_percentage, row.payout_cents).sub(/\ANo payout\z/, 'paid nothing')})" }.to_sentence
+  end
+  teaches = "#{teaches}. The contract with #{contract.contractor_name} decides what is paid" if contract
+
+  sessions = if dates.empty?
+    "No sessions yet"
+  elsif dates.size == 1
+    "#{dates.first.date_and_time.strftime('%A, %B %-d, %Y')}, #{course_session_time(dates.first)}"
+  else
+    "#{pluralize(dates.size, 'session')}, #{course_schedule_heading(dates)}"
+  end
+  sessions = "#{sessions} · #{where.to_sentence}" if where.any?
+
+  price = if run.pricing == "pay_what_you_can"
+    run.price_cents.to_i.positive? ? "Pay what you can, #{money.call(run.price_cents)} or more" : "Pay what you can"
+  else
+    "#{money.call(run.price_cents.to_i)} per student"
+  end
+  seats = run.capacity.present? ? pluralize(run.capacity, "seat") : "No limit on seats"
+
+  lines = [
+    [ "Course", run.title, edit.call(0) ],
+    [ "Instructor", teaches, edit.call(1) ],
+    [ "Sessions", sessions, edit.call(2) ],
+    [ "Price and seats", "#{price} · #{seats}", edit.call(3) ],
+    [ "Registering", run.approval_required? ? "Each registration waits for your approval, and the student is charged only then" : "Students register and pay straight away", manage_course_setup_path(course) ],
+    [ "The course's page", run.description.to_s.strip.present? ? "It has a description. What to bring and the confirmation's words are in Details" : "No description yet", edit.call(4) ]
+  ]
+  ready = dates.any?
+%>
+<section aria-label="Draft" data-run-draft class="rounded-xl border border-gray-200 bg-white">
+  <div class="px-4 py-3 border-b border-gray-200">
+    <p class="text-[15px] font-semibold text-gray-900">This run is a draft</p>
+    <p class="mt-0.5 text-sm text-gray-600">Nobody can see it or register until you open registration.<%= " Add its sessions first." unless ready %></p>
+  </div>
+  <dl class="divide-y divide-gray-200">
+    <% lines.each do |label, words, path| %>
+      <div class="flex items-center gap-4 px-4 py-2.5 min-h-[56px]" data-draft-line="<%= label %>">
+        <div class="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-4">
+          <dt class="sm:w-40 sm:flex-none text-[13px] font-medium text-gray-600"><%= label %></dt>
+          <dd class="min-w-0 text-[15px] text-gray-900"><%= words %></dd>
+        </div>
+        <%= render "shared/button", text: "Change", variant: "secondary", size: "small", path: path, aria_label: "Change #{label.downcase}" %>
+      </div>
+    <% end %>
+  </dl>
+  <div class="flex items-center justify-end gap-3 px-4 py-3 border-t border-gray-200">
+    <% if ready %>
+      <%= form_with url: manage_open_course_offering_path(run), method: :post do %>
+        <%= render "shared/button", text: "Open registration", variant: "primary", size: "medium", type: :submit %>
+      <% end %>
+    <% else %>
+      <%= render "shared/button", text: "Add sessions", variant: "primary", size: "medium", path: edit.call(2) %>
+    <% end %>
+  </div>
+</section>

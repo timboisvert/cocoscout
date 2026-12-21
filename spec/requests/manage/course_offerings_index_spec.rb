@@ -62,7 +62,7 @@ RSpec.describe "Manage::CourseOfferings index payouts overview", type: :request 
     card = Nokogiri::HTML(response.body).at_css("[data-course='#{course.id}']")
     expect(card.css("h2").map { |h| h.text.squish }).to eq([ "Card Magic for Beginners" ])
     expect(card.text.squish).to include("3 runs", "Course settings", "Add a run", "Public page")
-    expect(card.css("a").map { |a| a["href"] }).to include(manage_course_setup_path(course), manage_course_wizard_start_path(course_id: course.id), course_page_path(key: course.public_key))
+    expect(card.css("a").map { |a| a["href"] }).to include(manage_course_setup_path(course), manage_new_course_run_path(course_id: course.id), course_page_path(key: course.public_key))
     rows = card.css("[data-course-run]")
     expect(rows.map { |row| row["data-course-run"].to_i }).to eq([ never.id, spring.id, winter.id ])
     expect(rows[2].text.squish).to include("Run starting #{1.month.from_now.strftime('%B %-d, %Y')}", "1 session")
@@ -77,8 +77,8 @@ RSpec.describe "Manage::CourseOfferings index payouts overview", type: :request 
     # The hub's entry points, as action cards with descriptions: Reports,
     # and Settings last, on the right, by those names (Tim, 2026-12-09).
     expect(response.body).to include("Add a Course")
-    cards = Nokogiri::HTML(response.body).css("a[href]").map { |a| a["href"] } & [ manage_course_wizard_start_path, manage_course_sales_by_date_path, manage_course_settings_path ]
-    expect(cards).to eq([ manage_course_wizard_start_path, manage_course_sales_by_date_path, manage_course_settings_path ])
+    cards = Nokogiri::HTML(response.body).css("a[href]").map { |a| a["href"] } & [ manage_new_course_run_path, manage_course_sales_by_date_path, manage_course_settings_path ]
+    expect(cards).to eq([ manage_new_course_run_path, manage_course_sales_by_date_path, manage_course_settings_path ])
     labels = Nokogiri::HTML(response.body).css("a[href='#{manage_course_sales_by_date_path}'], a[href='#{manage_course_settings_path}']").map { |a| a.text.squish }
     expect(labels).to include(a_string_starting_with("Reports"), a_string_starting_with("Settings"))
     # The old pink top-nav link label is gone.

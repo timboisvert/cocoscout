@@ -211,24 +211,13 @@ RSpec.describe "Course registration that waits for approval", type: :request do
     expect(registration.reload).to be_confirmed
   end
 
-  it "is chosen in the set-up steps for a new course" do
-    original = Rails.cache
-    Rails.cache = ActiveSupport::Cache::MemoryStore.new
+  it "is named on a draft's page, with the way to change it" do
     sign_in(owner)
-    Rails.cache.write("course_offering_wizard:#{owner.id}:#{org.id}", {
-      title: "Chair Dance", price_cents: 5_000, currency: "usd", registration_mode: "auto", is_online: true,
-      session_rules: [ { type: "single", datetime: Time.zone.local(2027, 4, 4, 18, 0).iso8601, duration_minutes: 120 } ]
-    }, expires_in: 1.hour)
-    get manage_course_wizard_details_path
-    expect(doc.at_css("[data-wizard-approval]").text.squish).to include("Approve each registration before the student is charged")
-    post manage_course_wizard_details_path, params: { approval_required: "1", listed_in_directory: "1" }
-    get manage_course_wizard_review_path
-    expect(doc.at_css("[data-review-approval]").text.squish).to include("Each registration waits for your approval")
-    post manage_course_wizard_create_path
-    made = org.productions.courses.find_by!(name: "Chair Dance")
-    expect(made.course_offerings.sole).to be_approval_required
-  ensure
-    Rails.cache = original
+    run.update!(status: :draft)
+    get manage_course_offering_path(run)
+    line = doc.at_css("[data-draft-line='Registering']")
+    expect(line.text.squish).to include("Each registration waits for your approval, and the student is charged only then")
+    expect(line.at_css("a")["href"]).to eq(manage_course_setup_path(course))
   end
 
   it "turns approval on and off on the course's page, and leaves another organization's request alone" do

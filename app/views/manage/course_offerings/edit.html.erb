@@ -100,8 +100,8 @@
     <%= form_with url: manage_course_offering_update_instructor_path(@course_offering), method: :post, local: true, multipart: true, id: "instructor-form",
           data: {
             controller: "instructor-search",
-            "instructor-search-search-url-value": manage_course_wizard_search_instructor_path,
-            "instructor-search-invite-url-value": manage_course_wizard_invite_instructor_path,
+            "instructor-search-search-url-value": manage_course_offering_search_instructor_path(@course_offering),
+            "instructor-search-invite-url-value": manage_course_offering_invite_instructor_path(@course_offering),
             "instructor-search-current-person-id-value": current_person&.id,
             "instructor-search-current-person-name-value": current_person&.name,
             "instructor-search-current-person-email-value": current_person&.email,

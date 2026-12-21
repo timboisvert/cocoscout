@@ -332,7 +332,7 @@ RSpec.describe "The first setup", type: :request do
     it "asks for the first show, then the tickets, then putting it on sale" do
       expect(reminder.text).to include("Finish setting up The Little Black Box", "Your venue is saved", "Next, add your first show")
       expect(reminder.at_css("a[href='#{manage_producer_setup_first_show_path}']")).to be_present
-      expect(page.css("a").map { |link| link["href"] }).to include(manage_course_wizard_start_path)
+      expect(page.css("a").map { |link| link["href"] }).to include(manage_new_course_run_path)
 
       post manage_producer_setup_first_show_path, params: { show: show }
       expect(reminder.text).to include("Finish setting up Friday Night Laughs", "Your show has dates", "Next, set up your tickets")

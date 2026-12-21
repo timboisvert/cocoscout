@@ -3,7 +3,7 @@
 <section class="<%= ProductionPageHelper::CARD %>" data-production-runs>
   <%= render "shared/section_heading", padding: "px-4 py-3", title_basis: "basis-24", title: "Runs" do %>
     <% if page.manager? %>
-      <%= render "shared/button", text: "Add a run", variant: "secondary", size: "small", path: manage_course_wizard_start_path %>
+      <%= render "shared/button", text: "Add a run", variant: "secondary", size: "small", path: manage_new_course_run_path(course_id: page.production.id) %>
     <% end %>
   <% end %>
   <% if page.runs.empty? %>

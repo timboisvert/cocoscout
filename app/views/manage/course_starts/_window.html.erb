@@ -1,0 +1,172 @@
+<%#
+  The window that starts a course or another run of one (the courses
+  refresh, Tim 2026-12-21), in place of the six-step set-up. Any page opens
+  it with a trigger carrying data-controller="modal",
+  data-action="click->modal#open" and data-modal-id="new-course"; its own
+  page (course_starts#new) renders it open.
+
+  Locals (all optional):
+    window  a NewCourseRun, with what was entered when it comes back
+    open    true when the page arrives with it open
+%>
+<% window = local_assigns[:window] || NewCourseRun.new(Current.user, Current.organization) %>
+<%
+  input = "block w-full min-h-[40px] px-3 py-2 bg-white border border-gray-300 rounded-lg text-[15px] text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+  small = "min-h-[40px] px-3 py-2 bg-white border border-gray-300 rounded-lg text-[15px] text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+  card = "flex items-start gap-3 rounded-lg border border-gray-200 bg-white p-4 cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50 transition-colors"
+  radio = "mt-1 h-4 w-4 accent-pink-500 flex-none"
+  legend = "block text-sm font-semibold text-gray-900 mb-1.5"
+  check = "h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500"
+  refresh = { action: "change->new-course#refresh" }
+  course = window.course
+  contracts = window.contracts
+  on_contract = window.value(:source) == "contract" && contracts.any?
+  pricing = window.value(:pricing) == "pay_what_you_can" && window.pay_what_you_can? ? "pay_what_you_can" : "fixed"
+  instructor = Person.find_by(id: window.value(:instructor_id)) if window.value(:instructor_id).present?
+  ticked = Array(window.value(:show_ids)).map(&:to_s)
+  footer = safe_join([
+    render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }),
+    render("shared/button", text: "Create draft", variant: "primary", size: "medium", type: :submit, form_id: "new-course-form") ])
+%>
+<%= render layout: "shared/sheet", locals: { id: "new-course", title: "New course", open: local_assigns[:open], footer: footer, size: "lg" } do %>
+  <%= form_with url: manage_create_course_run_path, scope: :course_run, method: :post, id: "new-course-form", data: { controller: "new-course" } do |f| %>
+    <% if window.errors.any? %>
+      <p class="mb-5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-[15px] text-red-800" role="alert"><%= window.errors.join(" ") %></p>
+    <% end %>
+
+    <div class="space-y-6">
+      <div>
+        <% if window.courses.any? %>
+          <%= f.label :course, "Course", class: legend %>
+          <%= f.select :course, options_for_select([ [ "A new course", "new" ] ] + window.courses.map { |one| [ "Another run of #{one.name}", one.id ] }, course&.id || "new"), {},
+                class: input, data: { new_course_target: "course", **refresh } %>
+        <% else %>
+          <%= f.hidden_field :course, value: "new" %>
+        <% end %>
+        <div class="<%= 'mt-2.5' if window.courses.any? %> <%= 'hidden' if course %>" data-when="new">
+          <%= f.label :title, "Name", class: window.courses.any? ? "sr-only" : legend %>
+          <%= f.text_field :title, value: window.value(:title), class: input, maxlength: 120, placeholder: "The course's name" %>
+        </div>
+        <p class="mt-2.5 text-sm text-gray-600 <%= 'hidden' unless course %>" data-when="existing">The run uses its course's instructors, what they are paid, the price, and the seats. Change any of them for this run in its Settings.</p>
+      </div>
+
+      <% if contracts.any? %>
+        <fieldset class="min-w-0">
+          <legend class="<%= legend %>">Whose course it is</legend>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <label class="<%= card %>">
+              <%= f.radio_button :source, "own", checked: !on_contract, class: radio, data: refresh %>
+              <span><span class="block text-[15px] font-semibold text-gray-900">Yours</span><span class="block text-sm text-gray-600">You set the dates and the pay</span></span>
+            </label>
+            <label class="<%= card %>">
+              <%= f.radio_button :source, "contract", checked: on_contract, class: radio, data: refresh %>
+              <span><span class="block text-[15px] font-semibold text-gray-900">On a contract</span><span class="block text-sm text-gray-600">Its dates and its pay are the contract's</span></span>
+            </label>
+          </div>
+          <div class="mt-2.5 <%= 'hidden' unless on_contract %>" data-when="contract">
+            <%= f.label :contract_id, "Contract", class: "sr-only" %>
+            <%= f.select :contract_id,
+                  options_for_select([ [ "Choose a contract", "" ] ] + contracts.map { |one| [ [ one.contractor_name, one.production_name.presence ].compact.join(" · "), one.id, { data: { pay_what_you_can: window.pay_what_you_can_contract?(one) } } ] }, window.value(:contract_id)), {},
+                  class: input, data: { new_course_target: "contract", **refresh } %>
+            <% contracts.each do |one| %>
+              <% dates = window.contract_dates(one) %>
+              <div class="mt-2.5 hidden" data-when="contract contract-<%= one.id %>" data-contract-dates="<%= one.id %>">
+                <% if dates.empty? %>
+                  <p class="text-sm text-gray-600">This contract has no dates still to come that aren't a run's sessions already.</p>
+                <% else %>
+                  <p class="text-sm text-gray-600 mb-1.5">The dates that are this run's sessions<%= ". The contract prices the course Pay what you can" if window.pay_what_you_can_contract?(one) %>.</p>
+                  <div class="rounded-lg border border-gray-200 divide-y divide-gray-200 max-h-56 overflow-y-auto">
+                    <% dates.each do |date| %>
+                      <label class="flex items-center gap-3 px-3 py-2 cursor-pointer">
+                        <%= check_box_tag "course_run[show_ids][]", date.id, ticked.include?(date.id.to_s), id: "new-course-date-#{date.id}", class: check %>
+                        <span class="min-w-0 text-sm text-gray-900"><%= date.date_and_time.strftime("%A, %B %-d, %Y at %-l:%M %p") %><% if date.location %> <span class="text-gray-600">· <%= date.location.name %></span><% end %></span>
+                      </label>
+                    <% end %>
+                  </div>
+                <% end %>
+              </div>
+            <% end %>
+          </div>
+        </fieldset>
+      <% end %>
+
+      <fieldset class="min-w-0 <%= 'hidden' if course %>" data-when="new">
+        <legend class="<%= legend %>">Who teaches</legend>
+        <%= render "shared/person_select", name: "course_run[instructor_id]", from: %w[contacts anyone], title: "Who teaches", label: "Choose the instructor", chosen: instructor %>
+        <label class="mt-2.5 flex items-center gap-2 text-sm text-gray-700">
+          <%= f.check_box :instructor_on_team, { checked: window.value(:instructor_on_team) == "1", class: check }, "1", "0" %>
+          They join the course's team, and see its students
+        </label>
+        <div class="mt-3 <%= 'hidden' if on_contract %>" data-when="new own">
+          <%= f.label :pay, "What they are paid", class: legend %>
+          <div class="flex flex-wrap items-center gap-2">
+            <%= f.select :pay, options_for_select([ [ "Nothing", "none" ], [ "A share of what each run takes in, after fees", "percentage" ], [ "An amount for each run", "flat" ] ], window.value(:pay, "none")), {},
+                  class: "#{small} flex-1 min-w-[220px]", data: { new_course_target: "pay", **refresh } %>
+            <span class="hidden items-center gap-1.5 text-[15px] text-gray-700" data-when="new own share">
+              <%= f.number_field :pay_share, value: window.value(:pay_share), min: 1, max: 100, step: 0.01, class: "#{small} w-24", "aria-label": "Share, in percent" %> %
+            </span>
+            <span class="hidden items-center gap-1.5 text-[15px] text-gray-700" data-when="new own amount">
+              $ <%= f.number_field :pay_amount, value: window.value(:pay_amount), min: 0, step: 0.01, class: "#{small} w-28", "aria-label": "Amount, in dollars" %>
+            </span>
+          </div>
+        </div>
+        <p class="mt-3 text-sm text-gray-600 <%= 'hidden' unless on_contract %>" data-when="new contract">The contract decides what is paid.</p>
+      </fieldset>
+
+      <fieldset class="min-w-0 <%= 'hidden' if on_contract %>" data-when="own">
+        <legend class="<%= legend %>">When it meets</legend>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div class="col-span-2">
+            <%= f.label :starts_on, "First session", class: "block text-xs font-medium text-gray-600 mb-1" %>
+            <%= f.date_field :starts_on, value: window.value(:starts_on), class: input %>
+          </div>
+          <div>
+            <%= f.label :starts_at, "Starts at", class: "block text-xs font-medium text-gray-600 mb-1" %>
+            <%= f.time_field :starts_at, value: window.value(:starts_at, "19:00"), class: input %>
+          </div>
+          <div>
+            <%= f.label :minutes, "Minutes long", class: "block text-xs font-medium text-gray-600 mb-1" %>
+            <%= f.number_field :minutes, value: window.value(:minutes, 60), min: 5, max: 1440, step: 5, class: input %>
+          </div>
+          <div class="col-span-2">
+            <%= f.label :sessions, "Sessions, one each week", class: "block text-xs font-medium text-gray-600 mb-1" %>
+            <%= f.number_field :sessions, value: window.value(:sessions, 1), min: 1, max: NewCourseRun::SESSIONS_MOST, step: 1, class: input %>
+          </div>
+          <div class="col-span-2">
+            <%= f.label :location_id, "Where", class: "block text-xs font-medium text-gray-600 mb-1" %>
+            <%= f.select :location_id, options_for_select([ [ "Choose where", "" ] ] + window.locations.map { |one| [ one.name, one.id ] } + [ [ "Online", "online" ] ], window.value(:location_id)), {}, class: input %>
+          </div>
+        </div>
+        <p class="mt-2 text-sm text-gray-600">Sessions on other days, or at other times, are added in the run's Settings.</p>
+      </fieldset>
+
+      <fieldset class="min-w-0 <%= 'hidden' if course %>" data-when="new">
+        <legend class="<%= legend %>">Price and seats</legend>
+        <div data-when="new priced">
+          <% if window.pay_what_you_can? %>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-2.5">
+              <label class="<%= card %>">
+                <%= f.radio_button :pricing, "fixed", checked: pricing == "fixed", class: radio, data: refresh %>
+                <span class="block text-[15px] font-semibold text-gray-900">A price</span>
+              </label>
+              <label class="<%= card %>">
+                <%= f.radio_button :pricing, "pay_what_you_can", checked: pricing == "pay_what_you_can", class: radio, data: refresh %>
+                <span class="block text-[15px] font-semibold text-gray-900">Pay what you can</span>
+              </label>
+            </div>
+          <% end %>
+          <div class="<%= 'hidden' if pricing == 'pay_what_you_can' %> flex items-center gap-1.5 text-[15px] text-gray-700" data-when="new priced fixed">
+            $ <%= f.number_field :price, value: window.value(:price), min: 0, step: 0.01, class: "#{small} w-32", "aria-label": "Price, in dollars", placeholder: "0.00" %>
+            <span class="text-sm text-gray-600">per student. Enter 0 for a course that costs nothing.</span>
+          </div>
+        </div>
+        <div class="mt-2.5 flex items-center gap-2 text-[15px] text-gray-700">
+          <%= f.number_field :seats, value: window.value(:seats), min: 1, step: 1, class: "#{small} w-24", "aria-label": "Seats" %>
+          <span class="text-sm text-gray-600">seats. Leave it empty for no limit.</span>
+        </div>
+      </fieldset>
+
+      <p class="text-sm text-gray-600">It starts as a draft: nobody can register until you open registration. Everything here can be changed, and the rest is set, in its Settings.</p>
+    </div>
+  <% end %>
+<% end %>

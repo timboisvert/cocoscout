@@ -1,0 +1,19 @@
+<% content_for :title, "New course" %>
+
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: { breadcrumbs: [ [ "Courses", manage_course_offerings_path ] ], text: "New course", links: [] } %>
+
+  <%# The page under the window, for when it's closed. %>
+  <div class="rounded-xl border border-gray-200 bg-white px-6 py-10 text-center">
+    <h1 class="text-2xl coustard-regular text-gray-900">New course</h1>
+    <p class="mx-auto mt-2 max-w-md text-[15px] text-gray-600">A course is one session or several that students register and pay for. It can run again and again, each run with its own dates and students.</p>
+    <div class="mt-5 flex flex-wrap justify-center gap-2">
+      <%= render "shared/button", text: "Back to Courses", variant: "secondary", size: "medium", path: manage_course_offerings_path %>
+      <%= render "shared/button", text: "New course", variant: "primary", size: "medium", type: :button,
+            data: { controller: "modal", action: "click->modal#open", modal_id: "new-course" } %>
+    </div>
+  </div>
+</div>
+
+<%= render "manage/course_starts/window", window: @window, open: true %>

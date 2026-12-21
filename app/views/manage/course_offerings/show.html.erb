@@ -27,6 +27,9 @@
     }.to_json.html_safe %></script>
   <% end %>
 
+  <% if run.draft? && can_manage && @registrations.empty? %>
+    <%= render "manage/course_offerings/draft", run: run %>
+  <% else %>
   <%# One box, level with the top of the sections list: its first row is the
       count and the tools, then the students (Tim, 2026-12-21: a count and
       buttons floating above the list "feels incongruous"). %>
@@ -107,6 +110,7 @@
       </div>
     <% end %>
   </section>
+  <% end %>
 
   <% if can_manage %>
     <% cancel = render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }) %>

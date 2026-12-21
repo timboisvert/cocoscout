@@ -2839,26 +2839,13 @@ Rails.application.routes.draw do
 
     get "courses",              to: "course_offerings#index",   as: "course_offerings"
 
-    # Course Offering Wizard (must be before :id routes so "wizard" isn't captured as :id)
-    get  "courses/wizard/start",      to: "course_offering_wizard#start",           as: "course_wizard_start"
-    post "courses/wizard/start",      to: "course_offering_wizard#save_start"
-    get  "courses/wizard/new",        to: "course_offering_wizard#basics",          as: "course_wizard_basics"
-    post "courses/wizard/new",        to: "course_offering_wizard#save_basics",     as: "course_wizard_save_basics"
-    get  "courses/wizard/schedule/source", to: "course_offering_wizard#schedule_source", as: "course_wizard_schedule_source"
-    post "courses/wizard/schedule/source", to: "course_offering_wizard#save_schedule_source"
-    get  "courses/wizard/schedule",   to: "course_offering_wizard#schedule",        as: "course_wizard_schedule"
-    post "courses/wizard/schedule",   to: "course_offering_wizard#save_schedule"
-    get  "courses/wizard/instructor",  to: "course_offering_wizard#instructor",     as: "course_wizard_instructor"
-    post "courses/wizard/instructor",  to: "course_offering_wizard#save_instructor"
-    get  "courses/wizard/search_instructor", to: "course_offering_wizard#search_instructor", as: "course_wizard_search_instructor"
-    post "courses/wizard/invite_instructor", to: "course_offering_wizard#invite_instructor", as: "course_wizard_invite_instructor"
-    get  "courses/wizard/pricing",    to: "course_offering_wizard#pricing",         as: "course_wizard_pricing"
-    post "courses/wizard/pricing",    to: "course_offering_wizard#save_pricing"
-    get  "courses/wizard/details",    to: "course_offering_wizard#details",         as: "course_wizard_details"
-    post "courses/wizard/details",    to: "course_offering_wizard#save_details"
-    get  "courses/wizard/review",     to: "course_offering_wizard#review",          as: "course_wizard_review"
-    post "courses/wizard/create",     to: "course_offering_wizard#create_offering", as: "course_wizard_create"
-    delete "courses/wizard/cancel",   to: "course_offering_wizard#cancel",          as: "course_wizard_cancel"
+    # The window that starts a course or another run of one (before the
+    # :id routes, so "new" isn't taken for a run). The six-step set-up it
+    # replaced lived under courses/wizard; anything still pointing there
+    # lands on the window.
+    get  "courses/new",           to: "course_starts#new",    as: "new_course_run"
+    post "courses/new",           to: "course_starts#create", as: "create_course_run"
+    get  "courses/wizard(/*rest)", to: redirect("/manage/courses/new")
 
     # Promo code validation (must be before :id routes)
 

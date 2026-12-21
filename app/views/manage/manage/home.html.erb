@@ -88,7 +88,7 @@
       <%# The reminder above is the way to a first show. %>
       <h2 class="mt-6 sm:mt-7 mb-3 text-base font-semibold text-gray-900">Teaching a course instead?</h2>
       <div class="grid sm:grid-cols-2 gap-3">
-        <%= link_to manage_course_wizard_start_path, class: "flex items-start gap-3.5 p-[18px] bg-white border border-gray-200 rounded-xl hover:border-pink-300 transition-colors" do %>
+        <%= link_to manage_new_course_run_path, class: "flex items-start gap-3.5 p-[18px] bg-white border border-gray-200 rounded-xl hover:border-pink-300 transition-colors" do %>
           <span class="flex-none w-[42px] h-[42px] rounded-[10px] bg-pink-50 text-pink-600 flex items-center justify-center"><%= render "shared/module_header_icon", icon: "book" %></span>
           <span class="min-w-0"><span class="block text-base font-semibold text-gray-900">Create a course</span><span class="block mt-0.5 text-sm text-gray-600">For workshops and classes, with registration and payments.</span></span>
         <% end %>
@@ -124,7 +124,7 @@
         <% end %>
 
         <%# Create a Course card %>
-        <%= link_to manage_course_wizard_start_path, class: "block bg-white border border-gray-200 rounded-lg p-6 hover:border-pink-300 hover:shadow-sm transition group" do %>
+        <%= link_to manage_new_course_run_path, class: "block bg-white border border-gray-200 rounded-lg p-6 hover:border-pink-300 hover:shadow-sm transition group" do %>
           <div class="flex items-start gap-4">
             <div class="w-10 h-10 rounded-full bg-pink-100 flex items-center justify-center flex-shrink-0 group-hover:bg-pink-200 transition">
               <svg class="w-5 h-5 text-pink-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
