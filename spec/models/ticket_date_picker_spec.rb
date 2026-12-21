@@ -73,7 +73,8 @@ RSpec.describe TicketDatePicker do
     few_slot, gone_slot = picker.slots
     expect(few_slot).to have_attributes(state: :few, left: 2, note: "Only 2 left")
     expect(gone_slot).to be_sold_out
-    expect(picker.months.first.days.last).to be_sold_out
+    # The day after may be in the next month (it was on 2026-12-21: December 31 and January 1).
+    expect(picker.months.flat_map(&:days).last).to be_sold_out
   end
 
   it "offers weekday filters only past 30 dates on more than one weekday, Monday first" do
