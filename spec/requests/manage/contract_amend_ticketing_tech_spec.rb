@@ -78,6 +78,31 @@ RSpec.describe "Manage::Contracts amend tickets & services", type: :request do
     expect(contract.reload.amend_data).to eq({})
   end
 
+  # Tim, 2026-12-21: a contract changed to Pay what you can, its tiers left
+  # as they were, reached Review as "No Changes to Apply".
+  it "stages a change to Pay what you can, and Review reads it as a change" do
+    TicketingProfile.for(org).update!(pwyc_enabled: true)
+    post save_amend_tickets_manage_contract_path(contract), params: {
+      tickets_answer: "cocoscout", open_sales: "1", tickets_pricing: "pay_what_you_can", pwyc_minimum_on: "1", pwyc_minimum: "5", pwyc_quantity: "16",
+      ticketing: { tiers: [ { name: "General", price: 25.0 } ], discounts: [] }.to_json
+    }
+    expect(response).to redirect_to(amend_payments_manage_contract_path(contract))
+    expect(contract.reload.amend_data["ticketing"]).to include("pricing" => "pay_what_you_can", "minimum" => "5.00", "quantity" => 16)
+
+    get amend_review_manage_contract_path(contract)
+    expect(response.body).to include("Tickets, as they'll be", "Pay what you can")
+    expect(response.body).not_to include("No Changes to Apply")
+
+    # A different minimum alone is a change as well.
+    post apply_amendments_manage_contract_path(contract)
+    expect(contract.reload.draft_ticketing["pricing"]).to eq("pay_what_you_can")
+    post save_amend_tickets_manage_contract_path(contract), params: {
+      tickets_answer: "cocoscout", open_sales: "1", tickets_pricing: "pay_what_you_can", pwyc_minimum_on: "1", pwyc_minimum: "8", pwyc_quantity: "16",
+      ticketing: { tiers: [ { name: "General", price: 25.0 } ], discounts: [] }.to_json
+    }
+    expect(contract.reload.amend_data["ticketing"]).to include("minimum" => "8.00")
+  end
+
   it "sends a deal back to Financials when the seller changed and the deal wasn't saved again" do
     contract.update!(draft_data: contract.draft_data.merge("payment_structure" => "revenue_share"))
     post save_amend_tickets_manage_contract_path(contract), params: { tickets_answer: "contractor", contractor_url: "eventbrite.com/e/9" }

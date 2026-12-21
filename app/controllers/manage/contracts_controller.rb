@@ -1353,8 +1353,11 @@ module Manage
     end
 
     def same_tickets?(a, b)
+      # How they are priced counts too: a contract changed to Pay what you
+      # can keeps its tiers, so it read as no change (Tim, 2026-12-21).
       a.answer == b.answer && a.url == b.url && a.tiers == b.tiers && a.discounts == b.discounts &&
-        a.ticketing["cocoscout"] == b.ticketing["cocoscout"]
+        a.ticketing["cocoscout"] == b.ticketing["cocoscout"] &&
+        [ a.pricing, a.minimum_cents, a.quantity ] == [ b.pricing, b.minimum_cents, b.quantity ]
     end
 
     # Everything the amend flow's Tickets screen shows; answer is what was
