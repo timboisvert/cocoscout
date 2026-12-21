@@ -2,6 +2,10 @@
     each instructor's photo and bio as the run's settings show them, or the
     one named instructor of a run set up before instructors were people.
     Shared by the page where students register and the course's public page.
+    On a computer each instructor is a tall photo beside their name and a
+    bio set in a column a person can read (Tim, 2026-12-21: a small photo
+    beside a wall of words "looks like shit on desktop"); on a phone the
+    photo sits beside the name and the bio runs under both.
     Locals: offering; hero_is_group_photo (optional) true when the page
     already shows the group photo at its top. %>
 <%
@@ -12,52 +16,63 @@
   show_group_photo = offering.show_group_photo? && offering.group_photo.attached? && instructors.size > 1 && !local_assigns[:hero_is_group_photo]
   show_preface = offering.show_group_bio? && offering.instructor_preface.present? && instructors.size > 1
 %>
+<%
+  # A bio typed as plain lines keeps its paragraphs.
+  bio_html = lambda do |text|
+    html = text.respond_to?(:body) ? text.body&.to_html.to_s : text.to_s
+    html.match?(/<(p|div|ul|ol|br|h\d)\b/i) ? text : simple_format(strip_tags(html), {}, sanitize: false)
+  end
+  bio_words = "text-[15px] leading-7 text-gray-700 max-w-[68ch] [&_p]:mb-3 [&_p:last-child]:mb-0 [&_div]:mb-3 [&_a]:underline"
+%>
 <% if (instructors.any? || offering.instructor_name.present?) && (show_individual || show_group_photo || show_preface || instructors.empty?) %>
-  <div class="rounded-2xl border border-gray-200 bg-white px-5 py-4 space-y-4" data-course-instructors>
+  <div class="rounded-2xl border border-gray-200 bg-white px-5 py-5" data-course-instructors>
     <h2 class="font-semibold text-gray-900"><%= instructors.size > 1 ? "Instructors" : "Instructor" %></h2>
     <% if instructors.any? %>
       <% if show_group_photo %>
-        <%= image_tag offering.group_photo.variant(resize_to_limit: [ 1200, 1200 ]), alt: "Instructors", class: "w-full h-auto rounded-xl" %>
+        <%= image_tag offering.group_photo.variant(resize_to_limit: [ 1200, 1200 ]), alt: "Instructors", class: "mt-4 w-full h-auto rounded-xl" %>
       <% end %>
       <% if show_preface %>
-        <div class="prose prose-sm max-w-none text-gray-700"><%= offering.instructor_preface %></div>
+        <div class="mt-4 <%= bio_words %>"><%= bio_html.call(offering.instructor_preface) %></div>
       <% end %>
       <% if show_individual %>
-        <% instructors.each do |instructor| %>
-          <% coi = coi_by_person[instructor.id] %>
-          <% headshot = coi&.headshot&.attached? ? coi.headshot.variant(resize_to_limit: [ 200, 400 ]) : instructor.safe_headshot_variant(:tile) %>
-          <% show_photo = offering.show_individual_photos? && headshot && !coi&.hide_photo? %>
-          <% show_bio = offering.show_individual_bios? && coi&.bio.present? %>
-          <div class="flex items-start gap-4">
-            <% if show_photo %>
-              <%= image_tag headshot, alt: instructor.name, class: "w-20 rounded-lg flex-shrink-0" %>
-            <% end %>
-            <div class="min-w-0 flex-1">
-              <p class="font-medium text-gray-900"><%= instructor.name %></p>
-              <% if show_bio %>
-                <div data-controller="text-expand" data-text-expand-max-height-value="120">
-                  <div class="relative">
-                    <div data-text-expand-target="content" class="prose prose-sm max-w-none text-gray-600 mt-1 overflow-hidden" style="max-height: 120px;"><%= coi.bio %></div>
-                    <div data-text-expand-target="fade" class="absolute bottom-0 left-0 right-0 h-10 bg-gradient-to-t from-white to-transparent pointer-events-none"></div>
+        <div class="mt-4 divide-y divide-gray-200">
+          <% instructors.each do |instructor| %>
+            <% coi = coi_by_person[instructor.id] %>
+            <% headshot = coi&.headshot&.attached? ? coi.headshot.variant(resize_to_fill: [ 480, 600 ]) : instructor.safe_headshot_variant(:tile) %>
+            <% show_photo = offering.show_individual_photos? && headshot && !coi&.hide_photo? %>
+            <% show_bio = offering.show_individual_bios? && coi&.bio.present? %>
+            <div class="py-5 first:pt-0 last:pb-0 sm:flex sm:items-start sm:gap-7" data-course-instructor>
+              <div class="flex items-center gap-4 sm:block sm:flex-none">
+                <% if show_photo %>
+                  <%= image_tag headshot, alt: instructor.name, class: "h-20 w-16 sm:h-56 sm:w-44 flex-none rounded-lg sm:rounded-xl object-cover" %>
+                <% end %>
+                <p class="sm:hidden text-xl font-semibold text-gray-900"><%= instructor.name %></p>
+              </div>
+              <div class="min-w-0 flex-1">
+                <p class="hidden sm:block text-2xl font-semibold text-gray-900 leading-tight"><%= instructor.name %></p>
+                <% if show_bio %>
+                  <div class="mt-3" data-controller="text-expand" data-text-expand-max-height-value="290">
+                    <div class="relative">
+                      <div data-text-expand-target="content" class="<%= bio_words %> overflow-hidden" style="max-height: 290px;"><%= bio_html.call(coi.bio) %></div>
+                      <div data-text-expand-target="fade" class="absolute bottom-0 left-0 right-0 h-12 bg-gradient-to-t from-white to-transparent pointer-events-none"></div>
+                    </div>
+                    <div class="mt-3">
+                      <%= render "shared/button", text: "Read more", variant: "secondary", size: "small", type: :button,
+                            data: { action: "text-expand#toggle", text_expand_target: "toggleBtn" } %>
+                    </div>
                   </div>
-                  <button type="button" data-action="text-expand#toggle" data-text-expand-target="toggleBtn" class="text-xs text-pink-700 hover:text-pink-800 font-medium mt-1">Show more</button>
-                </div>
-              <% end %>
+                <% end %>
+              </div>
             </div>
-          </div>
-        <% end %>
-      <% end %>
-    <% else %>
-      <div class="flex items-start gap-4">
-        <div class="w-20 h-20 rounded-lg bg-gray-100 flex items-center justify-center text-gray-500 font-bold text-xl flex-shrink-0">
-          <%= offering.instructor_name.to_s.split(" ").map { |n| n[0] }.join("").first(2).upcase %>
-        </div>
-        <div class="min-w-0 flex-1">
-          <p class="font-medium text-gray-900"><%= offering.instructor_name %></p>
-          <% if offering.instructor_bio.present? %>
-            <div class="prose prose-sm max-w-none text-gray-600 mt-1"><%= offering.instructor_bio %></div>
           <% end %>
         </div>
+      <% end %>
+    <% else %>
+      <div class="mt-4">
+        <p class="text-2xl font-semibold text-gray-900 leading-tight"><%= offering.instructor_name %></p>
+        <% if offering.instructor_bio.present? %>
+          <div class="mt-3 <%= bio_words %>"><%= bio_html.call(offering.instructor_bio) %></div>
+        <% end %>
       </div>
     <% end %>
   </div>
