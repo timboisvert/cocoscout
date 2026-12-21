@@ -190,7 +190,8 @@ class CocoScoutFinances
           [ "Course fees (50¢ per registration on Pro, $1.00 on Producer; 10% before December 2026)", income["course_fee"] ],
           [ "Card processing charged on courses", income["course_processing"] ],
           [ "Stripe's card processing on courses", processing[:courses] ],
-          [ "Given back on refunds", income["course_refund"] ]
+          [ "Given back on refunds", income["course_refund"] ],
+          [ "Paying instructors for Producer organizations ($5 per person per month)", income["instructor_pay_fee"] ]
         ] ],
         [ :contracts, "Contract payments", [
           [ "Card processing passed on to organizations", income["contract_processing"] ],

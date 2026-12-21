@@ -1,0 +1,130 @@
+<%# A run's Waitlist (the courses refresh): the box that opens the run to
+    its course's next run list, then everyone in line, one row each, each
+    row ending in one dot menu (CourseWaitlist). %>
+<% run = @course_offering %>
+<%
+  course = run.production
+  settings = CourseWaitlist.settings(course)
+  entries = run.waitlist_entries.where(status: %w[waiting offered invited claimed]).order(:position, :id).to_a
+  waiting = entries.select(&:waiting?)
+  next_list = CourseWaitlistEntry.next_run_list.in_line.where(production_id: course.id).count
+  started = (first = run.sessions.first&.date_and_time) && first < Time.current
+  can_change = current_user_can_manage?(course)
+  input_class = "px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 w-20"
+  seats = run.spots_remaining
+%>
+<%= render layout: "manage/course_offerings/frame", locals: { run: run, current: :waitlist } do %>
+  <section aria-label="Waitlist" data-run-waitlist>
+    <div class="mb-3">
+      <h2 class="hidden md:block text-lg font-semibold text-gray-900">Waitlist</h2>
+      <p class="text-sm text-gray-600 md:mt-1">
+        <% if run.head_start? %>
+          People on the list can register now. Registration opens to everyone on <%= run.head_start_until.in_time_zone(CoursePrices.zone(course.organization)).strftime("%A, %B %-d") %>.
+        <% elsif settings.in_line? %>
+          A seat that comes back is offered to the next person in line and held for <%= pluralize(settings.hold_hours, "hour") %>.
+        <% else %>
+          You offer a seat that comes back to whoever you choose. An offer holds the seat for <%= pluralize(settings.hold_hours, "hour") %>.
+        <% end %>
+      </p>
+    </div>
+
+    <% if next_list.positive? && run.open? && can_change %>
+      <div class="bg-white border border-gray-200 rounded-xl overflow-hidden mb-6" data-open-to-list data-controller="form-toggle">
+        <%= render "shared/section_heading", title: "#{pluralize(next_list, 'person')} #{next_list == 1 ? 'is' : 'are'} on #{possessive(course.name)} next run list",
+              intro: "They asked to hear when the next run opens. Choose how this run opens to them." %>
+        <%= form_with url: manage_course_offering_open_to_list_path(run), method: :post, id: "open-to-list-form" do %>
+          <div class="px-6 py-5 space-y-2">
+            <label class="flex items-start gap-3 rounded-lg border border-gray-200 px-4 py-3 cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50">
+              <%= radio_button_tag :way, "everyone", true, class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500" %>
+              <span>
+                <span class="block text-sm font-medium text-gray-900">Email everyone on the list</span>
+                <span class="block text-xs text-gray-600 mt-0.5">They hear that registration is open, at the same time as everyone else can register.</span>
+              </span>
+            </label>
+            <label class="flex items-start gap-3 rounded-lg border border-gray-200 px-4 py-3 cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50">
+              <%= radio_button_tag :way, "head_start", false, class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500" %>
+              <span class="flex-1">
+                <span class="block text-sm font-medium text-gray-900">Give the list a head start</span>
+                <span class="block text-xs text-gray-600 mt-0.5">Only they can register at first. Everyone else can register after:</span>
+                <span class="mt-2 flex items-center gap-2 text-sm text-gray-800"><%= number_field_tag :days, 3, min: 1, max: 60, step: 1, class: input_class, aria: { label: "Days of head start" } %> days</span>
+              </span>
+            </label>
+            <label class="flex items-start gap-3 rounded-lg border border-gray-200 px-4 py-3 cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50">
+              <%= radio_button_tag :way, "in_line", false, class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500" %>
+              <span class="flex-1">
+                <span class="block text-sm font-medium text-gray-900">Offer seats in line</span>
+                <span class="block text-xs text-gray-600 mt-0.5">
+                  <%= seats ? "The first #{pluralize([ seats, next_list ].min, 'person')} #{[ seats, next_list ].min == 1 ? 'is' : 'are'} each offered a seat" : "Each person is offered a seat" %>, in the order they joined. A seat not taken in time goes to the next person. Each offer holds its seat for:
+                </span>
+                <span class="mt-2 flex items-center gap-2 text-sm text-gray-800"><%= number_field_tag :hours, settings.hold_hours, min: 1, max: 336, step: 1, class: input_class, aria: { label: "Hours each offer holds a seat" } %> hours</span>
+              </span>
+            </label>
+          </div>
+          <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+            <%= render "shared/button", text: "Open this run to the list", variant: "primary", size: "small", type: :button,
+                  data: { controller: "modal", action: "click->modal#open", modal_id: "open-to-list-confirm" } %>
+          </div>
+        <% end %>
+      </div>
+      <%# The form carries its own choices, so its confirm is an in-page window whose button submits it. %>
+      <%= render "manage/ticket_seasons/window", id: "open-to-list-confirm", title: "Open this run to the list?" do %>
+        <div class="px-6 py-5 text-sm text-gray-800">
+          <p>We will email the <%= pluralize(next_list, "person") %> on <%= possessive(course.name) %> next run list about <%= run.title %>. They leave the next run list.</p>
+        </div>
+        <div class="px-6 py-4 border-t border-gray-200 bg-gray-50 flex items-center justify-end gap-3">
+          <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>
+          <%= render "shared/button", text: "Email them", variant: "primary", size: "medium", type: :submit, form_id: "open-to-list-form" %>
+        </div>
+      <% end %>
+    <% end %>
+
+
+    <% if entries.empty? %>
+      <%= render "shared/empty_state", title: "Nobody is waiting", body: "When this run is full, the people who ask for a seat are listed here in the order they joined." %>
+    <% else %>
+      <div class="rounded-xl border border-gray-200 bg-white divide-y divide-gray-200">
+        <% entries.each do |entry| %>
+          <%
+            items = []
+            if can_change && entry.status != "claimed"
+              items << { text: "Offer a seat", path: manage_course_waitlist_offer_path(token: entry.token), method: :post } if entry.waiting? && run.open? && !run.full?
+              items << { text: "Remove from the list", data: { controller: "modal", action: "click->modal#open", modal_id: "waitlist-remove-#{entry.id}" } }
+            end
+          %>
+          <div class="flex items-center gap-4 px-4 py-2.5 min-h-[56px] sm:py-1 sm:min-h-[44px]" data-waitlist-entry="<%= entry.status %>">
+            <span class="w-7 flex-none text-[15px] font-semibold text-gray-700 tabular-nums"><%= entry.waiting? ? waiting.index(entry) + 1 : "" %></span>
+            <div class="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-3">
+              <p class="truncate text-[15px] font-semibold text-gray-900"><%= entry.name %></p>
+              <p class="truncate text-[13px] text-gray-600"><%= entry.email %></p>
+            </div>
+            <span class="flex-none text-[13px] text-gray-600"><%= entry.waiting? ? "Waiting" : entry.status_label %></span>
+            <% if items.any? %>
+              <%= render "shared/action_menu", id: "waitlist-#{entry.id}", title: entry.name, label: "Actions for #{entry.name}", fixed: true, items: items %>
+            <% else %>
+              <span class="w-9 flex-none" aria-hidden="true"></span>
+            <% end %>
+          </div>
+        <% end %>
+      </div>
+      <% if started && waiting.any? && can_change %>
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <p class="text-sm text-gray-600">This run has started with <%= pluralize(waiting.size, "person") %> still waiting.</p>
+          <%= render "shared/button", text: "Move them to the next run list", variant: "secondary", size: "small", type: :button,
+                data: { controller: "modal", action: "click->modal#open", modal_id: "waitlist-move-#{run.id}" } %>
+        </div>
+      <% end %>
+      <% if can_change %>
+        <% entries.reject { |entry| entry.status == "claimed" }.each do |entry| %>
+          <%= render "shared/confirm_modal", id: "waitlist-remove-#{entry.id}", title: "Remove #{entry.name}?",
+                message: entry.offered? ? "The seat held for #{entry.name} is released, and goes to the next person in line. #{entry.name} is not emailed." : "#{entry.name} leaves this list and is not emailed.",
+                confirm_text: "Remove", url: manage_course_waitlist_entry_path(token: entry.token), method: :delete %>
+        <% end %>
+        <% if started && waiting.any? %>
+          <%= render "shared/confirm_modal", id: "waitlist-move-#{run.id}", title: "Move them to the next run list?",
+                message: "The #{pluralize(waiting.size, 'person')} still waiting move to #{possessive(course.name)} next run list, in the order they were waiting. We email each of them to say so.",
+                confirm_text: "Move them", url: manage_course_offering_move_waitlist_path(run), method: :post %>
+        <% end %>
+      <% end %>
+    <% end %>
+  </section>
+<% end %>

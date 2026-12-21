@@ -56,6 +56,7 @@ RSpec.describe "Manage::CoursePayoutRuns", type: :request do
   end
 
   it "marks instructor line items and the payout paid after a successful run" do
+    org.update!(course_instructor_pay: "cocoscout")
     make_payable(org)
     person = create(:person)
     make_payable(person)

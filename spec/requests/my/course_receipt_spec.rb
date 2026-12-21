@@ -9,7 +9,7 @@ RSpec.describe "Course receipt and emails", type: :request do
   include ActiveJob::TestHelper
 
   let(:owner) { create(:user, password: password) }
-  let(:org) { create(:organization, name: "Stars & Garters", owner: owner) }
+  let(:org) { create(:organization, :pro, name: "Stars & Garters", owner: owner) }
   let(:production) { create(:production, organization: org, name: "Improv 101", production_type: "course") }
   let(:location) { create(:location, organization: org, name: "The Annex", address1: "1 Main St", city: "Chicago", state: "IL") }
   let!(:offering) { create(:course_offering, production: production, title: "Improv 101", price_cents: 10_000, capacity: 12) }

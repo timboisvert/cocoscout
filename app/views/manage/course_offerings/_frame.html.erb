@@ -1,0 +1,149 @@
+<%# A run's page (the courses refresh, Tim 2026-12-21): the course's name
+    and where the run stands at the top, with its link, Settings, and one
+    dot menu, and the run's sections down the left (Students, To approve,
+    Waitlist, Sessions, Money). Never its sessions down the left: every
+    session has the same students. On a phone the sections are a row that
+    opens a sheet. Rendered as a layout. Locals: run, current (:students,
+    :approve, :waitlist, :sessions, :money). %>
+<%
+  course = run.production
+  can_manage = current_user_can_manage?(course)
+  pill, tone = course_run_state_pill(run)
+  sections = course_run_sections(run, current)
+  link = "#{request.base_url}/c/#{run.short_code}"
+  dates = run.sessions.includes(:location).to_a
+  runs = course.course_offerings.where.not(status: "archived").or(course.course_offerings.where(id: run.id)).to_a
+               .sort_by { |one| course_run_first_day(one) || Date.new(9999) }
+  who = run.instructor_people.map(&:name).presence&.to_sentence || run.instructor_name.presence
+  where = dates.filter_map { |date| date.location&.name }.uniq
+  item = "flex items-center gap-1.5 w-full px-3 py-2 rounded-lg text-sm font-medium"
+  contract = run.contract if run.contract_id? && Current.organization.organization_roles.exists?(user: Current.user)
+
+  menu = []
+  if can_manage
+    menu << { text: "Open registration again", path: manage_open_course_offering_path(run), method: :post } if run.closed?
+    menu << { text: "Close registration", path: manage_close_course_offering_path(run), method: :post } if run.open?
+    menu << { text: "Mark completed", path: manage_complete_course_offering_path(run), method: :post } if run.closed?
+    menu << { text: "Reopen", path: manage_reopen_course_offering_path(run), method: :post } if run.completed?
+  end
+  menu << { text: "See the course's page", path: link, target: "_blank" } unless run.draft?
+  menu << { text: "Download the roster", path: manage_course_offering_roster_path(run, format: :csv) }
+  menu << { text: "Questionnaire", path: manage_course_offering_questionnaire_path(run) } if can_manage || run.questionnaire_id?
+  menu << { text: "See the contract", path: manage_contract_path(contract) } if contract && Current.organization.feature_available?(:contracts)
+  if can_manage
+    menu << { divider: true }
+    unless run.contract_id? || run.cancelled? || run.archived?
+      menu << { text: "Cancel this run", data: { controller: "modal", action: "click->modal#open", modal_id: "cancel-run" } }
+    end
+    menu << { text: run.archived? ? "Restore" : "Archive", data: { controller: "modal", action: "click->modal#open", modal_id: "archive-run" } }
+    menu << { text: "Delete", data: { controller: "modal", action: "click->modal#open", modal_id: "delete-run" } } unless run.contract_id?
+  end
+%>
+<% content_for :title, run.title %>
+<div class="w-full pb-10" data-controller="course-run">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: { breadcrumbs: [ [ "Courses", manage_course_offerings_path ] ], text: course.name, links: [] } %>
+
+  <% if can_manage %>
+    <%= render "shared/confirm_modal", id: "archive-run",
+          title: run.archived? ? "Restore this run?" : "Archive this run?",
+          message: run.archived? ? "\"#{run.title}\" comes back to your course lists." : "\"#{run.title}\" leaves your course lists. You can restore it at any time.",
+          confirm_text: run.archived? ? "Restore" : "Archive",
+          url: run.archived? ? manage_unarchive_course_offering_path(run) : manage_archive_course_offering_path(run), method: :post %>
+    <% unless run.contract_id? || run.cancelled? || run.archived? %>
+      <%= render "manage/course_offerings/cancel_course_modal", id: "cancel-run", offering: run %>
+    <% end %>
+    <% unless run.contract_id? %>
+      <%= render "shared/confirm_modal", id: "delete-run", title: "Delete this run?",
+            message: "\"#{run.title}\" is deleted. This can't be undone.",
+            confirm_text: "Delete", url: manage_delete_course_offering_path(run), method: :delete %>
+    <% end %>
+  <% end %>
+
+  <% if CourseSessionChange.pending?(run) %>
+    <div class="mb-4">
+      <%= render "shared/alert_panel",
+            eyebrow: "A session moved",
+            headline: "Students registered before a session changed",
+            body: "Read and edit the email they get, then send it. Nothing goes out by itself.",
+            actions: [ { text: "Tell students about the change", path: manage_course_offering_change_path(run) } ] %>
+    </div>
+  <% end %>
+  <% if run.cancelled? && (still_paid = run.course_registrations.confirmed.count).positive? %>
+    <%# A refund the card processor turned down (or the job hasn't run yet)
+        leaves its registration confirmed: counted here until it's refunded. %>
+    <div class="mb-4">
+      <%= render "shared/alert_panel",
+            eyebrow: "Refunds outstanding",
+            headline: "#{pluralize(still_paid, 'student')} still to refund",
+            body: "This run is cancelled, but these refunds haven't gone through yet. If they were just started, give it a moment; otherwise retry.",
+            actions: [ { text: "Retry refunds", path: manage_retry_cancellation_course_offering_path(run), method: :post } ] %>
+    </div>
+  <% end %>
+
+  <div class="mb-6" data-run-header>
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <h1 class="min-w-0 basis-full sm:basis-auto sm:truncate text-2xl sm:text-3xl leading-tight coustard-regular text-gray-900"><%= course.name %></h1>
+      <span class="flex-none rounded-full px-2.5 py-0.5 text-xs font-semibold <%= tone %>" data-run-state><%= pill %></span>
+      <div class="flex-none ml-auto flex items-center gap-2">
+        <% if can_manage && run.draft? %>
+          <%= form_with url: manage_open_course_offering_path(run), method: :post do %>
+            <%= render "shared/button", text: "Open registration", variant: "primary", size: "small", type: :submit %>
+          <% end %>
+        <% end %>
+        <% if can_manage %>
+          <%= render "manage/sign_up_forms/tool", text: "Settings", icon: "cog", path: manage_edit_course_offering_path(run) %>
+        <% end %>
+        <%= render "shared/action_menu", id: "run-actions", title: course.name, label: "More for this run", items: menu %>
+      </div>
+    </div>
+    <%# The run: which one this is (a list of the course's runs when it has
+        more than one), then when, where, and who teaches. %>
+    <%
+      chooser = runs.size > 1
+      facts = []
+      if dates.size == 1
+        # The chooser already names the day, so the line starts at the time.
+        facts << dates.first.date_and_time.strftime("%A, %B %-d, %Y") unless chooser
+        facts << course_session_time(dates.first)
+      elsif dates.any?
+        facts << course_schedule_heading(dates) << pluralize(dates.size, "session")
+      else
+        facts << "No sessions yet" unless chooser
+      end
+      facts << where.to_sentence if where.any?
+      facts << "Taught by #{who}" if who
+    %>
+    <div class="mt-2 flex items-center gap-3 text-sm text-gray-600" data-run-line>
+      <% if chooser %>
+        <div class="flex-none">
+          <%= render "shared/action_menu", id: "run-chooser", title: "Runs of #{course.name}", label: "Choose another run",
+                button: { text: course_run_short_words(run), variant: "secondary", size: "small", icon: "chevron-down" },
+                items: runs.map { |one| { text: "#{course_run_short_words(one)} · #{course_run_state_pill(one).first}#{' (this run)' if one == run}", path: manage_course_offering_path(one) } } +
+                       [ { divider: true }, { text: "Every run of #{course.name}", path: manage_course_setup_path(course) } ] %>
+        </div>
+      <% end %>
+      <p class="min-w-0"><%= facts.join(" · ") %></p>
+    </div>
+    <% unless run.draft? %>
+      <div class="mt-3" data-run-link>
+        <%= render "shared/copy_url", url: link, show_qr: true, qr_title: "Scan to register" %>
+      </div>
+    <% end %>
+  </div>
+
+  <%= render "shared/section_picker", id: "run-sections-sheet", list_from: "md", sections: sections.map { |section| section.slice(:label, :path, :badge, :active) } %>
+
+  <div class="md:flex md:items-start md:gap-6">
+    <nav class="hidden md:block w-52 lg:w-56 flex-shrink-0 sticky top-20 lg:top-6 self-start mb-6" aria-label="This run's sections" data-run-sections>
+      <% sections.each do |section| %>
+        <%= link_to section[:path], aria: { current: section[:active] ? "page" : nil },
+              class: "#{item} #{section[:active] ? 'bg-pink-100 text-pink-600 font-semibold' : 'text-gray-700 hover:bg-gray-100'}" do %>
+          <span class="min-w-0 truncate"><%= section[:label] %></span>
+          <% if section[:badge].to_i.positive? %><span class="ml-auto text-[13px] font-semibold <%= section[:active] ? 'text-pink-600' : 'text-gray-500' %>"><%= section[:badge] %></span><% end %>
+        <% end %>
+      <% end %>
+    </nav>
+    <div class="flex-1 min-w-0"><%= yield %></div>
+  </div>
+</div>

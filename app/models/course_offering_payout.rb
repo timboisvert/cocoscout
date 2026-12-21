@@ -84,7 +84,7 @@ class CourseOfferingPayout < ApplicationRecord
   # (PayoutBatchService.settle_item_sources!): record the OrgPayout — the books'
   # record that CocoScout remitted the org its course share — and settle.
   def mark_paid_via_payout_run!(reference_id: nil)
-    org_share = CoursePayoutSettlement.new(self).org_keeps_cents
+    org_share = CoursePayoutSettlement.new(self).org_receives_cents
     if org_share.positive?
       OrgPayout.create!(
         organization: course_offering.production.organization,

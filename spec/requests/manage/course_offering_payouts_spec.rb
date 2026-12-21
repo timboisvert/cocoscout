@@ -18,53 +18,43 @@ RSpec.describe "Manage::CourseOfferingPayouts", type: :request do
     record
   end
 
-  it "renders the run-based payouts page without any mark-paid/venmo cruft" do
+  it "sends the old Payout page to the run's Money, which names who is paid and adds them to the payout run" do
     make_payable(org)
     get manage_course_offering_payout_path(offering)
+    expect(response).to redirect_to(manage_course_money_path(offering))
 
+    get manage_course_money_path(offering)
     expect(response).to have_http_status(:ok)
-    expect(response.body).to include("Payouts")
-    expect(response.body).to include("Add to payout run")
-    expect(response.body).not_to include("Mark Paid")
-    expect(response.body).not_to include("Venmo")
+    expect(response.body).to include("What came in", "Who is paid", "Paying it")
+    expect(response.body).not_to include("Mark Paid", "Venmo")
   end
 
   # Courses aren't Pro: an organization without Pro has no balance, so its
-  # remainder rides the run. (A Pro one keeps it in its CocoScout balance.)
-  it "adds the org's remainder to the performer payout run (the one rail)" do
+  # share rides the run. (A Pro one keeps it in its CocoScout balance.)
+  it "adds the organization's share to the payout run (the one rail)" do
     org.update!(comped_indefinitely: false)
     make_payable(org)
-    get manage_course_offering_payout_path(offering) # sets up the payout, as the UI does
+    get manage_course_money_path(offering) # sets up the payout, as the page does
 
     expect {
-      post manage_course_offering_payout_add_to_run_path(offering)
+      post manage_course_money_add_to_run_path(offering)
     }.to change { PayoutBatch.of_kind("payout").count }.by(1)
 
     run = PayoutBatch.of_kind("payout").last
     expect(run.items.find_by(payee: org)).to be_present
-    expect(response).to redirect_to(manage_course_offering_payout_path(offering))
+    expect(response).to redirect_to(manage_course_money_path(offering))
   end
 
-  it "sets up the payout on first visit instead of bouncing with an error" do
+  it "sets up the payout on the first visit to Money, and uses it on later visits" do
     expect(offering.course_offering_payout).to be_nil
 
     expect {
-      get manage_course_offering_payout_path(offering)
+      get manage_course_money_path(offering)
     }.to change { offering.reload.course_offering_payout.present? }.from(false).to(true)
-
     expect(response).to have_http_status(:ok)
-    expect(response.body).to include("Revenue Summary")
-    expect(response.body).not_to include("No payout has been calculated yet")
-  end
-
-  it "reuses the existing payout on later visits" do
-    get manage_course_offering_payout_path(offering)
     payout_id = offering.reload.course_offering_payout.id
 
-    expect {
-      get manage_course_offering_payout_path(offering)
-    }.not_to change(CourseOfferingPayout, :count)
-
+    expect { get manage_course_money_path(offering) }.not_to change(CourseOfferingPayout, :count)
     expect(offering.reload.course_offering_payout.id).to eq(payout_id)
   end
 end

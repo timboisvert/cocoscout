@@ -1,0 +1,95 @@
+<%# A run's Sessions (the courses refresh): only for a run of more than one.
+    One grid, the students down and the sessions across, where attendance
+    is marked; each session's heading has its own dot menu. A phone gets
+    the sessions as rows, and takes attendance one session at a time. %>
+<%
+  run = @course_offering
+  can_manage = current_user_can_manage?(@production)
+  ids = @sessions.map(&:id)
+  came_to = ->(session) { @students.count { |r| r.attended_show_ids.include?(session.id) } }
+  menu_for = lambda do |session, phone|
+    items = []
+    items << { text: "Take attendance", path: manage_course_offering_attendance_path(run, session_id: session.id) } if phone && @students.any? && !session.canceled
+    items << { text: "Open this date", path: manage_show_path(@production, session) }
+    if can_manage
+      items << { text: "Change the time or room", path: manage_edit_show_path(@production, session) }
+      items << { text: "Cancel this date", path: manage_cancel_show_form_path(@production, session) } unless session.canceled
+    end
+    items
+  end
+%>
+<%= render layout: "manage/course_offerings/frame", locals: { run: run, current: :sessions } do %>
+  <section aria-label="Sessions" data-run-sessions>
+    <div class="mb-3">
+      <h2 class="hidden md:block text-lg font-semibold text-gray-900">Sessions</h2>
+      <p class="text-sm text-gray-600 md:mt-1"><%= @students.any? ? "Every session has the same students. Tick who came to each one." : "Every session has the same students. Attendance is marked here once someone registers." %></p>
+    </div>
+
+    <%# The sessions as rows: on a phone, and at every size until there is a student to mark. %>
+    <div class="<%= 'sm:hidden' if @students.any? %> rounded-xl border border-gray-200 bg-white divide-y divide-gray-200" data-session-rows>
+      <% @sessions.each_with_index do |session, i| %>
+        <div class="flex items-center gap-4 px-4 py-2.5 min-h-[56px]">
+          <span class="w-7 flex-none text-[15px] font-semibold text-gray-700 tabular-nums"><%= i + 1 %></span>
+          <div class="min-w-0 flex-1">
+            <p class="truncate text-[15px] font-semibold text-gray-900 <%= 'line-through' if session.canceled %>"><%= session.date_and_time.strftime("%A, %B %-d") %> · <%= course_session_time(session) %></p>
+            <p class="truncate text-[13px] text-gray-600">
+              <%= [ (session.canceled ? "Canceled" : nil), session.location&.name, ("#{came_to.call(session)} of #{@students.size} came" if @students.any? && session.date_and_time <= Time.current.end_of_day && !session.canceled) ].compact.join(" · ") %>
+            </p>
+          </div>
+          <%= render "shared/action_menu", id: "session-row-#{session.id}", title: session.date_and_time.strftime("%A, %B %-d"), label: "Actions for #{session.date_and_time.strftime('%B %-d')}", fixed: true, items: menu_for.call(session, true) %>
+        </div>
+      <% end %>
+    </div>
+
+    <% if @students.any? %>
+      <div class="hidden sm:block" data-attendance-grid>
+        <%= form_with url: manage_course_offering_attendance_path(run), method: :patch do %>
+          <%= hidden_field_tag :from, "sessions" %>
+          <div class="rounded-xl border border-gray-200 bg-white overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead>
+                <tr class="border-b border-gray-200 text-left text-gray-600">
+                  <th class="px-4 py-2 font-medium">Student</th>
+                  <% @sessions.each do |session| %>
+                    <th class="px-2 py-2 font-medium whitespace-nowrap">
+                      <div class="flex items-center justify-center gap-1">
+                        <div class="text-center">
+                          <div class="text-gray-900 <%= 'line-through' if session.canceled %>"><%= session.date_and_time.strftime("%a, %b %-d") %></div>
+                          <div class="text-xs font-normal text-gray-600"><%= session.canceled ? "Canceled" : session.date_and_time.strftime("%-l:%M %p") %></div>
+                        </div>
+                        <%= render "shared/action_menu", id: "session-#{session.id}", title: session.date_and_time.strftime("%A, %B %-d"), label: "Actions for #{session.date_and_time.strftime('%B %-d')}", fixed: true, items: menu_for.call(session, false) %>
+                      </div>
+                    </th>
+                  <% end %>
+                  <th class="px-4 py-2 font-medium text-right">Came</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-gray-100">
+                <% @students.each do |registration| %>
+                  <tr>
+                    <td class="px-4 py-2 font-semibold text-gray-900 whitespace-nowrap"><%= registration.person.name %></td>
+                    <%# Every student sends a row, so unticking the last box still saves. %>
+                    <%= hidden_field_tag "attended[#{registration.id}][]", "", id: nil %>
+                    <% @sessions.each do |session| %>
+                      <td class="px-2 py-2 text-center">
+                        <%= check_box_tag "attended[#{registration.id}][]", session.id, registration.attended_show_ids.include?(session.id), id: "attended_#{registration.id}_#{session.id}",
+                              disabled: !can_manage,
+                              class: "h-5 w-5 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500", "aria-label": "#{registration.person.name} on #{session.date_and_time.strftime('%B %-d')}" %>
+                      </td>
+                    <% end %>
+                    <td class="px-4 py-2 text-right tabular-nums text-gray-700 whitespace-nowrap"><%= (registration.attended_show_ids & ids).size %> of <%= @sessions.size %></td>
+                  </tr>
+                <% end %>
+              </tbody>
+            </table>
+          </div>
+          <% if can_manage %>
+            <div class="mt-4">
+              <%= render "shared/button", text: "Save attendance", variant: "primary", size: "medium", type: :submit %>
+            </div>
+          <% end %>
+        <% end %>
+      </div>
+    <% end %>
+  </section>
+<% end %>

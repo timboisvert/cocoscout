@@ -1,705 +1,153 @@
-<% content_for :title, @course_offering.title %>
-
-<div class="w-full mb-10" data-controller="registrant-modal">
-  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
-
-  <%
-    status_badge = case @course_offering.status
-    when "draft"
-      { bg: "bg-gray-100", text: "text-gray-700", label: "Draft" }
-    when "open"
-      { bg: "bg-green-100", text: "text-green-700", dot: true, label: "Registration Open" }
-    when "closed"
-      { bg: "bg-amber-100", text: "text-amber-700", label: "Registration Closed" }
-    when "completed"
-      { bg: "bg-blue-100", text: "text-blue-700", label: "Completed" }
-    when "archived"
-      { bg: "bg-gray-100", text: "text-gray-500", label: "Archived" }
-    when "cancelled"
-      { bg: "bg-red-100", text: "text-red-700", label: "Cancelled" }
-    end
-
-    confirmed_count = @course_offering.confirmed_registrations_count
-    has_capacity = @course_offering.capacity.present?
-    spots_remaining = @course_offering.spots_remaining
-    registration_url = "#{request.base_url}/c/#{@course_offering.short_code}"
-    can_manage = current_user_can_manage?(@production)
-  %>
-
-  <% delete_course_cid = "confirm-delete-course-#{@course_offering.id}" %>
-  <% archive_course_cid = "confirm-archive-course-#{@course_offering.id}" %>
-  <% cancel_course_cid = "confirm-cancel-course-#{@course_offering.id}" %>
-  <%
-    money_ok = Current.organization.feature_available?(:money)
-    contracts_ok = Current.organization.feature_available?(:contracts)
-    top_links = [
-      # Financials lives in Money (Pro): marked as such, and locked when the plan doesn't include it.
-      { text: "Financials", path: manage_money_production_financials_path(@production), feature: :money, locked: !money_ok }
-    ]
-    if can_manage
-      top_links << { text: "Run settings", path: manage_edit_course_offering_path(@course_offering) }
-      top_links << { text: "Manage Questionnaire", path: manage_course_offering_questionnaire_path(@course_offering) }
-    end
-    # A contract-backed run is cancelled through its contract; anything else
-    # that hasn't already been cancelled can be.
-    if can_manage && !@course_offering.contract_id? && !@course_offering.cancelled? && !@course_offering.archived?
-      top_links << { text: "Cancel Course", type: :button,
-                     data: { controller: "modal", action: "click->modal#open", modal_id: cancel_course_cid } }
-    end
-    if can_manage
-      top_links << { text: @course_offering.archived? ? "Restore" : "Archive", type: :button,
-                     data: { controller: "modal", action: "click->modal#open", modal_id: archive_course_cid } }
-    end
-    if can_manage && !@course_offering.contract_id?
-      top_links << { text: "Delete Course", type: :button,
-                     data: { controller: "modal", action: "click->modal#open", modal_id: delete_course_cid },
-                     variant: "primary" }
-    end
-  %>
-
-  <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: course_breadcrumbs(@course_offering.production),
-    text: course_run_words(@course_offering),
-    links: top_links
-  } %>
-
-  <% if @course_offering.archived? %>
-    <%= render "shared/confirm_modal", id: archive_course_cid,
-          title: "Restore course?",
-          message: "Bring \"#{@course_offering.title}\" back to your course lists.",
-          confirm_text: "Restore", url: manage_unarchive_course_offering_path(@course_offering), method: :post %>
-  <% else %>
-    <%= render "shared/confirm_modal", id: archive_course_cid,
-          title: "Archive course?",
-          message: "Hide \"#{@course_offering.title}\" from your course lists. You can restore it anytime.",
-          confirm_text: "Archive", url: manage_archive_course_offering_path(@course_offering), method: :post %>
+<%#
+  A run's Students (the courses refresh, 2026-12-21): everyone registered,
+  one row each, each row ending in one dot menu. What is about one student
+  (message, their answers, the confirmation again, another run, a refund,
+  removing them) is in that menu and opens a window on this page.
+%>
+<%
+  run = @course_offering
+  can_manage = current_user_can_manage?(@production)
+  live = !(run.cancelled? || run.archived?)
+  filled = run.confirmed_registrations_count
+  people = @registrations.select(&:confirmed?).map(&:person).uniq(&:id)
+  # Attendance for a run of one session is taken here, on the day and after;
+  # a run of several has its Sessions.
+  only = @sessions.first if @sessions.size == 1
+  attendance_day = only && only.date_and_time <= Time.current.end_of_day && people.any?
+  money = ->(cents) { number_to_currency(cents / 100.0) }
+  pills = { "pending" => [ "Pending", "bg-amber-100 text-amber-800" ], "refunded" => [ "Refunded", "bg-red-100 text-red-700" ],
+            "declined" => [ "Declined", "bg-gray-100 text-gray-700" ], "expired" => [ "Expired", "bg-gray-100 text-gray-700" ] }
+%>
+<%= render layout: "manage/course_offerings/frame", locals: { run: run, current: :students } do %>
+  <% if people.any? %>
+    <script type="application/json" id="run-students"><%= {
+      recipientType: "batch", recipientName: pluralize(people.size, "student"),
+      castMembers: people.map { |person| hv = person.safe_headshot_variant(:thumb); { id: person.id, name: person.name, headshot: hv ? url_for(hv) : nil } },
+      batchPersonIds: people.map(&:id)
+    }.to_json.html_safe %></script>
   <% end %>
 
-  <% if !@course_offering.contract_id? && !@course_offering.cancelled? && !@course_offering.archived? %>
-    <%= render "manage/course_offerings/cancel_course_modal", id: cancel_course_cid, offering: @course_offering %>
-  <% end %>
-
-  <% unless @course_offering.contract_id? %>
-    <%= render "shared/confirm_modal",
-          id: delete_course_cid,
-          title: "Delete course?",
-          message: "Delete \"#{@course_offering.title}\"? This cannot be undone.",
-          confirm_text: "Delete Course",
-          url: manage_delete_course_offering_path(@course_offering),
-          method: :delete %>
-  <% end %>
-
-  <% if CourseSessionChange.pending?(@course_offering) %>
-    <div class="mb-4">
-      <%= render "shared/alert_panel",
-            eyebrow: "A session moved",
-            headline: "Students registered before a session changed",
-            body: "Read and edit the email they get, then send it. Nothing goes out by itself.",
-            actions: [ { text: "Tell students about the change", path: manage_course_offering_change_path(@course_offering) } ] %>
-    </div>
-  <% end %>
-
-  <% if @course_offering.contract_id? %>
-    <div class="mb-4 p-4 bg-amber-50 border border-amber-200 rounded-lg flex items-start gap-3">
-      <svg class="w-5 h-5 text-amber-500 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008z"/>
-      </svg>
-      <div class="text-sm text-amber-800">
-        This run was created from a contract. To remove it, <strong>cancel and then delete</strong> the
-        <%= link_to "associated contract", manage_contract_path(@course_offering.contract), class: "font-medium underline hover:text-amber-900",
-              data: (contracts_ok ? {} : { action: "click->upgrade-modal#open", upgrade_feature: "contracts" }) %>
-        <% unless contracts_ok %><%= render "shared/pro_marker", kind: :lock, classes: "inline-block align-middle" %><% end %>
-        (a run with paid registrations can't be removed this way).
+  <section aria-label="Students" data-run-students>
+    <div class="mb-3 flex items-center gap-3">
+      <div class="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h2 class="hidden md:block text-lg font-semibold text-gray-900">Students</h2>
+        <span class="text-sm text-gray-600" data-run-seats><%= run.capacity.present? ? "#{filled} of #{pluralize(run.capacity, 'seat')} filled" : pluralize(filled, "student") %></span>
       </div>
-    </div>
-  <% end %>
-
-  <% if @course_offering.cancelled? && (still_paid = @course_offering.course_registrations.confirmed.count).positive? %>
-    <%# A refund Stripe turned down (or the job hasn't run yet) leaves its
-        registration confirmed. Nothing is hidden: it's counted here until it's
-        actually refunded, and can be run again. %>
-    <%= render "shared/alert_panel",
-          eyebrow: "Refunds outstanding",
-          headline: pluralize(still_paid, "registrant") + " still to refund",
-          body: "This course is cancelled, but these refunds haven't gone through yet. If they were just started, give it a moment; otherwise retry.",
-          actions: [ { text: "Retry refunds", path: manage_retry_cancellation_course_offering_path(@course_offering), method: :post } ] %>
-  <% end %>
-
-  <%# Status bar %>
-  <div class="bg-white border border-gray-200 rounded-lg mb-6">
-    <div class="px-5 py-4">
-      <%# Top row: status badge, capacity, and buttons %>
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-4">
-          <span class="inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm font-medium <%= status_badge[:bg] %> <%= status_badge[:text] %>">
-            <% if @course_offering.open? %>
-              <span class="relative flex h-2.5 w-2.5">
-                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
-                <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-green-500"></span>
-              </span>
-            <% else %>
-              <span class="w-2 h-2 rounded-full bg-<%= @course_offering.draft? ? 'gray' : (@course_offering.closed? ? 'amber' : 'gray') %>-500"></span>
-            <% end %>
-            <%= status_badge[:label] %>
-          </span>
-          <span class="text-sm text-gray-500">
-            <% if has_capacity %>
-              <%= confirmed_count %> of <%= @course_offering.capacity %> seats filled
-            <% else %>
-              <%= confirmed_count %> registration<%= confirmed_count == 1 ? '' : 's' %>
-            <% end %>
-          </span>
-        </div>
-        <%# Desktop buttons %>
-        <div class="hidden sm:flex items-center gap-2">
-          <% if !can_manage %>
-          <% elsif @course_offering.draft? || @course_offering.closed? %>
-            <%= form_with url: manage_open_course_offering_path(@course_offering), method: :post do %>
-              <%= render "shared/button", text: "Open Registration", variant: "primary", size: "small", type: :submit %>
-            <% end %>
-          <% elsif @course_offering.open? %>
-            <%= form_with url: manage_close_course_offering_path(@course_offering), method: :post do %>
-              <%= render "shared/button", text: "Close Registration", variant: "secondary", size: "small", type: :submit %>
-            <% end %>
-          <% end %>
-          <% if !can_manage %>
-          <% elsif @course_offering.closed? %>
-            <%= form_with url: manage_complete_course_offering_path(@course_offering), method: :post do %>
-              <%= render "shared/button", text: "Mark completed", variant: "secondary", size: "small", type: :submit %>
-            <% end %>
-          <% elsif @course_offering.completed? %>
-            <%= form_with url: manage_reopen_course_offering_path(@course_offering), method: :post do %>
-              <%= render "shared/button", text: "Reopen", variant: "secondary", size: "small", type: :submit %>
-            <% end %>
-          <% end %>
-        </div>
-      </div>
-      <%# Mobile buttons %>
-      <div class="flex sm:hidden items-center gap-2 mt-3 pt-3 border-t border-gray-100">
-        <% if !can_manage %>
-        <% elsif @course_offering.draft? || @course_offering.closed? %>
-          <%= form_with url: manage_open_course_offering_path(@course_offering), method: :post do %>
-            <%= render "shared/button", text: "Open Registration", variant: "primary", size: "small", type: :submit %>
-          <% end %>
-        <% elsif @course_offering.open? %>
-          <%= form_with url: manage_close_course_offering_path(@course_offering), method: :post do %>
-            <%= render "shared/button", text: "Close Registration", variant: "secondary", size: "small", type: :submit %>
-          <% end %>
-        <% end %>
-        <%# Mark completed and Reopen were desktop-only (V1.1 plan §6). %>
-        <% if !can_manage %>
-        <% elsif @course_offering.closed? %>
-          <%= form_with url: manage_complete_course_offering_path(@course_offering), method: :post do %>
-            <%= render "shared/button", text: "Mark completed", variant: "secondary", size: "small", type: :submit %>
-          <% end %>
-        <% elsif @course_offering.completed? %>
-          <%= form_with url: manage_reopen_course_offering_path(@course_offering), method: :post do %>
-            <%= render "shared/button", text: "Reopen", variant: "secondary", size: "small", type: :submit %>
-          <% end %>
-        <% end %>
-      </div>
-    </div>
-
-    <% if has_capacity %>
-      <div class="px-5 pb-4">
-        <div class="w-full bg-gray-100 rounded-full h-2">
-          <% fill_pct = @course_offering.capacity > 0 ? [(confirmed_count.to_f / @course_offering.capacity * 100), 100].min : 0 %>
-          <div class="<%= fill_pct >= 100 ? 'bg-red-500' : 'bg-pink-500' %> h-2 rounded-full transition-all" style="width: <%= fill_pct %>%"></div>
-        </div>
-      </div>
-    <% end %>
-  </div>
-
-  <%# The numbers (Courses::OfferingStats): one source, like a show's tiles. %>
-  <%
-    money = ->(cents) { number_to_currency(cents / 100.0) }
-    tiles = [
-      [ "Registered", @stats.capacity ? "#{@stats.registered} of #{@stats.capacity}" : @stats.registered.to_s,
-        @stats.by_hand.positive? ? "#{pluralize(@stats.by_hand, 'student')} added by hand" : (@stats.capacity.to_i.positive? ? "#{(@stats.registered * 100.0 / @stats.capacity).round}% full" : "No limit"), nil ],
-      [ "Sales", money.call(@stats.sales_cents), "Before tax", nil ],
-      [ "You keep", money.call(@stats.net_cents), @stats.tax_cents.positive? ? "Plus #{money.call(@stats.tax_cents)} tax to pay" : "After fees", nil ],
-      [ "Refunded", @stats.refunded.size.to_s, @stats.refunded_cents.positive? ? "#{money.call(@stats.refunded_cents)} back" : "None", @stats.refunded.any? ? "bg-amber-50 border-amber-200" : nil ]
-    ]
-  %>
-  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
-    <% tiles.each do |label, value, note, tint| %>
-      <div class="rounded-lg border px-4 py-3 <%= tint || 'bg-white border-gray-200' %>">
-        <div class="text-xs text-gray-500"><%= label %></div>
-        <div class="text-xl font-bold tabular-nums text-gray-900 mt-0.5"><%= value %></div>
-        <div class="text-xs text-gray-500 mt-0.5"><%= note %></div>
-      </div>
-    <% end %>
-  </div>
-
-  <%# What you do with the students, in one bar under the numbers. %>
-  <%
-    registrant_people = @registrations.map(&:person).uniq(&:id)
-    contact_registrants_data = {
-      recipientType: "batch",
-      recipientName: "#{registrant_people.count} #{'registrant'.pluralize(registrant_people.count)}",
-      castMembers: registrant_people.map { |person| hv = person.safe_headshot_variant(:thumb); { id: person.id, name: person.name, headshot: hv ? url_for(hv) : nil } },
-      batchPersonIds: registrant_people.map(&:id)
-    }
-  %>
-  <% if registrant_people.any? %>
-    <script type="application/json" id="contact-registrants-data-<%= @course_offering.id %>"><%= contact_registrants_data.to_json.html_safe %></script>
-  <% end %>
-  <div class="bg-white border border-gray-200 rounded-lg px-4 py-3 mb-6 flex flex-wrap items-center gap-2">
-    <% if can_manage && !(@course_offering.cancelled? || @course_offering.archived?) %>
-      <%= render "shared/button", text: "Add a student", variant: "primary", size: "small", path: manage_new_course_offering_student_path(@course_offering) %>
-    <% end %>
-    <% if @registrations.any? %>
-      <%= render "shared/button", text: "Attendance", variant: "secondary", size: "small", path: manage_course_offering_attendance_path(@course_offering) %>
-      <%= render "shared/button", text: "Print roster", variant: "secondary", size: "small", path: manage_course_offering_roster_path(@course_offering), target: "_blank" %>
-      <%= render "shared/button", text: "Download CSV", variant: "secondary", size: "small", path: manage_course_offering_roster_path(@course_offering, format: :csv) %>
-    <% end %>
-    <% if registrant_people.any? %>
-      <%= render "shared/button", text: "Contact registrants", variant: "secondary", size: "small", type: :button,
-            data: { controller: "compose-message", action: "click->compose-message#openFromScript",
-                    compose_message_script_id_value: "contact-registrants-data-#{@course_offering.id}" } %>
-    <% end %>
-  </div>
-
-  <%= render "manage/course_offerings/approvals", run: @course_offering %>
-  <%= render "manage/course_offerings/waitlist", run: @course_offering %>
-
-  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-    <%# Left Column - Registrations %>
-    <div class="space-y-6">
-
-      <%# Registrations %>
-      <div class="bg-white border border-gray-200 rounded-lg overflow-hidden">
-        <div class="px-5 py-3 border-b border-gray-100 flex items-center justify-between">
-          <h3 class="text-sm font-medium text-gray-700">Registrations</h3>
-          <span class="text-sm text-gray-500"><%= @registrations.count %> total</span>
-        </div>
+      <div class="flex-none flex items-center gap-2">
         <% if @registrations.any? %>
-          <div class="divide-y divide-gray-200">
-            <% @registrations.each do |registration| %>
-              <%
-                headshot_variant = registration.person.safe_headshot_variant(:thumb)
-                headshot_url = headshot_variant ? url_for(headshot_variant) : nil
-                can_refund = registration.confirmed? && registration.stripe_payment_intent_id.present?
-                qr = @questionnaire_responses_by_person&.dig(registration.person_id)
-                response_url = qr ? manage_response_contacts_questionnaire_path(@course_offering.questionnaire, response_id: qr.id) : nil
-              %>
-              <div class="w-full px-4 py-3 flex items-center justify-between hover:bg-gray-50 transition-colors group">
-                <button type="button"
-                        class="flex items-center gap-3 cursor-pointer text-left flex-1 min-w-0"
-                        data-action="click->registrant-modal#open"
-                        data-registrant-name="<%= registration.person.name %>"
-                        data-registrant-email="<%= registration.person.email %>"
-                        data-registrant-headshot="<%= headshot_url %>"
-                        data-registrant-initials="<%= registration.person.initials %>"
-                        data-registrant-status="<%= registration.status %>"
-                        data-registrant-amount="<%= registration.formatted_amount %>"
-                        data-registrant-date="<%= registration.registered_at.strftime("%b %-d, %Y at %-I:%M %p") %>"
-                        data-registrant-cancel-url="<%= manage_course_offering_cancel_registration_path(@course_offering, registration) %>"
-                        data-registrant-refund-url="<%= manage_course_offering_refund_registration_path(@course_offering, registration) %>"
-                        data-registrant-resend-url="<%= manage_course_offering_resend_confirmation_path(@course_offering, registration) %>"
-                        data-registrant-can-refund="<%= can_refund %>"
-                        data-registrant-paid="<%= number_to_currency(registration.total_cents / 100.0) %>"
-                        data-registrant-without-fees="<%= number_to_currency(registration.refund_amount_cents(keep_fees: true) / 100.0) %>"
-                        data-registrant-buyer-fee="<%= registration.buyer_fee_cents.to_i.positive? ? number_to_currency(registration.buyer_fee_cents / 100.0) : nil %>"
-                        data-registrant-response-url="<%= response_url %>">
-                  <% if headshot_variant %>
-                    <%= image_tag headshot_variant, alt: registration.person.name, class: "w-8 h-8 rounded-lg object-cover" %>
-                  <% else %>
-                    <div class="w-8 h-8 rounded-lg bg-gray-200 flex items-center justify-center text-gray-600 font-bold text-xs">
-                      <%= registration.person.initials %>
-                    </div>
-                  <% end %>
-                  <div>
-                    <p class="text-sm font-medium text-gray-900"><%= registration.person.name %></p>
-                    <p class="text-xs text-gray-500">
-                      Registered <%= registration.registered_at.strftime("%b %-d, %Y") %><% if registration.paid_words %> · <%= registration.paid_words %><% end %>
-                    </p>
-                  </div>
-                </button>
-                <div class="flex items-center gap-3 flex-shrink-0">
-                  <div class="pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100 transition-opacity">
-                    <%= render "shared/button",
-                        text: "Contact",
-                        variant: "secondary",
-                        size: "small",
-                        type: :button,
-                        data: {
-                          controller: "compose-message",
-                          action: "click->compose-message#open",
-                          compose_message_recipient_type_value: "person",
-                          compose_message_recipient_id_value: registration.person.id,
-                          compose_message_recipient_name_value: registration.person.name
-                        } %>
-                  </div>
-                  <% case registration.status %>
-                  <% when "confirmed" %>
-                    <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-700">Paid</span>
-                  <% when "pending" %>
-                    <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-amber-100 text-amber-700">Pending</span>
-                  <% when "refunded" %>
-                    <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-red-100 text-red-700">Refunded</span>
-                  <% when "cancelled" %>
-                    <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-500">Cancelled</span>
-                  <% when "declined" %>
-                    <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-500">Declined</span>
-                  <% end %>
-                  <button type="button" class="cursor-pointer"
-                          data-action="click->registrant-modal#open"
-                          data-registrant-name="<%= registration.person.name %>"
-                          data-registrant-email="<%= registration.person.email %>"
-                          data-registrant-headshot="<%= headshot_url %>"
-                          data-registrant-initials="<%= registration.person.initials %>"
-                          data-registrant-status="<%= registration.status %>"
-                          data-registrant-amount="<%= registration.formatted_amount %>"
-                          data-registrant-date="<%= registration.registered_at.strftime("%b %-d, %Y at %-I:%M %p") %>"
-                          data-registrant-cancel-url="<%= manage_course_offering_cancel_registration_path(@course_offering, registration) %>"
-                          data-registrant-refund-url="<%= manage_course_offering_refund_registration_path(@course_offering, registration) %>"
-                        data-registrant-resend-url="<%= manage_course_offering_resend_confirmation_path(@course_offering, registration) %>"
-                          data-registrant-can-refund="<%= can_refund %>"
-                          data-registrant-response-url="<%= response_url %>">
-                    <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
-                    </svg>
-                  </button>
-                </div>
-              </div>
-            <% end %>
-          </div>
-        <% else %>
-          <div class="p-6 text-center text-sm text-gray-500">
-            No registrations yet.
-          </div>
+          <%= render "manage/sign_up_forms/tool", text: "Print the roster", icon: "print", words: false, path: manage_course_offering_roster_path(run), target: "_blank" %>
+        <% end %>
+        <% if people.any? %>
+          <%= render "manage/sign_up_forms/tool", text: "Message everyone", icon: "envelope", words: false,
+                data: { controller: "compose-message", action: "click->compose-message#openFromScript", compose_message_script_id_value: "run-students" } %>
+        <% end %>
+        <% if attendance_day %>
+          <%= render "manage/sign_up_forms/tool", text: "Take attendance", icon: "check-circle", words: false, path: manage_course_offering_attendance_path(run) %>
+        <% end %>
+        <% if can_manage && live %>
+          <%= render "shared/button", text: "Add a student", variant: "primary", size: "small", path: manage_new_course_offering_student_path(run) %>
         <% end %>
       </div>
     </div>
 
-    <%# Right Column - Schedule + Share + Details %>
-    <div class="space-y-6">
-
-      <%# Class Schedule %>
-      <div class="bg-white border border-gray-200 rounded-lg overflow-hidden">
-        <div class="px-5 py-3 border-b border-gray-100 flex items-center justify-between">
-          <span class="text-sm font-medium text-gray-700">Class Schedule</span>
-          <span class="text-sm text-gray-500"><%= @sessions.count %> session<%= @sessions.count == 1 ? '' : 's' %></span>
-        </div>
-        <% if @sessions.any? %>
-          <div class="max-h-[280px] overflow-y-auto">
-            <div class="p-2 space-y-1">
-              <% @sessions.each do |show| %>
-                <%= render "shared/show_row", show: show, compact: true, show_location: true %>
-              <% end %>
-            </div>
-          </div>
-        <% else %>
-          <div class="px-5 py-6 text-center text-gray-500 text-sm">
-            No sessions scheduled yet.
-          </div>
-        <% end %>
-      </div>
-
-      <%# Registration Link %>
-      <div class="bg-white border border-gray-200 rounded-lg">
-        <%= render "shared/section_heading", padding: "px-5 py-4", title: "Registration Page" %>
-        <div class="p-5 space-y-4">
-          <%= render "shared/copy_url", url: registration_url, label: "Public Registration Link", show_qr: true %>
-
-          <% if @course_offering.opens_at.present? || @course_offering.closes_at.present? %>
-            <div class="pt-4 border-t border-gray-100 space-y-1">
-              <% if @course_offering.opens_at.present? %>
-                <p class="text-xs text-gray-500">Opens <span class="font-medium text-gray-700"><%= @course_offering.opens_at.strftime("%b %-d, %Y %-I:%M %p") %></span></p>
-              <% end %>
-              <% if @course_offering.closes_at.present? %>
-                <p class="text-xs text-gray-500">Closes <span class="font-medium text-gray-700"><%= @course_offering.closes_at.strftime("%b %-d, %Y %-I:%M %p") %></span></p>
-              <% end %>
-            </div>
-          <% end %>
-        </div>
-      </div>
-
-      <%# The mailing list boxes the sign-up page shows. Managers only, on
-          a run that still has a sign-up page, and only where sign-up pages
-          show boxes at all (a paid plan). %>
-      <% if can_manage && !(@course_offering.cancelled? || @course_offering.archived? || @course_offering.completed?) %>
-        <%= render "manage/course_offerings/boxes", offering: @course_offering %>
-      <% end %>
-
-      <%# Course Details - collapsible %>
-      <div class="bg-white border border-gray-200 rounded-lg overflow-hidden" data-controller="disclosure">
-        <button type="button"
-                class="w-full px-5 py-3 flex items-center justify-between text-left hover:bg-gray-50 cursor-pointer"
-                data-action="click->disclosure#toggle">
-          <span class="text-sm font-medium text-gray-700">Course Details</span>
-          <svg class="w-4 h-4 text-gray-400 transition-transform duration-200" data-disclosure-target="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m19.5 8.25-7.5 7.5-7.5-7.5"/>
-          </svg>
-        </button>
-        <div class="hidden border-t border-gray-100" data-disclosure-target="content">
-          <div class="p-4">
-            <dl class="space-y-3">
-              <div class="flex justify-between">
-                <dt class="text-sm text-gray-500">Price</dt>
-                <dd class="text-sm font-medium text-gray-900"><%= @course_offering.formatted_price %></dd>
-              </div>
-              <% CoursePrices.schedule(@course_offering).each do |row| %>
-                <div class="flex justify-between gap-4">
-                  <dt class="text-sm text-gray-500"><%= row.period.label %> <span class="text-xs"><%= CoursePrices.days_words(row.period, CoursePrices.first_session(@course_offering)) %></span></dt>
-                  <dd class="text-sm font-medium text-gray-900"><%= number_to_currency(row.period.price_cents / 100.0) %></dd>
-                </div>
-              <% end %>
-              <div class="flex justify-between">
-                <dt class="text-sm text-gray-500">Prices and seats</dt>
-                <dd class="text-sm text-gray-900"><%= @course_offering.own_prices? ? "This run's own prices" : link_to("#{possessive(@production.name)} prices", manage_course_setup_path(@production, section: "price"), class: "underline hover:text-gray-700") %></dd>
-              </div>
-              <div class="flex justify-between">
-                <dt class="text-sm text-gray-500">Capacity</dt>
-                <dd class="text-sm font-medium text-gray-900"><%= @course_offering.capacity.present? ? "#{@course_offering.capacity} seats" : "Unlimited" %></dd>
-              </div>
-              <% if @course_offering.instructor_name.present? %>
-                <div class="flex justify-between">
-                  <dt class="text-sm text-gray-500">Instructor</dt>
-                  <dd class="text-sm font-medium text-gray-900"><%= @course_offering.instructor_name %></dd>
-                </div>
-              <% end %>
-              <div class="flex justify-between">
-                <dt class="text-sm text-gray-500">Currency</dt>
-                <dd class="text-sm font-medium text-gray-900 uppercase"><%= @course_offering.currency %></dd>
-              </div>
-            </dl>
-          </div>
-        </div>
-      </div>
-
-      <%# Payout Summary %>
-      <%
-        payout = @course_offering.course_offering_payout
-        # Live numbers, never the payout's stored snapshot: refunded registrations
-        # already leave the confirmed scope, so what we kept is just the confirmed
-        # sum — refunds are not subtracted a second time.
-        revenue = CoursePayoutCalculator.new(@course_offering).revenue_summary
-        gross_revenue = revenue[:total_revenue_cents]
-        refunded_count = @course_offering.course_registrations.refunded.count
-        owed_cents = payout ? payout.line_items.sum(:amount_cents) : 0
-        has_contract = @course_offering.contract&.revenue_share?
-      %>
-      <div class="bg-white border border-gray-200 rounded-lg overflow-hidden">
-        <div class="px-5 py-3 border-b border-gray-100 flex items-center justify-between">
-          <span class="text-sm font-medium text-gray-700">Revenue & Payouts</span>
-          <% if payout&.paid? %>
-            <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-700">Paid</span>
-          <% elsif gross_revenue.zero? && refunded_count.positive? %>
-            <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-600">Refunded — nothing to pay out</span>
-          <% elsif payout&.calculated? && owed_cents.positive? %>
-            <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-pink-100 text-pink-700">Awaiting Payment</span>
-          <% end %>
-        </div>
-        <div class="p-5 space-y-3">
-          <div class="flex justify-between text-sm">
-            <span class="text-gray-500">Gross Revenue</span>
-            <span class="font-medium text-gray-900"><%= number_to_currency(gross_revenue / 100.0) %></span>
-          </div>
-          <% if payout %>
-            <div class="flex justify-between text-sm">
-              <span class="text-gray-500">Fees out of your prices</span>
-              <span class="text-gray-900">−<%= number_to_currency(revenue[:platform_fee_cents] / 100.0) %></span>
-            </div>
-            <div class="flex justify-between text-sm border-t border-gray-100 pt-2">
-              <span class="font-medium text-gray-900">Net to Organization</span>
-              <span class="font-bold text-gray-900"><%= number_to_currency(revenue[:net_revenue_cents] / 100.0) %></span>
-            </div>
-            <% if owed_cents.positive? %>
-              <div class="flex justify-between text-sm text-gray-500">
-                <span>Owed to others</span>
-                <span class="font-medium text-pink-700"><%= number_to_currency(owed_cents / 100.0) %></span>
-              </div>
-            <% end %>
-            <div class="pt-2">
-              <%= link_to manage_course_offering_payout_path(@course_offering) do %>
-                <%= render "shared/button", text: "Manage Payouts", variant: "secondary", size: "small" %>
-              <% end %>
-            </div>
-          <% else %>
-            <% if gross_revenue > 0 %>
-              <%# The fee actually taken on each registration: none on money paid by hand. %>
-              <% fee_cents = @course_offering.course_registrations.confirmed.sum(:cocoscout_fee_cents) %>
-              <div class="flex justify-between text-sm">
-                <span class="text-gray-500">Fees out of your prices</span>
-                <span class="text-gray-900">−<%= number_to_currency(fee_cents / 100.0) %></span>
-              </div>
-              <div class="flex justify-between text-sm border-t border-gray-100 pt-2">
-                <span class="font-medium text-gray-900">Est. Net to Organization</span>
-                <span class="font-bold text-gray-900"><%= number_to_currency((gross_revenue - fee_cents) / 100.0) %></span>
-              </div>
-              <% if can_manage %>
-                <div class="pt-2">
-                  <%= form_with url: manage_course_offering_payout_calculate_path(@course_offering), method: :post do %>
-                    <% if has_contract %>
-                      <%= render "shared/button", text: "Calculate Payout", variant: "primary", size: "small", type: :submit %>
-                    <% else %>
-                      <%= render "shared/button", text: "Set Up Payouts", variant: "primary", size: "small", type: :submit %>
-                    <% end %>
-                  <% end %>
-                </div>
-              <% end %>
+    <% if @registrations.empty? %>
+      <%= render "shared/empty_state", icon: "people", title: "No students yet",
+            body: run.draft? ? "Registration isn't open yet. When it is, everyone who registers is listed here." : "Everyone who registers is listed here." %>
+    <% else %>
+      <div class="rounded-xl border border-gray-200 bg-white divide-y divide-gray-200">
+        <% @registrations.each do |registration| %>
+          <%
+            person = registration.person
+            name = person.name
+            headshot = person.safe_headshot_variant(:thumb)
+            answers = @questionnaire_responses_by_person&.dig(registration.person_id)
+            by_card = registration.stripe_payment_intent_id.present?
+            paid = registration.paid_words.presence || (money.call(registration.total_cents) if registration.total_cents.to_i.positive?)
+            pill = pills[registration.status]
+            came = only && registration.attended_show_ids.include?(only.id)
+            point = ->(sheet, url, fill) { { action: "course-run#point", course_run_sheet_param: sheet, course_run_url_param: url, course_run_fill_param: fill.to_json } }
+            items = [ { text: "Message", data: { controller: "compose-message", action: "click->compose-message#open", compose_message_recipient_type_value: "person",
+                                                 compose_message_recipient_id_value: person.id, compose_message_recipient_name_value: name } } ]
+            items << { text: "See their answers", path: manage_response_contacts_questionnaire_path(run.questionnaire, response_id: answers.id) } if answers
+            if can_manage && registration.confirmed?
+              items << { text: "Send the confirmation again", path: manage_course_offering_resend_confirmation_path(run, registration), method: :post }
+              if @other_runs.any?
+                items << { text: "Move to another run", data: point.call("move-student", manage_course_offering_move_registration_path(run, registration), { name: name }) }
+              end
+              if by_card
+                fee = registration.buyer_fee_cents.to_i
+                items << { text: "Refund and remove", data: point.call("refund-student", manage_course_offering_refund_registration_path(run, registration),
+                             { name: name, paid: money.call(registration.total_cents), fee: (money.call(fee) if fee.positive?), kept: money.call(registration.refund_amount_cents(keep_fees: true)) }) }
+              end
+            end
+            if can_manage && (registration.confirmed? || registration.pending?)
+              items << { text: by_card && registration.confirmed? ? "Remove without a refund" : "Remove",
+                         data: point.call("remove-student", manage_course_offering_cancel_registration_path(run, registration),
+                                 { name: name, emailed: (registration.confirmed? ? "CocoScout emails #{name} that they were removed from the course." : nil) }) }
+            end
+          %>
+          <div class="flex items-center gap-4 px-4 py-2.5 min-h-[56px] sm:py-1 sm:min-h-[44px]" data-student="<%= registration.id %>">
+            <% if headshot %>
+              <%= image_tag headshot, alt: name, class: "h-10 w-10 sm:h-8 sm:w-8 flex-none rounded-lg object-cover" %>
             <% else %>
-              <p class="text-sm text-gray-500 text-center py-2">No confirmed revenue yet.</p>
+              <span class="flex h-10 w-10 sm:h-8 sm:w-8 flex-none items-center justify-center rounded-lg bg-gray-200 text-[13px] sm:text-xs font-bold text-gray-600"><%= person.initials %></span>
             <% end %>
-          <% end %>
-        </div>
-      </div>
-
-      <%# Linked Contract (only visible to org-level roles) %>
-      <% if @course_offering.contract.present? && Current.organization.organization_roles.exists?(user: Current.user) %>
-        <div class="bg-white border border-gray-200 rounded-lg overflow-hidden">
-          <div class="px-5 py-4 flex items-center justify-between">
-            <div>
-              <p class="text-sm font-medium text-gray-900"><%= @course_offering.contract.contractor_name %></p>
-              <% if @course_offering.contract.production_name.present? %>
-                <p class="text-xs text-gray-500"><%= @course_offering.contract.production_name %></p>
-              <% end %>
+            <div class="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-3">
+              <p class="truncate text-[15px] font-semibold text-gray-900"><%= name %></p>
+              <p class="truncate text-[13px] text-gray-600">Registered <%= registration.registered_at.strftime("%B %-d") %><% if paid %> · <%= paid %><% end %><% if came %> · Attended<% end %></p>
             </div>
-            <span class="inline-flex items-center gap-1.5">
-              <%= render "shared/pro_marker", kind: (contracts_ok ? :pill : :lock) %>
-              <%= render "shared/button", text: "View Contract", variant: "secondary", size: "small",
-                    path: manage_contract_path(@course_offering.contract),
-                    data: (contracts_ok ? {} : { action: "click->upgrade-modal#open", upgrade_feature: "contracts" }) %>
-            </span>
+            <% if pill %><span class="flex-none rounded-full px-2.5 py-0.5 text-xs font-semibold <%= pill.last %>"><%= pill.first %></span><% end %>
+            <%= render "shared/action_menu", id: "student-#{registration.id}", title: name, label: "Actions for #{name}", fixed: true, items: items %>
           </div>
-        </div>
-      <% end %>
-
-    </div>
-  </div>
-
-  <%# Registrant Modal %>
-  <div data-registrant-modal-target="backdrop"
-       class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-50"
-       data-action="click->registrant-modal#backdropClick"></div>
-
-  <div data-registrant-modal-target="modal"
-       class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-xl shadow-2xl max-w-md w-full overflow-hidden">
-      <%# Header with pink gradient %>
-      <div class="bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4 flex items-center justify-between">
-        <h3 class="text-lg font-semibold text-white">Registrant Details</h3>
-        <button type="button" data-action="click->registrant-modal#close" class="text-white/80 hover:text-white cursor-pointer">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-          </svg>
-        </button>
-      </div>
-
-      <%# Person info %>
-      <div class="px-6 py-4 border-b border-gray-200">
-        <div class="flex items-center gap-4">
-          <div data-registrant-modal-target="headshot"></div>
-          <div>
-            <div class="text-lg font-semibold text-gray-900" data-registrant-modal-target="name"></div>
-            <div class="text-sm text-gray-500" data-registrant-modal-target="email"></div>
-          </div>
-        </div>
-      </div>
-
-      <%# Registration details %>
-      <div class="px-6 py-4 border-b border-gray-200 space-y-3">
-        <div class="flex justify-between items-center">
-          <span class="text-sm text-gray-500">Status</span>
-          <span data-registrant-modal-target="status"></span>
-        </div>
-        <div class="flex justify-between items-center">
-          <span class="text-sm text-gray-500">Amount</span>
-          <span class="text-sm font-medium text-gray-900" data-registrant-modal-target="amount"></span>
-        </div>
-        <div class="flex justify-between items-center">
-          <span class="text-sm text-gray-500">Registered</span>
-          <span class="text-sm text-gray-900" data-registrant-modal-target="date"></span>
-        </div>
-      </div>
-
-      <%# Action panel %>
-      <div data-registrant-modal-target="actionPanel" class="px-6 py-4 space-y-2">
-        <% if can_manage %>
-        <div data-cancel-section>
-          <button type="button"
-                  class="w-full flex items-center gap-3 px-4 py-3 rounded-lg border border-gray-200 hover:bg-gray-50 transition-colors text-left cursor-pointer"
-                  data-action="click->registrant-modal#showConfirmCancel">
-            <div class="flex-shrink-0 w-9 h-9 rounded-full bg-amber-100 flex items-center justify-center">
-              <svg class="w-5 h-5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
-              </svg>
-            </div>
-            <div>
-              <div class="text-sm font-medium text-gray-900">Remove without refund</div>
-              <div class="text-xs text-gray-500">Remove from course, no refund issued</div>
-            </div>
-          </button>
-        </div>
-
-        <div data-resend-section>
-          <%= form_with url: "#", method: :post, authenticity_token: form_authenticity_token, data: { registrant_modal_target: "resendForm" } do %>
-            <button type="submit"
-                    class="w-full flex items-center gap-3 px-4 py-3 rounded-lg border border-gray-200 hover:bg-gray-50 transition-colors text-left cursor-pointer">
-              <div class="flex-shrink-0 w-9 h-9 rounded-full bg-pink-100 flex items-center justify-center">
-                <svg class="w-5 h-5 text-pink-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                </svg>
-              </div>
-              <div>
-                <div class="text-sm font-medium text-gray-900">Email the confirmation again</div>
-                <div class="text-xs text-gray-500">Every session, the receipt, the calendar file</div>
-              </div>
-            </button>
-          <% end %>
-        </div>
-
-        <div data-refund-section>
-          <button type="button"
-                  class="w-full flex items-center gap-3 px-4 py-3 rounded-lg border border-gray-200 hover:bg-gray-50 transition-colors text-left cursor-pointer"
-                  data-action="click->registrant-modal#showConfirmRefund">
-            <div class="flex-shrink-0 w-9 h-9 rounded-full bg-red-100 flex items-center justify-center">
-              <svg class="w-5 h-5 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
-              </svg>
-            </div>
-            <div>
-              <div class="text-sm font-medium text-gray-900">Refund and remove</div>
-              <div class="text-xs text-gray-500">Refund what they paid to their card and remove them from the course.</div>
-            </div>
-          </button>
-        </div>
         <% end %>
       </div>
+    <% end %>
+  </section>
 
-      <%# Confirmation panel (hidden by default) %>
-      <div data-registrant-modal-target="confirmPanel" class="hidden px-6 py-4">
-        <div class="bg-amber-50 border border-amber-200 rounded-lg p-4 mb-4">
-          <h4 class="text-sm font-semibold text-amber-800" data-confirm-title></h4>
-          <p class="text-sm text-amber-700 mt-1" data-confirm-message></p>
-        </div>
+  <%# The mailing list boxes the course's page shows: here until the run's
+      Settings are rebuilt on the settings frame, where they belong. %>
+  <% if can_manage && !(run.cancelled? || run.archived? || run.completed?) %>
+    <div class="mt-8"><%= render "manage/course_offerings/boxes", offering: run %></div>
+  <% end %>
+
+  <% if can_manage %>
+    <% cancel = render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }) %>
+    <%= render layout: "shared/sheet", locals: { id: "refund-student", title: "Refund and remove", footer: safe_join([ cancel,
+          render("shared/button", text: "Refund and remove", variant: "primary", size: "medium", type: :submit, form_id: "refund-student-form") ]) } do %>
+      <%= form_with url: "#", method: :post, id: "refund-student-form", authenticity_token: form_authenticity_token do %>
+        <p class="text-[15px] text-gray-700"><span class="font-semibold text-gray-900" data-fill="name"></span> is refunded <span data-fill="paid"></span> to the card they paid with, and comes off this run. Their seat opens for someone else. This can't be undone.</p>
         <%# Fees a student paid on top can be kept on a refund, as with a ticket. %>
-        <div class="hidden mb-4" data-keep-fees>
-          <label class="flex items-start gap-3 cursor-pointer">
-            <input type="checkbox" name="keep_fees" value="1" form="registrant-refund-form"
-                   class="mt-0.5 h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500">
-            <span class="text-sm text-gray-700" data-keep-fees-label></span>
-          </label>
-        </div>
-        <div class="flex items-center gap-3">
-          <button type="button"
-                  class="flex-1 px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 cursor-pointer"
-                  data-action="click->registrant-modal#showActionPanel">
-            Back
-          </button>
-          <%# JS rewrites these forms' actions; pass the session CSRF token — the default per-form token is minted for "#" and gets rejected. %>
-          <%= form_with url: "#", method: :post, authenticity_token: form_authenticity_token, data: { registrant_modal_target: "cancelForm" }, class: "hidden flex-1" do %>
-            <%= render "shared/button", text: "Remove", variant: "secondary", size: "medium", type: :submit, full_width: true %>
-          <% end %>
-          <%= form_with url: "#", method: :post, id: "registrant-refund-form", authenticity_token: form_authenticity_token, data: { registrant_modal_target: "refundForm" }, class: "hidden flex-1" do %>
-            <%= render "shared/button", text: "Refund and remove", variant: "primary", size: "medium", type: :submit, full_width: true %>
-          <% end %>
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
+        <label class="mt-4 flex items-start gap-3 cursor-pointer" data-show-if="fee">
+          <%= check_box_tag :keep_fees, "1", false, class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %>
+          <span class="text-sm text-gray-700">Keep the <span data-fill="fee"></span> in fees, and refund <span data-fill="kept"></span>.</span>
+        </label>
+      <% end %>
+    <% end %>
 
-<%= render "shared/compose_message_modal" %>
+    <%= render layout: "shared/sheet", locals: { id: "remove-student", title: "Remove from this run", footer: safe_join([ cancel,
+          render("shared/button", text: "Remove", variant: "primary", size: "medium", type: :submit, form_id: "remove-student-form") ]) } do %>
+      <%= form_with url: "#", method: :post, id: "remove-student-form", authenticity_token: form_authenticity_token do %>
+        <p class="text-[15px] text-gray-700"><span class="font-semibold text-gray-900" data-fill="name"></span> comes off this run, and nothing is refunded. Their seat opens for someone else.</p>
+        <p class="mt-2 text-[15px] text-gray-700" data-show-if="emailed"><span data-fill="emailed"></span></p>
+      <% end %>
+    <% end %>
+
+    <% if @other_runs.any? %>
+      <%= render layout: "shared/sheet", locals: { id: "move-student", title: "Move to another run", footer: safe_join([ cancel,
+            render("shared/button", text: "Move", variant: "primary", size: "medium", type: :submit, form_id: "move-student-form") ]) } do %>
+        <%= form_with url: "#", method: :post, id: "move-student-form", authenticity_token: form_authenticity_token do %>
+          <p class="text-[15px] text-gray-700"><span class="font-semibold text-gray-900" data-fill="name"></span> moves to the run you choose, with what they paid. Attendance marked in this run does not move. CocoScout does not email <span data-fill="name"></span> about it.</p>
+          <fieldset class="mt-4 space-y-2">
+            <legend class="sr-only">The run to move to</legend>
+            <% @other_runs.each_with_index do |other, i| %>
+              <label class="flex items-center gap-3 rounded-lg border border-gray-200 px-3 py-2.5 cursor-pointer">
+                <%= radio_button_tag :to, other.id, i.zero?, class: "h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500" %>
+                <span class="text-sm text-gray-900"><%= course_run_short_words(other) %><span class="text-gray-600"> · <%= other.capacity.present? ? "#{pluralize(other.spots_remaining, 'seat')} left" : "No limit on seats" %></span></span>
+              </label>
+            <% end %>
+          </fieldset>
+        <% end %>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>

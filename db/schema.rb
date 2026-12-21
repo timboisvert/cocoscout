@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_20_180000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_21_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1356,6 +1356,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_180000) do
     t.index ["production_id"], name: "index_contracts_on_production_id"
     t.index ["signing_token"], name: "index_contracts_on_signing_token", unique: true
     t.index ["status"], name: "index_contracts_on_status"
+  end
+
+  create_table "course_instructor_pay_fees", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "person_id", null: false
+    t.bigint "course_offering_payout_id"
+    t.date "month", null: false
+    t.integer "amount_cents", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["course_offering_payout_id"], name: "index_course_instructor_pay_fees_on_course_offering_payout_id"
+    t.index ["organization_id", "person_id", "month"], name: "idx_course_instructor_pay_fees_once_per_month", unique: true
+    t.index ["organization_id"], name: "index_course_instructor_pay_fees_on_organization_id"
+    t.index ["person_id"], name: "index_course_instructor_pay_fees_on_person_id"
   end
 
   create_table "course_instructors", force: :cascade do |t|
@@ -3100,6 +3114,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_180000) do
     t.boolean "course_pwyc_enabled", default: false, null: false
     t.integer "course_pwyc_amounts", default: [1000, 2000, 3000], null: false, array: true
     t.boolean "course_pwyc_another_amount", default: true, null: false
+    t.string "course_instructor_pay", default: "self", null: false
     t.index ["books_categories_set_up_by_id"], name: "index_organizations_on_books_categories_set_up_by_id"
     t.index ["books_locked_by_id"], name: "index_organizations_on_books_locked_by_id"
     t.index ["invite_token"], name: "index_organizations_on_invite_token", unique: true
@@ -7292,6 +7307,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_180000) do
   add_foreign_key "contracts", "contractors"
   add_foreign_key "contracts", "organizations"
   add_foreign_key "contracts", "productions"
+  add_foreign_key "course_instructor_pay_fees", "course_offering_payouts"
+  add_foreign_key "course_instructor_pay_fees", "organizations"
+  add_foreign_key "course_instructor_pay_fees", "people"
   add_foreign_key "course_instructors", "people"
   add_foreign_key "course_instructors", "productions"
   add_foreign_key "course_offering_instructors", "course_offerings"

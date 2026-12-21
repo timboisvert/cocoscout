@@ -7,7 +7,7 @@ require "rails_helper"
 RSpec.describe "CourseCheckout and CourseCheckoutSettlement" do
   include ActiveJob::TestHelper
 
-  let(:org) { create(:organization) }
+  let(:org) { create(:organization, :pro) }
   let(:production) { create(:production, organization: org, production_type: "course") }
   let(:offering) { create(:course_offering, production: production, price_cents: 10_000, capacity: 2) }
   let(:user) { create(:user) }

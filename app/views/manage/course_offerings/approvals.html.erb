@@ -1,0 +1,54 @@
+<%# A run's To approve (the courses refresh): the requests waiting in a
+    course that approves each registration (CourseApproval), one row each,
+    each row ending in one dot menu. %>
+<% run = @course_offering %>
+<% can_manage = current_user_can_manage?(@production) %>
+<%= render layout: "manage/course_offerings/frame", locals: { run: run, current: :approve } do %>
+  <section aria-label="To approve" data-run-approvals>
+    <div class="mb-3">
+      <h2 class="hidden md:block text-lg font-semibold text-gray-900">To approve</h2>
+      <p class="text-sm text-gray-600 md:mt-1">Each of these people saved a card and holds a seat. Approving charges the card and registers them. Declining charges nothing and frees the seat. They are emailed either way.</p>
+    </div>
+    <% if @waiting.empty? %>
+      <%= render "shared/empty_state", title: "Nobody is waiting", body: "A request to register in this run is listed here until you approve or decline it." %>
+    <% else %>
+      <div class="rounded-xl border border-gray-200 bg-white divide-y divide-gray-200">
+        <% @waiting.each do |registration| %>
+          <%
+            person = registration.person
+            name = person.name
+            headshot = person.safe_headshot_variant(:thumb)
+            amount = number_to_currency(registration.total_cents / 100.0)
+            asked = registration.requested_at&.in_time_zone(CoursePrices.zone(Current.organization))&.strftime("%B %-d at %-l:%M %p")
+            items = []
+            if can_manage
+              items << { text: registration.total_cents.positive? ? "Approve and charge #{amount}" : "Approve", path: manage_course_registration_approve_path(registration), method: :post }
+              items << { text: "Decline", data: { controller: "modal", action: "click->modal#open", modal_id: "decline-request-#{registration.id}" } }
+            end
+            items << { text: "Message", data: { controller: "compose-message", action: "click->compose-message#open", compose_message_recipient_type_value: "person",
+                                                compose_message_recipient_id_value: person.id, compose_message_recipient_name_value: name } }
+          %>
+          <div class="flex items-center gap-4 px-4 py-2.5 min-h-[56px] sm:py-1 sm:min-h-[44px]" data-request="<%= registration.id %>">
+            <% if headshot %>
+              <%= image_tag headshot, alt: name, class: "h-10 w-10 sm:h-8 sm:w-8 flex-none rounded-lg object-cover" %>
+            <% else %>
+              <span class="flex h-10 w-10 sm:h-8 sm:w-8 flex-none items-center justify-center rounded-lg bg-gray-200 text-[13px] sm:text-xs font-bold text-gray-600"><%= person.initials %></span>
+            <% end %>
+            <div class="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-3">
+              <p class="truncate text-[15px] font-semibold text-gray-900"><%= name %></p>
+              <p class="truncate text-[13px] text-gray-600">Requested <%= asked %> · <%= registration.pay_what_you_can? ? "Pay what you can, #{amount}" : (registration.total_cents.positive? ? amount : "No charge") %></p>
+            </div>
+            <%= render "shared/action_menu", id: "request-#{registration.id}", title: name, label: "Actions for #{name}", fixed: true, items: items %>
+          </div>
+        <% end %>
+      </div>
+      <% if can_manage %>
+        <% @waiting.each do |registration| %>
+          <%= render "shared/confirm_modal", id: "decline-request-#{registration.id}", title: "Decline #{registration.person.name}'s request?",
+                message: "Nothing is charged, their seat is freed, and they are emailed that the request wasn't approved.",
+                confirm_text: "Decline", url: manage_course_registration_decline_path(registration), method: :post %>
+        <% end %>
+      <% end %>
+    <% end %>
+  </section>
+<% end %>

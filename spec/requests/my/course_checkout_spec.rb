@@ -6,7 +6,7 @@ require "rails_helper"
 # shared partials, a free course finishing on the spot, a card payment through
 # Stripe's intent, and the done page settling without the webhook.
 RSpec.describe "Course checkout", type: :request do
-  let(:org) { create(:organization, name: "Stars & Garters") }
+  let(:org) { create(:organization, :pro, name: "Stars & Garters") }
   let(:production) { create(:production, organization: org, name: "Improv 101", production_type: "course") }
   let!(:offering) { create(:course_offering, production: production, title: "Improv 101", price_cents: 10_000, capacity: 12) }
   let!(:session_show) { create(:show, production: production, course_offering: offering, event_type: "class", date_and_time: Time.zone.local(2026, 11, 3, 19, 0), duration_minutes: 120) }

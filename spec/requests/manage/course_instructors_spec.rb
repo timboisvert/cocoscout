@@ -75,6 +75,7 @@ RSpec.describe "Course instructors by level (manage)", type: :request do
   end
 
   it "gives one date its own guest instructor, who alone teaches it and is paid for it on the run's payout" do
+    org.update!(course_instructor_pay: "cocoscout")
     # A second run that has not finished, so this one has a course above it to differ from.
     create(:course_offering, production: course, title: "Burlesque Workshop", price_cents: 20_000, capacity: 20)
     CourseInstructors.add!(course, harlem)

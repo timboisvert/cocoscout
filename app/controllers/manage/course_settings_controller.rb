@@ -71,6 +71,17 @@ module Manage
                   notice: mode == "buyer" ? "Students pay the fees on top of your prices." : "The fees come out of your prices."
     end
 
+    # How instructors are paid on the Producer plan (CourseInstructorPay).
+    def update_instructor_pay
+      way = params[:course_instructor_pay].to_s
+      back = manage_course_settings_section_path(section: "payments")
+      return redirect_to(back, alert: "On Pro, instructors are paid from your payout run.") unless CourseInstructorPay.chosen?(Current.organization)
+      return redirect_to(back, alert: "Choose how instructors are paid.") unless CourseInstructorPay::WAYS.key?(way)
+
+      Current.organization.update!(course_instructor_pay: way)
+      redirect_to back, notice: way == "self" ? "You pay your instructors yourself." : "CocoScout pays your instructors, for $5.00 per person paid per month."
+    end
+
     # How courses can be priced (Pay what you can, Tim 2026-12-19): the same
     # box the box office has, for courses. Off for every organization until
     # it's switched on, and it can't be switched off while a course uses it.

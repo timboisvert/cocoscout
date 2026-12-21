@@ -2796,6 +2796,7 @@ Rails.application.routes.draw do
     patch  "courses/settings/seats",           to: "course_settings#update_seats",   as: "course_settings_seats"
     patch  "courses/settings/approval",        to: "course_settings#update_approval", as: "course_settings_approval"
     patch  "courses/settings/reminders",       to: "course_settings#update_reminders", as: "course_settings_reminders"
+    patch  "courses/settings/instructor_pay",  to: "course_settings#update_instructor_pay", as: "course_settings_instructor_pay"
     get    "courses/settings/:section",        to: "course_settings#show",           as: "course_settings_section"
     # Stripe has live onboarding links pointing at the old return/refresh URLs.
     get    "courses/payouts/settings",         to: redirect("/manage/courses/settings")
@@ -2883,6 +2884,11 @@ Rails.application.routes.draw do
     post "courses/:id/registrations/:registration_id/cancel", to: "course_offerings#cancel_registration", as: "course_offering_cancel_registration"
     post "courses/:id/registrations/:registration_id/resend", to: "course_offerings#resend_confirmation", as: "course_offering_resend_confirmation"
     get  "courses/:id/students/new", to: "course_offerings#new_student",    as: "new_course_offering_student"
+    # A run's page: its sections down the left (the courses refresh).
+    get  "courses/:id/approve",  to: "course_offerings#approvals",     as: "course_offering_approvals"
+    get  "courses/:id/waitlist", to: "course_offerings#waitlist",      as: "course_offering_waitlist"
+    get  "courses/:id/sessions", to: "course_offerings#sessions",      as: "course_offering_sessions"
+    post "courses/:id/registrations/:registration_id/move", to: "course_offerings#move_registration", as: "course_offering_move_registration"
     get   "courses/:id/roster",      to: "course_offerings#roster",         as: "course_offering_roster"
     get   "courses/:id/attendance",  to: "course_offerings#attendance",     as: "course_offering_attendance"
     patch "courses/:id/attendance",  to: "course_offerings#save_attendance"
@@ -2902,6 +2908,11 @@ Rails.application.routes.draw do
     # Course payout settings — how the ORG gets paid its course revenue. Lives in
     # Courses (not the Pro-only Money section) since courses are free.
     get    "courses/:course_offering_id/money", to: "course_money#show",                    as: "course_money"
+    get    "courses/:course_offering_id/money/payments", to: "course_money#payments",        as: "course_money_payments"
+    post   "courses/:course_offering_id/money/pay",      to: "course_money#pay",             as: "course_money_pay"
+    post   "courses/:course_offering_id/money/run",      to: "course_money#add_to_run",      as: "course_money_add_to_run"
+    post   "courses/:course_offering_id/money/instructors/:person_id", to: "course_money#change_pay", as: "course_money_change_pay"
+    post   "courses/:course_offering_id/money/lines/:line_item_id/paid", to: "course_money#mark_paid", as: "course_money_mark_paid"
     get    "courses/payouts/run",              to: "course_payout_runs#show",               as: "course_payout_run"
     post   "courses/payouts/run/pay",          to: "course_payout_runs#pay",                as: "course_payout_run_pay"
 
@@ -2909,7 +2920,6 @@ Rails.application.routes.draw do
     post "courses/:course_offering_id/payout/calculate",        to: "course_offering_payouts#calculate",               as: "course_offering_payout_calculate"
     post "courses/:course_offering_id/payout/recalculate",      to: "course_offering_payouts#recalculate",             as: "course_offering_payout_recalculate"
     patch "courses/:course_offering_id/payout/revenue_override", to: "course_offering_payouts#update_revenue_override", as: "course_offering_payout_revenue_override"
-    post "courses/:course_offering_id/payout/pay_instructors",  to: "course_offering_payouts#pay_instructors",         as: "course_offering_payout_pay_instructors"
     post "courses/:course_offering_id/payout/add_to_run",       to: "course_offering_payouts#add_to_run",              as: "course_offering_payout_add_to_run"
     post "courses/:course_offering_id/payout/line_items/:line_item_id/mark_paid", to: "course_offering_payouts#mark_line_item_paid", as: "course_offering_payout_mark_line_item_paid"
 

@@ -6,7 +6,7 @@ require "rails_helper"
 # it for the course and its tax), seats left, when and where, and the step to
 # register around the account students keep.
 RSpec.describe "Course page", type: :request do
-  let(:org) { create(:organization, name: "Stars & Garters") }
+  let(:org) { create(:organization, :pro, name: "Stars & Garters") }
   let(:production) { create(:production, organization: org, name: "Improv 101") }
   let(:location) { create(:location, organization: org, name: "The Annex", address1: "1 Main St", city: "Chicago", state: "IL") }
   let!(:offering) { create(:course_offering, production: production, title: "Improv 101", price_cents: 10_000, capacity: 12) }

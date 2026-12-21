@@ -35,3 +35,45 @@
     </ul>
   </div>
 <% end %>
+
+<%# Every run the course has had, with its money (the courses refresh,
+    2026-12-21): a run that is finished opens as the same page, and the
+    money is the run's own. %>
+<%
+  every = course.course_offerings.where.not(status: "archived").includes(:course_offering_payout).to_a
+               .sort_by { |run| course_run_first_day(run) || Date.new(9999) }.reverse
+  cash = ->(cents) { number_to_currency(cents.to_i / 100.0) }
+%>
+<% if every.any? %>
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden mt-6" data-settings-card="course-every-run">
+    <%= render "shared/section_heading", title: "Every run", intro: "Each run of #{course.name}, newest first, with what it took in and who it paid." %>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="border-b border-gray-200 text-left text-gray-600">
+            <th class="px-6 py-2 font-medium">Run</th>
+            <th class="px-3 py-2 font-medium">Where it stands</th>
+            <th class="px-3 py-2 font-medium text-right">Students</th>
+            <th class="px-3 py-2 font-medium text-right">Kept after fees</th>
+            <th class="px-3 py-2 font-medium text-right">Paid to others</th>
+            <th class="px-6 py-2 font-medium text-right"><%= course.organization.name %> keeps</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-100">
+          <% every.each do |run| %>
+            <% payout = run.course_offering_payout %>
+            <% pill, tone = course_run_state_pill(run) %>
+            <tr data-every-run="<%= run.id %>">
+              <td class="px-6 py-2.5 whitespace-nowrap"><%= link_to course_run_short_words(run), manage_course_offering_path(run), class: "font-semibold text-gray-900 hover:underline" %></td>
+              <td class="px-3 py-2.5"><span class="rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap <%= tone %>"><%= pill %></span></td>
+              <td class="px-3 py-2.5 text-right tabular-nums text-gray-900"><%= run.confirmed_registrations_count %><%= " of #{run.capacity}" if run.capacity.present? %></td>
+              <td class="px-3 py-2.5 text-right tabular-nums text-gray-900"><%= payout ? cash.call(payout.net_revenue_cents) : "" %></td>
+              <td class="px-3 py-2.5 text-right tabular-nums text-gray-900"><%= payout ? cash.call(payout.total_payout_cents) : "" %></td>
+              <td class="px-6 py-2.5 text-right tabular-nums font-semibold text-gray-900"><%= link_to cash.call(payout.net_revenue_cents.to_i - payout.total_payout_cents.to_i), manage_course_money_path(run), class: "hover:underline" if payout %></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+<% end %>

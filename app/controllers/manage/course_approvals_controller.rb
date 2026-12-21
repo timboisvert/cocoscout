@@ -44,7 +44,9 @@ module Manage
     end
 
     def back(**flash)
-      redirect_to manage_course_offering_path(@course_offering), **flash
+      # Back to To approve while anyone is still waiting, else to the students.
+      still = CourseApproval.waiting(@course_offering).exists?
+      redirect_to (still ? manage_course_offering_approvals_path(@course_offering) : manage_course_offering_path(@course_offering)), **flash
     end
   end
 end

@@ -120,13 +120,13 @@ RSpec.describe "Manage paid-feature gate", type: :request do
       expect(response.body).to match(/Agreements<\/span>\s*<span[^>]*>Pro<\/span>/m)
     end
 
-    it "marks the course page's Financials link (Money) as Pro and locked" do
+    it "gives a run's page its own Money, with no locked link into the Money section" do
       production = create(:production, organization: organization, production_type: "course")
       offering = create(:course_offering, production: production)
       get manage_course_offering_path(offering)
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("Financials")
-      expect(response.body).to include('data-upgrade-feature="money"')
+      expect(response.body).not_to include("Financials")
+      expect(Nokogiri::HTML(response.body).at_css("[data-run-sections]").text.squish).to end_with("Money")
     end
 
     it "still allows free modules (including Documents)" do

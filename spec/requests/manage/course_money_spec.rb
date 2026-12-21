@@ -20,12 +20,15 @@ RSpec.describe "Manage::CourseMoney", type: :request do
                                  status: "refunded", stripe_refund_id: "re_xyz", refunded_at: Time.current)
 
     get manage_course_money_path(offering)
-
     expect(response).to have_http_status(:ok)
-    expect(response.body).to include("Money summary")
-    expect(response.body).to include("Payments in")
+    expect(response.body).to include("What came in", "1 student paid", "1 refund", "Every payment")
+    expect(response.body).not_to include("feature_paywall")
+
+    get manage_course_money_payments_path(offering)
+    expect(response).to have_http_status(:ok)
+    expect(response.body).to include("Paid by students")
     expect(response.body).to include("pi_abc")   # payment traceable to Stripe
-    expect(response.body).to include("Refunds out")
+    expect(response.body).to include("Refunded")
     expect(response.body).to include("re_xyz")    # refund traceable to Stripe
     expect(response.body).not_to include("feature_paywall")
   end

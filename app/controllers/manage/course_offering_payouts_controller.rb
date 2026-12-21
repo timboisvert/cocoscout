@@ -3,39 +3,14 @@
 module Manage
   class CourseOfferingPayoutsController < Manage::ManageController
     before_action :load_course_offering
-    before_action :load_payout, except: [ :calculate ]
+    before_action :load_payout, except: %i[show calculate]
     # Production team viewers look; managers change things (Tim, 2026-10-17).
     before_action :ensure_user_is_manager, except: %i[show]
 
+    # The Payout page is the run's Money now (the courses refresh, 2026-12-21);
+    # every link and bookmark to it lands there.
     def show
-      # Keep the revenue summary current with registrations (safe: no line-item
-      # changes) so a stale calculation doesn't show the wrong revenue/net.
-      CoursePayoutCalculator.new(@course_offering).refresh_summary!
-      @payout.reload
-
-      @registrations = @course_offering.course_registrations
-        .where.not(status: :cancelled)
-        .includes(:person)
-      @line_items = @payout.line_items.order(:created_at)
-      @contract = @course_offering.contract
-      @has_contract = @contract&.revenue_share? || @contract&.ticket_revenue_minus_fee?
-
-      # Gross (before refunds) and the refunded portion, so the revenue summary
-      # can show "$120 gross − $80 refunds = $40 kept" rather than just the net.
-      @gross_cents = @course_offering.course_registrations.confirmed.sum(:amount_cents) +
-        @course_offering.course_registrations.refunded.sum(:amount_cents)
-      @refunds_cents = @course_offering.course_registrations.refunded.sum(:amount_cents)
-
-      # Instructors we can guide the org to pay (Persons on the payout rail).
-      @instructors = @course_offering.instructor_people.to_a
-      @instructors = [ @course_offering.instructor_person ].compact if @instructors.empty?
-
-      # Everyone who gets paid out of this course — the instructor/contract line
-      # items plus the organization's own remainder — each with its run status.
-      settlement = CoursePayoutSettlement.new(@payout)
-      @org_keeps_cents = settlement.org_keeps_cents
-      @payout_rows = settlement.rows.map { |row| row.merge(status: run_status(row[:source], row[:payee])) }
-      @course_run = current_course_run
+      redirect_to manage_course_money_path(@course_offering), notice: flash[:notice], alert: flash[:alert]
     end
 
     # Add this course's payouts (instructors + the org's remainder) to the org's
@@ -55,50 +30,6 @@ module Manage
         redirect_to manage_course_offering_payout_path(@course_offering),
           alert: "Nothing could be added yet — payees need to connect a bank before they can be paid."
       end
-    end
-
-    # Record what the org is paying each instructor. These become "calculated"
-    # payout line items (payee = the instructor Person) — money set aside, but not
-    # yet in a payout run. They get paid the same way performers do: added to the
-    # org's performer payout run later.
-    def pay_instructors
-      amounts = params[:instructor_amounts] || {}
-
-      CourseOfferingPayout.transaction do
-        amounts.each do |person_id, dollars|
-          cents = (dollars.to_f * 100).round
-          person = @course_offering.instructor_people.find_by(id: person_id) ||
-            (@course_offering.instructor_person if @course_offering.instructor_person_id.to_s == person_id.to_s)
-          next unless person
-
-          # The person's own line, never what one date pays them (CourseInstructors).
-          line = @payout.line_items.where(payee: person).detect { |item| (item.calculation_details || {})["type"] != "session_instructor" }
-
-          if cents <= 0
-            line&.destroy! unless line&.paid?
-            next
-          end
-
-          if line
-            line.update!(amount_cents: cents) unless line.paid?
-          else
-            @payout.line_items.create!(
-              payee: person,
-              amount_cents: cents,
-              label: person.name,
-              calculation_details: { type: "instructor", person_id: person.id }
-            )
-          end
-        end
-
-        @payout.update!(
-          total_payout_cents: @payout.line_items.sum(:amount_cents),
-          status: "calculated"
-        )
-      end
-
-      redirect_to manage_course_offering_payout_path(@course_offering),
-        notice: "Instructor payments saved."
     end
 
     def calculate
@@ -188,34 +119,7 @@ module Manage
       @payout = @course_offering.course_offering_payout
       return if @payout
 
-      # No payout record yet — for the payout page itself, set one up on the fly so
-      # there's always a page to manage (works with or without a contract, and is
-      # safe to re-run). Other actions still need an existing payout.
-      if action_name == "show"
-        @payout = CoursePayoutCalculator.new(@course_offering).calculate!
-      else
-        redirect_to manage_course_offering_path(@course_offering),
-          alert: "No payout has been calculated yet."
-      end
-    end
-
-    # A payee's status in the course payout run: already paid, waiting in the run,
-    # ready to add, or blocked because they haven't connected a bank.
-    def run_status(source, payee)
-      contribution = PayoutContribution.find_by(source: source)
-      if contribution
-        return :paid if contribution.payout_batch_item&.paid?
-
-        return :in_run
-      end
-
-      return :needs_bank unless payee.respond_to?(:can_receive_payouts?) && payee.can_receive_payouts?
-
-      :ready
-    end
-
-    def current_course_run
-      PayoutBatch.current_open_draft(Current.organization)
+      redirect_to manage_course_money_path(@course_offering), alert: "Nothing has come in for this run yet."
     end
   end
 end

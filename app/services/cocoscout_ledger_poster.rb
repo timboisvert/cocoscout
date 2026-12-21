@@ -38,13 +38,14 @@ class CocoScoutLedgerPoster
     "ContractPayment" => %w[contract_processing processing_cost],
     "BillingInvoice" => %w[subscription usage],
     "OrgPayout" => %w[paid_by_hand],
+    "CourseInstructorPayFee" => %w[instructor_pay_fee],
     "FollowerEmailBlock" => %w[newsletter_emails],
     "StripeBalanceTransaction" => %w[stripe_fee other_income payout_to_bank added_from_bank funding_cost processing_cost subscription usage explained]
   }.freeze
 
   # Sources an OrgCashEntry can point at whose CocoScout share depends on it.
   CASH_SOURCES = %w[TicketOrder TicketPassHolding TicketMembership TicketDonation TicketRefund TicketMembershipRefund TicketGroupBooking
-                    CourseRegistration ContractPayment OrgPayout].freeze
+                    CourseRegistration ContractPayment OrgPayout CourseInstructorPayFee].freeze
 
   def self.post_for!(record)
     return if record.nil?
@@ -97,6 +98,7 @@ class CocoScoutLedgerPoster
     when ContractPayment then contract_payment(record)
     when BillingInvoice then billing_invoice(record)
     when OrgPayout then org_payout(record)
+    when CourseInstructorPayFee then instructor_pay_fee(record)
     when FollowerEmailBlock then email_pack(record)
     when StripeBalanceTransaction then stripe_line(record)
     else {}
@@ -230,6 +232,13 @@ class CocoScoutLedgerPoster
     { "newsletter_emails" => block.price_cents }
   end
 
+  # What a Producer organization's balance gave up for CocoScout paying one
+  # of its instructors: all of it is ours.
+  def self.instructor_pay_fee(fee)
+    debit = cash(fee, "instructor_pay_fee")
+    debit.nil? ? {} : { "instructor_pay_fee" => -debit }
+  end
+
   # CocoScout paid the theater from its own bank; the money the theater's
   # balance gave up stays in Stripe, and it's CocoScout's.
   def self.org_payout(payout)
@@ -339,6 +348,7 @@ class CocoScoutLedgerPoster
     when ContractPayment then "Contract payment ##{record.id}"
     when BillingInvoice then [ record.label, record.number ].compact.join(" ")
     when OrgPayout then "Paid #{record.organization&.name} by hand (payout ##{record.id})"
+    when CourseInstructorPayFee then "Paying #{record.person&.name} for #{record.organization&.name}, #{record.month&.strftime('%B %Y')}"
     when FollowerEmailBlock then "#{ActiveSupport::NumberHelper.number_to_delimited(record.emails)} email credits for Newsletters"
     when StripeBalanceTransaction then record.description.presence || record.category_label
     end

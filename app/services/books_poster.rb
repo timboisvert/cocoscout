@@ -140,6 +140,9 @@ class BooksPoster
       [ balance, { account: paid_out_account(source), amount_cents: -cents, **payee_dim(source) } ]
     when "transfer_reversal"
       [ balance, { account: returned_account(source), amount_cents: -cents, **payee_dim(source) } ]
+    when "instructor_pay_fee"
+      # The $5.00 for paying an instructor (CourseInstructorPayFee): a course fee.
+      [ balance, { account: :course_fees, amount_cents: -cents, production: source.try(:course_offering_payout)&.course_offering&.production } ]
     when "opening_balance", "adjustment"
       [ balance, { account: :owner_equity, amount_cents: -cents } ]
     end

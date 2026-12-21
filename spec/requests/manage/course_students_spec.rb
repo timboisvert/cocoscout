@@ -24,7 +24,7 @@ RSpec.describe "Course students (manage)", type: :request do
 
   it "adds a student who paid cash, then one for free, and counts them like anyone else" do
     get manage_course_offering_path(offering)
-    expect(response.body).to include("Add a student", ">Registered<", "0 of 3")
+    expect(response.body).to include("Add a student", "0 of 3 seats filled")
 
     post manage_course_offering_students_path(offering), params: { name: "Dana Scully", email: "Dana@Example.com", paid_via: "cash", email_them: "1" }
     expect(response).to redirect_to(manage_new_course_offering_student_path(offering, paid_via: "cash"))
@@ -50,7 +50,7 @@ RSpec.describe "Course students (manage)", type: :request do
     expect { perform_enqueued_jobs(only: CourseRegistrationConfirmationJob) }.not_to have_enqueued_mail(CourseRegistrationMailer, :confirmation)
 
     get manage_course_offering_path(offering)
-    expect(response.body).to include("2 of 3", "2 students added by hand", "$100.00", "Registered Oct 4, 2026 · Cash", "· Free")
+    expect(Nokogiri::HTML(response.body).at_css("[data-run-students]").text.squish).to include("2 of 3 seats filled", "Registered October 4 · Cash", "· Free")
 
     post manage_course_offering_students_path(offering), params: { name: "Dana Scully", email: "dana@example.com", paid_via: "cash" }
     expect(response).to have_http_status(:unprocessable_content)
@@ -70,5 +70,19 @@ RSpec.describe "Course students (manage)", type: :request do
     mail = CourseRegistrationMailer.refunded(registration.reload)
     expect(mail.html_part.body.to_s).to include("$108.00. Your seat is released")
     expect(mail.html_part.body.to_s).not_to include("card you paid with")
+  end
+
+  # Tim, 2026-12-21: he opened a checkout twice to look at it and was listed
+  # twice. "Someone needs to check out and pay in order to be listed here."
+  it "lists only people who registered and paid: never a seat held at checkout, or one whose hold ran out" do
+    create(:course_registration, course_offering: offering, person: create(:person, name: "Paid Patty"), status: "confirmed", amount_cents: 10_000)
+    create(:course_registration, course_offering: offering, person: create(:person, name: "Holding Hal"), status: "pending", expires_at: 5.minutes.from_now)
+    create(:course_registration, course_offering: offering, person: create(:person, name: "Lapsed Lou"), status: "expired")
+    create(:course_registration, course_offering: offering, person: create(:person, name: "Refunded Ruth"), status: "refunded", refunded_at: Time.current)
+
+    get manage_course_offering_path(offering)
+    names = Nokogiri::HTML(response.body).at_css("[data-run-students]").text
+    expect(names).to include("Paid Patty", "Refunded Ruth")
+    expect(names).not_to include("Holding Hal", "Lapsed Lou")
   end
 end

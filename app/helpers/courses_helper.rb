@@ -19,6 +19,44 @@ module CoursesHelper
     "Run #{day >= CoursePrices.today(offering) ? 'starting' : 'that started'} #{day.strftime('%B %-d, %Y')}"
   end
 
+  # "Starting January 17, 2027", for a list of a course's runs.
+  def course_run_short_words(offering)
+    day = course_run_first_day(offering)
+    return "No sessions yet" unless day
+
+    "#{day >= CoursePrices.today(offering) ? 'Starting' : 'Started'} #{day.strftime('%B %-d, %Y')}"
+  end
+
+  # Where a run stands, as the pill beside its name: its words and its colors.
+  def course_run_state_pill(run)
+    case run.status
+    when "draft" then [ "Draft", "bg-gray-100 text-gray-700" ]
+    when "open" then run.full? ? [ "Full", "bg-gray-100 text-gray-700" ] : [ "Open", "bg-green-100 text-green-800" ]
+    when "closed" then [ "Registration closed", "bg-amber-100 text-amber-800" ]
+    when "completed" then [ "Completed", "bg-blue-100 text-blue-800" ]
+    when "cancelled" then [ "Cancelled", "bg-red-100 text-red-700" ]
+    else [ "Archived", "bg-gray-100 text-gray-700" ]
+    end
+  end
+
+  # A run's sections, down the left of its page (the courses refresh,
+  # 2026-12-21: never its sessions, since every session has the same
+  # students). To approve and Waitlist are listed while someone is in them,
+  # and Sessions when the run has more than one.
+  def course_run_sections(run, current)
+    to_approve = CourseApproval.waiting(run).count
+    in_line = run.waitlist_entries.where(status: %w[waiting offered invited]).count
+    next_list = run.open? ? CourseWaitlistEntry.next_run_list.in_line.where(production_id: run.production_id).count : 0
+    sections = [ { key: :students, label: "Students", path: manage_course_offering_path(run), badge: run.confirmed_registrations_count } ]
+    sections << { key: :approve, label: "To approve", path: manage_course_offering_approvals_path(run), badge: to_approve } if to_approve.positive? || current == :approve
+    if in_line.positive? || next_list.positive? || current == :waitlist || run.waitlist_entries.where(status: "claimed").exists?
+      sections << { key: :waitlist, label: "Waitlist", path: manage_course_offering_waitlist_path(run), badge: in_line }
+    end
+    sections << { key: :sessions, label: "Sessions", path: manage_course_offering_sessions_path(run), badge: run.sessions.count } if run.sessions.count > 1 || current == :sessions
+    sections << { key: :money, label: "Money", path: manage_course_money_path(run) }
+    sections.each { |section| section[:active] = section[:key] == current }
+  end
+
   # The way down to a course's pages, as ticketing's are written (Ticketing /
   # Productions / the production / Settings): Courses / the course / the run,
   # with the page's own name last ("Settings"). The course's crumb opens

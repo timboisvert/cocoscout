@@ -43,13 +43,13 @@ RSpec.describe "Manage::CourseOfferings refunds", type: :request do
   it "shows the course as refunded with nothing owed, never a negative gross" do
     registrations.each { |r| refund!(r) }
 
-    get manage_course_offering_path(offering)
+    get manage_course_money_path(offering)
 
     expect(response.body).to include("$0.00")
     expect(response.body).not_to include("-$150.00")
     expect(response.body).not_to include("Owed to others")
-    expect(response.body).not_to include("Awaiting Payment")
-    expect(response.body).to include("Refunded — nothing to pay out")
+    expect(response.body).not_to include("Ready to pay")
+    expect(response.body).to include("Every student was refunded, so there is nothing to pay.")
   end
 
   it "shows no direct costs or instructor payout on Money → Financials" do
@@ -69,8 +69,8 @@ RSpec.describe "Manage::CourseOfferings refunds", type: :request do
     payout = offering.course_offering_payout.reload
     expect(payout.line_items.sum(:amount_cents)).to eq(1800) # 20% of the $90 still kept
 
-    get manage_course_offering_path(offering)
-    expect(response.body).to include("$100.00") # gross now
+    get manage_course_money_path(offering)
+    expect(response.body).to include("2 students paid", "$150.00", "1 refund", "−$50.00")
     expect(response.body).to include("$18.00")  # owed to others
   end
 end

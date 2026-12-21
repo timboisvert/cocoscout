@@ -1,92 +1,205 @@
-<% content_for :title, "Money: #{@course_offering.title}" %>
-
-<%
-  t = @statement.totals
-  payments = @statement.payments
-  refunds = @statement.refunds
-  payouts = @statement.payouts
-  org_kept = t[:net_cents] - t[:paid_out_cents]
+<%#
+  A run's Money (the courses refresh, 2026-12-21): what came in, who is
+  paid, and paying it. The money is the run's, never a session's. Only
+  "Paying it" differs by plan: on Pro the people join the organization's
+  payout run; on the Producer plan the run is paid here, the way the
+  organization chose in Courses settings (CourseInstructorPay).
 %>
+<%
+  run = @course_offering
+  money = @money
+  can_manage = current_user_can_manage?(@production)
+  owner = Current.organization.manageable_by?(Current.user)
+  cash = ->(cents) { number_to_currency(cents.to_i / 100.0) }
+  line = "flex items-baseline justify-between gap-4 text-sm"
+  point = ->(sheet, url, fill) { { action: "course-run#point", course_run_sheet_param: sheet, course_run_url_param: url, course_run_fill_param: fill.to_json } }
+  methods = Current.organization.offline_payout_method_choices.presence || %w[cash check other]
+  field = "w-full px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+%>
+<%= render layout: "manage/course_offerings/frame", locals: { run: run, current: :money } do %>
+  <section aria-label="Money" data-run-money>
+    <h2 class="hidden md:block mb-3 text-lg font-semibold text-gray-900">Money</h2>
 
-<div class="w-full mb-10">
-  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
-
-  <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: course_breadcrumbs(@course_offering.production, run: @course_offering),
-    text: "Money",
-    links: [ { text: "Payout", path: manage_course_offering_payout_path(@course_offering) } ]
-  } %>
-
-  <div class="max-w-3xl space-y-6">
-    <!-- Summary -->
-    <div class="bg-white border border-gray-200 rounded-xl p-6">
-      <h2 class="text-lg font-semibold text-gray-900 mb-4">Money summary</h2>
-      <div class="space-y-2.5 text-sm">
-        <% if t[:refunds_cents] > 0 %>
-          <div class="flex justify-between"><span class="text-gray-600">Gross revenue</span><span class="text-gray-900 tabular-nums"><%= number_to_currency(t[:gross_cents] / 100.0) %></span></div>
-          <div class="flex justify-between"><span class="text-gray-600">Refunds</span><span class="text-gray-900 tabular-nums">−<%= number_to_currency(t[:refunds_cents] / 100.0) %></span></div>
-        <% end %>
-        <div class="flex justify-between border-t border-gray-100 pt-2.5"><span class="text-gray-600">Revenue</span><span class="font-medium text-gray-900 tabular-nums"><%= number_to_currency(t[:revenue_cents] / 100.0) %></span></div>
-        <div class="flex justify-between"><span class="text-gray-600">Platform fee</span><span class="text-gray-900 tabular-nums">−<%= number_to_currency(t[:fees_cents] / 100.0) %></span></div>
-        <div class="flex justify-between border-t border-gray-100 pt-2.5"><span class="text-gray-600">Net revenue</span><span class="font-medium text-gray-900 tabular-nums"><%= number_to_currency(t[:net_cents] / 100.0) %></span></div>
-        <% if t[:tax_cents].positive? %>
-          <div class="flex justify-between"><span class="text-gray-600">Tax collected, yours to pay</span><span class="text-gray-900 tabular-nums"><%= number_to_currency(t[:tax_cents] / 100.0) %></span></div>
-        <% end %>
-        <% if t[:paid_out_cents] > 0 %>
-          <div class="flex justify-between"><span class="text-gray-600">Paid out</span><span class="text-gray-900 tabular-nums">−<%= number_to_currency(t[:paid_out_cents] / 100.0) %></span></div>
-          <div class="flex justify-between border-t border-gray-100 pt-2.5"><span class="font-semibold text-gray-900">Still to distribute</span><span class="font-bold text-gray-900 tabular-nums"><%= number_to_currency(org_kept / 100.0) %></span></div>
-        <% end %>
-      </div>
-    </div>
-
-    <%= render layout: "manage/course_money/section", locals: { title: "Payments in", count: payments.size, empty: payments.empty? ? "No payments yet." : nil } do %>
-      <% payments.each do |p| %>
-        <div class="flex items-center justify-between gap-3 px-6 py-3">
-          <div class="min-w-0">
-            <div class="font-medium text-gray-900 truncate"><%= p.name %></div>
-            <div class="text-xs text-gray-500">
-              <%= p.at&.strftime("%b %-d, %Y") %><% if p.stripe_payment_intent_id %> · <span class="font-mono text-gray-400"><%= p.stripe_payment_intent_id %></span><% end %>
-            </div>
+    <% unless money.any? %>
+      <%= render "shared/empty_state", icon: "money", title: "Nothing has come in yet",
+            body: "When a student pays for this run, what came in and who is paid from it are listed here." %>
+    <% else %>
+      <div class="space-y-6">
+        <%# What came in %>
+        <div class="rounded-xl border border-gray-200 bg-white" data-money-in>
+          <div class="flex items-center justify-between gap-3 px-5 py-3 border-b border-gray-200">
+            <h3 class="text-[15px] font-semibold text-gray-900">What came in</h3>
+            <%= render "shared/button", text: "Every payment", variant: "secondary", size: "small", path: manage_course_money_payments_path(run) %>
           </div>
-          <div class="text-right flex-shrink-0">
-            <div class="font-semibold text-gray-900 tabular-nums"><%= number_to_currency(p.amount_cents / 100.0) %></div>
-            <% if p.fee_cents.positive? %><div class="text-xs text-gray-400">fee <%= number_to_currency(p.fee_cents / 100.0) %></div><% end %>
+          <div class="px-5 py-4 space-y-2">
+            <div class="<%= line %>"><span class="text-gray-700"><%= pluralize(money.registered, "student") %> paid<%= " (entered by hand)" if money.adjusted? %></span><span class="tabular-nums text-gray-900"><%= cash.call(money.adjusted? ? money.taken_cents : money.gross_cents) %></span></div>
+            <% if money.refunds_cents.positive? && !money.adjusted? %>
+              <div class="<%= line %>"><span class="text-gray-700"><%= pluralize(money.refunded, "refund") %></span><span class="tabular-nums text-gray-900">−<%= cash.call(money.refunds_cents) %></span></div>
+            <% end %>
+            <% if money.fees_cents.positive? %>
+              <div class="<%= line %>"><span class="text-gray-700">Fees out of your prices</span><span class="tabular-nums text-gray-900">−<%= cash.call(money.fees_cents) %></span></div>
+            <% end %>
+            <div class="<%= line %> border-t border-gray-200 pt-2"><span class="font-semibold text-gray-900">This run keeps</span><span class="tabular-nums font-semibold text-gray-900" data-run-keeps><%= cash.call(money.net_cents) %></span></div>
+            <% if money.tax_cents.positive? %>
+              <p class="text-[13px] text-gray-600">Plus <%= cash.call(money.tax_cents) %> in tax collected, which is yours to pay.</p>
+            <% end %>
           </div>
         </div>
-      <% end %>
-    <% end %>
 
-    <% if refunds.any? %>
-      <%= render layout: "manage/course_money/section", locals: { title: "Refunds out", count: refunds.size, empty: nil } do %>
-        <% refunds.each do |r| %>
-          <div class="flex items-center justify-between gap-3 px-6 py-3">
-            <div class="min-w-0">
-              <div class="font-medium text-gray-900 truncate"><%= r.name %></div>
-              <div class="text-xs text-gray-500">
-                <%= r.at&.strftime("%b %-d, %Y") %><% if r.stripe_refund_id %> · <span class="font-mono text-gray-400"><%= r.stripe_refund_id %></span><% end %>
+        <%# Who is paid %>
+        <div class="rounded-xl border border-gray-200 bg-white" data-money-people>
+          <div class="px-5 py-3 border-b border-gray-200">
+            <h3 class="text-[15px] font-semibold text-gray-900">Who is paid</h3>
+            <% if (contract = money.contract) %>
+              <p class="mt-0.5 text-[13px] text-gray-600">
+                The contract with <%= contract.contractor_name %> decides this run's pay:
+                <%= contract.revenue_share? ? "#{contract.contractor_share_percentage.to_i}% to #{contract.contractor_name} and #{contract.revenue_share_percentage.to_i}% to #{Current.organization.name}" : "everything after #{number_to_currency(contract.flat_fee_amount)} for #{Current.organization.name}" %>.
+              </p>
+            <% end %>
+          </div>
+          <div class="divide-y divide-gray-200">
+            <% money.rows.each_with_index do |row, i| %>
+              <%
+                payee = row.payee
+                headshot = payee.respond_to?(:safe_headshot_variant) ? payee.safe_headshot_variant(:thumb) : nil
+                items = []
+                if can_manage && !row.organization? && !row.paid?
+                  if row.instructor && !money.contract && !money.payout.paid?
+                    coi = run.course_offering_instructors.detect { |one| one.person_id == payee.id }
+                    if coi
+                      items << { text: "Change what they're paid for this run", data: point.call("change-pay", manage_course_money_change_pay_path(run, payee.id), { name: row.name }).merge(
+                                   course_run_choose_param: coi.payout_type,
+                                   course_run_value_param: (coi.payout_type == "percentage" ? coi.payout_percentage.to_f.round(2).to_s.sub(/\.0\z/, "") : (coi.payout_cents ? format("%.2f", coi.payout_cents / 100.0) : ""))) }
+                    end
+                  end
+                  if row.line && row.amount_cents.to_i.positive? && %i[by_hand needs_bank ready].include?(row.state)
+                    items << { text: "Mark as paid", data: point.call("mark-paid", manage_course_money_mark_paid_path(run, row.line), { name: row.name, amount: cash.call(row.amount_cents) }) }
+                  end
+                  if row.state == :needs_bank && payee.is_a?(Person) && payee.email.present?
+                    items << { text: BankSetupEmail.last_for(Current.organization, payee) ? "Email the bank setup link again" : "Email the bank setup link",
+                               path: manage_bank_setup_emails_path(payee_type: "Person", payee_id: payee.id), method: :post }
+                  end
+                end
+                items << { text: "See the contract", path: manage_contract_path(money.contract) } if row.line && row.line.calculation_details["type"].to_s.start_with?("contract_") && Current.organization.feature_available?(:contracts) && owner
+                items << { text: "Add your bank account", path: manage_course_settings_section_path(section: "payments") } if row.organization? && row.state == :needs_bank && owner
+              %>
+              <div class="flex items-center gap-3 sm:gap-4 px-4 py-2.5 min-h-[56px]" data-paid-row="<%= row.organization? ? 'organization' : payee.id %>">
+                <% if headshot %>
+                  <%= image_tag headshot, alt: row.name, class: "h-10 w-10 flex-none rounded-lg object-cover" %>
+                <% else %>
+                  <span class="flex h-10 w-10 flex-none items-center justify-center rounded-lg bg-gray-200 text-[13px] font-bold text-gray-600"><%= payee.respond_to?(:initials) ? payee.initials : row.name.to_s.split.map(&:first).first(2).join.upcase %></span>
+                <% end %>
+                <div class="min-w-0 flex-1">
+                  <p class="truncate text-[15px] font-semibold text-gray-900"><%= row.name %></p>
+                  <p class="text-[13px] text-gray-600"><%= row.rule %></p>
+                  <% if row.state %><p class="mt-1 2xl:hidden"><span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold <%= money.state_tone(row.state) %>"><%= money.state_words(row.state) %></span></p><% end %>
+                </div>
+                <% if row.state %><span class="hidden 2xl:inline-flex flex-none rounded-full px-2.5 py-0.5 text-xs font-semibold <%= money.state_tone(row.state) %>" data-row-state="<%= row.state %>"><%= money.state_words(row.state) %></span><% end %>
+                <span class="flex-none text-right text-[15px] font-semibold tabular-nums text-gray-900"><%= row.amount_cents.nil? ? "" : cash.call(row.amount_cents) %></span>
+                <% if items.any? %>
+                  <%= render "shared/action_menu", id: "paid-row-#{i}", title: row.name, label: "Actions for #{row.name}", fixed: true, items: items %>
+                <% else %>
+                  <span class="w-9 flex-none" aria-hidden="true"></span>
+                <% end %>
+              </div>
+            <% end %>
+          </div>
+        </div>
+
+        <%# Paying it %>
+        <div class="rounded-xl border border-gray-200 bg-white" data-money-paying>
+          <div class="px-5 py-3 border-b border-gray-200"><h3 class="text-[15px] font-semibold text-gray-900">Paying it</h3></div>
+          <div class="px-5 py-4 space-y-3 text-sm text-gray-700">
+            <% org_row = money.organization_row %>
+            <% if money.net_cents.zero? && money.refunded.positive? && money.registered.zero? %>
+              <p data-paying="refunded">Every student was refunded, so there is nothing to pay.</p>
+            <% elsif money.settled? %>
+              <p data-paying="paid">Everyone is paid.</p>
+            <% elsif money.producer? %>
+              <%# The Producer plan: paid here, the way the organization chose. %>
+              <p data-paying-way="<%= CourseInstructorPay.way(Current.organization) %>">
+                <% if money.by_the_organization? %>
+                  <%= Current.organization.name %> pays its instructors itself, so everything this run keeps goes to <%= possessive(Current.organization.name) %> bank account.
+                <% else %>
+                  CocoScout pays your instructors from this run's money, for <%= cash.call(CourseInstructorPay::FEE_CENTS) %> per person paid per month.
+                <% end %>
+                <% if owner %><%= link_to "Change how instructors are paid", manage_course_settings_section_path(section: "payments"), class: "font-medium text-gray-900 underline" %><% end %>
+              </p>
+              <% if money.fee_cents.positive? %>
+                <p data-paying-fee><%= cash.call(money.fee_cents) %> for paying <%= money.fee_people.map(&:name).to_sentence %> this month comes out of <%= possessive(Current.organization.name) %> share.</p>
+              <% end %>
+              <% payable = money.ready %>
+              <% if org_row&.state == :needs_bank %>
+                <p data-paying="no-bank"><%= Current.organization.name %> has no bank account on CocoScout yet, so nothing can be sent.</p>
+                <% if owner %><div><%= render "shared/button", text: "Add your bank account", variant: "primary", size: "small", path: manage_course_settings_section_path(section: "payments") %></div><% end %>
+              <% elsif payable.any? && owner %>
+                <% total = payable.sum(&:amount_cents) %>
+                <div>
+                  <%= render "shared/button", text: payable.size == 1 ? "Pay #{payable.first.name} now" : "Pay everyone now", variant: "primary", size: "small", type: :button,
+                        data: { controller: "modal", action: "click->modal#open", modal_id: "pay-run" } %>
+                </div>
+                <%= render "shared/confirm_modal", id: "pay-run", title: payable.size == 1 ? "Pay #{payable.first.name} now?" : "Pay everyone now?",
+                      message: "#{cash.call(total)} goes from the money CocoScout holds for this run to #{payable.map { |row| "#{row.name} (#{cash.call(row.amount_cents)})" }.to_sentence}. It arrives at the bank in about two business days.",
+                      confirm_text: "Pay now", url: manage_course_money_pay_path(run), method: :post %>
+              <% elsif payable.any? %>
+                <p>An owner or manager of <%= Current.organization.name %> sends this run's pay.</p>
+              <% elsif money.in_run.any? %>
+                <p data-paying="in-run">This run's pay is on its way.</p>
+              <% elsif money.waiting_on_bank.any? %>
+                <p data-paying="waiting"><%= money.waiting_on_bank.map(&:name).to_sentence %> <%= money.waiting_on_bank.size == 1 ? "needs" : "need" %> a bank account on CocoScout before being paid.</p>
+              <% else %>
+                <p>There is nothing to pay yet.</p>
+              <% end %>
+            <% else %>
+              <%# Pro: the people join the organization's one payout run. %>
+              <% if money.pooled? %><p><%= possessive(Current.organization.name) %> share stays in your CocoScout balance.</p><% end %>
+              <% if money.ready.any? && can_manage %>
+                <p>The people this run pays join your payout run, and are paid when you pay the run.</p>
+                <div><%= render "shared/button", text: "Add to the payout run", variant: "primary", size: "small", path: manage_course_money_add_to_run_path(run), method: :post %></div>
+              <% elsif money.in_run.any? %>
+                <p data-paying="in-run">The people this run pays are in your payout run, and are paid when you pay the run.</p>
+                <% if owner %><div><%= render "shared/button", text: "Open the payout run", variant: "secondary", size: "small", path: payout_run_home_path %></div><% end %>
+              <% elsif money.waiting_on_bank.any? %>
+                <p data-paying="waiting"><%= money.waiting_on_bank.map(&:name).to_sentence %> <%= money.waiting_on_bank.size == 1 ? "needs" : "need" %> a bank account on CocoScout before joining a payout run.</p>
+              <% else %>
+                <p>There is nobody to pay from this run.</p>
+              <% end %>
+            <% end %>
+          </div>
+        </div>
+      </div>
+
+      <% if can_manage %>
+        <% cancel = render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }) %>
+        <%= render layout: "shared/sheet", locals: { id: "change-pay", title: "What they're paid for this run", footer: safe_join([ cancel,
+              render("shared/button", text: "Save", variant: "primary", size: "medium", type: :submit, form_id: "change-pay-form") ]) } do %>
+          <%= form_with url: "#", method: :post, id: "change-pay-form", authenticity_token: form_authenticity_token do %>
+            <p class="text-[15px] text-gray-700">What <span class="font-semibold text-gray-900" data-fill="name"></span> is paid from this run alone. The course's other runs keep what the course pays.</p>
+            <div class="mt-4 space-y-3">
+              <%= select_tag :payout_type, options_for_select([ [ "Nothing from this run", "none" ], [ "A share of what this run takes in, after fees", "percentage" ], [ "An amount for this run", "flat" ] ]),
+                    class: field, "aria-label": "How they are paid", data: { choose: true } %>
+              <%= number_field_tag :payout_value, nil, min: 0, step: 0.01, placeholder: "50 for a share, or 250.00 for an amount", class: field, "aria-label": "Percent or amount", data: { value: true } %>
+            </div>
+          <% end %>
+        <% end %>
+
+        <%= render layout: "shared/sheet", locals: { id: "mark-paid", title: "Mark as paid", footer: safe_join([ cancel,
+              render("shared/button", text: "Mark as paid", variant: "primary", size: "medium", type: :submit, form_id: "mark-paid-form") ]) } do %>
+          <%= form_with url: "#", method: :post, id: "mark-paid-form", authenticity_token: form_authenticity_token do %>
+            <p class="text-[15px] text-gray-700">This records that <span class="font-semibold text-gray-900" data-fill="name"></span> was paid <span data-fill="amount"></span> outside CocoScout. No money moves.</p>
+            <div class="mt-4 space-y-3">
+              <div>
+                <label for="mark-paid-method" class="block text-sm font-medium text-gray-700 mb-1.5">How they were paid</label>
+                <%= select_tag :method, options_for_select(methods.map { |m| [ m.titleize, m ] }), id: "mark-paid-method", class: field %>
+              </div>
+              <div>
+                <label for="mark-paid-notes" class="block text-sm font-medium text-gray-700 mb-1.5">A note, if you like</label>
+                <%= text_field_tag :notes, nil, id: "mark-paid-notes", class: field %>
               </div>
             </div>
-            <div class="font-semibold text-gray-900 tabular-nums flex-shrink-0">−<%= number_to_currency(r.amount_cents / 100.0) %></div>
-          </div>
+          <% end %>
         <% end %>
       <% end %>
     <% end %>
-
-    <%= render layout: "manage/course_money/section", locals: { title: "Payouts out", count: payouts.size, empty: payouts.empty? ? "No payouts yet — add this course to a payout run." : nil } do %>
-      <% payouts.each do |po| %>
-        <div class="flex items-center justify-between gap-3 px-6 py-3">
-          <div class="min-w-0">
-            <div class="font-medium text-gray-900 truncate"><%= po.name %></div>
-            <div class="text-xs text-gray-500">
-              <%= po.kind %><% if po.stripe_transfer_id %> · <span class="font-mono text-gray-400"><%= po.stripe_transfer_id %></span><% end %>
-            </div>
-          </div>
-          <div class="text-right flex-shrink-0">
-            <div class="font-semibold text-gray-900 tabular-nums"><%= number_to_currency(po.amount_cents / 100.0) %></div>
-            <div class="text-xs <%= po.status == 'paid' ? 'text-green-600' : (po.status == 'failed' ? 'text-red-600' : 'text-amber-600') %>"><%= po.status.titleize %></div>
-          </div>
-        </div>
-      <% end %>
-    <% end %>
-  </div>
-</div>
+  </section>
+<% end %>

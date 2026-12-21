@@ -106,3 +106,37 @@
     <p class="text-xs text-gray-400 mt-4">Bank onboarding and payouts are handled securely.</p>
   </div>
 </div>
+
+<%# How a course's instructors are paid, for an organization with no monthly
+    bill (CourseInstructorPay; Tim, 2026-12-21). On Pro they join the payout
+    run and the bill carries $3 per person paid, so there is no choice here. %>
+<% if CourseInstructorPay.chosen?(@organization) %>
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden mt-6" data-settings-card="course-instructor-pay">
+    <%= render "shared/section_heading", title: "Paying your instructors",
+          intro: "How an instructor is paid their part of a course. What each instructor is paid is set on the course." %>
+    <%= form_with url: manage_course_settings_instructor_pay_path, method: :patch do %>
+      <div class="px-6 py-5">
+        <fieldset>
+          <legend class="sr-only">How instructors are paid</legend>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <% [ [ "self", "You pay them yourself", "Everything a course keeps goes to #{possessive(@organization.name)} bank account, and you pay each instructor however you like. On the course's Money you mark them as paid." ],
+                 [ "cocoscout", "CocoScout pays them", "Each instructor is paid to their own bank account from the course's money. It is #{number_to_currency(CourseInstructorPay::FEE_CENTS / 100.0)} per person paid per month, taken from #{possessive(@organization.name)} part. An instructor paid for two courses in one month is #{number_to_currency(CourseInstructorPay::FEE_CENTS / 100.0)} once." ] ].each do |value, title, explanation| %>
+              <label class="flex items-start gap-3 rounded-lg border border-gray-200 px-4 py-3 cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50">
+                <%= radio_button_tag :course_instructor_pay, value, CourseInstructorPay.way(@organization) == value,
+                      class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500" %>
+                <span>
+                  <span class="block text-sm font-medium text-gray-900"><%= title %></span>
+                  <span class="block text-xs text-gray-600 mt-0.5"><%= explanation %></span>
+                </span>
+              </label>
+            <% end %>
+          </div>
+          <p class="text-xs text-gray-500 mt-2">Sending <%= @organization.name %> its own part never costs anything. A course already paid keeps the way it was paid.</p>
+        </fieldset>
+      </div>
+      <div class="px-6 py-4 border-t border-gray-200 bg-gray-50 flex justify-end">
+        <%= render "shared/button", text: "Save", variant: "primary", size: "medium", type: :submit %>
+      </div>
+    <% end %>
+  </div>
+<% end %>

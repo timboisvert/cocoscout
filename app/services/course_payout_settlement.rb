@@ -15,6 +15,12 @@
 #     chooses to pay an instructor. Instructor pay comes out of the ORG's share.
 #     Paying an instructor $0 (or not at all) just means the org keeps it all.
 #     (Scenarios 2 & 3)
+#
+# On the Producer plan (CourseInstructorPay) two more things hold where there
+# is no contract. An organization that pays its instructors itself receives
+# their pay with its own share, and their lines are never rows here: they are
+# by_hand_rows, to be marked paid. One that has CocoScout pay them gives up
+# $5.00 per person paid per month from its own share (fee_cents).
 class CoursePayoutSettlement
   def initialize(payout)
     @payout = payout
@@ -32,6 +38,36 @@ class CoursePayoutSettlement
     contract? ? (net_cents - contract_total) : (net_cents - non_contract_total)
   end
 
+  # What reaches the organization itself: what it keeps, with the pay of
+  # anyone it pays (or paid) itself, less the $5.00 for each person CocoScout
+  # pays for it.
+  def org_receives_cents
+    org_keeps_cents + by_hand_lines.sum { |li| li.amount_cents.to_i } - fee_cents
+  end
+
+  # Instructor lines the organization pays itself, or marked paid another way.
+  # [{ payee:, name:, amount_cents:, kind:, source:, paid: }]
+  def by_hand_rows
+    by_hand_lines.select { |li| li.amount_cents.to_i.positive? }.map { |li| line_row(li, li.amount_cents.to_i).merge(by_hand: true, paid: li.paid?) }
+  end
+
+  # The people CocoScout pays from this payout whose $5.00 comes out of it:
+  # anyone already charged for on it, and anyone not charged for yet this
+  # month. It is taken when the run is paid, whether or not the person has
+  # a bank account yet, so the organization's own share is never sent whole
+  # and then owed back.
+  def fee_people
+    return [] unless CourseInstructorPay.charged?(@organization)
+
+    @fee_people ||= begin
+      mine = CourseInstructorPayFee.where(course_offering_payout_id: @payout.id).pluck(:person_id)
+      people = through_cocoscout_lines.select { |li| li.amount_cents.to_i.positive? && li.payee.is_a?(Person) }.map(&:payee).uniq
+      people.select { |person| mine.include?(person.id) || !CourseInstructorPayFee.charged?(@organization, person) }
+    end
+  end
+
+  def fee_cents = fee_people.size * CourseInstructorPay::FEE_CENTS
+
   private
 
   def build_rows
@@ -48,9 +84,9 @@ class CoursePayoutSettlement
       end
     end
 
-    non_contract_lines.each { |li| result << line_row(li, li.amount_cents.to_i) }
+    (non_contract_lines - by_hand_lines).each { |li| result << line_row(li, li.amount_cents.to_i) }
 
-    result << org_row(org_keeps_cents)
+    result << org_row(org_receives_cents)
     result.select { |r| r[:amount_cents].positive? }
   end
 
@@ -99,6 +135,19 @@ class CoursePayoutSettlement
   def contract?
     contract_lines.any?
   end
+
+  # Without a contract: a line paid another way than through a payout run,
+  # and every instructor's line while the organization pays them itself.
+  def by_hand_lines
+    @by_hand_lines ||= if contract?
+      []
+    else
+      by_org = CourseInstructorPay.by_the_organization?(@organization)
+      non_contract_lines.select { |li| li.paid? ? li.payment_method != "stripe" : by_org }
+    end
+  end
+
+  def through_cocoscout_lines = line_items - by_hand_lines
 
   def net_cents
     @payout.net_revenue_cents.to_i

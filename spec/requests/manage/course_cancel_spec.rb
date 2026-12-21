@@ -70,7 +70,7 @@ RSpec.describe "Manage::CourseOfferings cancel course", type: :request do
     expect(reg.reload).to be_confirmed
 
     get manage_course_offering_path(offering)
-    expect(response.body).to include("1 registrant still to refund")
+    expect(response.body).to include("1 student still to refund")
     expect(response.body).to include("Retry refunds")
 
     allow(Stripe::Refund).to receive(:create).and_return(double(id: "re_ok"))

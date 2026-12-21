@@ -24,6 +24,7 @@ class CocoScoutLedgerEntry < ApplicationRecord
     "course_fee" => [ "Course fees (50¢ per registration on Pro, $1.00 on Producer; 10% before December 2026)", :income ],
     "course_processing" => [ "Card processing charged on courses", :income ],
     "course_refund" => [ "Course fees given back on refunds", :income ],
+    "instructor_pay_fee" => [ "Paying instructors for Producer organizations ($5 per person per month)", :income ],
     "contract_processing" => [ "Card processing passed on to organizations", :income ],
     "subscription" => [ "Pro subscriptions", :income ],
     "usage" => [ "Usage ($3 per performer, $5 per staff)", :income ],

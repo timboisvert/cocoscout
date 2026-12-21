@@ -227,15 +227,17 @@ RSpec.describe "A course's page and its lists", type: :request do
       fox = CourseWaitlist.join!(course, offering: run, name: "Fox Mulder", email: "fox@example.com")
 
       get manage_course_offering_path(run)
+      expect(doc.at_css("[data-run-sections]").text.squish).to include("Waitlist 2")
+      get manage_course_offering_waitlist_path(run)
       list = doc.at_css("[data-run-waitlist]")
-      expect(list.text.squish).to include("Waitlist", "You offer a seat that comes back to whoever you choose.", "Dana Scully", "Waiting, number 1 in line", "Fox Mulder", "Waiting, number 2 in line", "Remove")
+      expect(list.text.squish).to include("Waitlist", "You offer a seat that comes back to whoever you choose.", "1 Dana Scully", "2 Fox Mulder", "Waiting", "Remove from the list")
       expect(list.text).not_to include("Offer a seat")
       expect(response.body).not_to include("data-turbo-confirm")
 
       post manage_course_waitlist_offer_path(token: fox.token)
       expect(flash[:alert]).to eq("This run has no seat to offer. Add seats, or wait for one to come back.")
       registration.update!(status: "refunded")
-      get manage_course_offering_path(run)
+      get manage_course_offering_waitlist_path(run)
       expect(doc.at_css("[data-run-waitlist]").text).to include("Offer a seat")
       post manage_course_waitlist_offer_path(token: fox.token)
       expect(flash[:notice]).to eq("Fox Mulder is offered a seat, held for 24 hours. We emailed fox@example.com.")
@@ -249,7 +251,7 @@ RSpec.describe "A course's page and its lists", type: :request do
     it "opens a run to the next run list one of three ways, after one confirming window" do
       CourseWaitlist.join!(course, name: "Dana Scully", email: "dana@example.com")
       CourseWaitlist.join!(course, name: "Fox Mulder", email: "fox@example.com")
-      get manage_course_offering_path(run)
+      get manage_course_offering_waitlist_path(run)
       box = doc.at_css("[data-open-to-list]")
       expect(box.text.squish).to include("2 people are on Improv 101's next run list", "Email everyone on the list", "Give the list a head start", "Offer seats in line",
                                          "The first 1 person is each offered a seat", "Open this run to the list")
@@ -260,7 +262,7 @@ RSpec.describe "A course's page and its lists", type: :request do
       post manage_course_offering_open_to_list_path(run), params: { way: "head_start", days: "5" }
       expect(flash[:notice]).to eq("2 people on the next run list can register now, 5 days before everyone else. We emailed them.")
       expect(run.reload.head_start_until).to eq(5.days.from_now)
-      get manage_course_offering_path(run)
+      get manage_course_offering_waitlist_path(run)
       expect(doc.at_css("[data-open-to-list]")).to be_nil
       expect(doc.at_css("[data-run-waitlist]").text.squish).to include("People on the list can register now. Registration opens to everyone on Saturday, February 6.", "Notified that registration is open")
     end

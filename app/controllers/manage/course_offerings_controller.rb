@@ -14,9 +14,10 @@ module Manage
       change_review tell_change mark_change_told
       new_student create_student resend_confirmation
       roster attendance save_attendance offer_box
+      approvals waitlist sessions move_registration
     ]
     # Production team viewers look; managers change things (Tim, 2026-10-17).
-    before_action :ensure_user_is_manager, except: %i[index show roster attendance questionnaire]
+    before_action :ensure_user_is_manager, except: %i[index show approvals waitlist sessions roster attendance questionnaire]
 
     def index
       all_offerings = Current.user.accessible_productions
@@ -58,8 +59,8 @@ module Manage
         .where(status: %i[confirmed refunded])
         .includes(:person)
         .order(registered_at: :desc)
-      @sessions = @course_offering.sessions
-      @stats = Courses::OfferingStats.new(@course_offering)
+      @sessions = @course_offering.sessions.to_a
+      @other_runs = CourseRegistrationMove.destinations(@course_offering)
 
       if @course_offering.questionnaire_id?
         @questionnaire_responses_by_person = @course_offering.questionnaire
@@ -67,6 +68,18 @@ module Manage
           .where(respondent_type: "Person")
           .index_by(&:respondent_id)
       end
+    end
+
+    # The run's other sections (the courses refresh, 2026-12-21).
+    def approvals
+      @waiting = CourseApproval.waiting(@course_offering).to_a
+    end
+
+    def waitlist; end
+
+    def sessions
+      @students = students
+      @sessions = @course_offering.sessions.includes(:location).to_a
     end
 
     def edit
@@ -545,7 +558,8 @@ module Manage
         came = Array(raw[registration.id.to_s]).map(&:to_i).select { |id| session_ids.include?(id) }.uniq
         registration.update_columns(attended_show_ids: came)
       end
-      redirect_to manage_course_offering_attendance_path(@course_offering), notice: "Attendance saved."
+      back = params[:from] == "sessions" ? manage_course_offering_sessions_path(@course_offering) : manage_course_offering_attendance_path(@course_offering)
+      redirect_to back, notice: "Attendance saved."
     end
 
     # One session's checklist from a phone: who was there marks that session
@@ -578,6 +592,18 @@ module Manage
         redirect_to manage_course_offering_path(@course_offering), notice: "#{registration.person.name} has been removed from the course."
       else
         redirect_to manage_course_offering_path(@course_offering), alert: "This registration cannot be cancelled."
+      end
+    end
+
+    # A student moves to another run of the same course, with what they paid.
+    def move_registration
+      registration = @course_offering.course_registrations.find(params[:registration_id])
+      to = CourseRegistrationMove.destinations(@course_offering).find { |run| run.id.to_s == params[:to].to_s }
+      result = to ? CourseRegistrationMove.call(registration, to: to) : CourseRegistrationMove::Result.new(false, "Choose a run to move them to.")
+      if result.ok?
+        redirect_to manage_course_offering_path(@course_offering), notice: "#{registration.person.name} moved to the #{helpers.course_run_words(to).sub(/\ARun/, 'run')}."
+      else
+        redirect_to manage_course_offering_path(@course_offering), alert: result.error
       end
     end
 

@@ -37,14 +37,14 @@ module Manage
       when "in_line" then "Seats are offered to the #{people} on the next run list in line, each held for #{params[:hours].to_i} #{'hour'.pluralize(params[:hours].to_i)}."
       else "We emailed the #{people} on the next run list that registration is open."
       end
-      redirect_to manage_course_offering_path(@run), notice: words
+      redirect_to manage_course_offering_waitlist_path(@run), notice: words
     rescue CourseWaitlist::Error => e
-      redirect_to manage_course_offering_path(@run), alert: e.message
+      redirect_to manage_course_offering_waitlist_path(@run), alert: e.message
     end
 
     def move
       moved = CourseWaitlist.move_to_next_run_list!(@run)
-      redirect_to manage_course_offering_path(@run),
+      redirect_to manage_course_offering_waitlist_path(@run),
                   notice: moved.zero? ? "Everyone waiting was already on the next run list." : "#{moved} #{'person'.pluralize(moved)} moved to #{@run.production.name}'s next run list. We emailed them."
     end
 
@@ -63,7 +63,7 @@ module Manage
     end
 
     def back_path
-      @entry.course_offering ? manage_course_offering_path(@entry.course_offering) : manage_course_setup_path(@entry.production, section: "next_run_list")
+      @entry.course_offering ? manage_course_offering_waitlist_path(@entry.course_offering) : manage_course_setup_path(@entry.production, section: "next_run_list")
     end
   end
 end

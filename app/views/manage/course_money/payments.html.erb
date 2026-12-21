@@ -1,0 +1,51 @@
+<%# Every payment of a run (the courses refresh): each registration paid,
+    each refund, and each payout sent, one line each, with the payment
+    processor's own reference where there is one. Opened from the run's
+    Money, "Every payment". %>
+<%
+  run = @course_offering
+  cash = ->(cents) { number_to_currency(cents.to_i / 100.0) }
+  payments = @statement.payments
+  refunds = @statement.refunds
+  payouts = @statement.payouts
+  row = "flex items-center justify-between gap-4 px-4 py-2.5 min-h-[56px]"
+%>
+<%= render layout: "manage/course_offerings/frame", locals: { run: run, current: :money } do %>
+  <section aria-label="Every payment" data-run-payments>
+    <div class="mb-3 flex items-center gap-3">
+      <h2 class="min-w-0 flex-1 text-lg font-semibold text-gray-900">Every payment</h2>
+      <%= render "shared/button", text: "Back to Money", variant: "secondary", size: "small", path: manage_course_money_path(run) %>
+    </div>
+    <% if payments.empty? && refunds.empty? && payouts.empty? %>
+      <%= render "shared/empty_state", icon: "money", title: "No payments yet", body: "Each registration paid, each refund, and each payout sent from this run is listed here." %>
+    <% else %>
+      <div class="space-y-6">
+        <% [ [ "Paid by students", payments, :in ], [ "Refunded", refunds, :back ], [ "Paid out", payouts, :out ] ].each do |title, list, kind| %>
+          <% next if list.empty? %>
+          <div>
+            <h3 class="mb-2 text-[15px] font-semibold text-gray-900"><%= title %></h3>
+            <div class="rounded-xl border border-gray-200 bg-white divide-y divide-gray-200">
+              <% list.each do |entry| %>
+                <%
+                  reference = { in: :stripe_payment_intent_id, back: :stripe_refund_id, out: :stripe_transfer_id }.fetch(kind).then { |key| entry[key] }
+                  second = kind == :out ? [ entry.kind, reference ] : [ entry.at&.strftime("%B %-d, %Y"), reference ]
+                %>
+                <div class="<%= row %>">
+                  <div class="min-w-0">
+                    <p class="truncate text-[15px] font-semibold text-gray-900"><%= entry.name %></p>
+                    <p class="truncate text-[13px] text-gray-600"><%= second.compact_blank.join(" · ") %></p>
+                  </div>
+                  <div class="flex-none text-right">
+                    <p class="text-[15px] font-semibold tabular-nums text-gray-900"><%= "−" if kind == :back %><%= cash.call(entry.amount_cents) %></p>
+                    <% if kind == :in && entry.fee_cents.positive? %><p class="text-[13px] text-gray-600">Fees <%= cash.call(entry.fee_cents) %></p><% end %>
+                    <% if kind == :out %><p class="text-[13px] text-gray-600"><%= entry.status.to_s.titleize %></p><% end %>
+                  </div>
+                </div>
+              <% end %>
+            </div>
+          </div>
+        <% end %>
+      </div>
+    <% end %>
+  </section>
+<% end %>

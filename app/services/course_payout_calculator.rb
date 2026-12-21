@@ -77,6 +77,28 @@ class CoursePayoutCalculator
     payout
   end
 
+  # What one instructor is paid from this run just changed (the run's Money,
+  # "Change what they're paid for this run"): their own line is worked out
+  # again from the rule, whether it came from a rule before or was an amount
+  # entered by hand. A line already paid is left as it is.
+  def instructor_rule_changed!(person)
+    payout = course_offering.course_offering_payout
+    return if payout.nil? || payout.paid?
+
+    result = compute
+    fresh = result[:line_items].find { |attrs| attrs.dig(:calculation_details, :type) == "instructor" && attrs[:payee_id] == person.id }
+    lines = payout.line_items.select { |li| li.payee_type == "Person" && li.payee_id == person.id && (li.calculation_details || {})["type"] == "instructor" }
+
+    CourseOfferingPayout.transaction do
+      settled = lines.reject { |li| revisable?(li) }
+      (lines - settled).each { |li| drop_line_item(li) }
+      payout.line_items.create!(fresh) if fresh && settled.empty?
+      release_from_open_run(payout)
+      payout.update!(summary_attributes(result).merge(total_payout_cents: payout.line_items.reload.sum(:amount_cents), status: "calculated"))
+    end
+    payout
+  end
+
   def calculate!
     payout = course_offering.course_offering_payout ||
       course_offering.build_course_offering_payout
