@@ -216,12 +216,13 @@
                 [ ({ text: "Can’t make it", data: { action: "click->casting-board#openCantMakeIt" } } if person && !missing),
                   ({ text: "See who can replace #{cast ? (person&.first_name.presence || name) : (vacancy.vacated_by&.name || 'them')}", path: manage_casting_vacancy_path(@production, vacancy) } if vacancy) ]
               elsif cast
-                [ { text: "Choose someone else", data: choose },
+                # Removing them comes first (Tim, 2026-12-21)
+                [ { text: "Remove from this #{acts && !role.standing? ? 'act' : 'role'}", data: { action: "click->casting-board#remove" } },
+                  { text: "Choose someone else", data: choose },
                   ({ text: calls[person.id] ? "Change call time" : "Set call time", data: { action: "click->casting-board#setCall" } } if person && @show.own_call_times?),
                   { text: "Move to another #{acts ? 'act or role' : 'role'}", data: { action: "click->casting-board#openMove" } },
                   ({ text: "Can’t make it", data: { action: "click->casting-board#openCantMakeIt" } } if person && !missing),
-                  ({ text: "See who can replace #{person&.first_name.presence || name}", path: manage_casting_vacancy_path(@production, vacancy) } if vacancy),
-                  { text: "Remove from this #{acts && !role.standing? ? 'act' : 'role'}", data: { action: "click->casting-board#remove" } } ]
+                  ({ text: "See who can replace #{person&.first_name.presence || name}", path: manage_casting_vacancy_path(@production, vacancy) } if vacancy) ]
               else
                 # An empty spot is its own button, and a guest is added from the
                 # list it opens. A menu only when someone is to be replaced.
