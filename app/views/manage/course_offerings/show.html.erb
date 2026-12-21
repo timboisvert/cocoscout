@@ -30,7 +30,6 @@
   <section aria-label="Students" data-run-students>
     <div class="mb-3 flex items-center gap-3">
       <div class="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 class="hidden md:block text-lg font-semibold text-gray-900">Students</h2>
         <span class="text-sm text-gray-600" data-run-seats><%= run.capacity.present? ? "#{filled} of #{pluralize(run.capacity, 'seat')} filled" : pluralize(filled, "student") %></span>
       </div>
       <div class="flex-none flex items-center gap-2">

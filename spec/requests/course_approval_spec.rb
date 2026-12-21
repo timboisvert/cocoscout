@@ -78,7 +78,7 @@ RSpec.describe "Course registration that waits for approval", type: :request do
     expect(doc.at_css("[data-run-sections]").text.squish).to include("To approve 1")
     get manage_course_offering_approvals_path(run)
     box = doc.at_css("[data-run-approvals]")
-    expect(box.text.squish).to include("To approve", "Fox Mulder", "$112.05", "Approve and charge $112.05", "Decline")
+    expect(box.text.squish).to include("Fox Mulder", "$112.05", "Approve and charge $112.05", "Decline")
     expect(response.body).not_to include("turbo_confirm", "data-turbo-confirm")
 
     paid = Stripe::PaymentIntent.construct_from(id: "pi_1", status: "succeeded", latest_charge: "ch_1")

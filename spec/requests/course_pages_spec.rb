@@ -230,7 +230,7 @@ RSpec.describe "A course's page and its lists", type: :request do
       expect(doc.at_css("[data-run-sections]").text.squish).to include("Waitlist 2")
       get manage_course_offering_waitlist_path(run)
       list = doc.at_css("[data-run-waitlist]")
-      expect(list.text.squish).to include("Waitlist", "You offer a seat that comes back to whoever you choose.", "1 Dana Scully", "2 Fox Mulder", "Waiting", "Remove from the list")
+      expect(list.text.squish).to include("You offer a seat that comes back to whoever you choose.", "1 Dana Scully", "2 Fox Mulder", "Waiting", "Remove from the list")
       expect(list.text).not_to include("Offer a seat")
       expect(response.body).not_to include("data-turbo-confirm")
 

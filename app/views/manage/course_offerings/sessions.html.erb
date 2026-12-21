@@ -21,8 +21,7 @@
 <%= render layout: "manage/course_offerings/frame", locals: { run: run, current: :sessions } do %>
   <section aria-label="Sessions" data-run-sessions>
     <div class="mb-3">
-      <h2 class="hidden md:block text-lg font-semibold text-gray-900">Sessions</h2>
-      <p class="text-sm text-gray-600 md:mt-1"><%= @students.any? ? "Every session has the same students. Tick who came to each one." : "Every session has the same students. Attendance is marked here once someone registers." %></p>
+      <p class="text-sm text-gray-600"><%= @students.any? ? "Every session has the same students. Tick who came to each one." : "Every session has the same students. Attendance is marked here once someone registers." %></p>
     </div>
 
     <%# The sessions as rows: on a phone, and at every size until there is a student to mark. %>
