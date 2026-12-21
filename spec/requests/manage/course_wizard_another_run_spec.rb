@@ -60,8 +60,10 @@ RSpec.describe "Course wizard: another run of an existing course", type: :reques
   end
 
   # Tim, 2026-12-10: "early bird until X number of days before the course
-  # starts", so the next run's early price lands on its own day.
-  it "asks how many days before the first session the early bird price ends, 28 to start, and saves it on the course" do
+  # starts", so the next run's early price lands on its own day. And
+  # 2026-12-21: the wizard sets prices by period, as the course's page does,
+  # never one early bird price.
+  it "sets a new course's prices by period, each ending days before the first session, and saves them on the course" do
     first = Time.zone.local(2027, 4, 11, 18, 0)
     travel_to Time.zone.local(2027, 1, 5, 12, 0)
     post handle_signin_path, params: { email_address: owner.email_address, password: password }
@@ -72,20 +74,38 @@ RSpec.describe "Course wizard: another run of an existing course", type: :reques
 
     get manage_course_wizard_pricing_path
     doc = Nokogiri::HTML(response.body)
-    expect(doc.at_css("#early_bird_days_before")["value"]).to eq("28")
-    expect(doc.at_css("#early_bird_deadline")).to be_nil
-    expect(doc.at_css("[data-early-bird-days]").text.squish).to include("days before the first session", "For this run, that is Sunday, March 14.")
+    expect(doc.at_css("[data-wizard-periods]").text.squish).to include("Prices by period", "Add a price")
+    expect(response.body).not_to include("early_bird")
+    expect(doc.at_css("template").inner_html).to include('value="28"')
 
-    post manage_course_wizard_pricing_path, params: { price_dollars: "45", early_bird_price_dollars: "39", early_bird_days_before: "21" }
-    expect(Rails.cache.read(cache_key).with_indifferent_access.slice(:early_bird_price_cents, :early_bird_days_before)).to eq("early_bird_price_cents" => 3900, "early_bird_days_before" => 21)
+    rows = { "0" => { name: "Early bird", price: "39", days: "21", _destroy: "0" }, "1" => { name: "", price: "42", days: "7", _destroy: "0" },
+             "2" => { name: "Gone", price: "10", days: "3", _destroy: "1" } }
+    post manage_course_wizard_pricing_path, params: { price_dollars: "45", periods: rows.merge("3" => { name: "Same day", price: "40", days: "7", _destroy: "0" }) }
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(response.body).to include("Two prices can&#39;t end on the same day.")
+
+    post manage_course_wizard_pricing_path, params: { price_dollars: "45", periods: rows }
+    expect(response).to redirect_to(manage_course_wizard_details_path)
     get manage_course_wizard_review_path
-    expect(Nokogiri::HTML(response.body).at_css("[data-review-early-bird]").text.squish).to eq("until 21 days before the first session")
+    expect(Nokogiri::HTML(response.body).at_css("[data-review-periods]").text.squish)
+      .to include("$39.00 Early bird, until 21 days before the first session", "$42.00 Price, until 7 days before the first session")
 
     expect { post manage_course_wizard_create_path }.to change { Production.count }.by(1)
     course = Production.order(:id).last
-    expect(CoursePricePeriod.of_course(course.id).sole.attributes.slice("name", "price_cents", "ends_days_before", "ends_on"))
-      .to eq("name" => "Early bird", "price_cents" => 3900, "ends_days_before" => 21, "ends_on" => nil)
+    expect(CoursePricePeriod.of_course(course.id).order(:price_cents).map { |period| [ period.name, period.price_cents, period.ends_days_before, period.ends_on ] })
+      .to eq([ [ "Early bird", 3900, 21, nil ], [ nil, 4200, 7, nil ] ])
     expect(course.course_offerings.sole.current_price.last_day).to eq(Date.new(2027, 3, 21))
+  end
+
+  it "shows another run its course's prices by period, and keeps to them" do
+    CourseSetup.create!(production: course_production, price_cents: 5000, capacity: 12)
+    CoursePricePeriod.create!(production: course_production, name: "Early bird", price_cents: 4000, ends_days_before: 14)
+    post manage_course_wizard_start_path, params: { course_choice: "existing", existing_course_production_id: course_production.id }
+
+    get manage_course_wizard_pricing_path
+    box = Nokogiri::HTML(response.body).at_css("[data-wizard-periods]")
+    expect(box.text.squish).to include("This run uses the course's prices by period", "Early bird", "$40.00")
+    expect(box.at_css("[data-wizard-period]")).to be_nil
   end
 
   it "start step redirects to basics for a brand-new course choice" do

@@ -1,6 +1,6 @@
 <%= render layout: "manage/course_offering_wizard/wizard_layout", locals: { step_name: "Pricing" } do %>
   <h2 class="text-lg font-bold text-gray-900 mb-1">Pricing</h2>
-  <p class="text-sm text-gray-600 mb-6">Set the price of one registration. Enter 0 for a course that costs nothing. You can also offer an early bird price.</p>
+  <p class="text-sm text-gray-600 mb-6">Set the price of one registration. Enter 0 for a course that costs nothing. You can also set different prices by period.</p>
 
   <%# Pay what you can (Tim, 2026-12-19): once Courses settings allow it, the run chooses how it's priced first. %>
   <%# A run scheduled on a contract priced Pay what you can (Tim, 2026-12-21) starts that way, with the contract's minimum, whatever Courses settings say. %>
@@ -35,75 +35,84 @@
         <p class="text-xs text-gray-400 mt-1">plus applicable tax</p>
       </div>
 
-      <div class="border-t border-gray-200 pt-5 mt-5" >
-        <div class="flex items-center justify-between mb-3">
-          <span class="text-sm font-medium text-gray-900">Also offer early bird pricing</span>
-          <label class="relative inline-flex items-center cursor-pointer">
-            <input type="checkbox" id="enable_early_bird"
-                   <%= 'checked' if @wizard_state[:early_bird_price_cents].present? %>
-                   class="sr-only peer"
-                   onchange="document.getElementById('early-bird-fields').classList.toggle('hidden', !this.checked)">
-            <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-pink-100 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-pink-500"></div>
-          </label>
-        </div>
-        <div id="early-bird-fields" class="<%= 'hidden' unless @wizard_state[:early_bird_price_cents].present? %>">
-          <div class="grid grid-cols-2 gap-4">
-            <div>
-              <label for="early_bird_price_dollars" class="block text-sm font-medium text-gray-700 mb-1.5">
-                Early Bird Price
-              </label>
-              <div class="relative">
-                <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">$</span>
-                <input type="number" name="early_bird_price_dollars" id="early_bird_price_dollars"
-                       min="0.01" step="0.01"
-                       value="<%= @wizard_state[:early_bird_price_cents] ? (@wizard_state[:early_bird_price_cents].to_f / 100).round(2) : '' %>"
-                       placeholder="120.00"
-                       class="block w-full pl-7 pr-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition">
+      <%# Prices by period (Tim, 2026-12-21: "we're supposed to be able to set
+          pricing grids ... this dumb simple course price here. We moved away
+          from that."). A new course sets its periods here; another run of a
+          course uses the course's own. %>
+      <%
+        first_dt = nil
+        (@wizard_state[:session_rules] || []).each do |r|
+          rt = r[:type] || r["type"]
+          if rt == "single"
+            dt_str = r[:datetime] || r["datetime"]
+            dt = DateTime.parse(dt_str) rescue nil if dt_str.present?
+          elsif rt == "recurring"
+            sd = r[:start_date] || r["start_date"]
+            tm = r[:time] || r["time"]
+            dt = DateTime.parse("#{sd}T#{tm}") rescue nil if sd.present? && tm.present?
+          end
+          first_dt = dt if dt && (first_dt.nil? || dt < first_dt)
+        end
+        first_day = first_dt&.to_date
+        period_input = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
+        period_row = lambda do |index, period|
+          capture do %>
+            <div class="nested-fields grid grid-cols-1 sm:grid-cols-[1fr_8rem_auto_auto] gap-3 sm:items-end rounded-lg border border-gray-200 bg-white px-4 py-3" data-wizard-period>
+              <input type="hidden" name="periods[<%= index %>][_destroy]" value="0">
+              <div>
+                <label class="block text-xs font-medium text-gray-700 mb-1" for="period_<%= index %>_name">Name <span class="font-normal text-gray-500">(optional)</span></label>
+                <input type="text" name="periods[<%= index %>][name]" id="period_<%= index %>_name" value="<%= period[:name] %>" placeholder="Early bird" maxlength="60" class="<%= period_input %>">
               </div>
-              <p class="text-xs text-gray-400 mt-1">plus applicable tax</p>
-            </div>
-            <%
-              # The first session of the run being set up, from its schedule.
-              first_dt = nil
-              (@wizard_state[:session_rules] || []).each do |r|
-                rt = r[:type] || r["type"]
-                if rt == "single"
-                  dt_str = r[:datetime] || r["datetime"]
-                  dt = DateTime.parse(dt_str) rescue nil if dt_str.present?
-                elsif rt == "recurring"
-                  sd = r[:start_date] || r["start_date"]
-                  tm = r[:time] || r["time"]
-                  dt = DateTime.parse("#{sd}T#{tm}") rescue nil if sd.present? && tm.present?
-                end
-                first_dt = dt if dt && (first_dt.nil? || dt < first_dt)
-              end
-              first_day = first_dt&.to_date
-              early_days = (@wizard_state[:early_bird_days_before] || CoursePricePeriod::DEFAULT_DAYS_BEFORE).to_i
-              early_runs = first_day ? [ { name: "", day: first_day.iso8601 } ] : []
-            %>
-            <div data-controller="days-before" data-days-before-runs-value="<%= early_runs.to_json %>" data-early-bird-days>
-              <label for="early_bird_days_before" class="block text-sm font-medium text-gray-700 mb-1.5">
-                Early Bird Ends
-              </label>
-              <div class="flex items-center gap-2">
-                <input type="number" name="early_bird_days_before" id="early_bird_days_before"
-                       min="0" step="1" value="<%= early_days %>"
-                       data-days-before-target="days" data-action="input->days-before#show"
-                       class="block !w-24 px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition">
-                <span class="text-sm text-gray-600">days before the first session</span>
+              <div>
+                <label class="block text-xs font-medium text-gray-700 mb-1" for="period_<%= index %>_price">Price</label>
+                <div class="relative">
+                  <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm">$</span>
+                  <input type="number" name="periods[<%= index %>][price]" id="period_<%= index %>_price" min="0" step="0.01" value="<%= period[:price_cents] ? format("%.2f", period[:price_cents].to_i / 100.0) : "" %>" placeholder="120.00" class="<%= period_input %> !pl-7 tabular-nums">
+                </div>
               </div>
-              <p class="text-xs text-gray-700 mt-1" data-days-before-target="lands">
-                <% if first_day %><span class="block">For this run, that is <%= CoursePrices.day_words(first_day - early_days) %>.</span><% end %>
-              </p>
+              <div>
+                <label class="block text-xs font-medium text-gray-700 mb-1" for="period_<%= index %>_days">Ends</label>
+                <div class="flex items-center gap-2">
+                  <input type="number" name="periods[<%= index %>][days]" id="period_<%= index %>_days" min="0" step="1" value="<%= period[:days] || CoursePricePeriod::DEFAULT_DAYS_BEFORE %>" class="<%= period_input %> !w-20 tabular-nums">
+                  <span class="text-sm text-gray-600 whitespace-nowrap">days before the first session</span>
+                </div>
+              </div>
+              <button type="button" data-action="nested-form#remove" aria-label="Remove this price" class="flex h-10 w-10 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-700 cursor-pointer">
+                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+              </button>
             </div>
+          <% end
+        end
+      %>
+      <div class="border-t border-gray-200 pt-5 mt-5" data-wizard-periods>
+        <p class="text-sm font-medium text-gray-900">Prices by period</p>
+        <% if @course_periods %>
+          <%# Another run of a course: its periods are the course's. %>
+          <% if @course_periods.any? %>
+            <p class="text-sm text-gray-600 mt-1">This run uses the course's prices by period. Each lands on the right day for this run.</p>
+            <ul class="mt-3 divide-y divide-gray-100 rounded-lg border border-gray-200 bg-white text-sm">
+              <% @course_periods.each do |period| %>
+                <li class="flex items-center justify-between gap-3 px-4 py-2.5">
+                  <span class="text-gray-900"><%= period.label %> <span class="text-gray-600">· <%= CoursePrices.rule_words(period).sub(/\AEnds/, "ends") %><%= " (#{CoursePrices.day_words(period.last_day(first_day))})" if first_day %></span></span>
+                  <span class="tabular-nums font-medium text-gray-900"><%= number_to_currency(period.price_cents / 100.0) %></span>
+                </li>
+              <% end %>
+            </ul>
+          <% else %>
+            <p class="text-sm text-gray-600 mt-1">This course has no prices by period.</p>
+          <% end %>
+          <p class="text-xs text-gray-500 mt-2">To change them, or give this run prices of its own, open the course after the run is made.</p>
+        <% else %>
+          <p class="text-sm text-gray-600 mt-1">A different price for a stretch of days: an early price, a price for the last week. Each ends a number of days before the first session, so it lands on the right day for every run. Outside every period, a registration costs the price above.</p>
+          <div data-controller="nested-form" class="mt-3">
+            <div class="space-y-2" data-nested-form-target="children">
+              <% Array(@wizard_state[:periods]).each_with_index do |period, index| %><%= period_row.call(index, period.to_h.symbolize_keys) %><% end %>
+            </div>
+            <template data-nested-form-target="template"><%= period_row.call("NEW_CHILD_RECORD", {}) %></template>
+            <div class="mt-3"><%= render "shared/button", text: "Add a price", variant: "secondary", size: "small", type: :button, data: { action: "nested-form#add" } %></div>
           </div>
-          <p class="text-xs text-gray-500 mt-3">Counted in days, the early bird price ends on the right day for every later run of the course too.</p>
-        </div>
+        <% end %>
       </div>
-
-      <% if @wizard_state[:course_period_count].to_i > 1 %>
-        <p class="text-xs text-gray-500 mt-3">This course has <%= @wizard_state[:course_period_count] %> prices by period. This run uses them, unless you enter an early bird price here, which gives this run its own prices.</p>
-      <% end %>
 
       <%# Fee breakdown - inside the fee-calculator controller scope %>
       <div class="border-t border-gray-200 pt-5 mt-5">

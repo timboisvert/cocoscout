@@ -229,16 +229,16 @@
             <% end %>
           </dd>
         </div>
-        <% if @wizard_state[:early_bird_price_cents].present? %>
-          <div>
-            <dt class="text-gray-500">Early Bird Price</dt>
-            <dd class="font-medium text-green-700">
-              $<%= "%.2f" % (@wizard_state[:early_bird_price_cents].to_f / 100) %>
-              <% early_days = (@wizard_state[:early_bird_days_before] || CoursePricePeriod::DEFAULT_DAYS_BEFORE).to_i %>
-              <span class="text-gray-500 font-normal" data-review-early-bird>
-                <%= early_days.zero? ? "through the day of the first session" : "until #{pluralize(early_days, 'day')} before the first session" %>
-              </span>
-            </dd>
+        <% review_periods = @wizard_state[:pricing] == "pay_what_you_can" ? [] : Array(@wizard_state[:periods]).map { |period| period.to_h.symbolize_keys }.sort_by { |period| -period[:days].to_i } %>
+        <% if review_periods.any? %>
+          <div data-review-periods>
+            <dt class="text-gray-500">Prices by period</dt>
+            <% review_periods.each do |period| %>
+              <dd class="font-medium text-gray-900">
+                <%= number_to_currency(period[:price_cents].to_i / 100.0) %>
+                <span class="text-gray-500 font-normal"><%= period[:name].presence || "Price" %>, <%= period[:days].to_i.zero? ? "through the day of the first session" : "until #{pluralize(period[:days].to_i, 'day')} before the first session" %></span>
+              </dd>
+            <% end %>
           </div>
         <% end %>
       </dl>

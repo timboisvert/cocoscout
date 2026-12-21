@@ -324,6 +324,7 @@ module Manage
       redirect_to manage_course_wizard_basics_path unless @wizard_state[:title].present?
       @step = 4
       @pwyc_contract = pwyc_contract
+      @course_periods = course_periods
     end
 
     def save_pricing
@@ -334,10 +335,11 @@ module Manage
         if choice.is_a?(String)
           @step = 4
           @pwyc_contract = pwyc_contract
+          @course_periods = course_periods
           flash.now[:alert] = choice
           return render(:pricing, status: :unprocessable_content)
         end
-        @wizard_state.merge!(pricing: "pay_what_you_can", price_cents: choice.minimum_cents, pwyc_amounts: choice.amounts, pwyc_another: choice.another,
+        @wizard_state.merge!(pricing: "pay_what_you_can", price_cents: choice.minimum_cents, pwyc_amounts: choice.amounts, pwyc_another: choice.another, periods: nil,
                              early_bird_price_cents: nil, early_bird_days_before: nil, early_bird_deadline: nil, currency: params[:currency].presence || "usd")
         save_wizard_state
         return redirect_to(manage_course_wizard_details_path)
@@ -348,6 +350,8 @@ module Manage
       price_dollars = params[:price_dollars].to_s.strip
       if price_dollars.blank? || price_dollars.to_f.negative?
         @step = 4
+        @pwyc_contract = pwyc_contract
+        @course_periods = course_periods
         flash.now[:alert] = "Please enter a price. Enter 0 for a course that costs nothing."
         render :pricing, status: :unprocessable_content
         return
@@ -356,19 +360,19 @@ module Manage
       @wizard_state[:price_cents] = (price_dollars.to_f * 100).round
       @wizard_state[:currency] = params[:currency].presence || "usd"
 
-      early_bird_dollars = params[:early_bird_price_dollars].to_s.strip
-      if early_bird_dollars.present? && early_bird_dollars.to_f > 0
-        # The early price ends a number of days before the first session
-        # (CoursePricePeriod), never on a date typed here.
-        days = params[:early_bird_days_before].to_s.strip
-        @wizard_state[:early_bird_price_cents] = (early_bird_dollars.to_f * 100).round
-        @wizard_state[:early_bird_days_before] = days.match?(/\A\d+\z/) ? days.to_i : CoursePricePeriod::DEFAULT_DAYS_BEFORE
-      else
-        @wizard_state[:early_bird_price_cents] = nil
-        @wizard_state[:early_bird_days_before] = nil
+      # Prices by period, for a new course (another run uses its course's).
+      # Each ends a number of days before the first session (CoursePricePeriod).
+      periods = read_periods
+      if periods.is_a?(String)
+        @step = 4
+        @pwyc_contract = pwyc_contract
+        @course_periods = course_periods
+        @wizard_state[:periods] = @typed_periods
+        flash.now[:alert] = periods
+        return render(:pricing, status: :unprocessable_content)
       end
-      @wizard_state[:early_bird_deadline] = nil
-
+      @wizard_state[:periods] = periods
+      @wizard_state.merge!(early_bird_price_cents: nil, early_bird_days_before: nil, early_bird_deadline: nil, early_bird_prefilled: nil)
 
       save_wizard_state
       redirect_to manage_course_wizard_details_path
@@ -539,12 +543,16 @@ module Manage
         create_course_sessions!(contract)
 
         # The course's prices and seats, or this run's own (CourseSetup).
-        early_price = @wizard_state[:early_bird_price_cents].presence
+        # A new course's prices by period are the course's; another run
+        # uses its course's as they stand.
         first_run = CourseSetup.find_by(production_id: @production.id).nil?
-        CourseSetup.adopt_run!(@offering,
-                               early_price_cents: early_price,
-                               early_days_before: early_price && (@wizard_state[:early_bird_days_before] || CoursePricePeriod::DEFAULT_DAYS_BEFORE),
-                               inherit_when_blank: @wizard_state[:early_bird_prefilled] != true)
+        CourseSetup.adopt_run!(@offering)
+        if first_run && @wizard_state[:pricing] != "pay_what_you_can"
+          Array(@wizard_state[:periods]).each do |period|
+            period = period.to_h.symbolize_keys
+            CoursePricePeriod.create!(production: @production, name: period[:name].presence, price_cents: period[:price_cents], ends_days_before: period[:days])
+          end
+        end
         if @wizard_state[:pricing] == "pay_what_you_can"
           # The first run makes the course Pay what you can; a later run that
           # differs from its course has its own prices.
@@ -671,6 +679,33 @@ module Manage
 
     # Contract-linked scheduling is a Pro (paid) capability, and contracts are
     # org-level, so it's only offered to users with an org-level role.
+    # Another run of a course: the course's prices by period, which the
+    # run uses. Nil for a new course, which sets its own in the wizard.
+    def course_periods
+      id = @wizard_state[:existing_course_production_id]
+      production = id.present? && Current.organization.productions.courses.find_by(id: id)
+      production ? CoursePricePeriod.of_course(production.id).to_a.sort_by { |period| -period.ends_days_before.to_i } : nil
+    end
+
+    # The Pricing step's rows read into [{ name:, price_cents:, days: }],
+    # or the words of what's wrong. Rows left empty or removed are dropped.
+    def read_periods
+      return nil if course_periods
+
+      rows = (params[:periods].respond_to?(:values) ? params[:periods].values : []).filter_map do |row|
+        next if row[:_destroy] == "1" || (row[:name].blank? && row[:price].blank?)
+
+        { name: row[:name].to_s.strip.first(60).presence, price: row[:price].to_s.strip, days: row[:days].to_s.strip }
+      end
+      @typed_periods = rows.map { |row| { name: row[:name], price_cents: (row[:price].to_f * 100).round, days: row[:days].to_i } }
+      return "Enter a price for #{rows.find { |row| row[:price].blank? }[:name]}." if rows.any? { |row| row[:price].blank? }
+      return "A price can't be less than 0." if rows.any? { |row| row[:price].to_f.negative? }
+      return "Enter how many days before the first session each price ends, 0 or more." unless rows.all? { |row| row[:days].match?(/\A\d+\z/) }
+      return "Two prices can't end on the same day." if rows.map { |row| row[:days].to_i }.uniq.size != rows.size
+
+      @typed_periods
+    end
+
     # The contract this run is scheduled on, when its terms price it Pay
     # what you can (Tim, 2026-12-21): the run can be priced that way whatever
     # Courses settings say, and starts out that way.
@@ -713,13 +748,7 @@ module Manage
       @wizard_state[:pricing] = setup&.pricing || latest.pricing
       @wizard_state[:currency] = latest.currency
       @wizard_state[:capacity] = setup ? setup.capacity : latest.capacity
-      periods = CoursePricePeriod.of_course(production.id).to_a
-      @wizard_state[:course_period_count] = periods.size
-      if periods.size == 1
-        @wizard_state[:early_bird_price_cents] = periods.first.price_cents
-        @wizard_state[:early_bird_days_before] = periods.first.ends_days_before
-        @wizard_state[:early_bird_prefilled] = true
-      end
+      @wizard_state[:periods] = nil
       @wizard_state[:instructor_name] = latest.instructor_name
       @wizard_state[:instructor_person_ids] = latest.course_offering_instructors.order(:position).map(&:person_id)
     end
