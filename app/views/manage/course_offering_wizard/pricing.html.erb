@@ -114,8 +114,8 @@
         <% end %>
       </div>
 
-      <%# Fee breakdown - inside the fee-calculator controller scope %>
-      <div class="border-t border-gray-200 pt-5 mt-5">
+      <%# Fee breakdown - inside the fee-calculator controller scope. Its heading waits for a price (Tim, 2026-12-21). %>
+      <div class="border-t border-gray-200 pt-5 mt-5 has-[[data-fee-calculator-target=breakdown].hidden]:has-[[data-fee-calculator-target=zero].hidden]:hidden" data-fee-summary>
         <p class="text-sm font-medium text-gray-900 mb-3">What one registration comes to</p>
         <%= render "manage/course_offerings/fee_breakdown", tax_label: course_tax_label(Current.organization) %>
       </div>
