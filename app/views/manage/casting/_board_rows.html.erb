@@ -138,12 +138,16 @@
             <div class="relative flex items-center gap-3 py-2.5 <%= inset %> pr-3 data-[chosen]:bg-pink-50 data-[chosen]:shadow-[inset_0_0_0_2px_var(--color-pink-500)] <%= fades %>" data-role-heading="<%= role.id %>" data-label="<%= role.spot_title %>" data-guest-show="<%= guest&.id || 'to-choose' %>">
               <%= grip %>
               <% if acts %><span class="<%= lead %>"><%= numbers[role.id] %></span><% end %>
-              <div class="min-w-0 flex-1 lg:flex lg:items-center lg:gap-2.5">
+              <div class="min-w-0 flex-1 <%= "max-lg:grid max-lg:grid-cols-[1fr_auto] max-lg:items-center max-lg:gap-x-3" if guest %> lg:flex lg:items-center lg:gap-2.5">
                 <%# On the left it's a show; which one is on the right, by its name as it is now (Tim, 2026-12-20). %>
                 <span class="<%= named %>"><%= small_time.call(role) %><%= Role::SHOW_SPOT_NAMES.fetch("later") %><% if !role.timed?(show: @show) && SpotTimes.words(role) %><span class="lg:block lg:text-sm lg:font-normal lg:text-gray-600 tabular-nums"><span class="lg:hidden"> · </span><%= SpotTimes.words(role) %></span><% end %></span>
+                <%# Its production's picture where a person's face goes, and the
+                    production's name under the show's when they differ (Tim, 2026-12-21). %>
+                <% if guest %><span class="max-lg:col-start-2 max-lg:row-span-2 max-lg:row-start-1 flex-none" data-guest-show-picture><%= show_tile_for(role) %></span><% end %>
                 <span class="block min-w-0 flex-1 text-[15px] text-gray-700">
                   <% if guest %>
-                    <span class="block text-gray-900" data-guest-show-name><%= guest.display_name %></span>
+                    <span class="block max-lg:font-semibold text-gray-900" data-guest-show-name><%= guest.display_name %></span>
+                    <% if (whose = guest_show_production_name(guest)) %><span class="block text-sm text-gray-600" data-guest-show-production><%= whose %></span><% end %>
                   <% elsif casting %>
                     <%# The same box an empty spot has, for a show instead of a person. %>
                     <button type="button" data-action="click->casting-board#chooseShow" data-casting-board-slot-param="<%= role.id %>" data-choose-show

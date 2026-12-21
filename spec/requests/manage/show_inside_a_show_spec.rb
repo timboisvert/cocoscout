@@ -57,6 +57,16 @@ RSpec.describe "A show inside a show, and times", type: :request do
     get manage_casting_show_cast_path(production, show)
     expect(page.at_css("[data-guest-show='#{guest.id}'] [data-guest-show-name]").text.squish).to eq("Laugh-Along, Live!")
     expect(page.at_css("#guest-show-after").text).to include("After Laugh-Along, Live!")
+    # Its production's name goes under a name of its own, with the
+    # production's picture where a face goes; named for its production, the
+    # name is said once (Tim, 2026-12-21)
+    placed = page.at_css("[data-guest-show='#{guest.id}']")
+    expect(placed.at_css("[data-guest-show-production]").text.squish).to eq(other_production.name)
+    expect(placed.at_css("[data-guest-show-picture]")).to be_present
+    guest.update!(secondary_name: other_production.name.upcase)
+    get manage_casting_show_cast_path(production, show)
+    expect(page.at_css("[data-guest-show='#{guest.id}'] [data-guest-show-production]")).to be_nil
+    guest.update!(secondary_name: "Laugh-Along, Live!")
 
     # A show that is not on during it cannot be placed
     elsewhere = create(:show, production: other_production, date_and_time: night + 3.days)

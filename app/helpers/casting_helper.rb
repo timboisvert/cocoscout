@@ -162,6 +162,15 @@ module CastingHelper
     contract.contractor_name.present? ? "Contracted show, with #{contract.contractor_name}" : "Contracted show"
   end
 
+  # The production's name, to go under a placed show's own name: nil when
+  # the show is named for its production (or carries no name of its own),
+  # since the same words twice say nothing.
+  def guest_show_production_name(guest)
+    name = guest.production&.name.to_s.strip
+    own = guest.secondary_name.to_s.strip
+    name if name.present? && own.present? && own.casecmp?(name) == false
+  end
+
   def board_pill(words, good: false)
     tag.span(words, class: "inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-[13px] font-medium #{good ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-700'}")
   end
