@@ -10,7 +10,9 @@
 #
 #   PayoutBalanceForecast.rows(batch) => [Row(date:, available_cents:, covered:, bank_cents:), ...]
 #
-# One row for today, one for the day the bank debit is scheduled, one for
+# The first row is right now (now: true), what the page's own box says;
+# money that clears later today is today's second row, "By tonight". Then
+# one row for the day the bank debit is scheduled, one for
 # each day between where what the bank would pay changes, and on past the
 # scheduled debit to the first
 # day the balance covers everyone (a week at most), so a manager can see
@@ -19,7 +21,9 @@
 # For a draft, bank_day: when the bank would pay (bank_due_at_for), and
 # skip: the items Pay now pays from the balance at once.
 class PayoutBalanceForecast
-  Row = Data.define(:date, :available_cents, :covered, :bank_cents)
+  Row = Data.define(:date, :available_cents, :covered, :bank_cents, :now) do
+    def initialize(now: false, **rest) = super(now: now, **rest)
+  end
   RELEASE_ZONE = "America/Chicago"
   RELEASE_HOUR = 4
   HORIZON_DAYS = 7
@@ -41,17 +45,19 @@ class PayoutBalanceForecast
     credit = PayoutFundingCredit.available_cents(org)
     available_now = CocoScoutBalance.available_cents(org) - skipped
 
-    rows = []
+    need = rest - held - credit
+    rows = [ Row.new(date: today, available_cents: available_now, covered: covered(payable, available_now),
+                     bank_cents: [ need - available_now, 0 ].max, now: true) ]
     (today..(today + HORIZON_DAYS)).each do |date|
       day_end = zone.local(date.year, date.month, date.day).end_of_day
       available = available_now + credits.sum { |at, cents| at <= day_end ? cents : 0 }
       rows << Row.new(date: date, available_cents: available, covered: covered(payable, available),
-                      bank_cents: [ rest - held - credit - available, 0 ].max)
+                      bank_cents: [ need - available, 0 ].max)
       break if date >= bank_day && rows.last.bank_cents.zero?
     end
     # Days that change nothing drop out, so past the scheduled debit a row shows
     # only when waiting longer would change what the bank pays.
-    rows.each_with_index.select { |row, i| i.zero? || row.date == bank_day || row.bank_cents != rows[i - 1].bank_cents }.map(&:first)
+    rows.each_with_index.select { |row, i| i.zero? || (row.date == bank_day && row.date != today) || row.bank_cents != rows[i - 1].bank_cents }.map(&:first)
   end
 
   # The one thing worth knowing, from the rows: { text:, wait_until: Date or
@@ -67,7 +73,10 @@ class PayoutBalanceForecast
     covered = rows.find { |row| row.bank_cents.zero? }
 
     if covered && covered.date <= bank_day
-      when_words = covered == today ? "today" : "by #{day.call(covered.date)}"
+      when_words = if covered.now then "right now"
+      elsif covered.date == today.date then "by tonight"
+      else "by #{day.call(covered.date)}"
+      end
       { text: "Ticket money already sold should cover everyone left #{when_words}, so your bank shouldn't have to pay anything.", wait_until: nil }
     elsif covered
       { text: "If you wait until #{day.call(covered.date)}, your bank shouldn't have to pay anything.", wait_until: covered.date }

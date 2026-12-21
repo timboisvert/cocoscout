@@ -45,6 +45,20 @@ RSpec.describe PayoutBalanceForecast do
       .to eq([ [ "2026-11-22", 4_000, 0 ], [ "2026-11-23", 1_000, 1 ], [ "2026-11-25", 1_000, 1 ] ])
   end
 
+  # Tim, 2026-12-21: the window said $23.79 for "Today" beside a box that
+  # said nine payees ($681.84) wait. The first row is the box's own moment.
+  it "starts with right now, and puts money that clears later today in its own row" do
+    OrgCashEntry.post!(organization: org, entry_type: "contract_payment", amount_cents: 3_000, source: nil,
+                       description: "Contract payment", occurred_at: now - 2.days + 3.hours)
+    batch = waiting_run(2_000, 2_000)
+
+    rows = travel_to(now) { described_class.rows(batch, now: now) }
+    expect(rows.map { |r| [ r.date.to_s, r.now, r.bank_cents ] })
+      .to eq([ [ "2026-11-22", true, 4_000 ], [ "2026-11-22", false, 1_000 ], [ "2026-11-25", false, 1_000 ] ])
+    expect(described_class.advice(rows.first(2).push(rows.last.with(bank_cents: 0, date: rows.first.date)), bank_day: Date.parse("2026-11-25"))[:text])
+      .to include("cover everyone left by tonight")
+  end
+
   it "waits on the show, and on two days after each sale, for ticket money" do
     order = sell(5, at: now - 1.day) # sold Saturday for Tuesday's show
     batch = waiting_run(order.org_net_cents)
