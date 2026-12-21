@@ -107,7 +107,9 @@ module CoursesHelper
     tax = TicketTaxSetting.current(organization, kind: "courses")
     { controller: "fee-calculator", fee_calculator_fee_mode_value: fee_mode,
       fee_calculator_tax_bps_value: tax.set? ? TicketTaxSetting.to_bps(tax.percent) : 0,
-      fee_calculator_tax_mode_value: tax.mode.presence || "added" }
+      fee_calculator_tax_mode_value: tax.mode.presence || "added",
+      fee_calculator_platform_cents_value: CoursePricing.fee_cents(organization),
+      fee_calculator_platform_words_value: CoursePricing.fee_words(organization) }
   end
 
   # "Sales tax 10.25%", for the fee box's tax row.

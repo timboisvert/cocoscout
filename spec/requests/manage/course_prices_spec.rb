@@ -7,7 +7,7 @@ require "rails_helper"
 RSpec.describe "Course prices and seats (manage)", type: :request do
   let(:password) { "Password123!" }
   let(:owner) { create(:user, password: password) }
-  let(:org) { create(:organization, name: "Stars & Garters", owner: owner) }
+  let(:org) { create(:organization, :pro, name: "Stars & Garters", owner: owner) }
   let(:course) { create(:production, organization: org, name: "Improv 101", production_type: "course") }
   let(:run) { create(:course_offering, production: course, title: "Improv 101", price_cents: 29_900, capacity: 12) }
   let!(:first_class) { create(:show, production: course, course_offering: run, event_type: "class", date_and_time: Time.zone.local(2027, 3, 16, 19, 0)) }

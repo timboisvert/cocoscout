@@ -928,7 +928,7 @@
       <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-controller="fieldset-toggle" data-run-card="fees">
         <%= render "manage/ticketing/own_switch", title: "Fees", what: "fees", follows: "the course", settings_path: manage_course_setup_path(@production, section: "fees"),
               only: "this run", name: "course_offering[own_fees]", id: "run_own_fees", checked: run.fee_mode.present?, plain: plain_fees,
-              intro: "Who pays our 50¢ and card processing on each paid registration." %>
+              intro: "Who pays our #{CoursePricing.fee_words(Current.organization)} and card processing on each paid registration." %>
         <%= hidden_field_tag "course_offering[course_fees]", "1", id: nil if plain_fees %>
         <fieldset class="px-6 py-5 disabled:opacity-60" data-fieldset-toggle-target="fields">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">

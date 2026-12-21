@@ -34,7 +34,9 @@ class TicketPricing
   # inside price_cents). A product bought with the tickets is an item with
   # platform_fee: false: our 50¢ is per paid ticket, and processing is per
   # order, so a product only adds its price, its tax and the 2.9% on them.
-  def self.quote(items:, fee_mode:, money_path: "cocoscout", in_person: false)
+  # platform_fee_cents: our fee per paid item, when it isn't a ticket's 50¢
+  # (a course registration on the Producer plan, CoursePricing).
+  def self.quote(items:, fee_mode:, money_path: "cocoscout", in_person: false, platform_fee_cents: PLATFORM_FEE_CENTS)
     subtotal = items.sum { |i| i[:price_cents].to_i }
     discount = items.sum { |i| i[:discount_cents].to_i }
     tax = items.sum { |i| i[:tax_cents].to_i }
@@ -47,7 +49,7 @@ class TicketPricing
                        paid_ticket_count: paid)
     end
 
-    platform = PLATFORM_FEE_CENTS * paid
+    platform = platform_fee_cents * paid
     total = fee_mode == "buyer" ? gross_up(base + platform, in_person: in_person) : base
     processing = processing_cents(total, in_person: in_person)
 

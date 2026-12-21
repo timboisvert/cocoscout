@@ -3,8 +3,12 @@
 # What one course registration costs, priced like a ticket order of one
 # (Tim, 2026-12-09: "every registration in a course is a ticket. That's it.
 # Fifty cent fee"; "If it's free ... it's free"): the price, its tax
-# (CourseTax), our 50 cents, and card processing at cost on the whole
-# charge (TicketPricing.quote, the same math a ticket uses). The student
+# (CourseTax), our fee, and card processing at cost on the whole
+# charge (TicketPricing.quote, the same math a ticket uses).
+#
+# Our fee goes by the plan (Tim, 2026-12-21: "$1 on producer, 50 cents on
+# pro ... Free stays free"): on Producer nothing else pays for sending the
+# organization its money, so a registration there carries $1.00. The student
 # pays the two fees on top, or the organization absorbs them
 # (CourseOffering#effective_fee_mode). A $0 course costs nothing.
 #
@@ -12,6 +16,19 @@
 # of the course money reads those columns, never a rate.
 class CoursePricing
   FEE_MODES = TicketingProfile::FEE_MODES
+  PRO_FEE_CENTS = TicketPricing::PLATFORM_FEE_CENTS
+  PRODUCER_FEE_CENTS = 100
+
+  # Our fee on one paid registration, for this organization's plan today.
+  def self.fee_cents(organization)
+    organization&.on_paid_plan? ? PRO_FEE_CENTS : PRODUCER_FEE_CENTS
+  end
+
+  # The fee in words, after "our": "50¢" or "$1.00".
+  def self.fee_words(organization)
+    cents = fee_cents(organization)
+    cents < 100 ? "#{cents}¢" : format("$%.2f", cents / 100.0)
+  end
 
   Quote = Data.define(:tax, :fee_mode, :base_cents, :tax_cents, :platform_fee_cents, :processing_cents,
                       :buyer_fee_cents, :total_cents, :org_net_cents) do
@@ -38,7 +55,7 @@ class CoursePricing
   end
 
   def self.quote(offering, price_cents = offering.current_price_cents, fee_mode: offering.effective_fee_mode, tax_mode: nil)
-    priced(CourseTax.quote(offering, price_cents, mode: tax_mode), fee_mode)
+    priced(CourseTax.quote(offering, price_cents, mode: tax_mode), fee_mode, offering.production.organization)
   end
 
   # Pay what you can (Tim, 2026-12-19): the amount a student chooses reads
@@ -62,15 +79,15 @@ class CoursePricing
   # A price under the organization's own settings, before there is a course
   # to ask (the set-up steps, Courses settings).
   def self.preview(organization, price_cents, fee_mode: organization.course_fee_mode)
-    priced(CourseTax.quote_for_organization(organization, price_cents), fee_mode)
+    priced(CourseTax.quote_for_organization(organization, price_cents), fee_mode, organization)
   end
 
-  def self.priced(tax, fee_mode)
+  def self.priced(tax, fee_mode, organization)
     priced = TicketPricing.quote(
       # An item's price holds tax that is inside it; tax_cents is tax added on top.
       items: [ { price_cents: tax.mode == "included" ? tax.base_cents + tax.tax_cents : tax.base_cents, discount_cents: 0,
                  tax_cents: tax.mode == "included" ? 0 : tax.tax_cents } ],
-      fee_mode: fee_mode
+      fee_mode: fee_mode, platform_fee_cents: fee_cents(organization)
     )
     Quote.new(tax: tax, fee_mode: fee_mode, base_cents: tax.base_cents, tax_cents: tax.tax_cents,
               platform_fee_cents: priced.platform_fee_cents, processing_cents: priced.processing_cents,

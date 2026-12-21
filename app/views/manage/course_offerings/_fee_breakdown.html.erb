@@ -1,6 +1,6 @@
 <%# What one registration costs the student and leaves the organization,
     worked out as the price is typed (fee-calculator). A registration is
-    priced like a ticket: our 50¢ and card processing, added for the student
+    priced like a ticket: our fee and card processing, added for the student
     or absorbed by the organization (CoursePricing). Rendered inside an
     element that carries course_fee_calculator_data. %>
 <div data-fee-calculator-target="breakdown" class="hidden">
@@ -30,7 +30,7 @@
     <p class="text-xs text-gray-500 mt-2 hidden" data-fee-calculator-target="taxNote"></p>
   </div>
   <p class="text-xs text-gray-500 mt-2">
-    Each paid registration carries our 50¢ and card processing (2.9% + 30¢), the same as a ticket.
+    Each paid registration carries our <%= CoursePricing.fee_words(Current.organization) %> and card processing (2.9% + 30¢)<%= ', the same as a ticket' if Current.organization.on_paid_plan? %>.
     <% if local_assigns[:settings_link] != false %>
       Who pays them is set in <%= link_to "Courses settings", manage_course_settings_section_path(section: "fees"), class: "underline hover:text-gray-700" %>.
     <% end %>

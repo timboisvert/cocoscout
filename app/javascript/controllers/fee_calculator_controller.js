@@ -1,7 +1,7 @@
 import { Controller } from "@hotwired/stimulus"
 
 // What one course registration costs the student and leaves the
-// organization, as the price is typed: the price, its tax, our 50¢ and card
+// organization, as the price is typed: the price, its tax, our fee and card
 // processing (paid on top by the student, or absorbed by the organization).
 // The same math as CoursePricing and TicketPricing on the server, which
 // decide the real charge; this only previews it.
@@ -13,6 +13,8 @@ export default class extends Controller {
         taxBps: { type: Number, default: 0 },
         taxMode: { type: String, default: "added" },
         platformCents: { type: Number, default: 50 },
+        // "50¢", or "$1.00" on the Producer plan (CoursePricing.fee_words)
+        platformWords: { type: String, default: "50¢" },
         perMille: { type: Number, default: 29 },
         fixedCents: { type: Number, default: 30 }
     }
@@ -45,8 +47,8 @@ export default class extends Controller {
         if (this.hasTaxRowTarget) this.taxRowTarget.classList.toggle("hidden", quote.tax === 0)
         if (this.hasTaxTarget) this.taxTarget.textContent = this.money(quote.tax)
         this.feesLabelTarget.textContent = this.feeModeValue === "buyer"
-            ? "Our 50¢ and card processing, added for the student"
-            : "Our 50¢ and card processing, out of your price"
+            ? `Our ${this.platformWordsValue} and card processing, added for the student`
+            : `Our ${this.platformWordsValue} and card processing, out of your price`
         this.feesTarget.textContent = (this.feeModeValue === "buyer" ? "+" : "−") + this.money(quote.fees)
         this.totalTarget.textContent = this.money(quote.total)
         this.netTarget.textContent = this.money(quote.net - quote.tax)

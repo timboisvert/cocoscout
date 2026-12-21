@@ -21,7 +21,7 @@ class CocoScoutLedgerEntry < ApplicationRecord
     "ticket_fee" => [ "Ticket fees (50¢ a ticket)", :income ],
     "ticket_processing" => [ "Card processing charged on tickets", :income ],
     "ticket_refund" => [ "Fees given back on ticket refunds", :income ],
-    "course_fee" => [ "Course fees (50¢ per registration; 10% before December 2026)", :income ],
+    "course_fee" => [ "Course fees (50¢ per registration on Pro, $1.00 on Producer; 10% before December 2026)", :income ],
     "course_processing" => [ "Card processing charged on courses", :income ],
     "course_refund" => [ "Course fees given back on refunds", :income ],
     "contract_processing" => [ "Card processing passed on to organizations", :income ],

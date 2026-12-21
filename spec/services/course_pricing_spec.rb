@@ -4,9 +4,10 @@ require "rails_helper"
 
 # A course registration is priced like a ticket order of one (Tim,
 # 2026-12-09): 50 cents and card processing at cost, paid on top by the
-# student or absorbed by the organization. $0 costs nothing.
+# student or absorbed by the organization. $0 costs nothing. Our fee goes by
+# the plan (Tim, 2026-12-21): $1.00 on Producer, 50 cents on Pro.
 RSpec.describe CoursePricing do
-  let(:org) { create(:organization) }
+  let(:org) { create(:organization, :pro) }
   let(:production) { create(:production, organization: org, production_type: "course") }
   let(:offering) { create(:course_offering, production: production, price_cents: 29_900) }
   let(:user) { create(:user) }
@@ -33,6 +34,29 @@ RSpec.describe CoursePricing do
     expect(quote.org_net_cents).to eq(29_900 + 3_065)
     expect(quote.org_fee_cents).to eq(0)
     expect(described_class.preview(org, 29_900).total_cents).to eq(34_032)
+  end
+
+  it "charges $1.00 on the Producer plan and 50 cents on Pro, and nothing on a free course" do
+    producer = create(:organization)
+    run = create(:course_offering, production: create(:production, organization: producer, production_type: "course"), price_cents: 4_500)
+    expect([ described_class.fee_cents(producer), described_class.fee_words(producer) ]).to eq([ 100, "$1.00" ])
+    expect([ described_class.fee_cents(org), described_class.fee_words(org) ]).to eq([ 50, "50¢" ])
+
+    quote = described_class.quote(run)
+    expect(quote.platform_fee_cents).to eq(100)
+    # $45.00 and $1.00, grossed up for 2.9% + 30¢: the organization still gets its $45.00.
+    expect([ quote.total_cents, quote.org_net_cents, quote.processing_cents ]).to eq([ 4_768, 4_500, 168 ])
+    expect(described_class.preview(producer, 4_500).platform_fee_cents).to eq(100)
+
+    run.update!(price_cents: 0)
+    expect(described_class.quote(run)).to have_attributes(platform_fee_cents: 0, total_cents: 0)
+
+    # A registration keeps the fee it was held at, whatever the plan is later.
+    run.update!(price_cents: 4_500)
+    registration = CourseCheckout.start!(offering: run, user: user)
+    producer.update!(comped_indefinitely: true)
+    expect(registration.reload.platform_fee_cents).to eq(100)
+    expect(described_class.quote(run.reload).platform_fee_cents).to eq(50)
   end
 
   it "takes both fees out of the price when the organization absorbs them, or this run does" do

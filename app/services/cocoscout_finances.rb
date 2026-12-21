@@ -187,7 +187,7 @@ class CocoScoutFinances
           [ "Tickets still to sell for this month's shows, expected", expected&.tickets_cents ]
         ] ],
         [ :courses, "Courses", [
-          [ "Course fees (50¢ per registration; 10% before December 2026)", income["course_fee"] ],
+          [ "Course fees (50¢ per registration on Pro, $1.00 on Producer; 10% before December 2026)", income["course_fee"] ],
           [ "Card processing charged on courses", income["course_processing"] ],
           [ "Stripe's card processing on courses", processing[:courses] ],
           [ "Given back on refunds", income["course_refund"] ]

@@ -8,7 +8,7 @@ require "rails_helper"
 RSpec.describe "Course registration that waits for approval", type: :request do
   let(:password) { "Password123!" }
   let(:owner) { create(:user, password: password) }
-  let(:org) { create(:organization, name: "Stars & Garters", owner: owner) }
+  let(:org) { create(:organization, :pro, name: "Stars & Garters", owner: owner) }
   let(:course) { create(:production, organization: org, name: "Burlesque Workshop", production_type: "course") }
   let!(:run) { create(:course_offering, production: course, title: "Burlesque Workshop", price_cents: 10_000, capacity: 2, status: "open") }
   let!(:first_class) { create(:show, production: course, course_offering: run, event_type: "class", date_and_time: Time.zone.local(2027, 3, 7, 18, 0)) }

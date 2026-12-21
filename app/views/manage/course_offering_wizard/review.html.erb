@@ -251,7 +251,7 @@
         <% tax_cents = priced.tax_cents %>
         <div class="mt-3 pt-3 border-t border-gray-100 space-y-1">
           <div class="flex justify-between text-xs text-gray-500">
-            <span>Our 50¢ and card processing, <%= fee_mode == "buyer" ? "added for the student" : "out of your price" %></span>
+            <span>Our <%= CoursePricing.fee_words(Current.organization) %> and card processing, <%= fee_mode == "buyer" ? "added for the student" : "out of your price" %></span>
             <span><%= fee_mode == "buyer" ? "+" : "−" %><%= number_to_currency((priced.platform_fee_cents + priced.processing_cents) / 100.0) %></span>
           </div>
           <div class="flex justify-between text-xs text-gray-500">
