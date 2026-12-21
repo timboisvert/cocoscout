@@ -75,7 +75,8 @@
     </div>
 
     <%# Who is chosen: their card, or Decide. A sheet on a phone. %>
-    <div class="min-w-0 lg:sticky lg:top-4 max-lg:fixed max-lg:inset-0 max-lg:z-50 max-lg:flex max-lg:items-end max-lg:bg-black/50 max-lg:has-[[data-side-empty]]:hidden" data-audition-side>
+    <%# The column stacks above the list (lg:z-20): a window opened from the card, such as History, would otherwise sit under the rows' checkboxes (z-10). %>
+    <div class="min-w-0 lg:sticky lg:top-4 lg:z-20 max-lg:fixed max-lg:inset-0 max-lg:z-50 max-lg:flex max-lg:items-end max-lg:bg-black/50 max-lg:has-[[data-side-empty]]:hidden" data-audition-side>
       <%= turbo_frame_tag "audition-side", class: "block w-full max-lg:max-h-[90vh] max-lg:overflow-y-auto max-lg:rounded-t-2xl" do %>
         <% if @chosen %>
           <%= render "manage/audition_people/card", row: @chosen, audition: @audition %>
