@@ -3,8 +3,17 @@
   <p class="text-sm text-gray-600 mb-6">Set the price of one registration. Enter 0 for a course that costs nothing. You can also offer an early bird price.</p>
 
   <%# Pay what you can (Tim, 2026-12-19): once Courses settings allow it, the run chooses how it's priced first. %>
-  <% ways = Current.organization.course_pwyc_enabled? %>
-  <% way_record = CourseOffering.new(pricing: @wizard_state[:pricing].presence || "fixed", price_cents: @wizard_state[:price_cents], pwyc_amounts: @wizard_state[:pwyc_amounts]) %>
+  <%# A run scheduled on a contract priced Pay what you can (Tim, 2026-12-21) starts that way, with the contract's minimum, whatever Courses settings say. %>
+  <% ways = Current.organization.course_pwyc_enabled? || @pwyc_contract.present? %>
+  <% from_contract = @pwyc_contract && @wizard_state[:pricing].blank? %>
+  <% way_record = CourseOffering.new(pricing: from_contract ? "pay_what_you_can" : (@wizard_state[:pricing].presence || "fixed"),
+                                     price_cents: from_contract ? ContractTicketsAnswer.way_of(@pwyc_contract.draft_ticketing || {})[:minimum_cents] : @wizard_state[:price_cents],
+                                     pwyc_amounts: @wizard_state[:pwyc_amounts]) %>
+  <% if @pwyc_contract %>
+    <p class="mb-6 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-900" data-pwyc-contract>
+      Your contract with <%= @pwyc_contract.contractor_name %> is priced Pay what you can, so this run starts that way<%= ", with the contract's minimum" if ContractTicketsAnswer.way_of(@pwyc_contract.draft_ticketing || {})[:minimum_cents].positive? %>. You can change it here.
+    </p>
+  <% end %>
   <%= form_with url: manage_course_wizard_pricing_path, method: :post, local: true, data: (ways ? { controller: "show-when" } : {}) do |form| %>
     <% fixed_fields = capture do %>
     <%= tag.div data: course_fee_calculator_data(Current.organization, Current.organization.course_fee_mode) do %>

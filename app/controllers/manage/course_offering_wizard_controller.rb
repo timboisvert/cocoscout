@@ -323,15 +323,17 @@ module Manage
     def pricing
       redirect_to manage_course_wizard_basics_path unless @wizard_state[:title].present?
       @step = 4
+      @pwyc_contract = pwyc_contract
     end
 
     def save_pricing
       # Pay what you can (Tim, 2026-12-19): the minimum and any amounts of
       # the run's own, saved on the course or the run once it's made.
       if params[:pricing] == "pay_what_you_can"
-        choice = CoursePricingWay.read(Current.organization, params)
+        choice = CoursePricingWay.read(Current.organization, params, already: pwyc_contract.present?)
         if choice.is_a?(String)
           @step = 4
+          @pwyc_contract = pwyc_contract
           flash.now[:alert] = choice
           return render(:pricing, status: :unprocessable_content)
         end
@@ -669,6 +671,18 @@ module Manage
 
     # Contract-linked scheduling is a Pro (paid) capability, and contracts are
     # org-level, so it's only offered to users with an org-level role.
+    # The contract this run is scheduled on, when its terms price it Pay
+    # what you can (Tim, 2026-12-21): the run can be priced that way whatever
+    # Courses settings say, and starts out that way.
+    def pwyc_contract
+      return @pwyc_contract_read if defined?(@pwyc_contract_read)
+
+      contract = @wizard_state[:contract_id].present? && contract_scheduling_available? &&
+                 Current.organization.contracts.find_by(id: @wizard_state[:contract_id])
+      way = contract && ContractTicketsAnswer.way_of(contract.draft_ticketing || {})
+      @pwyc_contract_read = (contract if way && way[:pricing] == "pay_what_you_can") || nil
+    end
+
     def contract_scheduling_available?
       Current.organization.on_paid_plan? &&
         Current.user.organization_roles.where(organization: Current.organization).exists?
