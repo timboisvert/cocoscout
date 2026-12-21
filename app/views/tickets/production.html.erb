@@ -138,6 +138,7 @@
 
   <% if @listings.empty? %>
     <div class="rounded-2xl border border-gray-200 bg-white px-5 py-6 text-center text-gray-700">No dates on sale right now.</div>
+    <%= render "ticket_page_follows/box", profile: @ticketing_profile, state: @follow_state, event: @production.ticket_page_key if @follow_state %>
   <% else %>
     <%= render "tickets/date_picker", picker: date_picker, date_link: date_link, dated: @dated if date_picker %>
 

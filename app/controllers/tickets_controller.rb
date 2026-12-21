@@ -184,6 +184,9 @@ class TicketsController < ApplicationController
       @setup_preview = params[:from] == "ticketing" ? manage_ticketing_path : manage_producer_setup_ticket_page_path
     end
     @listings = selling_listings.select { |l| l.production_id == @production.id }
+    # With no dates on sale, the page offers the organization's newsletter
+    # when it has one (Tim, 2026-12-21), so a visitor hears of the next dates.
+    @follow_state = follow_state if @listings.empty? && chosen.nil? && OpenSections.own_things?(@organization, :mailing_lists)
     # A draft being previewed isn't on sale, so it isn't among the dates; it
     # joins them for its own page.
     @listings = (@listings + [ chosen ]).sort_by { |l| l.show.date_and_time } if chosen && !@listings.include?(chosen)

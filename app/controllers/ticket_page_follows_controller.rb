@@ -23,18 +23,20 @@ class TicketPageFollowsController < ApplicationController
     raise ActiveRecord::RecordNotFound unless profile && page_open?(profile)
 
     back = { org: profile.slug, **embed_params }
+    # From a show's own page (no dates on sale), the answer is on that page.
+    @event = params[:event].to_s if params[:event].to_s.match?(/\A[\w-]{1,120}\z/)
     # A filled-in trap field (tickets/_bot_trap): nothing is sent, and the page says the same.
     if params[:website].present?
       Rails.logger.warn("[TicketPageFollows] honeypot tripped ip=#{request.remote_ip}")
-      return redirect_to(tickets_box_office_path(**back, follow: "sent", anchor: "follow"), status: :see_other)
+      return redirect_to(page_path(**back, follow: "sent", anchor: "follow"), status: :see_other)
     end
 
     unless TicketPageFollow.request!(profile, params[:email], urls: self)
-      return redirect_to(tickets_box_office_path(**back, anchor: "follow"), alert: "Enter an email address to follow #{profile.organization.name}.", status: :see_other)
+      return redirect_to(page_path(**back, anchor: "follow"), alert: "Enter an email address to follow #{profile.organization.name}.", status: :see_other)
     end
 
     flash[:follow_email] = params[:email].to_s.strip.downcase
-    redirect_to tickets_box_office_path(**back, follow: "sent", anchor: "follow"), status: :see_other
+    redirect_to page_path(**back, follow: "sent", anchor: "follow"), status: :see_other
   end
 
   # The link in the email.
@@ -58,6 +60,10 @@ class TicketPageFollowsController < ApplicationController
 
   # The page is there for the public: a box office that is open, or the
   # page an organization has for its dates under contract.
+  def page_path(**back)
+    @event ? tickets_event_path(event: @event, **back) : tickets_box_office_path(**back)
+  end
+
   def page_open?(profile)
     profile.enabled? || ContractTicketPage.page?(profile.organization)
   end
