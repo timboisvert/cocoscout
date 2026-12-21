@@ -92,7 +92,7 @@ RSpec.describe "A show inside a show, and times", type: :request do
 
     get manage_casting_show_cast_path(production, show)
     # Each act's time is changed from its menu; the show keeps its own
-    expect(page.css("[data-order-role]").count { |row| row.text.include?("Change the name, the time, or who can fill it") }).to eq(2)
+    expect(page.css("[data-order-role]").count { |row| row.text.include?("Name, time, or who can fill it") }).to eq(2)
     expect(page.at_css("[data-board-bar]").text.squish).to include("Use the production’s running order again")
   end
 
@@ -135,7 +135,7 @@ RSpec.describe "A show inside a show, and times", type: :request do
     expect([ show.reload.order_by_times?, production.reload.order_by_times? ]).to eq([ true, false ])
     get manage_casting_show_cast_path(production, show)
     expect(page.at_css("[data-board-bar]").text).to include("Don’t give each act a time")
-    expect(page.at_css("[data-order-role='#{act('Magic').id}']").text).to include("Change the name, the time, or who can fill it")
+    expect(page.at_css("[data-order-role='#{act('Magic').id}']").text).to include("Name, time, or who can fill it")
   end
 
   it "swaps the times of two spots that are swapped, and keeps a spot's length" do

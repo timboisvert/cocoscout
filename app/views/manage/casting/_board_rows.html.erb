@@ -51,27 +51,51 @@
       { text: "An intermission", data: { action: "click->role-editor#addIntermission" }.merge(into) } ]
   }
   # The act's or role's own actions, under the person's in its first spot's menu.
+  # The act's or role's own part of a row's menu, under its name (Tim,
+  # 2026-12-21: "the first things are about the person cast, and the second
+  # things are about the role"): Change, Move, and Duplicate each hold their
+  # few choices, and one choice alone is said outright.
   order_items = ->(role, segment, listed, sorted) {
     next [] unless ordering
-    items = []
+    under = ->(word, choices, alone) {
+      choices = choices.compact
+      if choices.empty? then nil
+      elsif choices.one? then choices.first.merge(text: alone || choices.first[:text])
+      else { text: word, items: choices }
+      end
+    }
+    change = []
     unless role.show_spot?
-      words = [ "the name" ]
+      words = [ "name" ]
       words << "how many" if !acts || role.standing?
-      words << "the time" if role.timed?(show: @show)
+      words << "time" if role.timed?(show: @show)
       words << "who can fill it" unless role.break?
-      items << { text: "Change #{words.to_sentence(two_words_connector: ' or ', last_word_connector: ', or ')}",
-                 data: { action: "click->role-editor#open", role_editor_url_param: manage_edit_casting_show_role_path(@production, @show, role), role_editor_title_param: role.name } }
+      change << { text: words.to_sentence(two_words_connector: " or ", last_word_connector: ", or ").upcase_first,
+                  data: { action: "click->role-editor#open", role_editor_url_param: manage_edit_casting_show_role_path(@production, @show, role), role_editor_title_param: role.name } }
     end
-    items << { text: "Move up", data: { action: "reorderable#moveUp" } } unless role == listed.first || sorted
-    items << { text: "Move down", data: { action: "reorderable#moveDown" } } unless role == listed.last || sorted
-    (segments - [ segment ]).each { |other| items << { text: "Move to #{segment_names[other.id]}", data: { action: "click->role-editor#moveTo", role_editor_segment_param: other.id } } } if segment || role.standing?
-    items << { text: "Cover the whole show", data: { action: "click->role-editor#moveTo", role_editor_segment_param: "" } } if segment && role.standing?
-    items << { text: "Add another like it", data: { action: "click->role-editor#addLike" } } if acts && !role.standing? && !role.break?
-    items << { text: "Add another with the same cast", data: { action: "click->role-editor#addLike", role_editor_cast_param: "1" } } if acts && !role.standing? && !role.break? && cast_names.key?(role.id)
-    items << { text: role.standing? ? "Make it an act" : "Make it a show role", data: { action: "click->role-editor#changeKind", role_editor_kind_param: role.standing? ? "performing" : "show_role" } } if acts && !role.break?
-    items << { text: "Delete", data: opens.call("delete-role-#{role.id}") }
+    change << { text: role.standing? ? "Convert to an act" : "Convert to a show role", data: { action: "click->role-editor#changeKind", role_editor_kind_param: role.standing? ? "performing" : "show_role" } } if acts && !role.break?
+    move = []
+    move << { text: "Up", data: { action: "reorderable#moveUp" } } unless role == listed.first || sorted
+    move << { text: "Down", data: { action: "reorderable#moveDown" } } unless role == listed.last || sorted
+    (segments - [ segment ]).each { |other| move << { text: "To #{segment_names[other.id]}", data: { action: "click->role-editor#moveTo", role_editor_segment_param: other.id } } } if segment || role.standing?
+    move << { text: "To the whole show", data: { action: "click->role-editor#moveTo", role_editor_segment_param: "" } } if segment && role.standing?
+    copy = []
+    if acts && !role.standing? && !role.break?
+      copy << { text: "With nobody cast", data: { action: "click->role-editor#addLike" } }
+      copy << { text: "With the same cast", data: { action: "click->role-editor#addLike", role_editor_cast_param: "1" } } if cast_names.key?(role.id)
+    end
+    one_change = change.one? && change.first[:text].start_with?("Convert") ? nil : "Change the #{change.first&.dig(:text).to_s.downcase_first}"
+    [ under.call("Change", change, one_change),
+      under.call("Move", move, move.one? ? "Move #{move.first[:text].downcase_first}" : nil),
+      under.call("Duplicate", copy, "Duplicate"),
+      { text: "Delete", data: opens.call("delete-role-#{role.id}") } ].compact
   }
-  together = ->(first, second) { first.any? && second.any? ? first + [ { divider: true } ] + second : first + second }
+  # A person's items, then their act's, each under its name.
+  together = ->(first, second, whose = nil, what = nil) {
+    next first + second unless first.any? && second.any?
+
+    [ ({ heading: whose } if whose) ] .compact + first + [ { divider: true } ] + [ ({ heading: what } if what) ].compact + second
+  }
 %>
 <%# In segments, each segment is a box of its own with a little space
     between, as the order page had them (Tim, 2026-12-20). They are still one
@@ -189,21 +213,21 @@
                 []
               elsif !casting
                 # Finalized: nobody is changed here, but someone can drop out
-                [ ({ text: "They can’t make it", data: { action: "click->casting-board#openCantMakeIt" } } if person && !missing),
-                  ({ text: "See who can replace #{cast ? 'them' : (vacancy.vacated_by&.name || 'them')}", path: manage_casting_vacancy_path(@production, vacancy) } if vacancy) ]
+                [ ({ text: "Can’t make it", data: { action: "click->casting-board#openCantMakeIt" } } if person && !missing),
+                  ({ text: "See who can replace #{cast ? (person&.first_name.presence || name) : (vacancy.vacated_by&.name || 'them')}", path: manage_casting_vacancy_path(@production, vacancy) } if vacancy) ]
               elsif cast
                 [ { text: "Choose someone else", data: choose },
                   ({ text: calls[person.id] ? "Change call time" : "Set call time", data: { action: "click->casting-board#setCall" } } if person && @show.own_call_times?),
                   { text: "Move to another #{acts ? 'act or role' : 'role'}", data: { action: "click->casting-board#openMove" } },
-                  ({ text: "They can’t make it", data: { action: "click->casting-board#openCantMakeIt" } } if person && !missing),
-                  ({ text: "See who can replace them", path: manage_casting_vacancy_path(@production, vacancy) } if vacancy),
-                  { text: "Take them out", data: { action: "click->casting-board#remove" } } ]
+                  ({ text: "Can’t make it", data: { action: "click->casting-board#openCantMakeIt" } } if person && !missing),
+                  ({ text: "See who can replace #{person&.first_name.presence || name}", path: manage_casting_vacancy_path(@production, vacancy) } if vacancy),
+                  { text: "Remove from this #{acts && !role.standing? ? 'act' : 'role'}", data: { action: "click->casting-board#remove" } } ]
               else
                 # An empty spot is its own button, and a guest is added from the
                 # list it opens. A menu only when someone is to be replaced.
                 [ ({ text: "See who can replace #{vacancy.vacated_by.name}", path: manage_casting_vacancy_path(@production, vacancy) } if vacancy&.vacated_by) ]
               end
-              items = together.call(items.compact, spot == 1 ? mine : [])
+              items = together.call(items.compact, spot == 1 ? mine : [], name.presence, role.name)
               # A person is dragged onto another spot to move there, or onto
               # someone else to trade places (casting_board_controller#drag).
               drags = casting && cast

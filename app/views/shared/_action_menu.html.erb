@@ -7,7 +7,10 @@
   Locals:
     id     (required) unique per page, e.g. "show-#{show.id}-actions"
     items  [{ text:, path:, method: (default :get), icon: (an SVG path d, optional),
-             data: {}, target: (optional, "_blank" opens a new tab) }], in the order they should appear. Never red: the
+             data: {}, target: (optional, "_blank" opens a new tab) }], in the order they should appear.
+           { heading: "..." } labels the items under it, and { text:,
+           items: [...] } holds a few of one kind under one word, opened
+           in place (a row's Move: up, down, to another segment). Never red: the
            key action is pink elsewhere, and these are all secondary.
            An item with no path is a button that only runs its data
            action (a row's own script moves or renames it), so it can

@@ -56,4 +56,18 @@ RSpec.describe "Shared phone pieces", type: :view do
     allow(view).to receive(:coco_button_in_the_way?).and_return(false)
     expect(html(layout: "shared/sticky_actions") { "x" }.at_css("[data-sticky-actions]")["class"]).not_to include("pr-[96px]")
   end
+
+  # Tim, 2026-12-21: a cast row's menu "needs to be organized, needs to be
+  # hierarchical": whose items they are, and a few of one kind under one word.
+  it "labels a menu's items and holds a few of one kind under one word" do
+    items = [ { heading: "Veronica Ortiz" }, { text: "Choose someone else", data: { action: "board#choose" } }, { divider: true }, { heading: "Burlesque" },
+              { text: "Move", items: [ { text: "Up", data: { action: "rows#moveUp" } }, { text: "Down", data: { action: "rows#moveDown" } } ] } ]
+    render partial: "shared/action_menu_items", locals: { items: items, size: :menu }
+    page = Nokogiri::HTML(rendered)
+    expect(page.css("[data-menu-heading]").map { |heading| heading.text.squish }).to eq([ "Veronica Ortiz", "Burlesque" ])
+    group = page.at_css("details[data-menu-sub]")
+    expect(group.at_css("summary").text.squish).to eq("Move")
+    expect(group.css("button").map { |button| [ button.text.squish, button["data-action"] ] })
+      .to eq([ [ "Up", "click->menu-item#close rows#moveUp" ], [ "Down", "click->menu-item#close rows#moveDown" ] ])
+  end
 end

@@ -75,8 +75,8 @@ RSpec.describe "Running order segments", type: :request do
     get manage_casting_show_cast_path(production, show)
     expect(page.at_css("[data-segment='#{late.id}'] [data-segment-timed]").text).to eq("Each act has a time")
     # Only Clown's time is changed from its menu
-    expect(page.at_css("[data-order-role='#{act('Clown').id}']").text).to include("Change the name, the time, or who can fill it")
-    expect(page.at_css("[data-order-role='#{act('Magic').id}']").text).to include("Change the name or who can fill it")
+    expect(page.at_css("[data-order-role='#{act('Clown').id}']").text).to include("Name, time, or who can fill it")
+    expect(page.at_css("[data-order-role='#{act('Magic').id}']").text).to include("Name or who can fill it")
 
     night_of = SpotTimes.night(show.reload, ada)
     expect(night_of.parts.map { |part| [ part[:role].name, part[:words], part[:shared] ] }).to eq([ [ "Magic", "8:00 to 10:00 PM", true ], [ "Clown", "10:20 PM", false ] ])
@@ -148,7 +148,7 @@ RSpec.describe "Running order segments", type: :request do
 
     get manage_casting_show_cast_path(production, show)
     row = page.at_css("[data-order-role='#{act('Host').id}']")
-    expect(row.text).to include("Cover the whole show", "Move to Segment 1")
+    expect(row.text).to include("To the whole show", "To Segment 1")
     expect(row.at_css("span.text-pink-600")&.text.to_s.strip).to eq("") # still no number
 
     patch manage_update_casting_show_role_path(production, show, act("Host")), params: { role: { order_segment_id: "" } }, xhr: true

@@ -61,7 +61,7 @@ RSpec.describe "Manage::Casting act-based board", type: :request do
       spot = Nokogiri::HTML(response.body).at_css("[data-spot][data-assignment-id='#{assignment.id}']")
       expect(spot["data-label"]).to eq("Act 1 · Magic")
       expect(spot["data-person-id"]).to eq(performer.id.to_s)
-      expect(spot.text).to include("Move to another act or role", "Choose someone else", "Take them out")
+      expect(spot.text).to include("Move to another act or role", "Choose someone else", "Remove from this act")
       expect(response.body).to include("1 of 3 cast")
     end
   end
@@ -196,7 +196,7 @@ RSpec.describe "Manage::Casting act-based board", type: :request do
       # The finalized board is the same running order, to read: nothing to
       # choose, and reopening is the one way back to changing it
       expect(response.body).to include("The cast is finalized", "Reopen casting", "Running order", "Intermission", 'data-label="Act 1 · Magic"')
-      expect(response.body).not_to include("casting-board#choose", "Edit the order", "Take them out")
+      expect(response.body).not_to include("casting-board#choose", "Edit the order", "Remove from this act")
       # Reopen casting is in the right-hand box, not in the bar at the top,
       # which has no Finalized pill either (Tim, 2026-12-18)
       page = Nokogiri::HTML(response.body)
