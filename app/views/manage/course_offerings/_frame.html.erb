@@ -114,7 +114,7 @@
       facts << where.to_sentence if where.any?
       facts << "Taught by #{who}" if who
     %>
-    <div class="mt-2 flex items-center gap-3 text-sm text-gray-600" data-run-line>
+    <div class="mt-2 flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-3 text-sm text-gray-600" data-run-line>
       <% if chooser %>
         <div class="flex-none">
           <%= render "shared/action_menu", id: "run-chooser", title: "Runs of #{course.name}", label: "Choose another run",

@@ -4,14 +4,17 @@
 <% run = @course_offering %>
 <% can_manage = current_user_can_manage?(@production) %>
 <%= render layout: "manage/course_offerings/frame", locals: { run: run, current: :approve } do %>
-  <section aria-label="To approve" data-run-approvals>
-    <div class="mb-3">
+  <section aria-label="To approve" data-run-approvals class="rounded-xl border border-gray-200 bg-white">
+    <div class="px-4 py-3 border-b border-gray-200">
       <p class="text-sm text-gray-600">Each of these people saved a card and holds a seat. Approving charges the card and registers them. Declining charges nothing and frees the seat. They are emailed either way.</p>
     </div>
     <% if @waiting.empty? %>
-      <%= render "shared/empty_state", title: "Nobody is waiting", body: "A request to register in this run is listed here until you approve or decline it." %>
+      <div class="px-4 py-10 text-center">
+        <p class="text-[15px] font-semibold text-gray-900">Nobody is waiting</p>
+        <p class="mt-1 text-sm text-gray-600">A request to register in this run is listed here until you approve or decline it.</p>
+      </div>
     <% else %>
-      <div class="rounded-xl border border-gray-200 bg-white divide-y divide-gray-200">
+      <div class="divide-y divide-gray-200">
         <% @waiting.each do |registration| %>
           <%
             person = registration.person

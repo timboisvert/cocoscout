@@ -27,12 +27,15 @@
     }.to_json.html_safe %></script>
   <% end %>
 
-  <section aria-label="Students" data-run-students>
-    <div class="mb-3 flex items-center gap-3">
-      <div class="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span class="text-sm text-gray-600" data-run-seats><%= run.capacity.present? ? "#{filled} of #{pluralize(run.capacity, 'seat')} filled" : pluralize(filled, "student") %></span>
+  <%# One box, level with the top of the sections list: its first row is the
+      count and the tools, then the students (Tim, 2026-12-21: a count and
+      buttons floating above the list "feels incongruous"). %>
+  <section aria-label="Students" data-run-students class="rounded-xl border border-gray-200 bg-white">
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 border-b border-gray-200">
+      <div class="min-w-0 basis-full sm:basis-auto sm:flex-1">
+        <span class="text-[15px] font-semibold text-gray-900" data-run-seats><%= run.capacity.present? ? "#{filled} of #{pluralize(run.capacity, 'seat')} filled" : pluralize(filled, "student") %></span>
       </div>
-      <div class="flex-none flex items-center gap-2">
+      <div class="flex-none flex items-center gap-2 ml-auto">
         <% if @registrations.any? %>
           <%= render "manage/sign_up_forms/tool", text: "Print the roster", icon: "print", words: false, path: manage_course_offering_roster_path(run), target: "_blank" %>
         <% end %>
@@ -50,10 +53,12 @@
     </div>
 
     <% if @registrations.empty? %>
-      <%= render "shared/empty_state", icon: "people", title: "No students yet",
-            body: run.draft? ? "Registration isn't open yet. When it is, everyone who registers is listed here." : "Everyone who registers is listed here." %>
+      <div class="px-4 py-10 text-center">
+        <p class="text-[15px] font-semibold text-gray-900">No students yet</p>
+        <p class="mt-1 text-sm text-gray-600"><%= run.draft? ? "Registration isn't open yet. When it is, everyone who registers is listed here." : "Everyone who registers is listed here." %></p>
+      </div>
     <% else %>
-      <div class="rounded-xl border border-gray-200 bg-white divide-y divide-gray-200">
+      <div class="divide-y divide-gray-200">
         <% @registrations.each do |registration| %>
           <%
             person = registration.person

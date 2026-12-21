@@ -15,7 +15,7 @@
 %>
 <%= render layout: "manage/course_offerings/frame", locals: { run: run, current: :waitlist } do %>
   <section aria-label="Waitlist" data-run-waitlist>
-    <div class="mb-3">
+    <div class="mb-3 rounded-xl border border-gray-200 bg-white px-4 py-3">
       <p class="text-sm text-gray-600">
         <% if run.head_start? %>
           People on the list can register now. Registration opens to everyone on <%= run.head_start_until.in_time_zone(CoursePrices.zone(course.organization)).strftime("%A, %B %-d") %>.
