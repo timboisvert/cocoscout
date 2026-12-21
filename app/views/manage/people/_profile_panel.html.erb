@@ -7,7 +7,7 @@
     what they show on it (a few words about them, credits, skills). %>
 <% person = card.person %>
 <% headshot = person.safe_headshot_variant(:tile) %>
-<% under = [ person.pronouns.presence, person.union_and_representation_line ].compact.join(" · ") %>
+<% under = [ person.pronouns.presence && "Pronouns: #{person.pronouns}", person.union_and_representation_line ].compact.join(" · ") %>
 <%# The first file they uploaded; with none, the résumé their profile makes, once it has enough on it and while anyone may open it. %>
 <% resume_path =
      if card.resume

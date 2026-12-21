@@ -41,6 +41,7 @@ class ProfileVideo < ApplicationRecord
   # shows as a plain link.
   YOUTUBE_ID = /\A[A-Za-z0-9_-]{11}\z/
   VIMEO_ID = /\A\d{1,20}\z/
+  VIMEO_KEY = /\A[0-9a-f]{6,32}\z/
   GOOGLE_DRIVE_ID = /\A[A-Za-z0-9_-]{10,100}\z/
   INSTAGRAM_ID = /\A[A-Za-z0-9_-]{5,40}\z/
   TIKTOK_ID = /\A\d{8,25}\z/
@@ -64,8 +65,10 @@ class ProfileVideo < ApplicationRecord
       video_id = extract_youtube_id
       video_id && "https://www.youtube.com/embed/#{video_id}#{'?autoplay=1&enablejsapi=1' if autoplay}"
     when :vimeo
+      # An unlisted video plays only with the key from its link (h).
       video_id = extract_vimeo_id
-      video_id && "https://player.vimeo.com/video/#{video_id}#{'?autoplay=1' if autoplay}"
+      query = [ (key = extract_vimeo_key) && "h=#{key}", autoplay && "autoplay=1" ].select(&:present?).join("&")
+      video_id && "https://player.vimeo.com/video/#{video_id}#{"?#{query}" if query.present?}"
     when :google_drive
       file_id = extract_google_drive_id
       file_id && "https://drive.google.com/file/d/#{file_id}/preview"
@@ -265,6 +268,12 @@ class ProfileVideo < ApplicationRecord
     id if id.to_s.match?(VIMEO_ID)
   rescue StandardError
     nil
+  end
+
+  # The key of an unlisted Vimeo video: vimeo.com/123/abc123 or ?h=abc123.
+  def extract_vimeo_key
+    key = url.to_s[%r{vimeo\.com/(?:video/)?\d+/([0-9a-f]+)}, 1] || url.to_s[/[?&]h=([0-9a-f]+)/, 1]
+    key if key.to_s.match?(VIMEO_KEY)
   end
 
   # ["reel", "C8abc"] for instagram.com/reel/C8abc, and "p" for a post. A link

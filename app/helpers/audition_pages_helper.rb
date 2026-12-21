@@ -71,8 +71,11 @@ module AuditionPagesHelper
   end
 
   # A video link that plays in the page, or a link to it where it can't.
+  # Words typed where the link goes ("No video at this time") are shown as
+  # they were written, never as a link.
   def audition_video(url)
     return if url.blank?
+    return tag.p(url.strip, class: "text-[15px] text-gray-700", data: { video_words: true }) unless url.strip.match?(%r{\A(https?://)?[^\s/]+\.[^\s]+\z}i)
 
     video = ProfileVideo.new(url: url)
     video.valid?

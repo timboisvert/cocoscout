@@ -226,4 +226,14 @@ RSpec.describe ProfileVideo do
       expect(stored.safe_url).to be_nil
     end
   end
+
+  # Tim, 2026-12-21: an audition's unlisted Vimeo link said "Sorry".
+  it "plays an unlisted Vimeo video with the key from its link" do
+    video = described_class.new(url: "https://vimeo.com/1239953067/569a60a29f?share=copy")
+    video.valid?
+    expect(video.embed_src).to eq("https://player.vimeo.com/video/1239953067?h=569a60a29f")
+    expect(video.embed_src(autoplay: true)).to eq("https://player.vimeo.com/video/1239953067?h=569a60a29f&autoplay=1")
+    plain = described_class.new(url: "https://vimeo.com/123456").tap(&:valid?)
+    expect(plain.embed_src).to eq("https://player.vimeo.com/video/123456")
+  end
 end
