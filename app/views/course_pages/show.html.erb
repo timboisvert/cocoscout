@@ -118,9 +118,10 @@
           <% price_row = "flex flex-wrap items-baseline gap-x-2" %>
           <div data-price-now>
             <% if run.pay_what_you_can? %>
-              <%# Pay what you can (Tim, 2026-12-19): the student chooses at checkout. %>
+              <%# Pay what you can (Tim, 2026-12-19): the student chooses at checkout.
+                  The minimum is never named here (Tim, 2026-12-21: "from $1"
+                  suggests people should pay $1); checkout offers the amounts. %>
               <p class="text-3xl font-semibold text-gray-900 leading-tight" data-shown-price>Pay what you can</p>
-              <p class="text-sm text-gray-600 mt-1" data-price-terms><%= price.price_cents.positive? ? "from #{ticket_price(price.price_cents)}" : "Any amount" %></p>
             <% elsif price.period? %>
               <p class="text-[11px] font-semibold uppercase tracking-wide text-pink-700 mb-1"><%= price.name || "This price" %></p>
             <% end %>

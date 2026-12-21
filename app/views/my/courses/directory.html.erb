@@ -117,8 +117,8 @@
                 <%# As the course's own page shows it: all in, or before taxes and fees. %>
                 <% current_price = offering.current_price %>
                 <% if offering.pay_what_you_can? %>
+                  <%# Never "from" the minimum: that reads as the amount to pay (Tim, 2026-12-21). %>
                   <span class="text-lg font-bold text-gray-900">Pay what you can</span>
-                  <% if current_price.price_cents.positive? %><span class="text-xs text-gray-500 ml-1">from <%= ticket_price(current_price.price_cents) %></span><% end %>
                 <% else %>
                 <% later_price = current_price.period? ? CoursePrices.current(offering, on: current_price.last_day + 1) : nil %>
                 <span class="text-lg font-bold text-gray-900"><%= ticket_price(course_shown_price_cents(offering, current_price.price_cents)) %></span>

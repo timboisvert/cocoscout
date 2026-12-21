@@ -143,7 +143,7 @@ RSpec.describe "Pay what you can for courses, as the organization sets it", type
     expect(response.body).to include("Prices by period don't apply while this course is Pay what you can.", "is kept and comes back")
 
     get course_page_path(key: production.public_key)
-    expect(Nokogiri::HTML(response.body).at_css("[data-price-now]").text.squish).to eq("Pay what you can from $40.00")
+    expect(Nokogiri::HTML(response.body).at_css("[data-price-now]").text.squish).to eq("Pay what you can")
 
     patch manage_course_settings_pricing_path, params: { course_pwyc_enabled: "0" }
     # Refused, with a window that names what uses it.
