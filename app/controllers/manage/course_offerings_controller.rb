@@ -50,9 +50,12 @@ module Manage
     end
 
     def show
-      # Requests waiting for approval have their own box (CourseApproval).
+      # A student is someone who registered and paid (Tim, 2026-12-21: "Someone
+      # needs to check out and pay in order to be listed here"): never a seat
+      # held while a checkout is open, one whose hold ran out, or a request
+      # (those have their own section, CourseApproval). A refunded student stays.
       @registrations = @course_offering.course_registrations
-        .where.not(status: %i[cancelled requested])
+        .where(status: %i[confirmed refunded])
         .includes(:person)
         .order(registered_at: :desc)
       @sessions = @course_offering.sessions
