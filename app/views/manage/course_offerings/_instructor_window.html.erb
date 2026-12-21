@@ -1,0 +1,33 @@
+<%# The instructor window: one instructor's photo and bio for a course
+    (instructor_search_controller.js moves that instructor's fields,
+    manage/course_offerings/_instructor_inputs, into it and back). %>
+<div class="hidden fixed inset-0 z-50 flex items-center justify-center p-4" data-instructor-search-target="editModal">
+  <div class="absolute inset-0 bg-black/50" data-action="click->instructor-search#cancelEditModal"></div>
+  <div class="relative flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-xl bg-white shadow-xl" role="dialog" aria-modal="true">
+    <div class="flex items-center gap-3 bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4">
+      <span class="hidden" data-instructor-search-target="editModalHeadshotSlot"></span>
+      <h3 class="min-w-0 flex-1 truncate text-lg font-semibold text-white" data-instructor-search-target="editModalTitle"></h3>
+      <button type="button" data-action="instructor-search#cancelEditModal" aria-label="Close" class="flex-none cursor-pointer text-white/80 hover:text-white">
+        <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="flex-1 overflow-y-auto px-6 py-5">
+      <div data-instructor-search-target="editModalFileZone"></div>
+      <%# Only with two or more instructors (the script shows it). %>
+      <div class="hidden mt-5 border-t border-gray-200 pt-4" data-instructor-search-target="editModalShareSection">
+        <label class="flex items-start gap-3 cursor-pointer">
+          <input type="checkbox" data-instructor-search-target="editModalShareCheckbox"
+                 class="mt-0.5 h-4 w-4 flex-none text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500">
+          <span>
+            <span class="block text-sm font-medium text-gray-900">Use this photo when the course's link is shared</span>
+            <span class="block text-xs text-gray-600 mt-0.5">It is the picture that shows beside the link in a text message or a post.</span>
+          </span>
+        </label>
+      </div>
+    </div>
+    <div class="flex items-center justify-end gap-3 border-t border-gray-200 bg-gray-50 px-6 py-4">
+      <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "instructor-search#cancelEditModal" } %>
+      <%= render "shared/button", text: "Done", variant: "primary", size: "medium", type: :button, data: { action: "instructor-search#saveEditModal" } %>
+    </div>
+  </div>
+</div>

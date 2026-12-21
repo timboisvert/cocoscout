@@ -76,27 +76,13 @@ export default class extends Controller {
 
     this.editingPersonId = id
 
-    // Header — photo based on current mode
-    const initials = inst.name.split(" ").filter(Boolean).map(n => n[0]).join("").slice(0, 2).toUpperCase()
-    const photo = inst.photoMode === "none" ? null : (inst.existingHeadshotUrl || inst.headshotUrl)
-    this.editModalHeadshotSlotTarget.innerHTML = photo
-      ? `<img src="${this._esc(photo)}" class="w-12 h-12 rounded-lg object-cover" alt="">`
-      : `<div class="w-12 h-12 rounded-lg bg-pink-100 flex items-center justify-center text-pink-700 font-bold text-sm">${initials}</div>`
     this.editModalTitleTarget.textContent = inst.name
 
-    // Move instructor inputs div into modal
+    // Move this instructor's fields into the window, as they stand.
     const div = document.getElementById(`instructor-inputs-${id}`)
     if (div && this.hasEditModalFileZoneTarget) {
       this.editModalFileZoneTarget.appendChild(div)
-
-      // Set the correct radio button and show/hide upload section
-      const photoMode = inst.photoMode || "profile"
-      const radio = div.querySelector(`input[name="instructor_photo_modes[${id}]"][value="${photoMode}"]`)
-      if (radio) {
-        radio.checked = true
-        const uploadSection = div.querySelector("[data-photo-upload-section]")
-        if (uploadSection) uploadSection.classList.toggle("hidden", photoMode !== "upload")
-      }
+      this._showPhotoMode(div, inst.photoMode || "profile")
     }
 
     // Share image section — only for 2+ instructors
@@ -120,7 +106,7 @@ export default class extends Controller {
 
     // Read selected photo mode and persist to inst
     const div = document.getElementById(`instructor-inputs-${id}`)
-    const selectedRadio = div?.querySelector(`input[name="instructor_photo_modes[${id}]"]:checked`)
+    const selectedRadio = div?.querySelector("[data-photo-mode]")
     const inst = this.selectedInstructors.find(i => i.id === id)
     if (selectedRadio && inst) {
       inst.photoMode = selectedRadio.value
@@ -146,6 +132,10 @@ export default class extends Controller {
 
   cancelEditModal(e) {
     e?.preventDefault()
+    // The photo goes back to what it was when the window opened.
+    const open = document.getElementById(`instructor-inputs-${this.editingPersonId}`)
+    const inst = this.selectedInstructors.find(i => i.id === this.editingPersonId)
+    if (open && inst) this._showPhotoMode(open, inst.photoMode || "profile")
     this._returnInputsDiv(this.editingPersonId)
     this._closeEditModal()
   }
@@ -167,11 +157,29 @@ export default class extends Controller {
 
   // ── Photo mode ─────────────────────────────────────────────────
 
-  onPhotoModeChange(e) {
-    const radio = e.target
-    const div = radio.closest('[id^="instructor-inputs-"]')
-    const uploadSection = div?.querySelector("[data-photo-upload-section]")
-    if (uploadSection) uploadSection.classList.toggle("hidden", radio.value !== "upload")
+  // "Use their profile picture" and "Show no photo", the small links under the picture.
+  choosePhotoMode(e) {
+    e.preventDefault()
+    const div = e.currentTarget.closest('[id^="instructor-inputs-"]')
+    if (!div) return
+    const file = div.querySelector("input[type=file]")
+    if (file) file.value = ""
+    this._showPhotoMode(div, e.currentTarget.dataset.photoChoice)
+  }
+
+  // The picture, its words, and its links, for the way the photo is chosen.
+  _showPhotoMode(div, mode) {
+    const input = div.querySelector("[data-photo-mode]")
+    if (input) input.value = mode
+    const url = mode === "upload" ? (div.dataset.pickedUrl || div.dataset.courseUrl) : mode === "profile" ? div.dataset.profileUrl : ""
+    const preview = div.querySelector("[data-photo-preview]")
+    const empty = div.querySelector("[data-photo-empty]")
+    if (preview) { if (url) preview.src = url; preview.classList.toggle("hidden", !url) }
+    if (empty) empty.classList.toggle("hidden", !!url)
+    const words = { profile: "Their profile picture is shown.", upload: "A photo chosen for this course is shown.", none: "No photo is shown." }
+    const line = div.querySelector("[data-photo-words]")
+    if (line) line.textContent = words[mode] || ""
+    div.querySelectorAll("[data-photo-choice]").forEach(link => link.classList.toggle("hidden", link.dataset.photoChoice === mode))
   }
 
   onFileChange(e) {
@@ -179,18 +187,13 @@ export default class extends Controller {
     const file = fileInput.files?.[0]
     if (!file) return
     const div = fileInput.closest('[id^="instructor-inputs-"]')
-    const preview = div?.querySelector("[data-photo-preview]")
-    if (preview) {
-      const reader = new FileReader()
-      reader.onload = ev => { preview.src = ev.target.result; preview.classList.remove("hidden") }
-      reader.readAsDataURL(file)
-    }
-    const id = div?.id?.replace("instructor-inputs-", "")
-    if (id) {
-      const inst = this.selectedInstructors.find(i => i.id === id)
-      if (inst) inst.existingHeadshotUrl = URL.createObjectURL(file)
-      this._renderList()
-    }
+    if (!div) return
+    div.dataset.pickedUrl = URL.createObjectURL(file)
+    this._showPhotoMode(div, "upload")
+    const id = div.id.replace("instructor-inputs-", "")
+    const inst = this.selectedInstructors.find(i => i.id === id)
+    if (inst) inst.existingHeadshotUrl = div.dataset.pickedUrl
+    this._renderList()
   }
 
   // ── Group photo / bio ──────────────────────────────────────────
@@ -337,59 +340,47 @@ export default class extends Controller {
     if (this.hasGroupShareCheckboxTarget) this.groupShareCheckboxTarget.checked = val === "group_photo"
   }
 
+  // The same block manage/course_offerings/_instructor_inputs renders, for
+  // an instructor added on the page. Keep the two alike.
   _createInputsDiv(inst) {
     if (!this.hasFileInputsContainerTarget) return
     const id = inst.id
     const f = this._formAttr ? ` form="${this._formAttr}"` : ""
     const initials = inst.name.split(" ").filter(Boolean).map(n => n[0]).join("").slice(0, 2).toUpperCase()
-    const headshotUrl = inst.headshotUrl
-
-    const profileImg = headshotUrl
-      ? `<img src="${this._esc(headshotUrl)}" class="w-9 h-9 rounded-lg object-cover flex-shrink-0" alt="">`
-      : `<div class="w-9 h-9 rounded-lg bg-pink-100 flex items-center justify-center text-pink-700 font-bold text-xs flex-shrink-0">${initials}</div>`
-
-    const uploadIcon = `<svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>`
-
-    const radioClass = "accent-pink-500 flex-shrink-0"
-    const rowClass = "flex items-center gap-3 px-3 py-2.5 border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-50 has-[:checked]:border-pink-300 has-[:checked]:bg-pink-50"
+    const url = inst.headshotUrl || ""
+    const small = "text-xs font-medium text-gray-600 underline hover:text-gray-900 cursor-pointer"
 
     const div = document.createElement("div")
     div.id = `instructor-inputs-${id}`
-    div.className = "space-y-4"
+    div.dataset.profileUrl = url
+    div.dataset.courseUrl = ""
+    div.dataset.initials = initials
     div.innerHTML = `
-      <div>
-        <label class="block text-sm font-medium text-gray-700 mb-2">Photo</label>
-        <div class="space-y-1.5">
-          <label class="${rowClass}">
-            <input type="radio" name="instructor_photo_modes[${id}]" value="profile" checked
-                   data-action="change->instructor-search#onPhotoModeChange" class="${radioClass}">
-            ${profileImg}
-            <span class="text-sm text-gray-700">Use profile picture</span>
-          </label>
-          <label class="${rowClass}">
-            <input type="radio" name="instructor_photo_modes[${id}]" value="upload"
-                   data-action="change->instructor-search#onPhotoModeChange" class="${radioClass}">
-            <div class="w-9 h-9 rounded-lg bg-gray-100 flex items-center justify-center flex-shrink-0">${uploadIcon}</div>
-            <span class="text-sm text-gray-700">Upload custom photo</span>
-          </label>
-        <div data-photo-upload-section class="hidden pl-12 space-y-2">
-          <img data-photo-preview class="hidden w-12 h-12 rounded-lg object-cover" alt="">
-          <input type="file" name="instructor_headshots[${id}]" accept="image/*"${f}
-                 data-action="change->instructor-search#onFileChange"
-                 class="block w-full text-sm text-gray-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-sm file:font-medium file:bg-pink-50 file:text-pink-700 hover:file:bg-pink-100 cursor-pointer">
-        </div>
-          <label class="${rowClass}">
-            <input type="radio" name="instructor_photo_modes[${id}]" value="none"
-                   data-action="change->instructor-search#onPhotoModeChange" class="${radioClass}">
-            <span class="text-sm text-gray-700">No photo</span>
-          </label>
+      <input type="hidden" name="instructor_photo_modes[${id}]" value="profile" data-photo-mode="true"${f}>
+      <div class="flex items-start gap-5">
+        <label class="group relative block h-40 w-32 flex-none cursor-pointer overflow-hidden rounded-xl bg-gray-100 focus-within:ring-2 focus-within:ring-pink-500" title="Choose a photo">
+          <img data-photo-preview ${url ? `src="${this._esc(url)}"` : ""} alt="" class="h-full w-full object-cover ${url ? "" : "hidden"}">
+          <span data-photo-empty class="${url ? "hidden" : ""} flex h-full w-full items-center justify-center text-3xl font-bold text-gray-400">${this._esc(initials)}</span>
+          <span class="absolute inset-x-0 bottom-0 bg-black/60 py-1.5 text-center text-xs font-medium text-white">Choose a photo</span>
+          <input type="file" name="instructor_headshots[${id}]" accept="image/*" class="sr-only"${f}
+                 data-action="change->instructor-search#onFileChange">
+        </label>
+        <div class="min-w-0 flex-1 pt-1">
+          <p class="text-sm font-medium text-gray-900">Photo</p>
+          <p class="mt-0.5 text-sm text-gray-600" data-photo-words>Their profile picture is shown.</p>
+          <p class="mt-1 text-xs text-gray-500">Students see it on the course's page. A tall photo fits best.</p>
+          <div class="mt-3 flex flex-wrap gap-x-4 gap-y-1">
+            <button type="button" class="${small} hidden" data-photo-choice="profile" data-action="instructor-search#choosePhotoMode">Use their profile picture</button>
+            <button type="button" class="${small}" data-photo-choice="none" data-action="instructor-search#choosePhotoMode">Show no photo</button>
+          </div>
         </div>
       </div>
-      <div>
-        <label class="block text-sm font-medium text-gray-700 mb-1.5">Bio</label>
-        <textarea name="instructor_bios[${id}]" rows="5"${f}
-                  class="block w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-pink-500 focus:border-pink-500 resize-none"
-                  placeholder="Write a short bio for this instructor..."></textarea>
+      <div class="mt-5">
+        <label class="block text-sm font-medium text-gray-900 mb-1.5" for="instructor-bio-${id}">Bio</label>
+        <textarea name="instructor_bios[${id}]" id="instructor-bio-${id}" rows="9"${f}
+                  class="block w-full px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm text-[15px] leading-6 text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 resize-y"
+                  placeholder="A few sentences about ${this._esc(inst.name)}, as students read them on the course's page."></textarea>
+        <p class="mt-1 text-xs text-gray-500">Leave a blank line between paragraphs.</p>
       </div>`
     this.fileInputsContainerTarget.appendChild(div)
   }
