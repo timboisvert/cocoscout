@@ -895,8 +895,8 @@
         <fieldset class="px-6 py-5 disabled:opacity-60" data-fieldset-toggle-target="fields" <%= 'data-controller="show-when"'.html_safe if run_ways %>>
           <% if run_ways %>
             <%= render("manage/course_setups/pwyc_fields", record: run, key: "run", only: "this run", prefix: "course_offering",
-                  whose: (plain_prices ? "your Courses settings'" : possessive(@production.name)),
-                  whose_path: (plain_prices ? manage_course_settings_section_path(section: "fees") : course_path)) { run_fixed } %>
+                  whose: (plain_prices ? PricingOptions.course_amounts_from(Current.organization).first : possessive(@production.name)),
+                  whose_path: (plain_prices ? PricingOptions.course_amounts_from(Current.organization).last : course_path)) { run_fixed } %>
           <% else %>
             <%= run_fixed %>
           <% end %>

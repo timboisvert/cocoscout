@@ -26,7 +26,7 @@
     <div class="px-6 py-5" <%= 'data-controller="show-when"'.html_safe if ways %>>
       <% if ways %>
         <%= render("manage/course_setups/pwyc_fields", record: setup, key: "course", only: course.name,
-              whose: "your Courses settings'", whose_path: manage_course_settings_section_path(section: "fees")) { fixed } %>
+              whose: PricingOptions.course_amounts_from(Current.organization).first, whose_path: PricingOptions.course_amounts_from(Current.organization).last) { fixed } %>
       <% else %>
         <%= fixed %>
       <% end %>

@@ -23,6 +23,23 @@ RSpec.describe "Pay what you can for courses" do
     expect(offering.current_price).to have_attributes(price_cents: 4_000, period: nil)
   end
 
+  # Tim, 2026-12-21: a run priced Pay what you can through a contract, with
+  # Courses settings never allowing it, offered $10, $20, and $30 when the
+  # box office's amounts were $5, $10, $20, and $30.
+  it "offers the box office's amounts while Courses settings don't allow Pay what you can" do
+    TicketingProfile.for(org).update!(enabled: true, pwyc_enabled: true, pwyc_amounts: [ 500, 1_000, 2_000, 3_000 ], pwyc_another_amount: false)
+    setup.update!(price_cents: 100)
+    expect(PricingOptions.for_course(offering.reload)).to have_attributes(offered: [ 1_000, 2_000, 3_000 ], another_amount?: true)
+
+    org.update!(course_pwyc_enabled: false)
+    expect(PricingOptions.for_course(offering.reload)).to have_attributes(offered: [ 500, 1_000, 2_000, 3_000 ], another_amount?: false)
+    expect(PricingOptions.course_amounts_from(org).first).to eq("your box office's")
+
+    # A course's own amounts still come first.
+    setup.update!(pwyc_amounts: [ 700 ])
+    expect(PricingOptions.for_course(offering.reload).offered).to eq([ 700 ])
+  end
+
   it "holds the registration at the amount chosen, the fees and the tax inside it" do
     TicketTaxSetting.save!(org, kind: "courses", name: "Sales tax", percent: "8", mode: "added")
     registration = CourseCheckout.start!(offering: offering.reload, user: user, amount_cents: 5_400)

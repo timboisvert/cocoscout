@@ -27,12 +27,40 @@ class PricingOptions
   # Courses (Tim, 2026-12-19): the same choices, from Courses settings. The
   # organization stands in for the box office, and a course or run's own
   # price_cents is its minimum.
+  #
+  # While Courses settings don't allow Pay what you can, nobody has set
+  # amounts there, and a course priced that way got there through a
+  # contract, which the box office's settings allowed: its amounts are the
+  # box office's (Tim, 2026-12-21: "on my box office I have five, ten,
+  # twenty and thirty ... and I said I didn't want to override it").
   CourseProfile = Struct.new(:organization) do
     def pwyc_enabled? = organization.course_pwyc_enabled?
-    def pwyc_amounts = organization.course_pwyc_amounts
-    def pwyc_another_amount = organization.course_pwyc_another_amount
+    def pwyc_amounts = (box_office || organization_side).first
+    def pwyc_another_amount = (box_office || organization_side).last
+    def from_box_office? = box_office.present?
+
+    private
+
+    def organization_side = [ organization.course_pwyc_amounts, organization.course_pwyc_another_amount ]
+
+    def box_office
+      return @box_office if defined?(@box_office)
+
+      box = (TicketingProfile.for(organization) unless organization.course_pwyc_enabled?)
+      @box_office = ([ box.pwyc_amounts, box.pwyc_another_amount ] if box&.pwyc_enabled?)
+    end
   end
   Floor = Struct.new(:price_cents)
+
+  # Whose amounts a course overrides, and where they are set: "your
+  # Courses settings'" or "your box office's", with that settings page.
+  def self.course_amounts_from(organization)
+    if CourseProfile.new(organization).from_box_office?
+      [ "your box office's", Rails.application.routes.url_helpers.manage_ticketing_settings_section_path(section: "fees") ]
+    else
+      [ "your Courses settings'", Rails.application.routes.url_helpers.manage_course_settings_section_path(section: "fees") ]
+    end
+  end
 
   def self.for_courses(organization)
     new(profile: CourseProfile.new(organization), own: nil, source: :courses)

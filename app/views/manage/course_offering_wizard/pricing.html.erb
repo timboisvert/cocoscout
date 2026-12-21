@@ -124,7 +124,7 @@
     <% end %>
     <% if ways %>
       <%= render("manage/course_setups/pwyc_fields", record: way_record, key: "wizard", only: "this run", options: PricingOptions.for_courses(Current.organization),
-            whose: "your Courses settings'") { fixed_fields } %>
+            whose: PricingOptions.course_amounts_from(Current.organization).first) { fixed_fields } %>
     <% else %>
       <%= fixed_fields %>
     <% end %>
