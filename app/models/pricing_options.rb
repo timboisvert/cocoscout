@@ -56,7 +56,7 @@ class PricingOptions
   # Courses settings'" or "your box office's", with that settings page.
   def self.course_amounts_from(organization)
     if CourseProfile.new(organization).from_box_office?
-      [ "your box office's", Rails.application.routes.url_helpers.manage_ticketing_settings_section_path(section: "fees") ]
+      [ "your box office's", Rails.application.routes.url_helpers.manage_ticketing_settings_section_path(section: "tax") ]
     else
       [ "your Courses settings'", Rails.application.routes.url_helpers.manage_course_settings_section_path(section: "fees") ]
     end

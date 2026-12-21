@@ -33,7 +33,7 @@ RSpec.describe "Pay what you can for courses" do
 
     org.update!(course_pwyc_enabled: false)
     expect(PricingOptions.for_course(offering.reload)).to have_attributes(offered: [ 500, 1_000, 2_000, 3_000 ], another_amount?: false)
-    expect(PricingOptions.course_amounts_from(org).first).to eq("your box office's")
+    expect(PricingOptions.course_amounts_from(org)).to eq([ "your box office's", "/manage/ticketing/settings/tax" ])
 
     # A course's own amounts still come first.
     setup.update!(pwyc_amounts: [ 700 ])
