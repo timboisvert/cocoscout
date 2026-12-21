@@ -93,8 +93,8 @@
               <span class="flex h-10 w-10 sm:h-8 sm:w-8 flex-none items-center justify-center rounded-lg bg-gray-200 text-[13px] sm:text-xs font-bold text-gray-600"><%= person.initials %></span>
             <% end %>
             <div class="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-3">
-              <p class="truncate text-[15px] font-semibold text-gray-900"><%= name %></p>
-              <p class="truncate text-[13px] text-gray-600">Registered <%= registration.registered_at.strftime("%B %-d") %><% if paid %> · <%= paid %><% end %><% if came %> · Attended<% end %></p>
+              <p class="truncate sm:flex-none sm:max-w-[60%] text-[15px] font-semibold text-gray-900"><%= name %></p>
+              <p class="truncate sm:min-w-0 text-[13px] text-gray-600">Registered <%= registration.registered_at.strftime("%B %-d") %><% if paid %> · <%= paid %><% end %><% if came %> · Attended<% end %></p>
             </div>
             <% if pill %><span class="flex-none rounded-full px-2.5 py-0.5 text-xs font-semibold <%= pill.last %>"><%= pill.first %></span><% end %>
             <%= render "shared/action_menu", id: "student-#{registration.id}", title: name, label: "Actions for #{name}", fixed: true, items: items %>
@@ -103,12 +103,6 @@
       </div>
     <% end %>
   </section>
-
-  <%# The mailing list boxes the course's page shows: here until the run's
-      Settings are rebuilt on the settings frame, where they belong. %>
-  <% if can_manage && !(run.cancelled? || run.archived? || run.completed?) %>
-    <div class="mt-8"><%= render "manage/course_offerings/boxes", offering: run %></div>
-  <% end %>
 
   <% if can_manage %>
     <% cancel = render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }) %>

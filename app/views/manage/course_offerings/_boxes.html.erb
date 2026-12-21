@@ -8,6 +8,8 @@
     (the contract's own, changed with no amendment) and the same "Change
     text" window a ticket checkout's box has. Nothing is drawn for an
     organization whose sign-up pages can't show boxes at all.
+    It is the Mailing list section of the run's settings (Tim, 2026-12-21:
+    never under the students).
     Locals: offering. %>
 <%
   organization = offering.production.organization
@@ -17,7 +19,7 @@
   shown = MailingList.for_course(offering)
   theirs = MailingList.course_contract_list(offering)
   boxes = [ shown.first ] + [ theirs ].compact + (shown.drop(1) - [ theirs ].compact)
-  back = manage_course_offering_path(offering)
+  back = manage_edit_course_offering_path(offering, tab: 5)
 %>
 <div class="bg-white border border-gray-200 rounded-lg" data-course-boxes>
   <%= render "shared/section_heading", padding: "px-5 py-4", title: "Mailing list boxes",
@@ -77,14 +79,14 @@
           </p>
         <% end %>
         <% if contracted %>
-          <button type="button" class="text-sm text-pink-600 hover:text-pink-700 underline cursor-pointer"
+          <button type="button" class="text-sm font-medium text-gray-700 hover:text-gray-900 underline cursor-pointer"
                   data-controller="modal" data-action="click->modal#open" data-modal-id="<%= words_id %>">Change text</button>
           <% content_for :course_box_words_modals do %>
             <%= render "shared/followers/change_words_modal", id: words_id, list: list, other_side: their_name,
                   url: manage_mailing_list_words_path(list, return_to: back) %>
           <% end %>
         <% else %>
-          <%= link_to "Change text", manage_mailing_list_path(list), class: "text-sm text-pink-600 hover:text-pink-700 underline" %>
+          <%= link_to "Change text", manage_mailing_list_path(list), class: "text-sm font-medium text-gray-700 hover:text-gray-900 underline" %>
         <% end %>
       </li>
     <% end %>
@@ -92,6 +94,6 @@
   <%= yield :course_box_words_modals %>
   <p class="px-5 py-3 text-xs text-gray-500 border-t border-gray-100">
     Every box starts <%= ticked ? "ticked" : "unticked" %>. That is set once for the whole organization, in
-    <%= link_to "Newsletters settings", manage_mailing_list_settings_path(section: "checkout"), class: "text-pink-600 hover:text-pink-700 underline" %>.
+    <%= link_to "Newsletters settings", manage_mailing_list_settings_path(section: "checkout"), class: "font-medium text-gray-700 hover:text-gray-900 underline" %>.
   </p>
 </div>

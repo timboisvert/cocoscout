@@ -396,7 +396,7 @@ module Manage
     # amendment. The contractor's side is notified (ContractMailingLists).
     def offer_box
       list = MailingList.course_contract_list(@course_offering)
-      back = manage_course_offering_path(@course_offering)
+      back = manage_edit_course_offering_path(@course_offering, tab: 5)
       return redirect_to(back, alert: "That list isn't on this course's sign-up page.") unless list && list.id == params[:list_id].to_i
 
       on = params[:offered] == "1"

@@ -43,7 +43,7 @@
   </div>
   <% end %>
 
-  <% edit_sections = [ "Basics", "Instructor", "Sessions", "Prices and seats", "Details" ].each_with_index.map { |label, i| { label: label, index: i, active: i.zero? } } %>
+  <% edit_sections = [ "Basics", "Instructor", "Sessions", "Prices and seats", "Details", "Mailing list" ].each_with_index.map { |label, i| { label: label, index: i, active: i == params[:tab].to_i } } %>
     <%# The sections: a list down the left from md up, and on a phone a row
         that opens them in a sheet, as on every settings page. %>
     <div data-course-edit-sections>
@@ -1009,6 +1009,11 @@
         <%= render "shared/button", text: "Save Details", variant: "primary", size: "medium", type: :submit %>
       </div>
     <% end %>
+  </div>
+
+  <%# ==================== TAB 5: MAILING LIST ==================== %>
+  <div data-tabs-target="panel" class="hidden">
+    <%= render "manage/course_offerings/boxes", offering: @course_offering %>
   </div>
 
   </div>

@@ -199,7 +199,7 @@ RSpec.describe "Mailing list boxes on a course's sign-up page", type: :request d
     end
 
     it "lists the boxes on the course's page, with the contractor's from the contract and never as an instructor" do
-      get manage_course_offering_path(offering)
+      get manage_edit_course_offering_path(offering)
       card = doc.at_css("[data-course-boxes]")
       expect(card.css("[data-box]").map { |row| row.text.squish }).to match([
         a_string_including("\"Send me news from Stars & Garters\"", "Your main list", "On every course"),
@@ -213,13 +213,13 @@ RSpec.describe "Mailing list boxes on a course's sign-up page", type: :request d
 
     it "switches the contractor's box off for the run and on again, notifying the contractor's side" do
       patch manage_course_offering_box_path(offering, list), params: { offered: "0" }
-      expect(response).to redirect_to(manage_course_offering_path(offering))
+      expect(response).to redirect_to(manage_edit_course_offering_path(offering, tab: 5))
       expect(flash[:notice]).to eq("The sign-up page no longer offers Dan Example's mailing list. Nobody was taken off the list, and Dan Example is notified.")
       expect(contract.reload.offers_mailing_list).to be(false)
       expect(MailingList.for_course(offering.reload)).to eq([ main ])
       expect(producer_user.notifications.where(kind: "mailing_list_seller_off").count).to eq(1)
 
-      get manage_course_offering_path(offering)
+      get manage_edit_course_offering_path(offering)
       expect(doc.at_css("[data-box='#{list.id}']")["data-box-offered"]).to eq("false")
       expect(doc.at_css("[data-box='#{list.id}']").text).to include("Switched off for this course")
 
@@ -230,7 +230,7 @@ RSpec.describe "Mailing list boxes on a course's sign-up page", type: :request d
 
     it "says when the sign-up page shows no boxes, and refuses a list that isn't the run's" do
       TicketingProfile.for(venue).update!(follow_at_checkout: false)
-      get manage_course_offering_path(offering)
+      get manage_edit_course_offering_path(offering)
       expect(doc.at_css("[data-course-boxes-off]").text.squish).to include("The sign-up page doesn't show the boxes at the moment")
 
       patch manage_course_offering_box_path(offering, main), params: { offered: "0" }
