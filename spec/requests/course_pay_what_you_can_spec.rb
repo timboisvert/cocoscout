@@ -81,6 +81,18 @@ RSpec.describe "Pay what you can for courses, as a student sees it", type: :requ
 
   def show_path(registration) = my_course_checkout_show_path(code: offering.short_code, token: registration.token)
 
+  # Tim, 2026-12-21: "I don't want that 'from $1'. That suggests people should
+  # pay $1." He was shown it twice: this page was missed the first time.
+  it "never names the minimum on the course's own pages, only at checkout" do
+    [ my_course_show_path(code: offering.short_code), course_page_path(key: production.public_key), my_courses_directory_path ].each do |path|
+      get path
+      expect(response).to have_http_status(:ok), path
+      text = Nokogiri::HTML(response.body).text.squish
+      expect(text).to include("Pay what you can"), path unless path == my_courses_directory_path
+      expect(text).not_to match(/from \$40|\$40\.00 or more|Any amount/i), path
+    end
+  end
+
   it "asks what they would like to pay, then about the fees, before the payment" do
     registration = CourseCheckout.start!(offering: offering, user: user)
     get show_path(registration)
