@@ -97,7 +97,9 @@ RSpec.describe "Pay what you can for courses, as a student sees it", type: :requ
     registration = CourseCheckout.start!(offering: offering, user: user)
     get show_path(registration)
     box = Nokogiri::HTML(response.body).at_css("[data-course-pwyc]")
-    expect(box.text.squish).to include("What would you like to pay for this course?", "The minimum is $40.00.", "Another amount")
+    # The minimum is only ever the error for an amount under it (Tim, 2026-12-22).
+    expect(box.text.squish).to include("What would you like to pay for this course?", "Another amount")
+    expect(box.text).not_to match(/minimum|\$40/i)
     expect(response.body).not_to include("data-checkout-target=\"submit\"")
 
     post my_course_checkout_amount_path(code: offering.short_code, token: registration.token), params: { pwyc_other: "30" }

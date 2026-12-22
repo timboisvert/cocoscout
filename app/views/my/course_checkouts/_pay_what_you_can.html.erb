@@ -12,7 +12,10 @@
 <div class="rounded-2xl border border-gray-200 bg-white px-5 py-5" data-course-pwyc>
   <% if choosing %>
     <h2 class="text-lg font-semibold text-gray-900">What would you like to pay for this course?</h2>
-    <% if options.minimum? %><p class="text-sm text-gray-600 mt-1">The minimum is <%= money.(options.minimum_cents) %>.</p><% end %>
+    <%# The minimum is never named up front (Tim, 2026-12-22: "it should only
+        show up as an error message! Otherwise you're just encouraging people
+        to pay less"). The amounts offered are what a student sees; someone
+        who enters less than the minimum is told then. %>
     <%# One even row of amounts on a phone, as on a ticket page. %>
     <% across = { 1 => "grid-cols-1", 2 => "grid-cols-2", 4 => "grid-cols-4" }.fetch(options.offered.size, "grid-cols-3") %>
     <div class="mt-4 grid <%= across %> sm:flex sm:flex-wrap gap-2">

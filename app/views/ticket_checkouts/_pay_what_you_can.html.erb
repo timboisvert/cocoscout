@@ -15,7 +15,8 @@
   <% if state == :choose %>
     <div class="px-5 py-4">
       <h2 class="font-semibold text-gray-900">What would you like to pay for each ticket?</h2>
-      <% if options.minimum_words %><p class="text-sm text-gray-600 mt-0.5"><%= options.minimum_words %></p><% end %>
+      <%# The minimum is never named up front (Tim, 2026-12-22): only as
+          the error for an amount under it. %>
     </div>
     <div class="border-t border-gray-100 px-5 py-4">
       <div class="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
@@ -33,13 +34,12 @@
         <div class="relative w-36">
           <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-gray-500">$</span>
           <input type="text" id="pwyc_other_amount" inputmode="decimal" autocomplete="off"
-                 placeholder="<%= options.minimum? ? format('%.2f', options.minimum_cents / 100.0) : '0.00' %>"
+                 placeholder="0.00"
                  class="block w-full pl-7 pr-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
                  data-checkout-target="pwycAmount" data-action="keydown.enter->checkout#typedPwyc">
         </div>
         <%= render "shared/button", text: "Pay this amount", variant: "secondary", size: "medium", type: :button, data: { action: "checkout#typedPwyc" } %>
       </div>
-      <p class="mt-2 text-xs text-gray-500"><%= options.minimum? ? "Enter #{money.call(options.minimum_cents)} or more." : "Enter any amount." %></p>
       </div>
     </div>
   <% elsif !box.fees_asked? %>

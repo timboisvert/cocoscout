@@ -335,14 +335,14 @@ module TicketingHelper
     listing_public_tiers(listing).map { |tier| TicketPricing.shown_price_cents(listing, tier) }.min
   end
 
-  # A date priced Pay what you can, in words: "Pay what you can, from
-  # $5.00", or "Pay what you can" with no minimum (never "Free" or "From
-  # $0.00"). Nil for a fixed-price date.
+  # A date priced Pay what you can, in words: "Pay what you can", never
+  # "Free", and never "from" its minimum (Tim, 2026-12-22: naming the
+  # minimum encourages people to pay it). Nil for a fixed-price date.
   def listing_pwyc_words(listing)
     tier = listing_public_tiers(listing).find(&:pay_what_you_can?)
     return unless tier
 
-    tier.price_cents.positive? ? "#{TicketTier::PWYC_NAME}, from #{number_to_currency(tier.price_cents / 100.0)}" : TicketTier::PWYC_NAME
+    TicketTier::PWYC_NAME
   end
 
   def listing_public_tiers(listing)

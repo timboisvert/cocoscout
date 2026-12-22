@@ -26,8 +26,10 @@ RSpec.describe "Pay what you can tickets", type: :request do
     end
   end
 
-  it "names the way wherever the date is listed, never Free" do
-    expect(ApplicationController.helpers.listing_from_price_text(listing, ApplicationController.helpers.listing_from_price_cents(listing))).to eq("Pay what you can, from $5.00")
+  # Tim, 2026-12-22: the minimum "should only show up as an error message!
+  # Otherwise you're just encouraging people to pay less."
+  it "names the way wherever the date is listed, never Free and never its minimum" do
+    expect(ApplicationController.helpers.listing_from_price_text(listing, ApplicationController.helpers.listing_from_price_cents(listing))).to eq("Pay what you can")
     tier.update!(price_cents: 0)
     expect(ApplicationController.helpers.listing_from_price_text(listing.reload, 0, word: "from")).to eq("Pay what you can")
 
@@ -49,8 +51,9 @@ RSpec.describe "Pay what you can tickets", type: :request do
     picker = doc.at_css("[data-controller='pwyc-picker']")
     expect(picker).to be_present
     expect(picker.text.squish).to include("Pay what you can", "Every seat is the same. Pay what works for you.",
-                                          "What would you like to pay for each ticket?",
-                                          "The minimum is $5.00 for each ticket.")
+                                          "What would you like to pay for each ticket?")
+    expect(picker.text).not_to match(/minimum|\$5\.00|or more/i)
+    expect(picker.at_css("[data-pwyc-picker-target='other']")["placeholder"]).to eq("0.00")
     expect(picker.css("[data-pwyc-picker-target='choice']").map { |b| b.text.squish }).to eq([ "$10", "$20", "$30" ])
     expect(picker.css("button").map { |b| b.text.squish }).to include("Another amount")
     expect(response.body).not_to include("Have a code?")
