@@ -551,6 +551,8 @@ Rails.application.routes.draw do
     delete "/people/bulk_destroy", to: "superadmin#bulk_destroy_people", as: "bulk_destroy_people"
     delete "/people/suspicious/destroy_all", to: "superadmin#destroy_all_suspicious_people",
                                              as: "destroy_all_suspicious_people"
+    get "/people/duplicates", to: "superadmin#duplicate_people", as: "duplicate_people"
+    post "/people/duplicates/merge", to: "superadmin#merge_duplicate_people", as: "merge_duplicate_people"
     get "/people/:id", to: "superadmin#person_detail", as: "person_detail"
     delete "/people/:id", to: "superadmin#destroy_person", as: "destroy_person"
     post "/people/:id/merge", to: "superadmin#merge_person", as: "merge_person"

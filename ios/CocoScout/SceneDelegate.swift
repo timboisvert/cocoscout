@@ -55,7 +55,16 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     private func configureHotwire() {
         // Before any web view exists: the server tells V1.1 builds by this.
         Hotwire.config.applicationUserAgentPrefix = AppConfig.userAgentPrefix
-        Hotwire.loadPathConfiguration(from: [.server(AppConfig.pathConfigurationURL)])
+        // The rules are asked for afresh at every launch, never taken from
+        // the phone's web cache: the server used to send them to be kept
+        // for a year, and a phone that had them never saw a changed rule
+        // (2026-12-22). With no connection, Hotwire's own saved copy stands.
+        let fresh = URLSessionConfiguration.default
+        fresh.requestCachePolicy = .reloadIgnoringLocalCacheData
+        Hotwire.config.pathConfiguration = PathConfiguration(
+            sources: [.server(AppConfig.pathConfigurationURL)],
+            options: PathConfigurationLoaderOptions(urlSessionConfiguration: fresh)
+        )
         // Tap to Pay on iPhone is in every build from 1.2: Apple granted the
         // publishing entitlement on 2026-11-10 (ios/tap_to_pay.md). Until
         // then it was registered in Debug builds only. The server reads the

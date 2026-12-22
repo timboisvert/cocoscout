@@ -8,7 +8,7 @@
 <% uses = code ? code.uses_count : 0 %>
 <div id="<%= id %>" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
      data-controller="modal" data-action="click->modal#closeOnBackdrop">
-  <div class="bg-white rounded-xl shadow-2xl w-full max-w-2xl mx-4 max-h-[90vh] overflow-y-auto" data-action="click->modal#stopPropagation">
+  <div class="bg-white rounded-xl shadow-2xl w-full max-w-2xl mx-4 max-h-[90dvh] overflow-y-auto" data-action="click->modal#stopPropagation">
     <div class="flex items-center justify-between bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4">
       <h3 class="text-lg font-semibold text-white"><%= code ? "Edit #{code.code}" : "Add a discount code" %></h3>
       <button type="button" data-action="click->modal#close" class="rounded-full p-1 text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer" aria-label="Close">

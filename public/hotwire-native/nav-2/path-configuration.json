@@ -28,6 +28,8 @@
     {
       "patterns": [
         "/staffing/staff/[0-9]+/edit$",
+        "/manage/productions/[^/]+/edit$",
+        "/manage/shows/[^/]+/[^/]+/edit$",
         "/ticketing/shows/[0-9]+/edit/",
         "/casting/tables/[0-9]+/edit/"
       ],

@@ -165,7 +165,7 @@
       <%= form_with url: manage_update_production_ticketing_path(production, section: "seating"), method: :patch, data: { turbo: false } do %>
         <div class="px-6 py-5 space-y-3">
           <p class="text-sm text-gray-600">These ticket sets are saved for <%= painted.first.name %>.</p>
-          <div class="space-y-2 max-h-[50vh] overflow-y-auto">
+          <div class="space-y-2 max-h-[50dvh] overflow-y-auto">
             <% sets.each_with_index do |set, i| %>
               <label class="<%= option %> cursor-pointer">
                 <%= radio_button_tag :ticket_set_id, set.id, i.zero?, id: "start_from_set_#{set.id}", class: radio %>

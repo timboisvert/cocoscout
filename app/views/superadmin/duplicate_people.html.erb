@@ -1,0 +1,93 @@
+<% content_for :title, "Duplicate people - Superadmin" %>
+<%# The duplicate person finder (DuplicatePeople): people who look entered
+    twice, in groups, each saying why. A person's dot menu keeps them and
+    merges the rest of the group into them (PersonMerge, which refuses
+    anyone it can't merge safely). %>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+
+  <%= render partial: "shared/top_menu", locals: {
+    breadcrumbs: [
+      ["Superadmin", superadmin_path],
+      ["People", people_list_path]
+    ],
+    text: "Duplicate people",
+    links: []
+  } %>
+
+  <p class="mt-4 mb-6 text-sm text-gray-600">
+    People who share an email address, a phone number, or a name. Open a person's menu to keep them and merge the others in the group into them.
+    What the others did (casting, availability, sign-ups, auditions, and messages) moves to the person kept, and the others are deleted with their own profiles.
+    Someone with pay, tax forms, contracts, or an account of their own is refused, and nothing of theirs changes.
+  </p>
+
+  <% if @groups.empty? %>
+    <div class="bg-white border border-gray-200 rounded-lg px-6 py-12 text-center">
+      <h2 class="text-lg font-semibold text-gray-900">No duplicates found</h2>
+      <p class="mt-1 text-sm text-gray-600">Nobody shares an email address, a phone number, or a name with anyone else.</p>
+    </div>
+  <% else %>
+    <p class="mb-3 text-sm font-medium text-gray-700"><%= pluralize(@groups.size, "group") %><%= ", the first #{DuplicatePeople::MOST_GROUPS}" if @groups.size == DuplicatePeople::MOST_GROUPS %></p>
+    <div class="space-y-4">
+      <% @groups.each_with_index do |group, index| %>
+        <div class="bg-white border border-gray-200 rounded-lg overflow-hidden" data-duplicate-group>
+          <div class="flex flex-wrap items-center gap-2 px-4 sm:px-6 py-3 bg-gray-50 border-b border-gray-200">
+            <% group.reasons.each do |reason| %>
+              <span class="inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium <%= reason == :name ? 'bg-gray-100 text-gray-700' : 'bg-green-100 text-green-800' %>"><%= DuplicatePeople::REASON_WORDS.fetch(reason) %></span>
+            <% end %>
+            <% unless group.sure? %><span class="text-xs text-gray-500">Only the name matches, so look before you merge.</span><% end %>
+          </div>
+          <div class="divide-y divide-gray-100">
+            <% group.people.each do |person| %>
+              <%
+                others = group.people - [ person ]
+                cid = "merge-duplicates-#{index}-#{person.id}"
+                headshot = person.safe_headshot_variant(:thumb)
+                organizations = person.organizations.map(&:name).sort
+              %>
+              <div class="flex items-center gap-4 px-4 sm:px-6 py-3" data-duplicate-person="<%= person.id %>">
+                <% if headshot %>
+                  <%= image_tag headshot, alt: "", class: "w-10 h-10 flex-none rounded-lg object-cover" %>
+                <% else %>
+                  <div class="w-10 h-10 flex-none rounded-lg bg-gray-200 flex items-center justify-center text-gray-600 font-bold text-sm" aria-hidden="true"><%= person.initials %></div>
+                <% end %>
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <%= link_to person.name.presence || "No name", person_detail_path(person), class: "text-[15px] font-medium text-gray-900 underline decoration-gray-300 hover:decoration-gray-500" %>
+                    <span class="text-xs text-gray-500">ID <%= person.id %></span>
+                    <% if person.user_id %>
+                      <span class="inline-flex items-center rounded-md bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700">Has an account</span>
+                    <% end %>
+                    <% if person.archived_at %>
+                      <span class="inline-flex items-center rounded-md bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">Archived</span>
+                    <% end %>
+                  </div>
+                  <p class="text-sm text-gray-600 break-words">
+                    <%= [ person.email.presence, person.phone.presence, "Added #{person.created_at.strftime('%B %-d, %Y')}" ].compact.join(" · ") %>
+                  </p>
+                  <% if organizations.any? %>
+                    <p class="text-sm text-gray-500 break-words"><%= organizations.to_sentence %></p>
+                  <% end %>
+                </div>
+                <div class="flex-none flex items-center" data-row-actions>
+                  <%= render "shared/action_menu", id: "#{cid}-menu", title: person.name.presence || "Person #{person.id}", label: "Actions for #{person.name}", fixed: true,
+                        items: [
+                          { text: "Keep #{person.name.presence || 'this person'} and merge the #{others.one? ? 'other' : 'others'}",
+                            data: { controller: "modal", action: "click->modal#open", modal_id: cid } },
+                          { text: "Open in People", path: person_detail_path(person) }
+                        ] %>
+                </div>
+              </div>
+              <%= render "shared/confirm_modal", id: cid,
+                    title: "Keep #{person.name.presence || 'this person'}?",
+                    message: "#{h others.map { |other| "#{other.name.presence || 'No name'} (ID #{other.id})" }.to_sentence} will be merged into #{h person.name.presence || 'this person'} (ID #{person.id}) and then deleted. This can't be undone.",
+                    confirm_text: "Merge",
+                    url: merge_duplicate_people_path, method: :post,
+                    params: { keep_id: person.id, merge_ids: others.map(&:id).join(",") } %>
+            <% end %>
+          </div>
+        </div>
+      <% end %>
+    </div>
+  <% end %>
+</div>

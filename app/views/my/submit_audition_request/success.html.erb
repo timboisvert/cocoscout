@@ -13,6 +13,8 @@
       "The #{cycle.owner_name} team will look at it, and you'll see what's decided on My Auditions."
     end
 %>
+<%# It is sent: what the form kept on this device goes (form-draft). %>
+<span hidden data-controller="form-draft" data-form-draft-clear-value="true" data-form-draft-key-value="audition-request-<%= cycle.token %>-<%= @requestable.id %>"></span>
 <%= render layout: "public_forms/done", locals: { title: title, lede: (cycle.success_text.presence || default_lede), person: @requestable } do %>
   <div class="flex justify-between gap-3">
     <div class="min-w-0">

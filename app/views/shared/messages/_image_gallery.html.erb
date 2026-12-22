@@ -66,11 +66,11 @@
     <% end %>
 
     <%# Images - one shown at a time %>
-    <div class="max-w-5xl max-h-[85vh] w-full h-full flex items-center justify-center p-8">
+    <div class="max-w-5xl max-h-[85dvh] w-full h-full flex items-center justify-center p-8">
       <% images.each_with_index do |img, i| %>
         <div id="<%= gallery_id %>_img_<%= i %>" class="<%= i == 0 ? '' : 'hidden' %> flex items-center justify-center">
           <%= safe_image_tag(img, { resize_to_limit: [1400, 900] },
-              class: "max-w-full max-h-[85vh] object-contain rounded-lg shadow-2xl") %>
+              class: "max-w-full max-h-[85dvh] object-contain rounded-lg shadow-2xl") %>
         </div>
       <% end %>
     </div>

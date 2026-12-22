@@ -41,14 +41,18 @@ module Manage
     end
 
     # The periods every report offers, in one order: this month, the last 12
-    # months, all time (where the report can count everything), then each of
-    # the last 12 months and 4 quarters. `default` is a period's key, or nil
-    # for this month.
+    # months, all time (where the report can count everything), this
+    # calendar year and the last one ("ticket sales for this year, per
+    # show", asked 2026-12-22), then each of the last 12 months and 4
+    # quarters. `default` is a period's key, or nil for this month.
     def report_period(default: nil, all_time: true)
       chosen_period
       year = { key: "last-12-months", label: "Last 12 months", from: Date.current.beginning_of_month << 11, to: Date.current.end_of_month }
       all = { key: "all", label: "All time", from: nil, to: nil }
-      @periods = [ @periods.first, year, (all if all_time), *@periods.drop(1) ].compact
+      calendar_years = [ Date.current.year, Date.current.year - 1 ].map do |number|
+        { key: number.to_s, label: number.to_s, from: Date.new(number, 1, 1), to: Date.new(number, 12, 31) }
+      end
+      @periods = [ @periods.first, year, (all if all_time), *calendar_years, *@periods.drop(1) ].compact
       @period = @periods.find { |period| period[:key] == params[:period].presence } ||
                 @periods.find { |period| period[:key] == default } || @periods.first
     end

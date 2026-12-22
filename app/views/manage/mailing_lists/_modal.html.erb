@@ -7,7 +7,7 @@
 %>
 <div id="<%= id %>" class="<%= 'hidden' unless local_assigns[:open] %> fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center sm:p-4"
      data-controller="modal" data-action="click->modal#closeOnBackdrop">
-  <div class="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full <%= local_assigns[:wide] ? 'sm:max-w-2xl' : 'sm:max-w-lg' %> sm:mx-4 overflow-hidden max-h-[92vh] flex flex-col"
+  <div class="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full <%= local_assigns[:wide] ? 'sm:max-w-2xl' : 'sm:max-w-lg' %> sm:mx-4 overflow-hidden max-h-[92dvh] flex flex-col"
        data-action="click->modal#stopPropagation">
     <div class="flex items-center justify-between bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4 flex-shrink-0">
       <h3 class="text-lg font-semibold text-white"><%= title %></h3>

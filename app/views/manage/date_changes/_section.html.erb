@@ -24,7 +24,7 @@
   </button>
   <div id="sheet-<%= key %>" class="hidden sm:block max-sm:fixed max-sm:inset-0 max-sm:z-50 max-sm:bg-black/45"
        data-controller="modal" data-action="click->modal#closeOnBackdrop<%= ' click->auto-submit#submitOnBackdrop' if save %>">
-    <div class="max-sm:absolute max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[85vh] max-sm:flex max-sm:flex-col max-sm:bg-white max-sm:rounded-t-2xl"
+    <div class="max-sm:absolute max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[85dvh] max-sm:flex max-sm:flex-col max-sm:bg-white max-sm:rounded-t-2xl"
          data-action="click->modal#stopPropagation" role="group" aria-label="<%= title %>">
       <div class="sm:hidden mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-gray-300" aria-hidden="true"></div>
       <%= render "shared/section_heading", title: title, intro: local_assigns[:intro] %>

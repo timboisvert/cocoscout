@@ -117,7 +117,7 @@
 
   <%# 3. The selected block's settings: a column from xl up, a sheet below. %>
   <div class="hidden fixed inset-0 z-40 bg-black/50 xl:!hidden" data-email-editor-target="backdrop" data-action="click->email-editor#done"></div>
-  <aside class="bg-white xl:w-[300px] xl:shrink-0 xl:border-l xl:border-gray-200 xl:overflow-y-auto max-xl:hidden max-xl:data-[open=true]:flex max-xl:flex-col max-xl:fixed max-xl:inset-x-0 max-xl:bottom-0 max-xl:z-50 max-xl:max-h-[88vh] max-xl:rounded-t-2xl max-xl:shadow-2xl max-xl:overflow-hidden"
+  <aside class="bg-white xl:w-[300px] xl:shrink-0 xl:border-l xl:border-gray-200 xl:overflow-y-auto max-xl:hidden max-xl:data-[open=true]:flex max-xl:flex-col max-xl:fixed max-xl:inset-x-0 max-xl:bottom-0 max-xl:z-50 max-xl:max-h-[88dvh] max-xl:rounded-t-2xl max-xl:shadow-2xl max-xl:overflow-hidden"
          data-email-editor-target="inspector" data-action="input->email-editor#field change->email-editor#field">
     <div class="flex items-center justify-between px-4 pt-4 pb-1 max-xl:px-6 max-xl:py-4 max-xl:bg-gradient-to-r max-xl:from-pink-500 max-xl:to-pink-600 shrink-0">
       <h2 class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 max-xl:text-lg max-xl:normal-case max-xl:tracking-normal max-xl:text-white" data-email-editor-target="inspectorTitle"><%= template ? "This template" : "This email" %></h2>
@@ -179,7 +179,7 @@
   </aside>
 
   <%# The kinds of block, for a "+" line on the email (a small window beside it) and for "Add a block" below xl (a sheet). %>
-  <div class="hidden fixed z-50 bg-white shadow-2xl border border-gray-200 xl:w-[340px] xl:rounded-lg max-xl:inset-x-0 max-xl:bottom-0 max-xl:rounded-t-2xl max-xl:max-h-[80vh] max-xl:overflow-y-auto"
+  <div class="hidden fixed z-50 bg-white shadow-2xl border border-gray-200 xl:w-[340px] xl:rounded-lg max-xl:inset-x-0 max-xl:bottom-0 max-xl:rounded-t-2xl max-xl:max-h-[80dvh] max-xl:overflow-y-auto"
        data-email-editor-target="adder" data-adder>
     <div class="flex items-center justify-between px-4 py-2.5 border-b border-gray-200 max-xl:px-6 max-xl:py-4 max-xl:bg-gradient-to-r max-xl:from-pink-500 max-xl:to-pink-600">
       <h2 class="text-sm font-semibold text-gray-900 max-xl:text-lg max-xl:text-white">Add a block here</h2>

@@ -140,7 +140,7 @@
 
   <!-- The invitation sheet -->
   <div data-org-team-modals-target="inviteModal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] flex flex-col" data-action="click->org-team-modals#stopPropagation">
+    <div class="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[90dvh] flex flex-col" data-action="click->org-team-modals#stopPropagation">
       <div class="px-6 py-4 bg-gradient-to-r from-pink-500 to-pink-600 rounded-t-lg flex items-center justify-between flex-shrink-0">
         <h2 class="text-xl font-semibold text-white coustard-regular">Invite someone to <%= @organization.name %></h2>
         <button type="button" class="text-white/80 hover:text-white" aria-label="Close" data-action="click->org-team-modals#closeInviteModal">
@@ -221,7 +221,7 @@
 
   <!-- Manage Permissions Modal -->
   <div data-org-team-modals-target="permissionsModal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4" data-action="click->org-team-modals#closePermissionsModal">
-    <div class="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] flex flex-col" data-action="click->org-team-modals#stopPropagation">
+    <div class="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[90dvh] flex flex-col" data-action="click->org-team-modals#stopPropagation">
       <div class="px-6 py-4 bg-gradient-to-r from-pink-500 to-pink-600 rounded-t-lg flex items-center justify-between flex-shrink-0">
         <h2 data-org-team-modals-target="permissionsTitle" class="text-xl font-semibold text-white coustard-regular">Access</h2>
         <button type="button" class="text-white/80 hover:text-white" aria-label="Close" data-action="click->org-team-modals#closePermissionsModal">

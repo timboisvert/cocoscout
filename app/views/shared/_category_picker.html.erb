@@ -41,7 +41,7 @@
 
   <div class="hidden fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/50 sm:p-4" data-category-picker-target="modal" data-action="click->category-picker#closeOnBackdrop" role="dialog" aria-modal="true" aria-label="<%= title %>">
     <%# A long list gets a box to find one and a steady height, so the sheet doesn't jump as the list shrinks. %>
-    <div class="flex max-h-[85vh] w-full flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:mx-4 sm:max-w-md sm:rounded-xl <%= 'h-[85vh] sm:h-[34rem]' if choices.size > 8 %>" data-action="click->category-picker#stopPropagation">
+    <div class="flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:mx-4 sm:max-w-md sm:rounded-xl <%= 'h-[85vh] sm:h-[34rem]' if choices.size > 8 %>" data-action="click->category-picker#stopPropagation">
       <div class="flex items-center justify-between bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4">
         <h3 class="text-lg font-semibold text-white"><%= title %></h3>
         <button type="button" data-action="click->category-picker#close" aria-label="Close"

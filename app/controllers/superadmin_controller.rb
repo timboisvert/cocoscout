@@ -189,6 +189,40 @@ class SuperadminController < ApplicationController
                                   status: :see_other
   end
 
+  # The duplicate person finder: people who look entered twice (the same
+  # email address, phone number, or name), each group with a way to keep one.
+  def duplicate_people
+    @groups = DuplicatePeople.new(Person.where.not("COALESCE(people.email, '') LIKE ?", "%@#{DEMO_EMAIL_DOMAIN}")).groups
+  end
+
+  # Keep one person of a group and merge the others into them, one at a
+  # time. PersonMerge refuses whoever it can't merge safely; the ones before
+  # are merged and the rest are left as they were.
+  def merge_duplicate_people
+    keep = Person.find(params[:keep_id])
+    others = Person.where(id: params[:merge_ids].to_s.split(",")).where.not(id: keep.id).order(:id).to_a
+    merged = []
+    refusal = nil
+    others.each do |person|
+      name = person.name
+      PersonMerge.new(person, into: keep).call
+      merged << name
+    rescue PersonMerge::Refused => e
+      refusal = "#{name} was not merged. #{e.message}"
+      break
+    rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique, ActiveRecord::InvalidForeignKey, ActiveRecord::RecordNotDestroyed => e
+      refusal = "Merging #{name} failed, and nothing of theirs was changed: #{e.message.truncate(300)}"
+      break
+    end
+
+    done = merged.any? ? "Merged #{merged.to_sentence} into #{keep.name}." : nil
+    if refusal
+      redirect_to duplicate_people_path, alert: [ done, refusal ].compact.join(" ")
+    else
+      redirect_to duplicate_people_path, notice: done || "Nobody to merge."
+    end
+  end
+
   def merge_person
     @person = Person.find(params[:id])
     target_person = Person.find_by(id: params[:target_person_id])

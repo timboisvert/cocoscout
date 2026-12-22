@@ -471,8 +471,8 @@
     notifications fire and the captain/superadmins still hear about it
     via Mics::NotificationService.notify_suggestion. %>
 <dialog id="modal-suggest-edit"
-        class="fixed inset-0 m-auto w-[min(36rem,92vw)] max-h-[85vh] p-0 rounded shadow-2xl backdrop:bg-gray-900/50 overflow-hidden">
-  <div class="flex flex-col max-h-[85vh]">
+        class="fixed inset-0 m-auto w-[min(36rem,92vw)] max-h-[85dvh] p-0 rounded shadow-2xl backdrop:bg-gray-900/50 overflow-hidden">
+  <div class="flex flex-col max-h-[85dvh]">
     <div class="flex items-center justify-between gap-3 px-5 sm:px-6 py-3 border-b border-gray-100 bg-pink-500 text-white shrink-0">
       <h3 class="text-lg sm:text-xl font-bold">Suggest an edit / report an inaccuracy</h3>
       <button type="button"
@@ -510,7 +510,7 @@
        class="hidden fixed inset-0 bg-black/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4"
        data-controller="modal"
        data-action="click->modal#closeOnBackdrop keydown.esc->modal#close">
-    <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[88vh] overflow-y-auto"
+    <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[88dvh] overflow-y-auto"
          data-action="click->modal#stopPropagation">
       <div class="flex items-start justify-between px-5 py-4 border-b border-gray-200">
         <div>

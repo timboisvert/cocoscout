@@ -20,6 +20,13 @@ final class WebViewController: HotwireWebViewController {
         }
         return item
     }()
+    /// Done, on a page in a sheet: the only way out of one whose page has
+    /// no Cancel of its own. Hotwire adds one, but setting the bar's right
+    /// side below used to take it away again, and a sheet that can't be
+    /// pulled down then had no way out (2026-12-22).
+    private lazy var doneItem = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak self] _ in
+        self?.dismiss(animated: true)
+    })
     private var shownNav: NavData?
 
     override func viewDidLoad() {
@@ -80,6 +87,7 @@ final class WebViewController: HotwireWebViewController {
                 iconItem(systemName: "envelope", label: "Messages", icon: nav.icons.messages)
             ]
         }
+        if inSheet { items = [doneItem] }
         navigationItem.rightBarButtonItems = items.isEmpty ? nil : items
     }
 

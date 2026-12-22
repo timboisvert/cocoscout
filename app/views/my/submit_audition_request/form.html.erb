@@ -9,6 +9,8 @@
   audition is held and when, then one column: who is sending it, what the
   audition asks for by how people audition, "What do you do?", the dates
   they can perform, the organization's questions, and one big button.
+  What they have entered is kept on their device until it is sent
+  (form-draft), so leaving the page or a failed send loses nothing.
 %>
 <%
   cycle = @audition_cycle
@@ -48,7 +50,9 @@
 </div>
 
 <%= form_with model: @audition_request, url: my_submit_submit_audition_request_form_path(cycle.token), method: :post, local: true,
-      html: { multipart: true, id: "audition-request-form" }, data: { turbo: false } do |form| %>
+      html: { multipart: true, id: "audition-request-form" },
+      data: { turbo: false }.merge(@preview ? {} : { controller: "form-draft", form_draft_key_value: "audition-request-#{cycle.token}-#{@requestable.id}",
+                                                          form_draft_since_value: (existing ? (@audition_request.updated_at.to_f * 1000).ceil : nil) }.compact) do |form| %>
   <%= hidden_field_tag :requestable_id, @requestable.id %>
   <% if @preview %><%= hidden_field_tag :preview, "1" %><% end %>
   <div class="max-w-[560px] mx-auto px-4 sm:px-6 pt-2 pb-36 sm:pb-0 flex flex-col gap-5" <%= "data-controller=audition-way" if choice %>>

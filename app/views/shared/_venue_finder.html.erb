@@ -43,7 +43,7 @@
      data-action="click->venue-finder#backdrop keydown->venue-finder#enter"
      data-venue-finder-search-url-value="<%= search_venues_path %>" data-venue-finder-check-url-value="<%= check_venue_path %>" data-venue-finder-save-url-value="<%= url %>"
      data-venue-finder-for-value="<%= for_whom %>" data-venue-finder-direct-value="<%= local_assigns[:direct] ? true : false %>" data-venue-finder-first-value="<%= search_in_last ? "last" : "search" %>">
-  <div class="bg-white w-full sm:max-w-[540px] rounded-t-2xl sm:rounded-xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col" role="dialog" aria-modal="true" aria-labelledby="<%= id %>-<%= search_in_last ? "last" : "search" %>-title">
+  <div class="bg-white w-full sm:max-w-[540px] rounded-t-2xl sm:rounded-xl shadow-2xl overflow-hidden max-h-[90dvh] flex flex-col" role="dialog" aria-modal="true" aria-labelledby="<%= id %>-<%= search_in_last ? "last" : "search" %>-title">
     <% unless search_in_last %>
       <%= render layout: "shared/venue_finder/step", locals: { window: id, name: "search", title: title, open: true,
             footer: safe_join([ button.call("Cancel", "close"), button.call("Continue", "chooseHighlighted", variant: "primary", main: true) ]) } do %>
