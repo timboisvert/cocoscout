@@ -276,6 +276,11 @@ export default class extends Controller {
         this.savePwyc({ amount })
     }
 
+    // "Change amount": the amounts come back; the one chosen stands until another is.
+    changePwyc() {
+        this.savePwyc({ change: true })
+    }
+
     coverPwyc(event) {
         this.savePwyc({ covered: event.currentTarget.dataset.covered === "1" })
     }

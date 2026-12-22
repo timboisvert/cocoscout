@@ -3,9 +3,16 @@
     from the API or the MCP tools, a waitlist offer), then, when the
     organization passes fees on and prices are shown all in, the two fee
     buttons, neither chosen for the buyer. Drawn again over JSON after
-    every choice (TicketCheckoutsController#amount). Locals: box. %>
+    every choice (TicketCheckoutsController#amount). Once an amount is
+    chosen it stays on the page with "Change amount", which brings the
+    amounts back (Tim, 2026-12-22: "I don't have any way of going back").
+    Locals: box, changing (optional: the buyer asked for the amounts again). %>
 <%
-  state = box.state
+  changing = local_assigns[:changing] && box.chosen?
+  state = changing ? :choose : box.state
+  change_button = capture do %>
+    <%= render "shared/button", text: "Change amount", variant: "secondary", size: "small", type: :button, classes: "flex-shrink-0", data: { action: "checkout#changePwyc" } %>
+  <% end
   options = box.options
   money = ->(cents) { number_to_currency(cents / 100.0) }
   amount_class = "!px-4 min-w-[4.5rem] justify-center tabular-nums"
@@ -45,11 +52,16 @@
   <% elsif !box.fees_asked? %>
     <%# No fee question here (prices before taxes and fees, fees absorbed,
         or sold while working the door): the amount is all there is to say. %>
-    <div class="px-5 py-4" data-pwyc-chosen>
+    <div class="px-5 py-4 flex items-center justify-between gap-3" data-pwyc-chosen>
       <p class="font-semibold text-gray-900">You chose <%= money.call(box.amount_cents) %> for each ticket.</p>
+      <%= change_button %>
     </div>
   <% else %>
     <% plain, covered = box.choices.values_at(:plain, :covered) %>
+    <div class="px-5 py-4 flex items-center justify-between gap-3 border-b border-gray-100" data-pwyc-chosen>
+      <p class="font-semibold text-gray-900">You chose <%= money.call(box.amount_cents) %> for each ticket.</p>
+      <%= change_button %>
+    </div>
     <div class="px-5 py-4 space-y-2">
       <p class="font-semibold text-gray-900">Would you like to cover the fees?</p>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">

@@ -40,9 +40,11 @@
   <% else %>
     <% plain = CoursePricing.pwyc_quote(offering, registration.pwyc_amount_cents).total_cents %>
     <% covered = CoursePricing.pwyc_quote(offering, registration.pwyc_amount_cents, covered: true).total_cents %>
-    <div class="flex items-baseline justify-between gap-3">
+    <div class="flex items-center justify-between gap-3">
       <h2 class="text-lg font-semibold text-gray-900">You chose <%= money.(registration.pwyc_amount_cents) %> for this course.</h2>
-      <%= link_to "Change", my_course_checkout_show_path(code: offering.short_code, token: registration.token, change: 1), class: "text-sm text-gray-600 underline hover:text-gray-900" %>
+      <%= link_to my_course_checkout_show_path(code: offering.short_code, token: registration.token, change: 1), class: "flex-shrink-0" do %>
+        <%= render "shared/button", text: "Change amount", variant: "secondary", size: "small" %>
+      <% end %>
     </div>
     <% if registration.pwyc_fees_asked? %>
       <p class="text-sm font-medium text-gray-900 mt-4">Would you like to cover the fees?</p>

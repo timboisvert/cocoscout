@@ -118,6 +118,13 @@ RSpec.describe "Pay what you can for courses, as a student sees it", type: :requ
     get show_path(registration)
     expect(response.body).to include("data-checkout-target=\"submit\"", "Course fee, pay what you can")
     expect(registration.reload.total_cents).to eq(5_000)
+
+    # A way back (Tim, 2026-12-22): the amount stays on the page with "Change amount".
+    chosen = Nokogiri::HTML(response.body).at_css("[data-course-pwyc]")
+    expect(chosen.text.squish).to include("You chose $50.00 for this course.", "Change amount")
+    get chosen.at_css("a")["href"]
+    expect(Nokogiri::HTML(response.body).at_css("[data-course-pwyc]").text.squish).to include("What would you like to pay for this course?", "Another amount")
+    expect(response.body).not_to include("data-checkout-target=\"submit\"")
   end
 end
 

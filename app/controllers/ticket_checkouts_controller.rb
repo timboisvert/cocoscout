@@ -116,6 +116,13 @@ class TicketCheckoutsController < ApplicationController
   def amount
     return render(json: { error: "This order can't be changed anymore." }, status: :unprocessable_content) unless @order.pending? && !@order.hold_expired?
 
+    # "Change amount": the amounts again, with nothing changed until one is chosen.
+    if params[:change].present?
+      box = PayWhatYouCanCheckout.new(@order)
+      return render(json: checkout_state.merge(pwyc_html: render_to_string(partial: "ticket_checkouts/pay_what_you_can", formats: [ :html ], locals: { box: box, changing: true }),
+                                               pwyc_waiting: "Choose what you would like to pay for each ticket above."))
+    end
+
     if params.key?(:covered)
       TicketCheckout.choose_fees!(@order, ActiveModel::Type::Boolean.new.cast(params[:covered]))
     else

@@ -23,9 +23,10 @@
   donation_box = DonationCheckout.new(@order) unless @expired
   donation_box = nil unless donation_box&.offered?
   # Pay what you can (PayWhatYouCanCheckout): the amount, when the buyer
-  # arrived without one, and the fee question.
+  # arrived without one, the fee question, and the amount they chose with
+  # "Change amount" (always shown, so there is a way back).
   pwyc_box = PayWhatYouCanCheckout.new(@order) unless @expired
-  pwyc_box = nil unless pwyc_box&.offered? && (pwyc_box.state != :ready || pwyc_box.fees_asked?)
+  pwyc_box = nil unless pwyc_box&.offered?
   # What the tickets and products cost, without a donation: a gift
   # certificate and the refund policy are about these only.
   tickets_cents = total_cents - (@purchase ? @purchase.ticket_donations.where(status: "pending").sum(:total_cents) : 0)

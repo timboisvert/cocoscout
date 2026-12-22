@@ -68,13 +68,34 @@ RSpec.describe "Pay what you can tickets", type: :request do
     get tickets_checkout_path(token: order.token)
     expect(response.body).to include("2 × Pay what you can, $20.00 each")
     expect(box["data-waiting"]).to eq("Choose one of the two buttons above.")
-    expect(box.css("button").map { |b| b.text.squish }).to eq([ "Pay $40.00", "Pay $42.53 and cover the fees" ])
+    expect(box.css("button").map { |b| b.text.squish }).to eq([ "Change amount", "Pay $40.00", "Pay $42.53 and cover the fees" ])
 
     pay(order)
     expect(response.parsed_body["error"]).to eq("Choose one of the two buttons first.")
 
     patch tickets_checkout_amount_path(token: order.token), params: { covered: true }, as: :json
     expect(response.parsed_body).to include("total_cents" => 4_253, "pwyc_waiting" => "")
+  end
+
+  # Tim, 2026-12-22: "I don't have any way of going back."
+  it "keeps the chosen amount on the checkout with a way to change it" do
+    post tickets_start_checkout_path(org: "lakeview-rep", event: listing.slug), params: { quantities: { tier.id => "2" }, pwyc_amount: "20.00" }
+    order = listing.ticket_orders.last
+    patch tickets_checkout_amount_path(token: order.token), params: { covered: false }, as: :json
+
+    get tickets_checkout_path(token: order.token)
+    expect(box.text.squish).to include("You chose $20.00 for each ticket.", "Change amount")
+
+    patch tickets_checkout_amount_path(token: order.token), params: { change: true }, as: :json
+    again = Nokogiri::HTML(response.parsed_body["pwyc_html"])
+    expect(again.text.squish).to include("What would you like to pay for each ticket?")
+    expect(again.css("button").map { |b| b.text.squish }).to eq([ "$10", "$20", "$30", "Another amount", "Pay this amount" ])
+    expect(response.parsed_body["pwyc_waiting"]).to eq("Choose what you would like to pay for each ticket above.")
+    expect(order.reload.tickets.pluck(:price_cents)).to eq([ 2_000, 2_000 ])
+
+    patch tickets_checkout_amount_path(token: order.token), params: { amount: "30" }, as: :json
+    expect(order.reload.tickets.pluck(:price_cents)).to eq([ 3_000, 3_000 ])
+    expect(response.parsed_body["pwyc_waiting"]).to eq("Choose one of the two buttons above.")
   end
 
   it "takes another amount typed on the ticket page" do
