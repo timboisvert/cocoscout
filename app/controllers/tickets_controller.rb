@@ -15,6 +15,9 @@ class TicketsController < ApplicationController
   # "Show more dates".
   DATES_PER_PAGE = 30
 
+  # These are pages: an address ending in .json or .xml (a crawler trying
+  # "burly-oke.json?currency=USD", 2026-12-23) is not found, never an error.
+  before_action :pages_only
   before_action :set_box_office, except: :ticket
   before_action :remember_campaign
 
@@ -115,6 +118,11 @@ class TicketsController < ApplicationController
   end
 
   private
+
+  def pages_only
+    # A client that accepts anything ("*/*") gets the page, as before.
+    head :not_found unless request.format.html? || request.format == Mime::ALL
+  end
 
   # The production that used to be at this address: its ticket page's own
   # (ProductionTicketing#old_page_keys), or its public URL (Production#old_keys).
