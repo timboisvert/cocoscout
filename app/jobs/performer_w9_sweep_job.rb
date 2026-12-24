@@ -5,14 +5,33 @@
 # REQUEST_AT_CENTS, and has no W-9 there is requested for one; anyone already
 # requested whose W-9 still isn't in is reminded once a week. Staff have their
 # own request and reminders (StaffW9Requester, W9RemindersJob).
+#
+# Through January the year just ended is swept too (Tim, 2026-12-24): that
+# is when its W-9s are needed, with 1099s due at the end of the month. It
+# used to stop on January 1. A finished year only wants a W-9 from someone
+# who reached the 1099 amount itself: the request amount is a head start
+# for a year still running.
 class PerformerW9SweepJob < ApplicationJob
   queue_as :background
 
   REMIND_EVERY = 7.days
 
   def perform(now: Time.current)
-    year = now.year
-    year_range = now.beginning_of_year..now
+    self.class.years(now).each { |year| sweep_year(year, now) }
+  end
+
+  # The years with W-9s still wanted: this one, and in January the last.
+  def self.years(now) = now.month == 1 ? [ now.year - 1, now.year ] : [ now.year ]
+
+  def self.wanted_at_cents(year, now)
+    year < now.year ? TaxForm1099.threshold_cents(year) : PerformerW9Requester::REQUEST_AT_CENTS
+  end
+
+  private
+
+  def sweep_year(year, now)
+    start = now.change(year: year).beginning_of_year
+    year_range = start..[ start.end_of_year, now ].min
     # Everyone paid personally this year: through a payout run (ledger), or a
     # contract payment paid by hand, which leaves no ledger entry.
     org_ids = PayoutLedgerEntry.where(entry_type: "payout", payee_type: "Person", occurred_at: year_range).distinct.pluck(:organization_id) |
@@ -27,11 +46,9 @@ class PerformerW9SweepJob < ApplicationJob
     end
   end
 
-  private
-
   def sweep(organization, year, now)
     earnings = Tax::YearEarnings.for(organization, year)
-    due = earnings.select { |_, result| result.net_cents >= PerformerW9Requester::REQUEST_AT_CENTS }
+    due = earnings.select { |_, result| result.net_cents >= self.class.wanted_at_cents(year, now) }
     return if due.empty?
 
     staff_ids = organization.organization_staff_members.active.where(person_id: due.keys).pluck(:person_id).to_set

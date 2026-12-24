@@ -18,8 +18,18 @@ module My
     # them, the W-9 request and 1099 lines, where their W-9 stands, and what
     # it all means, with links to the IRS's own pages.
     def year
-      @tax_year = Time.current.year
-      @paid_cents = Tax::YearEarnings.for(@organization, @tax_year)[@person.id]&.net_cents.to_i
+      # In January the page is about the year just ended while its W-9 is
+      # still wanted (PerformerW9SweepJob requests it through the month),
+      # for someone who reached its 1099 amount, until this year reaches
+      # the request amount itself.
+      paid = ->(year) { Tax::YearEarnings.for(@organization, year)[@person.id]&.net_cents.to_i }
+      now = Time.current
+      @tax_year = now.year
+      @paid_cents = paid.(@tax_year)
+      if now.month == 1 && @paid_cents < PerformerW9Requester::REQUEST_AT_CENTS && paid.(now.year - 1) >= TaxForm1099.threshold_cents(now.year - 1)
+        @tax_year = now.year - 1
+        @paid_cents = paid.(@tax_year)
+      end
       @threshold_cents = TaxForm1099.threshold_cents(@tax_year)
       @request_at_cents = PerformerW9Requester::REQUEST_AT_CENTS
       @existing = current_w9

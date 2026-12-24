@@ -57,6 +57,43 @@ RSpec.describe "W-9s for performers and contract people", type: :request do
     expect(request.reload.last_reminded_at).to be_present
   end
 
+  # Tim, 2026-12-24: the sweep stopped on January 1, the month the year's
+  # W-9s are needed (1099s are due on the 31st).
+  describe "in January, for the year just ended" do
+    before { travel_to Time.zone.local(2027, 1, 10, 12) }
+
+    it "keeps requesting and reminding someone who reached the 1099 amount, and shows them that year" do
+      pay!(2_300_00, at: Time.zone.local(2026, 3, 1, 12))
+      expect { PerformerW9SweepJob.perform_now }.to change(W9Request, :count).by(1)
+        .and have_enqueued_mail(StaffTaxFormMailer, :performer_w9_request)
+      expect { PerformerW9SweepJob.perform_now(now: 1.day.from_now) }.not_to have_enqueued_mail(StaffTaxFormMailer, :performer_w9_request)
+      expect { PerformerW9SweepJob.perform_now(now: 8.days.from_now) }.to have_enqueued_mail(StaffTaxFormMailer, :performer_w9_request)
+
+      sign_in(performer)
+      get my_tax_year_path(org.id)
+      expect(response.body).to include("Your 2026 with Stars &amp; Garters", "$2,300", "You were paid more than $2,000 in 2026", "by January 31, 2027")
+    end
+
+    it "leaves alone someone who ended the year under the 1099 amount" do
+      pay!(1_700_00, at: Time.zone.local(2026, 3, 1, 12))
+      expect { PerformerW9SweepJob.perform_now }.not_to(change(W9Request, :count))
+    end
+
+    it "stops for last year once January is over" do
+      pay!(2_300_00, at: Time.zone.local(2026, 3, 1, 12))
+      expect { PerformerW9SweepJob.perform_now(now: Time.zone.local(2027, 2, 1, 12)) }.not_to(change(W9Request, :count))
+    end
+
+    it "requests once from someone due in both years" do
+      pay!(2_300_00, at: Time.zone.local(2026, 3, 1, 12))
+      pay!(1_600_00, at: Time.zone.local(2027, 1, 5, 12))
+      expect { PerformerW9SweepJob.perform_now }.to have_enqueued_mail(StaffTaxFormMailer, :performer_w9_request).once
+      sign_in(performer)
+      get my_tax_year_path(org.id)
+      expect(response.body).to include("Your 2027 with Stars &amp; Garters")
+    end
+  end
+
   it "shows them their year, takes their W-9, and stops the reminders" do
     pay!(1_640_00)
     PerformerW9SweepJob.perform_now
