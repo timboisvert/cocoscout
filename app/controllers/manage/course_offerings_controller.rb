@@ -720,9 +720,14 @@ module Manage
     end
 
 
-    # A course is "awaiting payout" when it has taken money but the organization's
-    # share hasn't been sent to a payout run yet.
+    # A run is "awaiting payout" when it is over, has taken money, and its
+    # share hasn't been sent to a payout run yet. A run with a session still
+    # to come is not listed (Tim, 2026-12-24: "It shouldn't be doing the
+    # payout until it's completed"): people can still register, and a refund
+    # would change what is owed.
     def course_awaiting_payout?(offering)
+      return false if offering.upcoming_sessions.exists?
+
       has_confirmed =
         if offering.course_registrations.loaded?
           offering.course_registrations.any? { |r| r.status == "confirmed" }

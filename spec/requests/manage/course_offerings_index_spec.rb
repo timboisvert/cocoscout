@@ -24,6 +24,22 @@ RSpec.describe "Manage::CourseOfferings index payouts overview", type: :request 
     expect(response.body).to include("Set up your bank")
   end
 
+  # Tim, 2026-12-24: a run starting in January was listed weeks before it
+  # met. "It shouldn't be doing the payout until it's completed."
+  it "does not list a run with a session still to come, then lists it once the last session is over" do
+    create(:course_registration, course_offering: offering, amount_cents: 4000, status: "confirmed")
+    create(:show, production: production, course_offering_id: offering.id, event_type: "class", date_and_time: 3.days.ago)
+    create(:show, production: production, course_offering_id: offering.id, event_type: "class", date_and_time: 4.days.from_now)
+
+    get manage_course_offerings_path
+    expect(response.body).not_to include("Runs awaiting payout")
+
+    travel_to 5.days.from_now do
+      get manage_course_offerings_path
+      expect(response.body).to include("Runs awaiting payout", manage_course_offering_payout_path(offering))
+    end
+  end
+
   it "does not list a course with no revenue as awaiting payout" do
     get manage_course_offerings_path
 
