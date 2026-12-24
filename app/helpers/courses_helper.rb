@@ -2,6 +2,14 @@
 
 # The public course page, in the storefront's words and numbers.
 module CoursesHelper
+  # How a course's longer words are set wherever a student reads them: the
+  # description and each instructor's bio, in one size, line spacing, and
+  # paragraph spacing. The description's look is the one both use (Tim,
+  # 2026-12-24: the bio's open line spacing was the odd one out).
+  COURSE_WORDS = "prose prose-sm max-w-none text-gray-700"
+
+  def course_words_class = COURSE_WORDS
+
   # The day a run's first session is on, in the organization's time zone.
   def course_run_first_day(offering)
     first = offering.offering_shows.filter_map(&:date_and_time).min

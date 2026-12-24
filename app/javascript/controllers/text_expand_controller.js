@@ -19,7 +19,8 @@ export default class extends Controller {
             if (this.contentTarget.scrollHeight <= this.maxHeightValue) {
                 this.contentTarget.style.maxHeight = "none"
                 if (this.hasFadeTarget) this.fadeTarget.classList.add("hidden")
-                if (this.hasToggleBtnTarget) this.toggleBtnTarget.classList.add("hidden")
+                // A shared button is inline-flex, which the hidden class loses to.
+                if (this.hasToggleBtnTarget) this.toggleBtnTarget.style.display = "none"
             }
         })
     }

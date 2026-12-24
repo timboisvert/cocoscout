@@ -22,7 +22,7 @@
     html = text.respond_to?(:body) ? text.body&.to_html.to_s : text.to_s
     html.match?(/<(p|div|ul|ol|br|h\d)\b/i) ? text : simple_format(strip_tags(html), {}, sanitize: false)
   end
-  bio_words = "text-[15px] leading-7 text-gray-700 max-w-[68ch] [&_p]:mb-3 [&_p:last-child]:mb-0 [&_div]:mb-3 [&_a]:underline"
+  bio_words = course_words_class
 %>
 <% if (instructors.any? || offering.instructor_name.present?) && (show_individual || show_group_photo || show_preface || instructors.empty?) %>
   <div class="rounded-2xl border border-gray-200 bg-white px-5 py-5" data-course-instructors>
