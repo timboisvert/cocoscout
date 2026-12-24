@@ -123,7 +123,8 @@
         if contract.status_cancelled?
           { text: "Cancelled", color: "gray" }
         elsif contract.status_completed?
-          ({ text: "Completed", color: "gray" } if mark_past)
+          # In To do for its amendment, a completed contract says so.
+          extra_badges[contract.id] || ({ text: "Completed", color: "gray" } if mark_past)
         elsif !is_draft
           extra_badges[contract.id]
         elsif contract.signing_mode_esign?

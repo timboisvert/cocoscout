@@ -1106,7 +1106,11 @@ module Manage
     def load_to_do
       actives = @contracts.status_active.includes(:contract_versions).to_a
       drafts = @contracts.status_draft.to_a
-      Contract.preload_money_data(actives + drafts)
+      # A contract whose dates are all done is "completed", and can still be
+      # amended (a date added to it): its amendment waiting on a signature is
+      # a to-do like any other (Tim, 2026-12-24, Ringless Sisters Circus).
+      finished_amending = @contracts.status_completed.includes(:contract_versions).select(&:amendment_pending?)
+      Contract.preload_money_data(actives + drafts + finished_amending)
 
       waiting_drafts, other_drafts = drafts.partition { |c| c.signing_mode_esign? && (c.signing_out_for_signature? || c.signing_awaiting_send?) }
       waiting_drafts.sort_by! { |c| c.signing_out_for_signature? ? 0 : 1 }
@@ -1125,7 +1129,7 @@ module Manage
       groups.each_value { |group| group.sort_by! { |_, payments| payments.map(&:due_date).min } }
       payment_contracts = groups.values.flatten(1).map(&:first)
 
-      amending = (actives - payment_contracts).select(&:amendment_pending?)
+      amending = (actives - payment_contracts).select(&:amendment_pending?) + finished_amending
       connecting_ids = ContractConnection.requested.where(contract_id: actives.map(&:id)).pluck(:contract_id).to_set
       asked_kinds = ContractDateRequest.where(contract_id: actives.map(&:id), status: "open").pluck(:contract_id, :kind)
                                        .group_by(&:first).transform_values { |rows| rows.map(&:last) }
