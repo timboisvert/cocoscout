@@ -37,7 +37,11 @@ RSpec.describe "W-9s for performers and contract people", type: :request do
                             source: item, occurred_at: at, category: "performer")
   end
 
+  # Mid-year: the reminder below is 8 days on, and the sweep reads the year
+  # it runs in, so in the last week of December that was next year (it
+  # stopped a deploy on 2026-12-24).
   it "requests a W-9 at $1,500 by email and notification, then reminds weekly until it's in" do
+    travel_to Time.current.change(month: 6, day: 15, hour: 12)
     pay!(1_400_00)
     expect { PerformerW9SweepJob.perform_now }.not_to(change(W9Request, :count))
 
