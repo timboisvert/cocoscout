@@ -91,7 +91,7 @@
       </div>
 
       <%# Course Offering Payouts - show if contract has course offerings with payouts %>
-      <% course_payouts = @contract.course_offerings.includes(:course_offering_payout).filter_map(&:course_offering_payout) %>
+      <% course_payouts = @contract.course_offerings.includes(:course_offering_payouts).flat_map { |run| run.course_offering_payouts.sort_by(&:part_number) } %>
       <% if course_payouts.any? %>
         <% phone_sections << { label: "Course payouts", index: (panel_index += 1), show: (true) } %>
         <div data-tabs-target="panel" class="sm:!block max-lg:order-2 border border-gray-200 rounded-lg overflow-hidden bg-white">

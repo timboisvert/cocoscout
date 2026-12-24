@@ -83,13 +83,9 @@ class CourseMoneyStatement
 
   def payout_contributions
     @payout_contributions ||= begin
-      payout = @course_offering.course_offering_payout
-      if payout
-        sources = [ payout ] + payout.line_items.to_a
-        PayoutContribution.where(source: sources).includes(:payout_batch_item, :payee).to_a
-      else
-        []
-      end
+      # Every part of a run paid after each session (CoursePayoutTiming).
+      sources = @course_offering.course_offering_payouts.includes(:line_items).flat_map { |payout| [ payout ] + payout.line_items.to_a }
+      sources.any? ? PayoutContribution.where(source: sources).includes(:payout_batch_item, :payee).to_a : []
     end
   end
 

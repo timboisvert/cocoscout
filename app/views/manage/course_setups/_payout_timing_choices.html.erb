@@ -1,0 +1,20 @@
+<%# The two times a run can be paid out (CoursePayoutTiming). Locals: name, chosen, prefix. %>
+<%
+  explanations = {
+    "each_session" => "Each session's share is ready to pay out when that session ends.",
+    "run_end" => "Everything the run takes in is paid out once, after its last session."
+  }
+%>
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+  <% CoursePayoutTiming::WAYS.each do |value, title| %>
+    <label class="flex items-start gap-3 rounded-lg border border-gray-200 px-4 py-3 cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50">
+      <%= radio_button_tag name, value, chosen == value, id: "#{prefix}_payout_timing_#{value}",
+            class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500" %>
+      <span>
+        <span class="block text-sm font-medium text-gray-900"><%= title %></span>
+        <span class="block text-xs text-gray-600 mt-0.5"><%= explanations.fetch(value) %></span>
+      </span>
+    </label>
+  <% end %>
+</div>
+<p class="mt-3 text-xs text-gray-600">After each session, a refund comes out of what is still to be paid, and a student who registers after the run has started is earned across the sessions they have left. A run with one session is paid out when it ends.</p>

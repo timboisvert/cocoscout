@@ -41,7 +41,7 @@ RSpec.describe "Course prices and seats (manage)", type: :request do
     expect(doc.css("a[href='#{manage_course_offerings_path(anchor: "course-#{course.id}")}']").map { |a| a.text.squish }).to include("Improv 101")
     get manage_course_setup_path(course)
     # Runs first, and the rest under headings (Tim, 2026-12-10). The page opens on Runs.
-    expect(doc.css("[data-settings-tabs] a").map { |a| a.text.squish }).to eq([ "Runs", "Instructors", "Regular price", "Prices by period", "Fees", "Seats", "Approval", "Waitlist", "Next run list" ])
+    expect(doc.css("[data-settings-tabs] a").map { |a| a.text.squish }).to eq([ "Runs", "Instructors", "Regular price", "Prices by period", "Fees", "Payouts", "Seats", "Approval", "Waitlist", "Next run list" ])
     expect(doc.css("[data-settings-tabs] h3").map { |h| h.text.squish }).to eq([ "The course", "Money", "Registration" ])
     expect(doc.at_css("[data-settings-card='course-runs']")).to be_present
     get manage_course_setup_path(course, section: "price")

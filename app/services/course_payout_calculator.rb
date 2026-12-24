@@ -13,6 +13,13 @@
 # their share of the net revenue (after applicable fees).
 #
 # No contract = no payout needed (org already has all the money).
+#
+# A run paid after each session (CoursePayoutTiming; Tim, 2026-12-24) is
+# paid in parts. Each part is a payout of its own, worked out the same way
+# from what the run has earned so far (CourseRunEarned), less what the
+# parts before it already covered. Only one part is unpaid at a time: it
+# grows as sessions pass until something of it moves (a line paid, or it
+# joins a payout run), and the next part opens once it is paid.
 class CoursePayoutCalculator
   attr_reader :course_offering
 
@@ -24,11 +31,41 @@ class CoursePayoutCalculator
   # without regenerating line items — safe to run on every payout-page view so a
   # stale calculation doesn't linger. No-op if there's no payout or it's paid.
   def refresh_summary!
-    payout = course_offering.course_offering_payout
+    payout = current
     return if payout.nil? || payout.paid?
 
-    payout.update!(summary_attributes(compute))
+    payout.update!(summary_attributes(compute(payout)))
     payout
+  end
+
+  # Paid in parts, as sessions pass. A run that was, and has a paid part,
+  # stays so whatever its setting says now.
+  def parts?
+    CoursePayoutTiming.each_session?(course_offering) ||
+      course_offering.course_offering_payouts.any? { |part| part.paid? && part.earned_through_at.present? }
+  end
+
+  # Time moves a run paid in parts: a session ending adds to what it has
+  # earned. Brings the unpaid part up to now, or opens the next part once
+  # the last one is paid and there is more to pay. Nothing happens to a part
+  # something has moved in, or to a run paid when it is over.
+  def advance!
+    payout = current
+    return payout unless parts? && payout
+
+    if payout.paid?
+      upcoming = course_offering.course_offering_payouts.build(part_number: payout.part_number + 1)
+      fresh = compute(upcoming)
+      course_offering.course_offering_payouts.reset
+      return payout unless fresh[:total_revenue_cents].positive? || fresh[:line_items].any?
+
+      return calculate!
+    end
+    return payout if payout.closed?
+
+    reach = payout.earned_through_at
+    resync! if reach.nil? || CourseRunEarned.new(course_offering, as_of: reach).passed.size != CourseRunEarned.new(course_offering).passed.size
+    current
   end
 
   # Bring the payout back in line with its registrations after one of them
@@ -46,21 +83,23 @@ class CoursePayoutCalculator
   # the run re-totals (PayoutContribution#resettle_item_and_batch); one on a
   # PAID run is history and is left alone, as is a payout that's been paid.
   def resync!
-    payout = course_offering.course_offering_payout
+    payout = current
     return if payout.nil? || payout.paid?
 
-    result = compute
+    result = compute(payout)
+    in_parts = result.key?(:earned_through_at)
 
     CourseOfferingPayout.transaction do
       payout.update!(summary_attributes(result))
 
-      if result[:total_revenue_cents].zero?
+      if result[:total_revenue_cents].zero? && !in_parts
         payout.line_items.each { |li| drop_line_item(li) }
       else
         payout.line_items.each { |li| rederive_line_item(li, result) }
         # A date given its own paid instructor after the payout was set up.
+        # A part gains every line a session passing has earned.
         result[:line_items].each do |attrs|
-          next unless attrs.dig(:calculation_details, :type) == "session_instructor"
+          next unless in_parts || attrs.dig(:calculation_details, :type) == "session_instructor"
           next if payout.line_items.any? { |li| same_line?(attrs, li) }
 
           payout.line_items.create!(attrs)
@@ -82,10 +121,10 @@ class CoursePayoutCalculator
   # again from the rule, whether it came from a rule before or was an amount
   # entered by hand. A line already paid is left as it is.
   def instructor_rule_changed!(person)
-    payout = course_offering.course_offering_payout
+    payout = current
     return if payout.nil? || payout.paid?
 
-    result = compute
+    result = compute(payout)
     fresh = result[:line_items].find { |attrs| attrs.dig(:calculation_details, :type) == "instructor" && attrs[:payee_id] == person.id }
     lines = payout.line_items.select { |li| li.payee_type == "Person" && li.payee_id == person.id && (li.calculation_details || {})["type"] == "instructor" }
 
@@ -100,10 +139,12 @@ class CoursePayoutCalculator
   end
 
   def calculate!
-    payout = course_offering.course_offering_payout ||
-      course_offering.build_course_offering_payout
+    payout = current
+    # The next part, once the last one is paid.
+    payout = course_offering.course_offering_payouts.build(part_number: payout.part_number + 1) if payout&.paid? && parts?
+    payout ||= course_offering.course_offering_payouts.build
 
-    result = compute
+    result = compute(payout)
 
     payout.assign_attributes(
       summary_attributes(result).merge(
@@ -123,12 +164,14 @@ class CoursePayoutCalculator
         payout.line_items.create!(li_attrs)
       end
     end
+    course_offering.association(:course_offering_payout).reset
+    course_offering.course_offering_payouts.reset
 
     payout
   end
 
   def preview
-    compute
+    compute(current)
   end
 
   # Revenue breakdown (usable with or without a contract)
@@ -147,12 +190,15 @@ class CoursePayoutCalculator
 
   private
 
+  # The run's payout: its only one, or the latest part.
+  def current = course_offering.course_offering_payout
+
   def summary_attributes(result)
     {
       total_revenue_cents: result[:total_revenue_cents],
       platform_fee_cents: result[:platform_fee_cents],
       net_revenue_cents: result[:net_revenue_cents]
-    }
+    }.merge(result.slice(:earned_through_at))
   end
 
   # A line item's amount is only ever revised if nothing has moved for it: not
@@ -210,35 +256,90 @@ class CoursePayoutCalculator
     end
   end
 
-  def compute
+  def compute(payout = current)
+    return compute_part(payout) if parts? && !whole_run?(payout)
+
     total_revenue_cents = compute_total_revenue
-    effective_revenue = course_offering.course_offering_payout&.total_revenue_override_cents || total_revenue_cents
+    effective_revenue = payout&.total_revenue_override_cents || total_revenue_cents
     platform_fee_cents = compute_platform_fee(effective_revenue)
     net_revenue_cents = effective_revenue - platform_fee_cents
-
-    contract = course_offering.contract
-    if contract&.revenue_share?
-      line_items = build_revenue_share_line_items(net_revenue_cents)
-      total_payout_cents = line_items.sum { |li| li[:amount_cents] }
-    elsif contract&.ticket_revenue_minus_fee?
-      line_items = build_flat_fee_line_items(net_revenue_cents)
-      total_payout_cents = line_items.sum { |li| li[:amount_cents] }
-    else
-      # No revenue contract — pay instructors per their standalone per-run split.
-      line_items = build_standalone_instructor_line_items(net_revenue_cents)
-    end
-    # What a date pays its own instructor is owed whatever the run's split
-    # or contract says: a line of its own for each person and date.
-    line_items += build_session_instructor_line_items
-    total_payout_cents = line_items.sum { |li| li[:amount_cents] }
+    line_items = build_line_items(net_revenue_cents)
 
     {
       total_revenue_cents: total_revenue_cents,
       platform_fee_cents: platform_fee_cents,
       net_revenue_cents: net_revenue_cents,
-      total_payout_cents: total_payout_cents,
+      total_payout_cents: line_items.sum { |li| li[:amount_cents] },
       line_items: line_items
     }
+  end
+
+  # One part of a run paid after each session: everything the run has
+  # earned by the part's reach, less what the parts before it covered. A
+  # refund can leave a part with less than nothing to its name; the next
+  # part then starts from there, so the refund comes out of what is still
+  # to be paid.
+  def compute_part(payout)
+    reach = payout&.closed? && payout.earned_through_at ? payout.earned_through_at : Time.current
+    earned = CourseRunEarned.new(course_offering, as_of: reach)
+    earlier = earlier_parts(payout)
+
+    total_revenue_cents = earned.revenue_cents - earlier.sum { |part| part.total_revenue_cents.to_i }
+    platform_fee_cents = earned.fee_cents - earlier.sum { |part| part.platform_fee_cents.to_i }
+    covered = earlier.flat_map { |part| part.line_items.to_a }.group_by { |li| line_key(li.payee_type, li.payee_id, li.calculation_details || {}) }
+
+    line_items = build_line_items(earned.net_cents, fraction: earned.fraction, show_ids: earned.passed.map(&:id)).filter_map do |attrs|
+      before = covered.fetch(line_key(attrs[:payee_type], attrs[:payee_id], attrs[:calculation_details]), []).sum { |li| li.amount_cents.to_i }
+      amount = attrs[:amount_cents] - before
+      next unless amount.positive?
+
+      attrs.merge(amount_cents: amount, calculation_details: attrs[:calculation_details].merge(
+        sessions_passed: earned.passed.size, sessions_total: earned.total, paid_before_cents: before
+      ))
+    end
+
+    {
+      total_revenue_cents: total_revenue_cents,
+      platform_fee_cents: platform_fee_cents,
+      net_revenue_cents: total_revenue_cents - platform_fee_cents,
+      total_payout_cents: line_items.sum { |li| li[:amount_cents] },
+      line_items: line_items,
+      earned_through_at: reach
+    }
+  end
+
+  # A payout from before runs were paid in parts that has already moved
+  # (a line paid, or in a payout run): it covers the whole run, and stays so.
+  def whole_run?(payout)
+    payout&.persisted? && payout.earned_through_at.nil? && payout.closed?
+  end
+
+  def earlier_parts(payout)
+    number = payout&.part_number
+    course_offering.course_offering_payouts.select { |part| part.persisted? && part != payout && (number.nil? || part.part_number < number) }
+  end
+
+  def line_key(payee_type, payee_id, details)
+    details = details.to_h.with_indifferent_access
+    [ payee_type, payee_id, details["type"], details["show_id"] ]
+  end
+
+  # Everyone the deal pays out of net_revenue_cents. For a part, fraction is
+  # how far through the run it reaches (an amount for the whole run is paid
+  # that far), and show_ids are the sessions that are over.
+  def build_line_items(net_revenue_cents, fraction: 1, show_ids: nil)
+    contract = course_offering.contract
+    line_items = if contract&.revenue_share?
+      build_revenue_share_line_items(net_revenue_cents)
+    elsif contract&.ticket_revenue_minus_fee?
+      build_flat_fee_line_items(net_revenue_cents, fraction)
+    else
+      # No revenue contract — pay instructors per their standalone per-run split.
+      build_standalone_instructor_line_items(net_revenue_cents, fraction)
+    end
+    # What a date pays its own instructor is owed whatever the run's split
+    # or contract says: a line of its own for each person and date.
+    line_items + build_session_instructor_line_items(show_ids)
   end
 
   def compute_total_revenue
@@ -277,9 +378,10 @@ class CoursePayoutCalculator
 
   # Standalone (no-contract) course: each instructor with a configured split gets
   # a line item paid to their Person (holds the Stripe account).
-  def build_standalone_instructor_line_items(net_revenue_cents)
+  def build_standalone_instructor_line_items(net_revenue_cents, fraction = 1)
     course_offering.course_offering_instructors.filter_map do |coi|
       amount = coi.payout_amount_cents(net_revenue_cents)
+      amount = (amount * fraction).round if coi.payout_type == "flat"
       next if amount <= 0 || coi.person_id.nil?
 
       {
@@ -299,8 +401,8 @@ class CoursePayoutCalculator
 
   # A date with its own instructors (ShowInstructor) pays each of them what
   # was entered for that date.
-  def build_session_instructor_line_items
-    rows = ShowInstructor.where(show_id: course_offering.offering_shows.select(:id)).where("pay_cents > 0").includes(:person, :show)
+  def build_session_instructor_line_items(show_ids = nil)
+    rows = ShowInstructor.where(show_id: show_ids || course_offering.offering_shows.select(:id)).where("pay_cents > 0").includes(:person, :show)
     zone = CoursePrices.zone(course_offering.production.organization)
     rows.sort_by { |row| [ row.show.date_and_time, row.position, row.id ] }.map do |row|
       {
@@ -319,9 +421,9 @@ class CoursePayoutCalculator
     end
   end
 
-  def build_flat_fee_line_items(net_revenue_cents)
+  def build_flat_fee_line_items(net_revenue_cents, fraction = 1)
     contract = course_offering.contract
-    fee_cents = (contract.flat_fee_amount * 100).round
+    fee_cents = (contract.flat_fee_amount * 100 * fraction).round
     contractor_amount = [ net_revenue_cents - fee_cents, 0 ].max
 
     [ {

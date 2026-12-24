@@ -22,7 +22,7 @@ module Manage
     def index
       all_offerings = Current.user.accessible_productions
         .courses
-        .includes(:organization, course_offerings: [ :course_registrations, :course_offering_payout, :offering_shows ])
+        .includes(:organization, course_offerings: [ :course_registrations, :course_offering_payouts, :offering_shows ])
         .flat_map(&:course_offerings)
         .sort_by(&:created_at)
         .reverse
@@ -107,6 +107,7 @@ module Manage
           end
           @course_offering.reload
         end
+        CoursePayoutTiming.changed!([ @course_offering.reload ]) if @payout_timing_changed
         true
       end
       if saved
@@ -725,7 +726,16 @@ module Manage
     # to come is not listed (Tim, 2026-12-24: "It shouldn't be doing the
     # payout until it's completed"): people can still register, and a refund
     # would change what is owed.
+    #
+    # A run paid after each session (CoursePayoutTiming) is listed once a
+    # session has ended and what it earned is not yet paid or in a payout run.
     def course_awaiting_payout?(offering)
+      if CoursePayoutTiming.each_session?(offering)
+        return false unless CoursePayoutTiming.unpaid_cents(offering).positive?
+
+        payout = offering.course_offering_payout
+        return payout.nil? || payout.paid? || !PayoutContribution.exists?(source: payout)
+      end
       return false if offering.upcoming_sessions.exists?
 
       has_confirmed =
@@ -840,6 +850,16 @@ module Manage
       end
       if raw.key?(:own_fees)
         attrs[:fee_mode] = raw[:own_fees] == "1" && CoursePricing::FEE_MODES.include?(raw[:fee_mode]) ? raw[:fee_mode] : nil
+      end
+      # When this run is paid out (CoursePayoutTiming): its own, or the
+      # course's. The course's only run saves the course's.
+      timing = raw[:payout_timing].to_s
+      if raw.key?(:own_payout_timing)
+        attrs[:payout_timing] = raw[:own_payout_timing] == "1" && CoursePayoutTiming::WAYS.key?(timing) ? timing : nil
+        @payout_timing_changed = true
+      elsif only_run && raw[:course_payout_timing] == "1" && !CoursePayoutTiming.own?(@course_offering) && CoursePayoutTiming::WAYS.key?(timing)
+        @course_changes[:payout_timing] = timing
+        @payout_timing_changed = true
       end
       attrs
     end

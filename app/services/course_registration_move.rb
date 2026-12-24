@@ -18,7 +18,8 @@ class CourseRegistrationMove
 
   # The runs a student of this run can move to, by when they start.
   def self.destinations(run)
-    return [] if run.course_offering_payout&.paid?
+    # A run paid in full; a run paid after each session can still be moved from.
+    return [] if run.course_offering_payout&.paid? && !CoursePayoutCalculator.new(run).parts?
 
     CourseOffering.where(production_id: run.production_id, status: TAKING, contract_id: run.contract_id)
                   .where.not(id: run.id).reject(&:full?)

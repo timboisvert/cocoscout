@@ -28,6 +28,7 @@ module Manage
         return back(alert: "Only an organization owner or manager can send payouts.")
       end
       return back(alert: "Pay this run from your payout run, in Money.") unless CourseInstructorPay.chosen?(Current.organization)
+      return back(alert: "This run is paid out when it is over.") if CourseRunMoney.new(@course_offering).waiting_for_the_end?
 
       result = CourseProducerPayout.pay!(@payout, by: Current.user)
       result.ok? ? back(notice: result.message) : back(alert: result.message)
@@ -35,6 +36,8 @@ module Manage
 
     # Pro: this run's people join the organization's one payout run.
     def add_to_run
+      return back(alert: "This run is paid out when it is over.") if CourseRunMoney.new(@course_offering).waiting_for_the_end?
+
       result = CoursePayoutRunService.add_to_run!(@payout, added_by: Current.user)
       if result.added.positive?
         words = "Added #{result.added} #{'person'.pluralize(result.added)} to the payout run."

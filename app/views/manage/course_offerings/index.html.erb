@@ -98,7 +98,7 @@
           <%= link_to manage_course_offering_payout_path(offering), class: "flex items-center justify-between px-5 py-3 hover:bg-gray-50 transition-colors" do %>
             <div class="min-w-0">
               <div class="font-medium text-gray-900 truncate"><%= offering.production.name %>: <%= course_run_words(offering).sub(/\ARun/, "run") %></div>
-              <div class="text-sm text-gray-500"><%= offering.confirmed_registrations_count %> registered · <%= number_to_currency(OrgPayout.owed_cents_for_course(offering) / 100.0) %> to pay out</div>
+              <div class="text-sm text-gray-500"><%= offering.confirmed_registrations_count %> registered · <%= number_to_currency((CoursePayoutTiming.each_session?(offering) ? CoursePayoutTiming.unpaid_cents(offering) : OrgPayout.owed_cents_for_course(offering)) / 100.0) %> to pay out<%= " for the sessions so far" if CoursePayoutTiming.each_session?(offering) && offering.upcoming_sessions.exists? %></div>
             </div>
             <span class="inline-flex items-center gap-1 text-sm font-medium text-pink-600 flex-shrink-0">
               Review payout

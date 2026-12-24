@@ -867,6 +867,28 @@
       </div>
     <% end %>
 
+    <%# When this run is paid out (CoursePayoutTiming): only a run with
+        more than one session has the choice. %>
+    <% if CourseRunEarned.sessions(run).size > 1 %>
+      <% plain_payouts = only_run && !CoursePayoutTiming.own?(run) %>
+      <%= form_with model: run, url: manage_course_offering_path(run), method: :patch, local: true, class: "mt-6", id: "payouts" do %>
+        <%= hidden_field_tag :tab, "3", id: nil %>
+        <div class="bg-white border border-gray-200 rounded-xl overflow-hidden scroll-mt-24" data-controller="fieldset-toggle" data-run-card="payouts">
+          <%= render "manage/ticketing/own_switch", title: "Payouts", what: "payout timing", follows: "the course",
+                settings_path: manage_course_setup_path(@production, section: "payouts"),
+                only: "this run", name: "course_offering[own_payout_timing]", id: "run_own_payout_timing", checked: CoursePayoutTiming.own?(run), plain: plain_payouts,
+                intro: "When what this run takes in is ready to pay out, to the people it pays and to #{Current.organization.name}." %>
+          <%= hidden_field_tag "course_offering[course_payout_timing]", "1", id: nil if plain_payouts %>
+          <fieldset data-fieldset-toggle-target="fields" class="px-6 py-5 disabled:opacity-50" <%= "disabled" unless CoursePayoutTiming.own?(run) || plain_payouts %>>
+            <%= render "manage/course_setups/payout_timing_choices", name: "course_offering[payout_timing]", chosen: CoursePayoutTiming.chosen(run), prefix: "run" %>
+          </fieldset>
+          <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+            <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+          </div>
+        </div>
+      <% end %>
+    <% end %>
+
     <%# Prices by period: this run's own, or its course's to look at. %>
     <div class="mt-6 bg-white border border-gray-200 rounded-xl overflow-hidden" data-run-card="periods">
       <%= render "shared/section_heading", title: "Prices by period",

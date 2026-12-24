@@ -11,7 +11,11 @@ class CourseOffering < ApplicationRecord
   has_many :price_periods, class_name: "CoursePricePeriod", dependent: :destroy
   has_many :waitlist_entries, class_name: "CourseWaitlistEntry", dependent: :destroy
   has_many :course_offering_instructors, dependent: :destroy
-  has_one :course_offering_payout, dependent: :destroy
+  # A run paid when it is over has one payout. A run paid after each
+  # session (CoursePayoutTiming) is paid in parts, one payout each, and
+  # "its payout" is the latest part: the one being worked out or paid now.
+  has_many :course_offering_payouts, dependent: :destroy
+  has_one :course_offering_payout, -> { order(part_number: :desc, id: :desc) }
   has_many :org_payouts, dependent: :nullify
   # Session shows scoped to this run (see #sessions). Nullify (not destroy) on
   # delete so removing a run never deletes its Shows — importantly, a contract's
@@ -174,7 +178,7 @@ class CourseOffering < ApplicationRecord
     # actually kept is just the confirmed sum — don't subtract refunds again.
     gross_cents = confirmed.sum(:amount_cents)
     owed_cents = OrgPayout.owed_cents_for_course(self)
-    payout_cents = course_offering_payout&.line_items&.sum(:amount_cents).to_i
+    payout_cents = CourseOfferingPayoutLineItem.where(course_offering_payout_id: course_offering_payouts.select(:id)).sum(:amount_cents)
 
     {
       confirmed_count: confirmed.count,

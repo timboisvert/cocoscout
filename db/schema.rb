@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_21_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_24_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1435,7 +1435,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_100000) do
     t.text "notes"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.index ["course_offering_id"], name: "index_course_offering_payouts_on_course_offering_id", unique: true
+    t.integer "part_number", default: 1, null: false
+    t.datetime "earned_through_at"
+    t.index ["course_offering_id", "part_number"], name: "index_course_offering_payouts_on_run_and_part", unique: true
     t.index ["status"], name: "index_course_offering_payouts_on_status"
   end
 
@@ -1486,6 +1488,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_100000) do
     t.string "pricing", default: "fixed", null: false
     t.integer "pwyc_amounts", array: true
     t.boolean "pwyc_another_amount"
+    t.string "payout_timing"
     t.index ["cancelled_by_user_id"], name: "index_course_offerings_on_cancelled_by_user_id"
     t.index ["contract_id"], name: "index_course_offerings_on_contract_id"
     t.index ["created_by_user_id"], name: "index_course_offerings_on_created_by_user_id"
@@ -1585,6 +1588,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_100000) do
     t.string "pricing", default: "fixed", null: false
     t.integer "pwyc_amounts", array: true
     t.boolean "pwyc_another_amount"
+    t.string "payout_timing", default: "each_session", null: false
     t.index ["production_id"], name: "index_course_setups_on_production_id", unique: true
   end
 

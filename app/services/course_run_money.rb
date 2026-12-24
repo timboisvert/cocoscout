@@ -28,19 +28,46 @@ class CourseRunMoney
     @payout = run.course_offering_payout
     # A run that has taken money has a payout, so there is always something to read.
     @payout ||= CoursePayoutCalculator.new(run).calculate! if run.course_registrations.confirmed.exists?
+    # A run paid after each session: a session ending adds to what is ready,
+    # and the next part opens once the last one is paid.
+    @payout = CoursePayoutCalculator.new(run).advance! if @payout
     CoursePayoutCalculator.new(run).refresh_summary! if @payout
     @payout&.reload
   end
+
+  # A run paid out when it is over that still has a session to come:
+  # nothing is sent yet (Tim, 2026-12-24: "It shouldn't be doing the payout
+  # until it's completed").
+  def waiting_for_the_end? = !parts? && !payout&.closed? && run.upcoming_sessions.exists?
+  def last_session = CourseRunEarned.sessions(run).max_by(&:date_and_time)
+
+  # Paid after each session, in parts (CoursePayoutTiming).
+  def parts? = @parts ||= CoursePayoutCalculator.new(run).parts? && !(payout && payout.earned_through_at.nil? && payout.closed?)
+  def earned = @earned ||= CourseRunEarned.new(run, as_of: payout&.earned_through_at || Time.current)
+  def earlier_parts = payout ? payout.earlier_parts.sort_by(&:part_number) : []
+  # What the run has earned after fees by the sessions this payout reaches,
+  # and how much of it earlier payouts already covered.
+  def earned_net_cents = earned.net_cents
+  def covered_cents = earlier_parts.sum { |part| part.net_revenue_cents.to_i }
+  def part_cents = payout&.net_revenue_cents.to_i
+  # Sessions that have ended since this payout was closed: their share
+  # joins the next payout.
+  def sessions_since = CourseRunEarned.new(run).passed.size - earned.passed.size
 
   def any? = payout.present?
 
   def registered = @registered ||= run.course_registrations.confirmed.count
   def refunded = @refunded ||= run.course_registrations.refunded.count
   def refunds_cents = @refunds_cents ||= run.course_registrations.refunded.sum(:amount_cents)
-  def taken_cents = payout ? payout.effective_revenue_cents : 0
+  # The whole run's money, however many payouts it is paid in.
+  def taken_cents
+    return 0 unless payout
+
+    parts? ? run.course_registrations.confirmed.sum(:amount_cents) : payout.effective_revenue_cents
+  end
   def gross_cents = taken_cents + refunds_cents
-  def fees_cents = payout&.platform_fee_cents.to_i
-  def net_cents = payout&.net_revenue_cents.to_i
+  def fees_cents = parts? ? (payout ? run.course_registrations.confirmed.sum(:cocoscout_fee_cents) : 0) : payout&.platform_fee_cents.to_i
+  def net_cents = parts? ? taken_cents - fees_cents : payout&.net_revenue_cents.to_i
   def tax_cents = @tax_cents ||= run.course_registrations.confirmed.sum(:tax_cents)
   def adjusted? = payout&.total_revenue_override_cents.present?
 

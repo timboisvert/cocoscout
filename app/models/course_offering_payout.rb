@@ -11,7 +11,7 @@ class CourseOfferingPayout < ApplicationRecord
   has_one :production, through: :course_offering
   has_one :contract, through: :course_offering
 
-  validates :course_offering_id, uniqueness: true
+  validates :part_number, uniqueness: { scope: :course_offering_id }
   validates :status, inclusion: { in: STATUSES }
   validates :payout_mode, inclusion: { in: PAYOUT_MODES }
 
@@ -29,6 +29,25 @@ class CourseOfferingPayout < ApplicationRecord
 
   def paid?
     status == "paid"
+  end
+
+  # The parts of the run paid before this one (CoursePayoutTiming). A run
+  # paid when it is over has none.
+  def earlier_parts
+    course_offering.course_offering_payouts.select { |part| part.id != id && part.part_number < part_number }
+  end
+
+  # One of several parts, or the first of a run that is paid in parts.
+  def part? = earned_through_at.present? || part_number > 1
+
+  # Something of this payout has moved: a line is paid, or it is in a payout
+  # run. Its reach through the run (earned_through_at) is then fixed.
+  def closed?
+    return false unless persisted?
+
+    line_items.any?(&:paid?) ||
+      PayoutContribution.where(source: self).exists? ||
+      PayoutContribution.where(source_type: "CourseOfferingPayoutLineItem", source_id: line_items.map(&:id)).exists?
   end
 
   def can_recalculate?
@@ -91,7 +110,7 @@ class CourseOfferingPayout < ApplicationRecord
         course_offering: course_offering,
         amount_cents: org_share,
         status: "paid",
-        payout_type: "full_course",
+        payout_type: part? ? "per_session" : "full_course",
         payment_method: "bank_transfer",
         paid_at: Time.current
       )

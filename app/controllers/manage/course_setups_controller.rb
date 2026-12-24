@@ -12,16 +12,17 @@ module Manage
     # on the left?"), then the rest under headings, as ticketing's settings are.
     SECTIONS = {
       "runs" => "Runs", "instructors" => "Instructors",
-      "price" => "Regular price", "periods" => "Prices by period", "fees" => "Fees",
+      "price" => "Regular price", "periods" => "Prices by period", "fees" => "Fees", "payouts" => "Payouts",
       "seats" => "Seats", "approval" => "Approval", "waitlist" => "Waitlist", "next_run_list" => "Next run list"
     }.freeze
     # The headings the sections sit under in the side list and the phone's
     # sheet (SectionNavHelper#section_groups).
     SECTION_GROUPS = { "runs" => "The course", "instructors" => "The course",
-                       "price" => "Money", "periods" => "Money", "fees" => "Money",
+                       "price" => "Money", "periods" => "Money", "fees" => "Money", "payouts" => "Money",
                        "seats" => "Registration", "approval" => "Registration", "waitlist" => "Registration", "next_run_list" => "Registration" }.freeze
     # Where each card's Save returns to.
-    SECTION_OF_CARD = { "price" => "price", "spots" => "seats", "fees" => "fees", "waitlist" => "waitlist", "approval" => "approval" }.freeze
+    SECTION_OF_CARD = { "price" => "price", "spots" => "seats", "fees" => "fees", "waitlist" => "waitlist", "approval" => "approval",
+                        "payouts" => "payouts" }.freeze
 
     before_action :set_course
     before_action :ensure_user_is_manager, except: :show
@@ -45,6 +46,7 @@ module Manage
       when "fees" then save_fees
       when "waitlist" then save_waitlist
       when "approval" then save_approval
+      when "payouts" then save_payouts
       else redirect_to manage_course_setup_path(@production)
       end
     end
@@ -111,6 +113,17 @@ module Manage
     end
 
     # Each registration is approved before the student is charged (CourseApproval).
+    # When a run is paid out (CoursePayoutTiming). Runs with their own keep it.
+    def save_payouts
+      timing = params[:payout_timing].to_s
+      return back(alert: "Choose when a run is paid out.") unless CoursePayoutTiming::WAYS.key?(timing)
+
+      @setup.update!(payout_timing: timing)
+      CoursePayoutTiming.changed!(@production.course_offerings.where(payout_timing: nil))
+      back(notice: timing == "each_session" ? "Saved. Each run of #{@production.name} is paid out after each session." :
+                                              "Saved. Each run of #{@production.name} is paid out when the run is over.")
+    end
+
     def save_approval
       # Courses settings' approval, in place of the course's own.
       if params[:own_approval] == "0"

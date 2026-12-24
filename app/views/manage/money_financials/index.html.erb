@@ -52,7 +52,7 @@
     <%# Registrations in, instructor pay + platform fee out, profit — that's the
         three boxes above. Here's the detail behind them. %>
     <% if @course_offering %>
-      <% line_items = @course_offering.course_offering_payout&.line_items&.to_a || [] %>
+      <% line_items = @course_offering.course_offering_payouts.flat_map { |part| part.line_items.to_a } %>
       <div class="border border-gray-200 rounded-lg overflow-hidden bg-white">
         <%= render "shared/section_heading", padding: "px-4 py-3", title: "Registrations & payouts" %>
         <div class="p-4 space-y-4">

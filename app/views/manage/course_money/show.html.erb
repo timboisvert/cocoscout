@@ -44,10 +44,39 @@
           </div>
         </div>
 
+        <%# A run paid after each session (CoursePayoutTiming): what the
+            sessions so far have earned, and what earlier payouts covered. %>
+        <% if money.parts? %>
+          <% earned = money.earned %>
+          <div class="rounded-xl border border-gray-200 bg-white" data-money-earned>
+            <div class="px-5 py-3 border-b border-gray-200">
+              <h3 class="text-[15px] font-semibold text-gray-900">Earned so far</h3>
+              <p class="mt-0.5 text-[13px] text-gray-600">
+                This run is paid out after each session. Each registration is earned evenly across the sessions that were still to come when the student registered.
+                <% if can_manage %><%= link_to "Change when this run is paid out", manage_edit_course_offering_path(run, tab: 3, anchor: "payouts"), class: "font-medium text-gray-900 underline" %><% end %>
+              </p>
+            </div>
+            <div class="px-5 py-4 space-y-2">
+              <div class="<%= line %>"><span class="text-gray-700">Earned by <%= earned.passed.size %> of <%= pluralize(earned.total, "session") %>, after fees</span><span class="tabular-nums text-gray-900" data-earned-so-far><%= cash.call(money.earned_net_cents) %></span></div>
+              <% if money.earlier_parts.any? %>
+                <div class="<%= line %>"><span class="text-gray-700">Paid out in <%= pluralize(money.earlier_parts.size, "earlier payout") %></span><span class="tabular-nums text-gray-900">−<%= cash.call(money.covered_cents) %></span></div>
+              <% end %>
+              <div class="<%= line %> border-t border-gray-200 pt-2"><span class="font-semibold text-gray-900">This payout</span><span class="tabular-nums font-semibold text-gray-900" data-this-payout><%= cash.call(money.part_cents) %></span></div>
+              <% if money.part_cents.negative? %>
+                <p class="text-[13px] text-gray-600">A refund took back more than the sessions since have earned. It comes out of what the next sessions earn.</p>
+              <% elsif money.sessions_since.positive? %>
+                <p class="text-[13px] text-gray-600">What <%= money.sessions_since == 1 ? "the session" : "the #{money.sessions_since} sessions" %> since this payout was started earned joins the next payout.</p>
+              <% elsif (coming = CourseRunEarned.new(run).next_session) %>
+                <p class="text-[13px] text-gray-600">The next share is earned when the session on <%= coming.date_and_time.strftime("%A, %B %-d") %> ends.</p>
+              <% end %>
+            </div>
+          </div>
+        <% end %>
+
         <%# Who is paid %>
         <div class="rounded-xl border border-gray-200 bg-white" data-money-people>
           <div class="px-5 py-3 border-b border-gray-200">
-            <h3 class="text-[15px] font-semibold text-gray-900">Who is paid</h3>
+            <h3 class="text-[15px] font-semibold text-gray-900"><%= money.parts? ? "Who is paid in this payout" : "Who is paid" %></h3>
             <% if (contract = money.contract) %>
               <p class="mt-0.5 text-[13px] text-gray-600">
                 The contract with <%= contract.contractor_name %> decides this run's pay:
@@ -111,8 +140,13 @@
             <% org_row = money.organization_row %>
             <% if money.net_cents.zero? && money.refunded.positive? && money.registered.zero? %>
               <p data-paying="refunded">Every student was refunded, so there is nothing to pay.</p>
+            <% elsif money.waiting_for_the_end? %>
+              <p data-paying="run-end">
+                This run is paid out when it is over<%= ", after its last session on #{money.last_session.date_and_time.strftime('%A, %B %-d')}" if money.last_session %>.
+                <% if can_manage && CourseRunEarned.sessions(run).size > 1 %><%= link_to "Change when this run is paid out", manage_edit_course_offering_path(run, tab: 3, anchor: "payouts"), class: "font-medium text-gray-900 underline" %><% end %>
+              </p>
             <% elsif money.settled? %>
-              <p data-paying="paid">Everyone is paid.</p>
+              <p data-paying="paid"><%= money.parts? && run.upcoming_sessions.exists? ? "Everyone is paid for the sessions so far." : "Everyone is paid." %></p>
             <% elsif money.producer? %>
               <%# The Producer plan: paid here, the way the organization chose. %>
               <p data-paying-way="<%= CourseInstructorPay.way(Current.organization) %>">
