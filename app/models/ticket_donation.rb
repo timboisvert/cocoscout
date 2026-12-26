@@ -115,4 +115,9 @@ class TicketDonation < ApplicationRecord
   end
 
   def donor_words = donor_name.presence || donor_email.presence || "No name"
+
+  # What a donor needs for their taxes, when donations to the organization
+  # were tax-deductible as this one was given (NonprofitStatus words it for
+  # the kind of nonprofit). Nil when the thank-you carries no tax sentence.
+  def tax_sentence = (organization.nonprofit_status.receipt_sentence if tax_receipt?)
 end

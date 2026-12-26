@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_24_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_26_100100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -2824,6 +2824,24 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_100000) do
     t.index ["saved_from_email_id"], name: "index_newsletter_templates_on_saved_from_email_id"
   end
 
+  create_table "nonprofit_profiles", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.string "kind"
+    t.integer "year_start_month", default: 1, null: false
+    t.string "signer_name"
+    t.string "signer_title"
+    t.string "exemption_state"
+    t.string "exemption_number"
+    t.date "exemption_expires_on"
+    t.datetime "irs_confirmed_at"
+    t.bigint "irs_confirmed_by_id"
+    t.datetime "answered_at"
+    t.bigint "answered_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_id"], name: "index_nonprofit_profiles_on_organization_id", unique: true
+  end
+
   create_table "notifications", force: :cascade do |t|
     t.bigint "user_id", null: false
     t.bigint "organization_id"
@@ -3119,6 +3137,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_100000) do
     t.integer "course_pwyc_amounts", default: [1000, 2000, 3000], null: false, array: true
     t.boolean "course_pwyc_another_amount", default: true, null: false
     t.string "course_instructor_pay", default: "self", null: false
+    t.boolean "nonprofit", default: false, null: false
     t.index ["books_categories_set_up_by_id"], name: "index_organizations_on_books_categories_set_up_by_id"
     t.index ["books_locked_by_id"], name: "index_organizations_on_books_locked_by_id"
     t.index ["invite_token"], name: "index_organizations_on_invite_token", unique: true
@@ -7475,6 +7494,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_100000) do
   add_foreign_key "money_records", "shows"
   add_foreign_key "money_records", "users", column: "recorded_by_id"
   add_foreign_key "newsletter_templates", "organizations"
+  add_foreign_key "nonprofit_profiles", "organizations"
   add_foreign_key "notifications", "messages", on_delete: :nullify
   add_foreign_key "notifications", "organizations"
   add_foreign_key "notifications", "users"

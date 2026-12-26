@@ -66,7 +66,9 @@ class DonationSettings
   # Requested here: on, and not switched off for this production or date.
   def requested? = @on && !contract_date?
   def cover_fees? = @cover_fees ? true : false
-  def tax_receipts? = @profile.donation_tax_receipts?
+  # The thank-you carries the tax sentence: the organization is a kind of
+  # nonprofit whose donations are tax-deductible (NonprofitStatus).
+  def tax_receipts? = organization.nonprofit_status.deductible?
   def at_checkout? = requested? && @profile.donations_at_checkout?
   def at_door? = requested? && @profile.donations_at_door?
   def page? = enabled? && @profile.donation_page?

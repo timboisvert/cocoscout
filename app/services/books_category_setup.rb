@@ -23,11 +23,14 @@ class BooksCategorySetup
     [ "classes", "We teach classes or workshops", "Courses, camps, drop-ins" ],
     [ "staff", "We have paid staff", "Door, bar, box office, crew on the clock" ],
     [ "pay_rent", "We pay rent for a space", "A lease, or a theater we rent by the night" ],
-    [ "rent_out", "We rent our space to others", "Renters, co-productions, a share of their door" ],
-    [ "nonprofit", "We are a nonprofit", "Grants, donations, and memberships; the statements use nonprofit words" ]
+    [ "rent_out", "We rent our space to others", "Renters, co-productions, a share of their door" ]
   ].freeze
 
-  FLAGS = (KINDS.values.flat_map { |k| k[:flags] } + QUESTIONS.map(&:first)).uniq.freeze
+  # Whether it is a nonprofit is never asked here: it is the organization's
+  # own answer (NonprofitStatus), and a flag like the others for the
+  # categories that are for nonprofits (grants, memberships, fundraising).
+  NONPROFIT = "nonprofit"
+  FLAGS = (KINDS.values.flat_map { |k| k[:flags] } + QUESTIONS.map(&:first) + [ NONPROFIT ]).uniq.freeze
 
   # recommended: by the answers. offered: in the pickers now (not hidden;
   # everything is, before the setup). checked: how the setup page starts
@@ -44,11 +47,14 @@ class BooksCategorySetup
     @profile = self.class.clean(profile || organization.books_profile)
   end
 
-  # The answers, as flags: what the kind stands for, plus every yes.
+  # The answers, as flags: what the kind stands for, plus every yes, plus
+  # what the organization says it is.
   def flags
     kind = KINDS[profile["kind"]]
-    ((kind ? kind[:flags] : []) + QUESTIONS.map(&:first).select { |q| profile[q] }).uniq
+    ((kind ? kind[:flags] : []) + QUESTIONS.map(&:first).select { |q| profile[q] } + (nonprofit? ? [ NONPROFIT ] : [])).uniq
   end
+
+  def nonprofit? = organization.nonprofit_status.nonprofit?
 
   # Only the answers that mean anything, each yes as true.
   def self.clean(raw)
@@ -91,7 +97,7 @@ class BooksCategorySetup
     offered = Array(offered).map(&:to_s)
     hidden = categories.reject { |c| c.always || offered.include?(c.id) }.map(&:id)
     organization.transaction do
-      organization.update!(books_profile: profile, money_categories_hidden: hidden, books_nonprofit: flags.include?("nonprofit"),
+      organization.update!(books_profile: profile, money_categories_hidden: hidden,
                            books_categories_set_up_at: organization.books_categories_set_up_at || Time.current,
                            books_categories_set_up_by: organization.books_categories_set_up_by || by)
       ChartOfAccounts.ensure!(organization)

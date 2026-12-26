@@ -1605,6 +1605,11 @@ Rails.application.routes.draw do
         delete :remove_logo
         # Named settings sections, so a link never depends on tab position.
         get "section/:section", action: :show, as: :section
+        # Organization settings → Nonprofit: the answer, its certificate, and
+        # taking a paper off file (NonprofitStatus).
+        patch "nonprofit", action: :update_nonprofit, as: :nonprofit
+        patch "nonprofit/certificate", action: :update_certificate, as: :nonprofit_certificate
+        delete "nonprofit/papers/:paper", action: :remove_paper, as: :nonprofit_paper, constraints: { paper: /irs_letter|certificate/ }
       end
     end
 
@@ -2274,7 +2279,6 @@ Rails.application.routes.draw do
     patch  "money/settings/settle-up", to: "money_settings#update_settle_up", as: "money_settings_settle_up"
     patch  "money/settings/tips", to: "money_settings#update_tips", as: "money_settings_tips"
     patch  "money/settings/payout-runs", to: "money_settings#update_payout_runs", as: "money_settings_payout_runs"
-    patch  "money/settings/books", to: "money_settings#update_books", as: "money_settings_books"
     post   "money/settings/ticket-sources", to: "money_settings#create_ticket_source", as: "money_settings_ticket_sources"
     patch  "money/settings/ticket-sources/:id", to: "money_settings#update_ticket_source", as: "money_settings_ticket_source"
     delete "money/settings/ticket-sources/:id", to: "money_settings#archive_ticket_source"

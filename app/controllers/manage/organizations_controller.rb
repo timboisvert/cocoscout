@@ -2,10 +2,11 @@
 
 module Manage
   class OrganizationsController < Manage::ManageController
-    before_action :set_organization, only: %i[ show update destroy transfer_ownership remove_logo confirm_delete time_zone change_time_zone ]
+    before_action :set_organization, only: %i[ show update destroy transfer_ownership remove_logo confirm_delete time_zone change_time_zone
+                                               update_nonprofit update_certificate remove_paper ]
     skip_before_action :show_manage_sidebar, only: %i[ new index ]
     before_action :ensure_user_is_owner, only: %i[destroy transfer_ownership confirm_delete]
-    before_action :ensure_user_can_manage, only: %i[ show update remove_logo time_zone change_time_zone ]
+    before_action :ensure_user_can_manage, only: %i[ show update remove_logo time_zone change_time_zone update_nonprofit update_certificate remove_paper ]
 
     def index
       # Management screen - list all organizations with management options
@@ -20,15 +21,17 @@ module Manage
 
     # The organization page is a settings page: each topic is a routed section,
     # so only that section's data loads and links name the section they want.
-    SECTIONS = %w[basic team locations visual_assets integrations billing services agreements danger].freeze
+    SECTIONS = %w[basic team locations nonprofit visual_assets integrations billing services agreements danger].freeze
     # The headings the sections sit under in the side list and the phone's
     # sheet (SectionNavHelper#section_groups).
-    SECTION_GROUPS = { "basic" => "Organization", "team" => "Organization", "locations" => "Organization", "visual_assets" => "Organization",
+    SECTION_GROUPS = { "basic" => "Organization", "team" => "Organization", "locations" => "Organization", "nonprofit" => "Organization",
+                       "visual_assets" => "Organization",
                        "integrations" => "Account", "billing" => "Account", "services" => "Business", "agreements" => "Business" }.freeze
     SECTION_LABELS = {
       "basic" => "Basic Information",
       "team" => "People",
       "locations" => "Locations",
+      "nonprofit" => "Nonprofit",
       "services" => "Services",
       "visual_assets" => "Visual Assets",
       "integrations" => "Integrations",
@@ -99,6 +102,49 @@ module Manage
       OrganizationTimeZoneChange.apply!(@organization, to: zone.name, keep: keep)
       notice = keep == "clock" ? "Time zone changed to #{zone.name}. Every time you entered reads as it did." : "Time zone changed to #{zone.name}. Times now show in #{zone.name}."
       redirect_to manage_organization_path(@organization), notice: notice, status: :see_other
+    end
+
+    # Organization settings → Nonprofit (1.6): the one place the answer is
+    # changed after first setup, with the facts kept beside it
+    # (NonprofitStatus). The owner's and managers' only, as this whole page is.
+    def update_nonprofit
+      sent = params.fetch(:nonprofit, {}).permit(:answer, :kind, :legal_name, :ein, :year_start_month, :state, :signer_name, :signer_title, :irs_letter)
+      yes = sent[:answer] == "yes"
+      details = { kind: sent[:kind].presence_in(NonprofitProfile::KINDS), year_start_month: sent[:year_start_month].to_i.clamp(1, 12),
+                  signer_name: sent[:signer_name], signer_title: sent[:signer_title] }
+      details[:irs_letter] = sent[:irs_letter] if sent[:irs_letter].present?
+      @organization.nonprofit_status.answer!(yes, by: Current.user, details: yes ? details : {},
+                                             payer: yes ? { legal_name: sent[:legal_name], ein: sent[:ein], state: sent[:state] } : {})
+      redirect_to nonprofit_section_path, notice: nonprofit_notice, status: :see_other
+    rescue ActiveRecord::RecordInvalid => e
+      redirect_to nonprofit_section_path, alert: nonprofit_error(e.record), status: :see_other
+    end
+
+    # The state's sales tax exemption certificate: its number, its last day,
+    # and the paper itself. Ticketing reads it (Ticketing settings → Fees
+    # and taxes), and never keeps a copy.
+    def update_certificate
+      sent = params.fetch(:certificate, {}).permit(:state, :number, :expires_on, :file)
+      profile = @organization.nonprofit_profile || @organization.build_nonprofit_profile
+      profile.assign_attributes(exemption_state: sent[:state], exemption_number: sent[:number],
+                                exemption_expires_on: (Date.iso8601(sent[:expires_on]) rescue nil))
+      profile.exemption_certificate.attach(sent[:file]) if sent[:file].present?
+      profile.save!
+      redirect_to nonprofit_section_path, notice: "The certificate is saved.", status: :see_other
+    rescue ActiveRecord::RecordInvalid => e
+      redirect_to nonprofit_section_path, alert: nonprofit_error(e.record), status: :see_other
+    end
+
+    # Take the IRS letter or the certificate off file.
+    def remove_paper
+      profile = @organization.nonprofit_profile
+      case params[:paper]
+      when "irs_letter" then profile&.irs_letter&.purge_later
+      when "certificate"
+        profile&.exemption_certificate&.purge_later
+        profile&.update!(exemption_number: nil, exemption_expires_on: nil, exemption_state: nil)
+      end
+      redirect_to nonprofit_section_path, notice: (params[:paper] == "certificate" ? "The certificate was removed." : "The IRS letter was removed."), status: :see_other
     end
 
     def destroy
@@ -213,6 +259,23 @@ module Manage
         # Transfer Ownership only offers itself when there's someone to transfer to.
         @team_members = @organization.users.includes(:default_person, :organization_roles)
       end
+    end
+
+    def nonprofit_section_path = section_manage_organization_path(@organization, section: "nonprofit")
+
+    def nonprofit_notice
+      status = @organization.nonprofit_status
+      return "Saved. #{@organization.name} is not a nonprofit." unless status.nonprofit?
+      return "Saved. #{@organization.name} is a nonprofit. Choose what kind when you know it." if status.kind.nil?
+
+      "Saved. #{status.legal_name} is #{status.kind_words}."
+    end
+
+    # One full sentence for whatever didn't save.
+    def nonprofit_error(record)
+      return "An EIN has 9 digits, like 12-3456789. Nothing was saved." if record.errors[:ein].any?
+
+      "#{record.errors.full_messages.to_sentence}. Nothing was saved."
     end
 
     def set_organization

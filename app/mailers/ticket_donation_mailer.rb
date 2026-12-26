@@ -4,8 +4,9 @@
 # without tickets), in the organization's frame. A donation given with
 # tickets rides in their email (TicketOrderMailer#confirmation): one email,
 # not two. Words from the seeded templates (TicketingTemplates); the tax
-# sentence only when the organization said it is a 501(c)(3) when the gift
-# was given (TicketDonation#tax_receipt).
+# sentence only when donations to the organization were tax-deductible when
+# the gift was given (TicketDonation#tax_receipt), worded for the kind of
+# nonprofit it is (NonprofitStatus).
 class TicketDonationMailer < ApplicationMailer
   skip_before_action :attach_logo
 
@@ -25,16 +26,15 @@ class TicketDonationMailer < ApplicationMailer
   # ticket email (ticket_donation_with_tickets).
   def self.variables(donation)
     organization = donation.organization
-    tax = donation.tax_receipt? ? organization.tax_setting : nil
+    sentence = donation.tax_sentence
     { first_name: donation.donor_name.to_s.split.first.presence || "there",
       organization_name: organization.name,
       amount: ActiveSupport::NumberHelper.number_to_currency(donation.total_cents / 100.0),
       given_on: (donation.paid_at || Time.current).in_time_zone(organization.try(:time_zone).presence || Time.zone).strftime("%B %-d, %Y"),
       for_what: donation.ticket_listing&.display_title.to_s,
       charged_with_tickets: charged_with_tickets(donation),
-      tax_receipt: donation.tax_receipt? ? "yes" : "",
-      legal_name: tax&.legal_name.presence || organization.name,
-      ein_words: tax&.ein.present? ? ", EIN #{tax.ein[0, 2]}-#{tax.ein[2..]}" : "" }
+      tax_receipt: sentence ? "yes" : "",
+      tax_sentence: sentence.to_s }
   end
 
   # "$72.00" when the donation's payment also paid for tickets; else blank.

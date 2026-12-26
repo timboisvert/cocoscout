@@ -27,6 +27,10 @@ class Organization < ApplicationRecord
   # One pool for every production, or one each, until 1.5.2 gave every pool
   # both questions (TalentPool). The columns go in a later release.
   self.ignored_columns += %w[talent_pool_mode organization_talent_pool_id]
+  # Whether it is a nonprofit is `nonprofit`, read through NonprofitStatus.
+  # The checkbox under Books it replaced (1.6) goes in a later release.
+  self.ignored_columns += %w[books_nonprofit]
+  has_one :nonprofit_profile, dependent: :destroy
   has_many :productions, dependent: :destroy
   # After the productions, whose auditions name them.
   has_many :talent_pools, dependent: :destroy
@@ -178,6 +182,10 @@ class Organization < ApplicationRecord
   # Whether staff must sign an agreement before working here. A required pointer to
   # an inactive/deleted template counts as "not required" (defensive).
   # Staff must hand over a W-9 unless the org has turned that off in
+  # Whether it is a nonprofit, and everything that goes with the answer. The
+  # one place any part of the app requests it.
+  def nonprofit_status = NonprofitStatus.new(self)
+
   # Staffing → Settings → Taxes. On by default: every house staffer is a
   # contractor, and the org needs a W-9 to send them a 1099.
   def requires_w9?

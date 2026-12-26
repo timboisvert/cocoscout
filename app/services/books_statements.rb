@@ -28,7 +28,7 @@ class BooksStatements
 
   attr_reader :basis
 
-  def nonprofit? = @organization.books_nonprofit
+  def nonprofit? = @organization.nonprofit_status.nonprofit?
 
   def words
     nonprofit? ? { pnl: "Statement of activities", profit: "Change in net assets", equity: "Net assets", income: "Support and revenue", spending: "Expenses" }

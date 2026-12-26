@@ -52,16 +52,21 @@ RSpec.describe "Donation settings", type: :request do
       expect(profile.reload).to have_attributes(donations_enabled: false, donation_heading: "Keep the lights on")
     end
 
-    it "has the organization say it is a 501(c)(3), and shows the EIN masked" do
-      org.create_tax_setting!(legal_name: "Lakeview Repertory Inc.", ein: "367104821")
-      patch manage_ticketing_settings_donations_path, params: { card: "tax", ticketing_profile: { donation_tax_receipts: "1" } }
-      expect(flash[:notice]).to eq("Saved. The thank-you email carries the 501(c)(3) sentence.")
-      expect(profile.reload.donation_tax_receipts).to be(true)
-
+    it "shows what donors read from the organization's own answer, and sets nothing here" do
       get manage_ticketing_settings_section_path(section: "donations")
-      card = doc.at_css("[data-settings-card='donation-tax']").text.squish
-      expect(card).to include("Lakeview Repertory Inc. is a 501(c)(3) organization, EIN ••-•••4821.")
-      expect(response.body).not_to include("367104821", "36-7104821")
+      quiet = doc.at_css("[data-settings-card='donation-tax']")
+      expect(quiet.text.squish).to eq("A nonprofit's thank-you can carry what a donor needs for their taxes. Say that Lakeview Repertory is a nonprofit in Organization settings.")
+      expect(quiet.at_css("a")["href"]).to eq(section_manage_organization_path(org, section: "nonprofit"))
+
+      org.nonprofit_status.answer!(true, details: { kind: "c3" }, payer: { legal_name: "Lakeview Repertory Inc.", ein: "367104821" })
+      get manage_ticketing_settings_section_path(section: "donations")
+      card = doc.at_css("[data-settings-card='donation-tax']")
+      expect(card.text.squish).to include("Donors read: Lakeview Repertory Inc. is a 501(c)(3) organization, EIN 36-7104821. No goods or services were provided in exchange for this donation.")
+      expect(card.css("input")).to be_empty
+
+      org.nonprofit_profile.update!(kind: "other")
+      get manage_ticketing_settings_section_path(section: "donations")
+      expect(doc.at_css("[data-settings-card='donation-tax']").text.squish).to include("The thank-you is sent without a tax sentence: donations to a nonprofit are not tax-deductible.")
     end
   end
 

@@ -15,6 +15,6 @@ class TicketDonationsController < ApplicationController
     @ticketing_profile = TicketingProfile.for(@organization)
     @page_colors = with_embed_colors(PageColors.for(@ticketing_profile, @donation.ticket_listing&.production_ticketing, @donation.ticket_listing))
     use_time_zone_of(@organization)
-    @tax = @donation.tax_receipt? ? @organization.tax_setting : nil
+    @tax_sentence = @donation.tax_sentence
   end
 end

@@ -43,7 +43,7 @@ RSpec.describe "Books categories setup", type: :request do
   it "saves the answers, hides what was said no to, adds the organization's own, and opens Books" do
     sign_in(owner)
     offered = BooksCategorySetup.new(org, profile: { "kind" => "venue", "bar" => "1" }).categories.select(&:recommended).map(&:id) - [ "spending:travel" ]
-    patch manage_money_books_setup_path, params: { profile: { kind: "venue", bar: "1", nonprofit: "0" }, offered: offered,
+    patch manage_money_books_setup_path, params: { profile: { kind: "venue", bar: "1" }, offered: offered,
                                                    custom: { expense: [ { name: "Costume shop", description: "Fabric, thread, the sewing machine" }, { name: "", description: "" } ], income: [ { name: "Raffle" } ] } }
     expect(response).to redirect_to(manage_money_books_path)
 
@@ -51,7 +51,6 @@ RSpec.describe "Books categories setup", type: :request do
     expect(org.books_categories_set_up_at).to be_present
     expect(org.books_categories_set_up_by).to eq(owner)
     expect(org.books_profile).to eq({ "kind" => "venue", "bar" => true })
-    expect(org.books_nonprofit).to be(false)
     expect(org.money_categories_hidden).to include("spending:travel", "income:grant", "spending:merchandise_purchases")
     expect(org.money_categories_hidden).not_to include("spending:other", "income:other", "spending:bar_purchases", "spending:utilities")
 
@@ -77,10 +76,9 @@ RSpec.describe "Books categories setup", type: :request do
     stamp = org.books_categories_set_up_at
     get manage_money_books_setup_path
     expect(response.body).to include("Your categories", 'value="spending:travel"  class')
-    patch manage_money_books_setup_path, params: { profile: { kind: "venue", bar: "1", nonprofit: "1" }, offered: offered + [ "spending:travel" ] }
+    patch manage_money_books_setup_path, params: { profile: { kind: "venue", bar: "1" }, offered: offered + [ "spending:travel" ] }
     expect(response).to redirect_to(manage_money_settings_section_path(section: "books"))
     expect(org.reload.books_categories_set_up_at).to eq(stamp)
-    expect(org.books_nonprofit).to be(true)
     expect(org.money_categories_hidden).not_to include("spending:travel")
     get manage_money_settings_section_path(section: "books")
     expect(response.body).to include("Change which are offered", "not offered")
@@ -98,7 +96,9 @@ RSpec.describe "Books categories setup", type: :request do
     expect(school.values_at("income:courses", "spending:instructors", "spending:utilities", "spending:marketing")).to all(be(true))
     expect(school.values_at("spending:bar_purchases", "income:grant", "spending:venue")).to all(be(false))
 
-    company = BooksCategorySetup.new(org, profile: { "kind" => "company", "nonprofit" => "1", "merch" => "1" }).recommendations
+    # Whether it is a nonprofit is the organization's own answer, never asked here.
+    org.nonprofit_status.answer!(true)
+    company = BooksCategorySetup.new(org, profile: { "kind" => "company", "merch" => "1" }).recommendations
     expect(company.values_at("spending:venue", "income:contract", "income:grant", "income:membership", "spending:fundraising", "income:merchandise", "spending:merchandise_purchases")).to all(be(true))
     expect(company.values_at("spending:utilities", "spending:bar_purchases", "spending:staff_pay")).to all(be(false))
   end

@@ -28,7 +28,7 @@ RSpec.describe "Manage::BooksTaxes", type: :request do
   end
 
   it "groups income the 990-EZ way for a nonprofit" do
-    org.update!(books_nonprofit: true)
+    org.nonprofit_status.answer!(true)
     get manage_money_tax_year_path(year: year)
     expect(response.body).to include("Support and revenue (990-EZ, Part I)", "Contributions, gifts, and grants", "$5,000.00", "Change in net assets")
   end
