@@ -130,6 +130,29 @@ RSpec.describe "The first setup", type: :request do
       expect(production.shows.sole.date_and_time.in_time_zone("Central Time (US & Canada)")).to eq(Time.find_zone("Central Time (US & Canada)").local(2027, 1, 8, 20))
     end
 
+    # 1.6: the one question about being a nonprofit, asked where the
+    # organization is named (NonprofitStatus).
+    it "asks whether it is a nonprofit, starting on No, and saves a Yes" do
+      get manage_producer_setup_organization_path
+      expect(page.at_css("[data-setup-nonprofit]").text.squish).to start_with("Is it a nonprofit? No Yes, a nonprofit")
+      expect(page.at_css("#setup_nonprofit_no")["checked"]).to be_present
+
+      post manage_producer_setup_organization_path, params: { name: "Harbor Comedy", nonprofit: "yes" }
+      expect(organization.nonprofit_status).to have_attributes(nonprofit?: true, kind: nil)
+      expect(organization.nonprofit_profile.answered_by).to eq(organization.owner)
+
+      get manage_producer_setup_organization_path
+      expect(page.at_css("#setup_nonprofit_yes")["checked"]).to be_present
+      post manage_producer_setup_organization_path, params: { name: "Harbor Comedy", nonprofit: "no" }
+      expect(organization.reload.nonprofit).to be(false)
+    end
+
+    it "starts on Yes for a lead CocoScout's own notes call a nonprofit" do
+      create(:lead, signed_up_user: User.find_by!(email_address: email), nonprofit: true)
+      get manage_producer_setup_organization_path
+      expect(page.at_css("#setup_nonprofit_yes")["checked"]).to be_present
+    end
+
     it "uses one name for someone with one show" do
       post manage_producer_setup_organization_path, params: { name: "Friday Night Laughs", show_name_too: "1" }
       get manage_producer_setup_first_show_path

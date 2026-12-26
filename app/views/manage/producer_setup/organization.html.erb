@@ -21,6 +21,7 @@
         <%= text_field_tag :name, @name, maxlength: 120, autocomplete: "organization", class: input, data: { setup_venue_target: "organization" } %>
         <%= render "manage/producer_setup/error", field: "name" %>
         <p class="mt-1.5 text-sm text-gray-600">Buyers will see this name on their tickets. It can be different from the venue's name<%= ", and you'll name your show next" if show_next %>.</p>
+        <%= render "manage/producer_setup/nonprofit", nonprofit: @nonprofit %>
       </div>
     <% else %>
       <label for="name" class="block text-sm font-medium text-gray-700 mb-1.5" data-setup-organization-target="label" data-other="Name of the show">Organization's name</label>
@@ -37,6 +38,7 @@
                 data: { action: "click->setup-organization#sameName", setup_organization_target: "button", other: "Enter a name for the organization instead" } %>
         </div>
       <% end %>
+      <%= render "manage/producer_setup/nonprofit", nonprofit: @nonprofit %>
     <% end %>
   <% end %>
   <%= render "manage/producer_setup/new_venue" if at_a_venue %>
