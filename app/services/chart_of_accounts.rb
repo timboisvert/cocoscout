@@ -38,6 +38,9 @@ class ChartOfAccounts
     sponsorship_income: { code: "4300", name: "Sponsorship", type: "income" },
     donation_income: { code: "4310", name: "Donations", type: "income" },
     grant_income: { code: "4320", name: "Grants", type: "income" },
+    # Goods and services given, at the value the organization states, and
+    # the same value used: no money moves (Ticketing::Donations.record!).
+    in_kind_income: { code: "4340", name: "Donated goods and services", type: "income" },
     bar_income: { code: "4400", name: "Bar and concessions", type: "income" },
     merchandise_income: { code: "4410", name: "Merchandise", type: "income" },
     membership_income: { code: "4420", name: "Memberships", type: "income" },
@@ -62,6 +65,7 @@ class ChartOfAccounts
     insurance: { code: "5350", name: "Insurance", type: "expense" },
     professional_services: { code: "5360", name: "Accounting and legal", type: "expense" },
     fundraising_costs: { code: "5450", name: "Fundraising costs", type: "expense" },
+    in_kind_costs: { code: "5460", name: "Donated goods and services used", type: "expense" },
     equipment: { code: "5500", name: "Tech and equipment", type: "expense" },
     ticketing_fees: { code: "5600", name: "Ticketing and card fees", type: "expense" },
     # Buyer-paid fees offset the fees line, so passing fees on nets to zero.

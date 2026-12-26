@@ -10,6 +10,12 @@ module Ticketing
   # our 50¢ and the card processing come out of the gift, or whoever gave
   # it chose to cover them (TicketDonation.quote). Cash at the door is
   # recorded with no fees (record_cash!).
+  #
+  # While a campaign runs (1.6, DonationCampaign), a donation requested at
+  # checkout, while working the door, or on the donation page goes to it,
+  # and its money to the campaign's fund. A donation that came by check,
+  # cash, bank transfer, grant, or as goods and services is recorded by
+  # hand (record!): no card, no fees, and it is in Books the same day.
   class Donations
     class Error < StandardError; end
 
@@ -38,7 +44,7 @@ module Ticketing
           donation.update!(ticket_order: order, ticket_listing: listing, production: listing.production,
                            channel: at_door ? order.channel : "checkout", amount_cents: amount,
                            fees_covered: covered == true && settings.cover_fees?, fees_asked: covered.nil? && settings.cover_fees?,
-                           cover_rounding: settings.rounding,
+                           cover_rounding: settings.rounding, **purpose(DonationCampaign.requested(order.organization, at_door ? :at_door : :at_checkout)),
                            tax_receipt: settings.tax_receipts?, recorded_by_id: order.issued_by_id)
         end
         purchase.update!(donation_declined: false) if purchase.donation_declined?
@@ -57,16 +63,26 @@ module Ticketing
     # A donation by itself: a checkout with no order, as a membership's is.
     # From the organization's donation page, or (listing and a door channel)
     # from the door with no ticket. covered is nil until the person answers.
-    def self.start_page!(organization:, amount_cents:, covered: nil, listing: nil, channel: "page", by: nil)
+    #
+    # campaign: the campaign whose own page it was given on. Without one,
+    # it goes to whichever campaign is requested in that place just now.
+    def self.start_page!(organization:, amount_cents:, covered: nil, listing: nil, channel: "page", by: nil, campaign: nil, donor_name: nil, donor_email: nil)
       settings = listing ? DonationSettings.for(listing) : DonationSettings.for_organization(organization)
       raise Error, "Donations aren't requested for this show." if listing && !settings.at_door?
-      raise Error, "#{organization.name} isn't taking donations here right now." unless listing || settings.page?
+      if campaign
+        raise Error, "#{campaign.name} isn't taking donations right now." unless campaign.organization_id == organization.id && campaign.taking_donations? && TicketingProfile.for(organization).donations_enabled?
+      else
+        raise Error, "#{organization.name} isn't taking donations here right now." unless listing || settings.page?
+        campaign = DonationCampaign.requested(organization, listing ? :at_door : :on_page)
+      end
 
       check_amount!(amount_cents.to_i)
       ActiveRecord::Base.transaction do
         purchase = TicketPurchase.create!(organization: organization, channel: listing ? "door" : "online", expires_at: PAGE_HOLD.from_now)
         purchase.ticket_donations.create!(organization: organization, channel: channel, amount_cents: amount_cents.to_i,
-                                          ticket_listing: listing, production: listing&.production, recorded_by: by,
+                                          ticket_listing: listing, production: listing&.production, recorded_by: by, **purpose(campaign),
+                                          donor_name: donor_name.to_s.squish.presence,
+                                          donor_email: (donor_email.to_s.strip.downcase if donor_email.to_s.strip.match?(URI::MailTo::EMAIL_REGEXP)),
                                           fees_covered: covered == true && settings.cover_fees?, fees_asked: covered.nil? && settings.cover_fees?,
                                           cover_rounding: settings.rounding, tax_receipt: settings.tax_receipts?)
         purchase.price!
@@ -105,9 +121,70 @@ module Ticketing
                                         ticket_order: order, channel: "door_cash", amount_cents: amount_cents.to_i,
                                         donor_name: donor_name.to_s.squish.presence || order&.buyer_name,
                                         donor_email: donor_email.presence || order&.buyer_email,
+                                        **purpose(DonationCampaign.requested(listing.organization, :at_door)),
                                         tax_receipt: settings.tax_receipts?, recorded_by: by)
       donation.price!
       settle!(donation, paid_at: Time.current, order: order)
+      donation
+    end
+
+    # A donation that came another way, recorded by hand (1.6): a check,
+    # cash, a bank transfer, a grant, or goods and services. No card is
+    # charged and there are no fees; it is in Books on the day it was
+    # received, and counts toward the donor's year-end letter.
+    #   how          one of TicketDonation::RECORDED's keys
+    #   purpose      a DonationCampaign, a Fund, or nil for General
+    #   thank_you    send the thank-you, when there is an address to send it to
+    def self.record!(organization:, how:, by:, amount_cents: 0, donor_name: nil, donor_email: nil, received_on: nil,
+                     check_number: nil, description: nil, purpose: nil, thank_you: true)
+      raise Error, "Choose how the donation came." unless TicketDonation::RECORDED.key?(how.to_s)
+
+      zone = ActiveSupport::TimeZone[organization.time_zone.presence || "UTC"] || Time.zone
+      day = received_on.presence && (received_on.is_a?(Date) ? received_on : (Date.parse(received_on.to_s) rescue nil))
+      raise Error, "Enter the day it was received." if received_on.present? && day.nil?
+      day ||= zone.today
+      raise Error, "The day it was received can't be after today." if day > zone.today
+      raise Error, "Your books are closed through #{BooksLock.label(organization)}. Choose a later day, or unlock them." if BooksLock.locked?(organization, day)
+
+      campaign = purpose if purpose.is_a?(DonationCampaign)
+      fund = purpose.is_a?(Fund) ? purpose : campaign&.fund
+      raise Error, "That campaign or fund is not one of yours." if [ campaign, fund ].compact.any? { |record| record.organization_id != organization.id }
+
+      email = donor_email.to_s.strip.downcase.presence
+      raise Error, "Check the email address, or leave it blank." if email && !email.match?(URI::MailTo::EMAIL_REGEXP)
+
+      donation = TicketDonation.new(organization: organization, channel: how.to_s, amount_cents: amount_cents.to_i,
+                                    donor_name: donor_name.to_s.squish.presence, donor_email: email,
+                                    check_number: (check_number.to_s.squish.presence unless how.to_s.in?(%w[cash in_kind])),
+                                    description: description.to_s.squish.presence,
+                                    donation_campaign: campaign, fund: fund, recorded_by: by,
+                                    # A grant is not a gift from a person: no tax sentence, and no letter.
+                                    tax_receipt: how.to_s != "grant" && DonationSettings.for_organization(organization).tax_receipts?)
+      raise Error, "#{donation.errors.full_messages.to_sentence}." unless donation.valid?
+
+      ActiveRecord::Base.transaction do
+        donation.save!
+        donation.price!
+        donation.update!(status: "paid", paid_at: zone.local(day.year, day.month, day.day, 12))
+        post_money!(donation)
+      end
+      thank!(donation) if thank_you && donation.donor_email.present? && !donation.grant?
+      donation
+    end
+
+    # A recorded donation taken back off: entered by mistake, or the check
+    # did not clear. Its entry in Books is reversed, never edited.
+    def self.remove_recorded!(donation)
+      raise Error, "Only a donation recorded by hand can be removed. One given by card is refunded." unless donation.recorded?
+      raise Error, "This donation was already removed." unless donation.paid?
+      if BooksLock.locked?(donation.organization, donation.paid_at.to_date)
+        raise Error, "Your books are closed through #{BooksLock.label(donation.organization)}, and this donation is dated before that."
+      end
+
+      ActiveRecord::Base.transaction do
+        donation.update!(status: "canceled")
+        LedgerPosting.unpost!(source: donation, kind: "sale")
+      end
       donation
     end
 
@@ -209,28 +286,46 @@ module Ticketing
 
     # The whole of what was paid is the gift: the balance gets what the
     # organization receives, and the fees are an expense.
+    #
+    # Recorded by hand, the money is wherever it was put: the bank for a
+    # check, a transfer, or a grant, and door cash for cash. Goods and
+    # services with a stated value are income and the same spending at
+    # once, since what was given was used, and no money moved.
     def self.post_money!(donation)
       return unless donation.total_cents.positive?
 
       organization = donation.organization
-      unless donation.cash?
+      unless donation.no_fees?
         OrgCashEntry.post!(organization: organization, entry_type: "donation", amount_cents: donation.org_net_cents, source: donation,
                            description: "Donation, #{donation.for_words}", occurred_at: donation.paid_at)
       end
+      day = donation.paid_at.in_time_zone(organization.time_zone.presence || "UTC").to_date
+      day = donation.paid_at.to_date unless donation.recorded?
+      received_in = if donation.in_kind? then :in_kind_costs
+      elsif donation.recorded? then donation.channel == "cash" ? :door_cash : :bank
+      else donation.cash? ? :door_cash : :cocoscout_balance
+      end
+      income = donation.in_kind? ? :in_kind_income : (donation.grant? ? :grant_income : :donation_income)
       LedgerPosting.post!(organization: organization, source: donation, kind: "sale",
-                          entry_date: donation.paid_at.to_date, cash_date: donation.paid_at.to_date,
-                          memo: "Donation, #{donation.for_words}", lines: [
-                            { account: (donation.cash? ? :door_cash : :cocoscout_balance), amount_cents: donation.org_net_cents },
+                          entry_date: day, cash_date: (donation.in_kind? ? nil : day),
+                          memo: "#{donation.recorded? ? donation.recorded_words.sub('Recorded: ', 'Donation recorded, ') : 'Donation'}, #{donation.for_words}", lines: [
+                            { account: received_in, amount_cents: donation.org_net_cents, **(donation.in_kind? ? dims(donation) : {}) },
                             { account: :ticketing_fees, amount_cents: donation.platform_fee_cents + donation.processing_cents },
-                            { account: :donation_income, amount_cents: -donation.total_cents, **dims(donation) }
+                            { account: income, amount_cents: -donation.total_cents, **dims(donation) }
                           ])
     end
 
-    # The show and production a gift is counted under in the books.
+    # The show and production a gift is counted under in the books, and
+    # the fund its money is kept in.
     def self.dims(donation)
-      { show: donation.ticket_listing&.show, production: donation.production }.compact
+      { show: donation.ticket_listing&.show, production: donation.production, fund_id: donation.fund_id }.compact
     end
 
-    private_class_method :check_amount!, :post_money!, :dims
+    # The campaign a donation goes to and the fund its money is kept in.
+    def self.purpose(campaign)
+      campaign ? { donation_campaign: campaign, fund: campaign.fund } : {}
+    end
+
+    private_class_method :check_amount!, :post_money!, :dims, :purpose
   end
 end

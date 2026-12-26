@@ -57,6 +57,10 @@ Rails.application.routes.draw do
   # organization's QR code, the link for its profile, and the form on its
   # own website. An address goes in, and the link in one email confirms it.
   # Its key is the list's short code from ShortKeyService.
+  # A donation campaign's own page (1.6): its key is the campaign's short
+  # code from ShortKeyService.
+  get  "/d/:code",                                  to: "donation_campaign_pages#show",      as: "donation_campaign_page", constraints: { code: /[A-Za-z0-9]{4,12}/ }
+  post "/d/:code",                                  to: "donation_campaign_pages#create",    constraints: { code: /[A-Za-z0-9]{4,12}/ }
   get  "/m/:code",                                  to: "follower_signups#show",             as: "mailing_list_signup"
   post "/m/:code",                                  to: "follower_signups#create"
   get  "/follow/confirm/:token",                    to: "follower_signups#confirm",          as: "follow_signup_confirm"
@@ -1975,6 +1979,24 @@ Rails.application.routes.draw do
     post   "ticketing/shows/:id/change",          to: "ticket_listings#tell_change"
     post   "ticketing/shows/:id/change/told",     to: "ticket_listings#mark_change_told", as: "ticket_listing_change_told"
     get    "ticketing/donations",                 to: "ticket_donations#index",          as: "ticket_donations"
+    # A nonprofit's (1.6): campaigns, a donation recorded by hand, and the
+    # letter each donor gets when the year is over.
+    get    "ticketing/donations/campaigns",            to: "donation_campaigns#index",   as: "donation_campaigns"
+    post   "ticketing/donations/campaigns",            to: "donation_campaigns#create"
+    get    "ticketing/donations/campaigns/:id",        to: "donation_campaigns#show",    as: "donation_campaign"
+    patch  "ticketing/donations/campaigns/:id",        to: "donation_campaigns#update"
+    delete "ticketing/donations/campaigns/:id",        to: "donation_campaigns#destroy"
+    patch  "ticketing/donations/campaigns/:id/where",  to: "donation_campaigns#where",   as: "donation_campaign_where"
+    post   "ticketing/donations/campaigns/:id/end",    to: "donation_campaigns#finish",  as: "end_donation_campaign"
+    post   "ticketing/donations/campaigns/:id/reopen", to: "donation_campaigns#reopen",  as: "reopen_donation_campaign"
+    post   "ticketing/donations/record",               to: "ticket_donations#record",    as: "record_ticket_donation"
+    get    "ticketing/donations/letters",              to: "donation_letters#index",     as: "donation_letters"
+    get    "ticketing/donations/letters/letter",       to: "donation_letters#show",      as: "donation_letter"
+    get    "ticketing/donations/letters/print",        to: "donation_letters#print",     as: "print_donation_letters"
+    post   "ticketing/donations/letters/send",         to: "donation_letters#deliver",   as: "send_donation_letters"
+    post   "ticketing/donations/letters/test",         to: "donation_letters#test",      as: "test_donation_letter"
+    patch  "ticketing/donations/letters/text",         to: "donation_letters#text",      as: "donation_letter_text"
+    delete "ticketing/donations/:id",                  to: "ticket_donations#remove",    as: "ticket_donation", constraints: { id: /\d+/ }
     get    "ticketing/donations/sign",            to: "ticket_donations#sign",           as: "ticket_donation_sign"
     post   "ticketing/donations/:id/resend",      to: "ticket_donations#resend",         as: "resend_ticket_donation"
     post   "ticketing/donations/:id/refund",      to: "ticket_donations#refund",         as: "refund_ticket_donation"
@@ -2185,6 +2207,11 @@ Rails.application.routes.draw do
     # Books' sections, each its own page under the Books landing page
     # (Tim, 2026-11-02: sections, the way Money has them, not tabs).
     get "money/books/:section", to: "books#show", as: "money_books_section", constraints: { section: /accounts|entries|shows|checks/ }
+    # A nonprofit's funds (1.6): money given for a purpose.
+    get    "money/books/funds",     to: "funds#index",   as: "money_funds"
+    post   "money/books/funds",     to: "funds#create"
+    patch  "money/books/funds/:id", to: "funds#update",  as: "money_fund"
+    delete "money/books/funds/:id", to: "funds#destroy"
     get  "money/books/statements", to: "books_statements#show", as: "money_statements"
     get  "money/books/statements/ledger", to: "books_statements#ledger", as: "money_statements_ledger"
     post "money/books/statements/lock", to: "books_statements#lock", as: "money_statements_lock"

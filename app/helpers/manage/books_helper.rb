@@ -8,6 +8,7 @@ module Manage
     # The cards, in order. mismatches: the nightly checks' findings, for the
     # badge on Checks.
     def books_section_cards(mismatches: [])
+      nonprofit = Current.organization.nonprofit_status.nonprofit?
       [
         { icon: "queue-list", text: "Accounts", description: "Every account's balance", path: manage_money_books_section_path(section: "accounts") },
         { icon: "document-text", text: "Entries", description: "Every entry, with its lines", path: manage_money_books_section_path(section: "entries") },
@@ -15,8 +16,10 @@ module Manage
         { icon: "check", text: "Checks", description: "The books against the records behind them", path: manage_money_books_section_path(section: "checks"), badge: Array(mismatches).size },
         { icon: "chart-bar", text: "Statements", description: "Profit and loss, balance sheet, cash flow", path: manage_money_statements_path },
         { icon: "banknotes", text: "Taxes", description: "1099s, sales tax, and the year for your return", path: manage_money_taxes_path },
-        { icon: "dollar-sign", text: "Bank", description: "Check the books against your bank statement", path: manage_money_bank_path }
-      ]
+        { icon: "dollar-sign", text: "Bank", description: "Check the books against your bank statement", path: manage_money_bank_path },
+        # A nonprofit's own (1.6): money given for a purpose.
+        (nonprofit ? { icon: "heart", text: "Funds", description: "Money given for a purpose, and what is left of it", path: manage_money_funds_path } : nil)
+      ].compact
     end
 
     # The breadcrumbs from Money down to a Books section's page.

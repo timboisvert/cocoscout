@@ -133,6 +133,17 @@ class NonprofitStatus
 
   # --- Letters, and the papers on file ---------------------------------------
 
+  # What a year-end letter says under its list of donations, or nil when
+  # this kind of nonprofit's receipts carry no tax sentence.
+  def letter_sentence = status_sentence && "#{status_sentence} Except where shown, no goods or services were provided in exchange for these donations."
+
+  # The letter's opening words: the organization's own, or the ones every
+  # letter starts with.
+  def letter_message(year)
+    profile&.letter_message.presence ||
+      "Thank you for supporting #{organization.name} in #{year}. Here are your donations for the year, for your records."
+  end
+
   def signer_name = profile&.signer_name
   def signer_title = profile&.signer_title
   # "Lucille Tran, Board president"

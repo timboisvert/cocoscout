@@ -83,7 +83,15 @@ class BooksStatements
     liabilities = section.call("liability", "What you owe", "Total of what you owe")
     equity = section.call("equity", words[:equity], "Total #{words[:equity].downcase}")
     earned = accounts.select { |a| a.account_type.in?(%w[income expense]) }.sum { |a| -sums[a.id].to_i }
-    equity_lines = equity.lines + [ Line.new(label: (nonprofit? ? "Net assets from activities to date" : "Earnings kept in the organization to date"), cents: earned) ]
+    # A nonprofit with money given for a purpose shows its net assets in
+    # the two classes its statements need (FundBalances has each fund's).
+    restricted = nonprofit? ? FundBalances.new(@organization, as_of: as_of).with_restrictions_cents : 0
+    equity_lines = equity.lines + if restricted.zero?
+      [ Line.new(label: (nonprofit? ? "Net assets from activities to date" : "Earnings kept in the organization to date"), cents: earned) ]
+                   else
+      [ Line.new(label: "Without donor restrictions, from activities to date", cents: earned - restricted),
+        Line.new(label: "With donor restrictions", cents: restricted) ]
+                   end
     equity = Section.new(title: equity.title, lines: equity_lines, total_label: equity.total_label, total_cents: equity_lines.sum(&:cents), by_production: {})
     Statement.new(kind: "balance", title: (nonprofit? ? "Statement of financial position" : "Balance sheet"), subtitle: "As of #{as_of.strftime('%B %-d, %Y')}",
                   sections: [ assets, liabilities, equity ],

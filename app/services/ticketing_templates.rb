@@ -248,6 +248,20 @@ class TicketingTemplates
                    { "name" => "charged_with_tickets", "description" => "The one payment for the tickets and the donation, e.g. $72.00 (blank when the tickets cost nothing)" },
                    { "name" => "tax_receipt", "description" => "Set when donations to the organization are tax-deductible (blank otherwise)" },
                    { "name" => "tax_sentence", "description" => "What a donor needs for their taxes: the organization's legal name, its status, its EIN, and what was received in exchange" }) },
+    # The letter each donor gets when the year is over (1.6, Nonprofits).
+    # The opening words are the organization's own when it wrote some; the
+    # list, the tax sentence, and the signature are always there.
+    { key: "donation_year_end_letter", name: "Donation: year-end letter", channel: "email",
+      subject: "Your {{year}} donations to {{organization_name}}",
+      body: %(<p>Dear {{first_name}},</p><p>{{message}}</p>{{donations_table}}{{#tax_sentence}}<p>{{tax_sentence}}</p>{{/tax_sentence}}<p>With thanks,<br>{{signer}}</p>{{#pdf_attached}}<p style="color:#6b7280;font-size:13px">This letter is attached as a PDF, for your records.</p>{{/pdf_attached}}),
+      variables: v({ "name" => "first_name", "description" => "The donor's first name" },
+                   { "name" => "organization_name", "description" => "The organization the donations went to" },
+                   { "name" => "year", "description" => "The year the letter covers, e.g. 2026" },
+                   { "name" => "message", "description" => "The letter's opening words: the organization's own, or the ones every letter starts with" },
+                   { "name" => "donations_table", "description" => "Each donation with its date, what it was for, and its amount, then the total" },
+                   { "name" => "tax_sentence", "description" => "What a donor needs for their taxes (blank when donations to the organization are not tax-deductible)" },
+                   { "name" => "signer", "description" => "Who signs letters to donors, with their title, or the organization's name" },
+                   { "name" => "pdf_attached", "description" => "Set when the letter is attached as a PDF" }) },
 
     # --- Memberships (advanced ticketing §2b).
     { key: "ticket_membership_welcome", name: "Membership: welcome", channel: "email",

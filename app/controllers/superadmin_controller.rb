@@ -1614,6 +1614,7 @@ class SuperadminController < ApplicationController
     when "link" then :link
     when "form" then :form
     when "mailing_list" then :mailing_list
+    when "campaign" then :campaign
     else nil
     end
 

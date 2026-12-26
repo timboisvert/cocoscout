@@ -29,7 +29,8 @@ class TicketDonationMailer < ApplicationMailer
     sentence = donation.tax_sentence
     { first_name: donation.donor_name.to_s.split.first.presence || "there",
       organization_name: organization.name,
-      amount: ActiveSupport::NumberHelper.number_to_currency(donation.total_cents / 100.0),
+      # Goods and services are named, never priced: their value is the donor's to state.
+      amount: (donation.in_kind? ? donation.description.to_s : ActiveSupport::NumberHelper.number_to_currency(donation.total_cents / 100.0)),
       given_on: (donation.paid_at || Time.current).in_time_zone(organization.try(:time_zone).presence || Time.zone).strftime("%B %-d, %Y"),
       for_what: donation.ticket_listing&.display_title.to_s,
       charged_with_tickets: charged_with_tickets(donation),

@@ -8,8 +8,8 @@ require "csv"
 # brought in, and the list as a spreadsheet. Narrowed by a production (or
 # the donation page, which has none) and by online or at the door.
 class DonationsReport
-  HOW = { "online" => %w[checkout page], "door" => %w[door_card door_tap door_cash] }.freeze
-  HOW_LABELS = { "online" => "Online", "door" => "At the door" }.freeze
+  HOW = { "online" => %w[checkout page], "door" => %w[door_card door_tap door_cash], "recorded" => TicketDonation::RECORDED.keys }.freeze
+  HOW_LABELS = { "online" => "Online", "door" => "While working the door", "recorded" => "Recorded by hand" }.freeze
   # The production choice for donations given on the donation page.
   PAGE = "page"
   HEADERS = [ "Date", "From", "Email", "For", "How", "Donated", "Fees covered", "You received", "Status", "Tax receipt sentence", "Order" ].freeze
@@ -74,7 +74,7 @@ class DonationsReport
     @summary ||= begin
       kept = scope.given
       count, given, received = kept.pick(Arel.sql("COUNT(*)"), Arel.sql("COALESCE(SUM(total_cents), 0)"), Arel.sql("COALESCE(SUM(org_net_cents), 0)"))
-      card = kept.where.not(channel: "door_cash")
+      card = kept.where.not(channel: [ "door_cash" ] + TicketDonation::RECORDED.keys)
       Summary.new(count: count.to_i, given_cents: given.to_i, received_cents: received.to_i,
                   card_count: card.count, covered_count: card.where(fees_covered: true).count)
     end
@@ -93,9 +93,13 @@ class DonationsReport
 
   # What each production brought in, most first: [name, cents given, production or nil].
   def by_production
-    totals = scope.given.group(:production_id).sum(:total_cents)
-    names = organization.productions.where(id: totals.keys.compact).index_by(&:id)
-    totals.map { |id, cents| [ names[id]&.name || "The donation page", cents, names[id] ] }.sort_by { |name, cents, _| [ -cents, name ] }
+    recorded = TicketDonation::RECORDED.keys
+    totals = scope.given.pluck(:production_id, :channel, :total_cents).each_with_object(Hash.new(0)) do |(id, channel, cents), sums|
+      # With no production: given on the donation page or a campaign's, or recorded by hand.
+      sums[id || (recorded.include?(channel) ? :recorded : :page)] += cents
+    end
+    names = organization.productions.where(id: totals.keys.grep(Integer)).index_by(&:id)
+    totals.map { |id, cents| [ names[id]&.name || (id == :recorded ? "Recorded by hand" : "The donation page"), cents, names[id] ] }.sort_by { |name, cents, _| [ -cents, name ] }
   end
 
   def filename = "donations-#{period.to_s.dasherize}.csv"

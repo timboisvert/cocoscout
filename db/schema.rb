@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_26_100100) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_26_110100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1692,6 +1692,47 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_100100) do
     t.index ["production_document_id"], name: "index_document_shares_on_production_document_id"
   end
 
+  create_table "donation_campaigns", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "fund_id"
+    t.string "short_code"
+    t.string "name", null: false
+    t.string "purpose"
+    t.text "story"
+    t.bigint "goal_cents"
+    t.date "starts_on"
+    t.date "ends_on"
+    t.string "progress", default: "raised_and_goal", null: false
+    t.boolean "closes_at_goal", default: false, null: false
+    t.boolean "at_checkout", default: true, null: false
+    t.boolean "at_door", default: true, null: false
+    t.boolean "on_page", default: true, null: false
+    t.datetime "ended_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["fund_id"], name: "index_donation_campaigns_on_fund_id"
+    t.index ["organization_id"], name: "index_donation_campaigns_on_organization_id"
+    t.index ["short_code"], name: "index_donation_campaigns_on_short_code", unique: true
+  end
+
+  create_table "donation_letters", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.integer "year", null: false
+    t.string "donor_key", null: false
+    t.string "donor_email"
+    t.string "donor_name"
+    t.bigint "total_cents", default: 0, null: false
+    t.integer "donations_count", default: 0, null: false
+    t.string "token", null: false
+    t.datetime "sent_at"
+    t.bigint "sent_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_id", "year", "donor_key"], name: "idx_on_organization_id_year_donor_key_f1a0d72b23", unique: true
+    t.index ["organization_id"], name: "index_donation_letters_on_organization_id"
+    t.index ["token"], name: "index_donation_letters_on_token", unique: true
+  end
+
   create_table "email_batches", force: :cascade do |t|
     t.bigint "user_id", null: false
     t.string "subject"
@@ -1980,6 +2021,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_100100) do
     t.index ["organization_id"], name: "index_followers_on_organization_id"
     t.index ["person_id"], name: "index_followers_on_person_id"
     t.index ["unsubscribe_token"], name: "index_followers_on_unsubscribe_token", unique: true
+  end
+
+  create_table "funds", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.string "name", null: false
+    t.string "description"
+    t.string "kind", default: "donor", null: false
+    t.date "spend_by"
+    t.datetime "archived_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index "organization_id, lower((name)::text)", name: "index_funds_on_organization_and_name", unique: true
+    t.index ["organization_id"], name: "index_funds_on_organization_id"
   end
 
   create_table "group_invitations", force: :cascade do |t|
@@ -2798,11 +2852,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_100100) do
     t.bigint "recorded_by_id"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.bigint "fund_id"
     t.index ["organization_id", "on"], name: "index_money_records_on_organization_id_and_on"
     t.index ["organization_id"], name: "index_money_records_on_organization_id"
     t.index ["production_id"], name: "index_money_records_on_production_id"
     t.index ["recorded_by_id"], name: "index_money_records_on_recorded_by_id"
     t.index ["show_id"], name: "index_money_records_on_show_id"
+    t.index ["fund_id"], name: "index_money_records_on_fund_id"
   end
 
   create_table "newsletter_templates", force: :cascade do |t|
@@ -2839,6 +2895,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_100100) do
     t.bigint "answered_by_id"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.text "letter_message"
     t.index ["organization_id"], name: "index_nonprofit_profiles_on_organization_id", unique: true
   end
 
@@ -5790,6 +5847,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_100100) do
     t.string "stripe_refund_id"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.bigint "donation_campaign_id"
+    t.bigint "fund_id"
+    t.string "check_number"
+    t.string "description"
     t.index ["organization_id", "donor_email"], name: "index_ticket_donations_on_organization_id_and_donor_email"
     t.index ["organization_id", "status", "paid_at"], name: "idx_on_organization_id_status_paid_at_836b0112c1"
     t.index ["organization_id"], name: "index_ticket_donations_on_organization_id"
@@ -5799,6 +5860,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_100100) do
     t.index ["ticket_order_id"], name: "index_ticket_donations_on_ticket_order_id"
     t.index ["ticket_purchase_id"], name: "index_ticket_donations_on_ticket_purchase_id"
     t.index ["token"], name: "index_ticket_donations_on_token", unique: true
+    t.index ["donation_campaign_id"], name: "index_ticket_donations_on_donation_campaign_id"
+    t.index ["fund_id"], name: "index_ticket_donations_on_fund_id"
   end
 
   create_table "ticket_door_actions", force: :cascade do |t|
@@ -7373,6 +7436,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_100100) do
   add_foreign_key "document_productions", "production_documents"
   add_foreign_key "document_productions", "productions"
   add_foreign_key "document_shares", "production_documents"
+  add_foreign_key "donation_campaigns", "funds"
+  add_foreign_key "donation_campaigns", "organizations"
+  add_foreign_key "donation_letters", "organizations"
   add_foreign_key "email_batches", "users"
   add_foreign_key "email_drafts", "shows"
   add_foreign_key "email_groups", "audition_cycles"
@@ -7410,6 +7476,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_100100) do
   add_foreign_key "follower_sources", "ticket_orders"
   add_foreign_key "followers", "organizations"
   add_foreign_key "followers", "people"
+  add_foreign_key "funds", "organizations"
   add_foreign_key "group_invitations", "groups"
   add_foreign_key "group_memberships", "groups"
   add_foreign_key "group_memberships", "people"

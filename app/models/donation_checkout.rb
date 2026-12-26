@@ -36,7 +36,9 @@ class DonationCheckout
     return false unless purchase
     return settings.at_door? if at_door?
 
-    alone? ? settings.page? : settings.at_checkout?
+    # A campaign's own page takes donations whether or not the
+    # organization's donation page is switched on.
+    alone? ? (settings.page? || (settings.enabled? && donation&.donation_campaign_id.present?)) : settings.at_checkout?
   end
 
   # :choose (nothing yet), :fees (an amount, the fee question open),

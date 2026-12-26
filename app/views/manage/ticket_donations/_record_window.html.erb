@@ -1,0 +1,89 @@
+<%#
+  Record a donation (1.6, Nonprofits): one that came by check, cash, bank
+  transfer, grant, or as goods and services. No card and no fees.
+    return_to:  the page the window is on, to come back to
+    campaign:   the campaign to choose to start with (optional)
+%>
+<%
+  input = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+  label = "block text-sm font-medium text-gray-700 mb-1.5"
+  status = Current.organization.nonprofit_status
+  chosen = local_assigns[:campaign]
+  campaigns = Current.organization.donation_campaigns.not_ended.newest.reject(&:upcoming?)
+  campaigns |= [ chosen ] if chosen
+  funds = Current.organization.funds.active.by_name.where.not(id: campaigns.filter_map(&:fund_id))
+  purposes = campaigns.map { |c| [ "#{c.name} (campaign)", "campaign_#{c.id}" ] } + [ [ Fund::GENERAL, "" ] ] + funds.map { |fund| [ fund.name, "fund_#{fund.id}" ] }
+  today = Time.current.in_time_zone(Current.organization.time_zone.presence || "UTC").to_date
+  # Each tile's id has no underscore: the fields below show by them.
+  ways = TicketDonation::RECORDED.map { |key, words| [ key, words, "donation-how-#{key.dasherize}" ] }
+%>
+<%= render layout: "shared/window", locals: { id: "record-donation", title: "Record a donation", width: "sm:max-w-2xl" } do %>
+  <%= form_with url: manage_record_ticket_donation_path, method: :post, scope: :donation, class: "group flex flex-col min-h-0",
+        data: { turbo_action: "replace", controller: "record-donation" } do |f| %>
+    <%= hidden_field_tag :return_to, return_to, id: nil %>
+    <div class="px-6 py-5 space-y-4 overflow-y-auto">
+      <div role="radiogroup" aria-label="How it came">
+        <p class="<%= label %>">How it came</p>
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+          <% ways.each_with_index do |(key, words, id), index| %>
+            <label class="flex items-center justify-center text-center min-h-[3.25rem] px-2 py-2 bg-white border border-gray-200 rounded-xl cursor-pointer transition-colors hover:border-pink-300 has-[:checked]:border-pink-500 has-[:checked]:ring-2 has-[:checked]:ring-pink-200 has-[:checked]:bg-pink-50/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-pink-500">
+              <%= radio_button_tag "donation[how]", key, index.zero?, id: id, class: "sr-only" %>
+              <span class="text-sm font-semibold text-gray-900"><%= words %></span>
+            </label>
+          <% end %>
+        </div>
+      </div>
+
+      <div class="hidden group-has-[#donation-how-in-kind:checked]:block">
+        <label for="donation_description" class="<%= label %>">What was given</label>
+        <%= text_field_tag "donation[description]", nil, id: "donation_description", maxlength: 140, autocomplete: "off", placeholder: "Twelve stage lights", class: input %>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-4">
+        <div>
+          <label for="donation_donor_name" class="<%= label %>">From</label>
+          <%= text_field_tag "donation[donor_name]", nil, id: "donation_donor_name", maxlength: 120, autocomplete: "off", class: input %>
+        </div>
+        <div>
+          <label for="donation_donor_email" class="<%= label %>">Email, for the thank-you</label>
+          <%= email_field_tag "donation[donor_email]", nil, id: "donation_donor_email", autocomplete: "off", class: input %>
+        </div>
+        <div>
+          <label for="donation_amount" class="<%= label %>">
+            <span class="group-has-[#donation-how-in-kind:checked]:hidden">Amount</span>
+            <span class="hidden group-has-[#donation-how-in-kind:checked]:inline">Its value, if you know it</span>
+          </label>
+          <div class="relative">
+            <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-gray-500">$</span>
+            <%= text_field_tag "donation[amount]", nil, id: "donation_amount", inputmode: "decimal", autocomplete: "off", placeholder: "0.00", class: "#{input} pl-7 tabular-nums",
+                  data: { record_donation_target: "amount", action: "input->record-donation#update" } %>
+          </div>
+          <p class="hidden group-has-[#donation-how-in-kind:checked]:block text-xs text-gray-500 mt-1">For your own books. The receipt and the year-end letter describe what was given and state no dollar value.</p>
+        </div>
+        <div>
+          <label for="donation_received_on" class="<%= label %>">Received on</label>
+          <%= date_field_tag "donation[received_on]", today, id: "donation_received_on", max: today, class: input %>
+        </div>
+        <div class="hidden group-has-[#donation-how-check:checked]:block group-has-[#donation-how-grant:checked]:block">
+          <label for="donation_check_number" class="<%= label %>">Check number</label>
+          <%= text_field_tag "donation[check_number]", nil, id: "donation_check_number", maxlength: 30, autocomplete: "off", inputmode: "numeric", class: input %>
+        </div>
+        <div>
+          <label for="donation_purpose" class="<%= label %>">For</label>
+          <%= select_tag "donation[purpose]", options_for_select(purposes, (chosen ? "campaign_#{chosen.id}" : "")), id: "donation_purpose", class: input %>
+        </div>
+      </div>
+
+      <div class="pt-4 border-t border-gray-100 flex items-center justify-between gap-4 group-has-[#donation-how-grant:checked]:hidden">
+        <div>
+          <label for="donation_thank_you" class="block text-sm font-semibold text-gray-900 cursor-pointer"><%= status.deductible? ? "Send a thank-you with a tax receipt" : "Send a thank-you" %></label>
+          <p class="text-xs text-gray-600">The same email a donation by card gets. It needs an email address.</p>
+        </div>
+        <%= render "shared/toggle_switch", name: "donation[thank_you]", id: "donation_thank_you", checked: true, hidden_false: true, aria_label: "Send a thank-you" %>
+      </div>
+      <p class="hidden group-has-[#donation-how-grant:checked]:block pt-4 border-t border-gray-100 text-xs text-gray-600">A grant gets no thank-you email and no year-end letter. It is counted under Grants in Books.</p>
+      <p class="text-xs text-gray-600">No card is charged and CocoScout takes no fee. It goes to Donations in Books, and counts toward the donor's year-end letter.</p>
+    </div>
+    <%= render "shared/window_footer", submit: "Record the donation", data: { record_donation_target: "submit" } %>
+  <% end %>
+<% end %>

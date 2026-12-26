@@ -218,7 +218,7 @@ class OrganizationAccess
     "manage/ticket_door_actions" => "ticketing",
     "manage/seat_charts" => "ticketing", "manage/ticket_seat_maps" => "ticketing", "manage/ticket_memberships" => "ticketing",
     "manage/ticket_sets" => "ticketing",
-    "manage/ticket_donations" => "ticketing",
+    "manage/ticket_donations" => "ticketing", "manage/donation_campaigns" => "ticketing", "manage/donation_letters" => "ticketing",
     "manage/comp_requests" => "ticketing", "manage/ticket_pages" => "ticketing", "manage/tickets_answers" => "ticketing",
     "manage/mailing_lists" => "mailing_lists", "manage/mailing_list_settings" => "mailing_lists", "manage/list_followers" => "mailing_lists",
     "manage/segments" => "mailing_lists", "manage/follower_emails" => "mailing_lists", "manage/email_packs" => "mailing_lists",
@@ -235,7 +235,7 @@ class OrganizationAccess
     "manage/books" => "books", "manage/ticket_balance" => "books", "manage/money_records" => "books", "manage/bank_statements" => "books",
     "manage/books_statements" => "books", "manage/books_taxes" => "books", "manage/money_files" => "books",
     "manage/bank_rules" => "books", "manage/books_setup" => "books", "manage/bank_sort" => "books",
-    "manage/taxes" => "books", "manage/tax1099s" => "books",
+    "manage/taxes" => "books", "manage/tax1099s" => "books", "manage/funds" => "books",
     "manage/money_settings" => "money_settings"
   }.freeze
 

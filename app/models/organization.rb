@@ -31,6 +31,9 @@ class Organization < ApplicationRecord
   # The checkbox under Books it replaced (1.6) goes in a later release.
   self.ignored_columns += %w[books_nonprofit]
   has_one :nonprofit_profile, dependent: :destroy
+  has_many :funds, dependent: :destroy
+  has_many :donation_campaigns, dependent: :destroy
+  has_many :donation_letters, dependent: :destroy
   has_many :productions, dependent: :destroy
   # After the productions, whose auditions name them.
   has_many :talent_pools, dependent: :destroy

@@ -1,0 +1,152 @@
+<% content_for :title, @campaign.name %>
+<%
+  campaign = @campaign
+  can_change = current_user_can_manage?
+  money = ->(cents) { number_to_currency(cents / 100.0) }
+  here = manage_donation_campaign_path(campaign)
+  open = ->(modal) { { controller: "modal", action: "click->modal#open", modal_id: modal } }
+  links = can_change ? [ { text: "Edit", type: :button, color: "white", data: open.call("edit-campaign") } ] : []
+  menu = [
+    (campaign.ended_at ? { text: "Run it again", path: manage_reopen_donation_campaign_path(campaign), method: :post } : nil),
+    (campaign.ended? ? nil : { text: "End the campaign", data: open.call("end-campaign") }),
+    (campaign.ticket_donations.exists? ? nil : { text: "Remove", data: open.call("remove-campaign") })
+  ].compact
+  about = [
+    [ "What it's for", campaign.purpose.presence || "Not written yet" ],
+    [ "Fund", campaign.fund ? campaign.fund.words : "#{Fund::GENERAL}, without restrictions" ],
+    [ "Its page shows", campaign.progress_words ],
+    [ "If it passes the goal", campaign.past_goal_words ]
+  ]
+%>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: {
+    breadcrumbs: [ [ "Ticketing", manage_ticketing_path ], [ "Donations", manage_ticket_donations_path ], [ "Campaigns", manage_donation_campaigns_path ] ],
+    text: campaign.name, links: links,
+    extra_buttons: (can_change && menu.any? ? render("shared/action_menu", id: "campaign-actions", title: campaign.name, items: menu) : nil) } %>
+
+  <div class="mb-4" data-campaign-address>
+    <%= render "shared/copy_url", url: @url, show_qr: true, qr_title: "Scan to donate" %>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_21rem] gap-4">
+    <div class="min-w-0 space-y-4">
+      <section class="bg-white border border-gray-200 rounded-xl px-5 py-4" data-campaign-raised>
+        <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <div class="flex flex-wrap items-baseline gap-x-2.5">
+            <span class="text-3xl font-bold tabular-nums text-gray-900"><%= money.call(campaign.raised_cents) %></span>
+            <span class="text-sm text-gray-600 tabular-nums">
+              <%= [ (campaign.goal_cents && "of #{money.call(campaign.goal_cents)}"), pluralize(number_with_delimiter(campaign.donations_count), "donation"), (campaign.percent && "#{campaign.percent}%") ].compact.join(" · ") %>
+            </span>
+          </div>
+          <span class="inline-flex items-center rounded px-2 py-0.5 text-xs font-semibold <%= campaign.taking_donations? ? 'bg-green-50 text-green-800' : 'bg-gray-100 text-gray-700' %>"><%= campaign.status_words %></span>
+        </div>
+        <% if campaign.goal_cents %>
+          <div class="mt-3 h-2.5 rounded-full bg-gray-100 overflow-hidden"><div class="h-full rounded-full bg-pink-500" style="width: <%= campaign.bar_percent %>%"></div></div>
+        <% end %>
+        <dl class="mt-3 grid grid-cols-2 md:grid-cols-4 gap-x-4 gap-y-3">
+          <% @by_place.each do |title, cents| %>
+            <div>
+              <dt class="text-xs text-gray-600"><%= title %></dt>
+              <dd class="text-sm font-semibold tabular-nums text-gray-900"><%= money.call(cents) %></dd>
+            </div>
+          <% end %>
+        </dl>
+      </section>
+
+      <section class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-campaign-donations>
+        <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-b border-gray-200">
+          <h2 class="text-base font-semibold text-gray-900">Donations</h2>
+          <% if can_change %>
+            <%= render "shared/button", text: "Record a donation", variant: "secondary", size: "small", type: :button, data: open.call("record-donation") %>
+          <% end %>
+        </div>
+        <% if @donations.empty? %>
+          <p class="px-5 py-6 text-sm text-gray-600">Nothing has been given to it yet. Each donation shows here the moment it is given.</p>
+        <% else %>
+          <ul class="divide-y divide-gray-100">
+            <% @donations.each do |donation| %>
+              <% refunded = donation.status == "refunded" %>
+              <li class="grid grid-cols-[minmax(0,1fr)_auto_2.5rem] md:grid-cols-[minmax(0,1.5fr)_8rem_minmax(0,2fr)_7rem_2.5rem] items-center gap-x-3 px-5 py-2.5" data-donation-row="<%= donation.id %>">
+                <div class="min-w-0">
+                  <div class="text-sm font-semibold text-gray-900 truncate">
+                    <%= donation.donor_words %>
+                    <% if refunded %><span class="ml-1 inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium bg-gray-100 text-gray-700">Refunded</span><% end %>
+                  </div>
+                  <div class="md:hidden text-xs text-gray-600 truncate"><%= donation.paid_at&.strftime("%B %-d") %> · <%= donation.campaign_how_words %></div>
+                </div>
+                <div class="hidden md:block text-sm text-gray-600"><%= donation.paid_at&.strftime("%B %-d") %></div>
+                <div class="hidden md:block text-sm text-gray-600 truncate"><%= donation.campaign_how_words %></div>
+                <div class="text-sm font-semibold tabular-nums text-right <%= refunded ? 'text-gray-400 line-through' : 'text-gray-900' %>">
+                  <%= donation.in_kind? && donation.total_cents.zero? ? "No value stated" : money.call(donation.total_cents) %>
+                </div>
+                <div class="flex justify-end"><%= render "manage/ticket_donations/row_menu", donation: donation, return_to: here %></div>
+              </li>
+            <% end %>
+          </ul>
+          <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-t border-gray-100">
+            <span class="text-sm text-gray-600">Showing <%= number_with_delimiter(@donations.size) %> of <%= number_with_delimiter(@pagy.count) %></span>
+            <% if @pagy.pages > 1 %>
+              <span class="flex gap-2">
+                <% if @pagy.previous %><%= render "shared/button", text: "Previous", variant: "secondary", size: "small", path: manage_donation_campaign_path(campaign, page: @pagy.previous) %><% end %>
+                <% if @pagy.next %><%= render "shared/button", text: "Next", variant: "secondary", size: "small", path: manage_donation_campaign_path(campaign, page: @pagy.next) %><% end %>
+              </span>
+            <% end %>
+          </div>
+        <% end %>
+      </section>
+    </div>
+
+    <aside class="space-y-4 self-start">
+      <section class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-campaign-about>
+        <h2 class="px-5 py-3 border-b border-gray-200 text-base font-semibold text-gray-900">About it</h2>
+        <dl class="divide-y divide-gray-100">
+          <% about.each do |term, words| %>
+            <div class="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-3 px-5 py-2.5">
+              <dt class="text-sm text-gray-600"><%= term %></dt>
+              <dd class="text-sm text-gray-900"><%= words %></dd>
+            </div>
+          <% end %>
+        </dl>
+      </section>
+
+      <section class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-campaign-where>
+        <h2 class="px-5 py-3 border-b border-gray-200 text-base font-semibold text-gray-900">Where it's requested</h2>
+        <ul class="divide-y divide-gray-100">
+          <% DonationCampaign::WHERE.each do |key, words| %>
+            <li class="flex items-center justify-between gap-3 px-5 py-2.5">
+              <span class="text-sm text-gray-900"><%= words %></span>
+              <% if can_change && !campaign.ended? %>
+                <%= form_with url: manage_donation_campaign_where_path(campaign), method: :patch, data: { turbo_action: "replace", controller: "auto-submit" } do %>
+                  <%= hidden_field_tag :place, key, id: nil %>
+                  <%= render "shared/toggle_switch", name: "on", checked: campaign[key], hidden_false: true, aria_label: words,
+                        data: { action: "change->auto-submit#submit" } %>
+                <% end %>
+              <% else %>
+                <span class="text-sm text-gray-600"><%= campaign[key] && !campaign.ended? ? "Yes" : "No" %></span>
+              <% end %>
+            </li>
+          <% end %>
+        </ul>
+        <% unless TicketingProfile.for(Current.organization).donations_enabled? %>
+          <p class="px-5 py-3 border-t border-gray-100 text-xs text-gray-600">Donations are not requested yet, so nothing is given here or on its page until they are enabled in Ticketing settings.</p>
+        <% end %>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<% if can_change %>
+  <%= render "window", campaign: campaign, id: "edit-campaign" %>
+  <%= render "manage/ticket_donations/record_window", return_to: here, campaign: campaign %>
+  <% unless campaign.ended? %>
+    <%= render "shared/confirm_modal", id: "end-campaign", title: "End #{campaign.name}?",
+          message: "Its page stops taking donations and says the campaign has ended. What it raised stays in its fund, and you can run it again.",
+          confirm_text: "End the campaign", url: manage_end_donation_campaign_path(campaign), method: :post %>
+  <% end %>
+  <% unless campaign.ticket_donations.exists? %>
+    <%= render "shared/confirm_modal", id: "remove-campaign", title: "Remove #{campaign.name}?",
+          message: "Nothing was given to it, so it and its page are removed for good.",
+          confirm_text: "Remove", url: manage_donation_campaign_path(campaign), method: :delete %>
+  <% end %>
+<% end %>
