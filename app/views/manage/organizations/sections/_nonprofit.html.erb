@@ -22,12 +22,12 @@
       <fieldset class="flex flex-col sm:flex-row sm:items-center gap-3">
         <legend class="contents"><span class="flex-1 text-base font-semibold text-gray-900">Is <%= @organization.name %> a nonprofit?</span></legend>
         <span class="flex gap-2.5">
-          <label class="<%= answer %>"><%= radio_button_tag "nonprofit[answer]", "no", !status.nonprofit?, id: "nonprofit_answer_no", class: "sr-only accent-pink-500" %>No</label>
-          <label class="<%= answer %>"><%= radio_button_tag "nonprofit[answer]", "yes", status.nonprofit?, id: "nonprofit_answer_yes", class: "sr-only accent-pink-500" %>Yes</label>
+          <label class="<%= answer %>"><%= radio_button_tag "nonprofit[answer]", "no", !status.nonprofit?, id: "nonprofit-answer-no", class: "sr-only accent-pink-500" %>No</label>
+          <label class="<%= answer %>"><%= radio_button_tag "nonprofit[answer]", "yes", status.nonprofit?, id: "nonprofit-answer-yes", class: "sr-only accent-pink-500" %>Yes</label>
         </span>
       </fieldset>
 
-      <div class="hidden group-has-[#nonprofit_answer_yes:checked]:block" data-nonprofit-details>
+      <div class="hidden group-has-[#nonprofit-answer-yes:checked]:block" data-nonprofit-details>
         <fieldset class="mt-5">
           <legend class="<%= label %>">What kind?</legend>
           <div class="grid gap-2.5 sm:grid-cols-2">
@@ -41,22 +41,23 @@
           </div>
         </fieldset>
 
-        <div class="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,0.9fr)]">
-          <div>
+        <%# One row of four where there is room for it, as drawn; two rows of two beside the app's own menu. %>
+        <div class="mt-5 grid gap-4 sm:grid-cols-6 min-[1700px]:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,0.9fr)]">
+          <div class="sm:col-span-4 min-[1700px]:col-span-1">
             <label for="nonprofit_legal_name" class="<%= label %>">Legal name</label>
             <%= text_field_tag "nonprofit[legal_name]", status.tax_setting&.legal_name, id: "nonprofit_legal_name", maxlength: 160, placeholder: @organization.name, autocomplete: "organization", class: input %>
           </div>
-          <div>
+          <div class="sm:col-span-2 min-[1700px]:col-span-1">
             <label for="nonprofit_ein" class="<%= label %> flex items-center gap-2">EIN
               <% if status.irs_confirmed? %><span class="inline-flex items-center rounded-full bg-green-50 px-2 py-0.5 text-[11px] font-semibold text-green-700 ring-1 ring-inset ring-green-600/15" data-irs-confirmed>On the IRS list</span><% end %>
             </label>
             <%= text_field_tag "nonprofit[ein]", status.ein_words, id: "nonprofit_ein", inputmode: "numeric", autocomplete: "off", placeholder: "12-3456789", class: "#{input} tabular-nums" %>
           </div>
-          <div>
+          <div class="sm:col-span-3 min-[1700px]:col-span-1">
             <label for="nonprofit_year_start_month" class="<%= label %>">Year starts in</label>
             <%= select_tag "nonprofit[year_start_month]", options_for_select(months, profile&.year_start_month || 1), id: "nonprofit_year_start_month", class: input %>
           </div>
-          <div>
+          <div class="sm:col-span-3 min-[1700px]:col-span-1">
             <label for="nonprofit_state" class="<%= label %>">State</label>
             <%= select_tag "nonprofit[state]", options_for_select(UsStates::NAMES.map { |code, name| [ name, code ] }, status.state), include_blank: "Choose", id: "nonprofit_state", class: input %>
           </div>

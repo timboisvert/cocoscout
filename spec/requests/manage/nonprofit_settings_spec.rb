@@ -30,8 +30,8 @@ RSpec.describe "Organization settings, Nonprofit", type: :request do
 
   it "starts as No, with what Yes changes beside it and no links" do
     get path
-    expect(doc.at_css("#nonprofit_answer_no")["checked"]).to be_present
-    expect(doc.at_css("#nonprofit_answer_yes")["checked"]).to be_nil
+    expect(doc.at_css("#nonprofit-answer-no")["checked"]).to be_present
+    expect(doc.at_css("#nonprofit-answer-yes")["checked"]).to be_nil
     hub = doc.at_css("[data-nonprofit-hub]")
     expect(hub.at_css("h2").text).to eq("What Yes changes")
     expect(hub.css("a")).to be_empty
@@ -46,7 +46,7 @@ RSpec.describe "Organization settings, Nonprofit", type: :request do
     expect(status).to have_attributes(nonprofit?: true, kind: "c3", ein_words: "36-4471902", year_start_month: 7, state: "FL", signer_words: "Lucille Tran, Board president")
 
     get path
-    expect(doc.at_css("#nonprofit_answer_yes")["checked"]).to be_present
+    expect(doc.at_css("#nonprofit-answer-yes")["checked"]).to be_present
     expect(doc.at_css("#nonprofit_kind_c3")["checked"]).to be_present
     expect(doc.at_css("#nonprofit_ein")["value"]).to eq("36-4471902")
     expect(doc.at_css("#nonprofit_year_start_month option[selected]").text).to eq("July")

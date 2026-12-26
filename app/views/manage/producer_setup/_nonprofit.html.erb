@@ -6,8 +6,8 @@
 <div class="group mt-5 p-4 bg-white border border-gray-200 rounded-xl shadow-sm" role="radiogroup" aria-labelledby="setup-nonprofit-question" data-setup-nonprofit>
   <p id="setup-nonprofit-question" class="mb-2.5 text-sm font-medium text-gray-700">Is it a nonprofit?</p>
   <div class="flex gap-2.5">
-    <label class="<%= choice %>"><%= radio_button_tag "nonprofit", "no", !nonprofit, id: "setup_nonprofit_no", class: "sr-only accent-pink-500" %>No</label>
-    <label class="<%= choice %>"><%= radio_button_tag "nonprofit", "yes", nonprofit, id: "setup_nonprofit_yes", class: "sr-only accent-pink-500" %>Yes, a nonprofit</label>
+    <label class="<%= choice %>"><%= radio_button_tag "nonprofit", "no", !nonprofit, id: "setup-nonprofit-no", class: "sr-only accent-pink-500" %>No</label>
+    <label class="<%= choice %>"><%= radio_button_tag "nonprofit", "yes", nonprofit, id: "setup-nonprofit-yes", class: "sr-only accent-pink-500" %>Yes, a nonprofit</label>
   </div>
-  <p class="hidden group-has-[#setup_nonprofit_yes:checked]:block mt-2.5 text-sm text-gray-600">Donations, Books, and your tax paperwork will be set up for a nonprofit. There is nothing more to answer now.</p>
+  <p class="hidden group-has-[#setup-nonprofit-yes:checked]:block mt-2.5 text-sm text-gray-600">Donations, Books, and your tax paperwork will be set up for a nonprofit. There is nothing more to answer now.</p>
 </div>

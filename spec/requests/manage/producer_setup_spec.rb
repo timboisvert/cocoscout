@@ -135,14 +135,14 @@ RSpec.describe "The first setup", type: :request do
     it "asks whether it is a nonprofit, starting on No, and saves a Yes" do
       get manage_producer_setup_organization_path
       expect(page.at_css("[data-setup-nonprofit]").text.squish).to start_with("Is it a nonprofit? No Yes, a nonprofit")
-      expect(page.at_css("#setup_nonprofit_no")["checked"]).to be_present
+      expect(page.at_css("#setup-nonprofit-no")["checked"]).to be_present
 
       post manage_producer_setup_organization_path, params: { name: "Harbor Comedy", nonprofit: "yes" }
       expect(organization.nonprofit_status).to have_attributes(nonprofit?: true, kind: nil)
       expect(organization.nonprofit_profile.answered_by).to eq(organization.owner)
 
       get manage_producer_setup_organization_path
-      expect(page.at_css("#setup_nonprofit_yes")["checked"]).to be_present
+      expect(page.at_css("#setup-nonprofit-yes")["checked"]).to be_present
       post manage_producer_setup_organization_path, params: { name: "Harbor Comedy", nonprofit: "no" }
       expect(organization.reload.nonprofit).to be(false)
     end
@@ -150,7 +150,7 @@ RSpec.describe "The first setup", type: :request do
     it "starts on Yes for a lead CocoScout's own notes call a nonprofit" do
       create(:lead, signed_up_user: User.find_by!(email_address: email), nonprofit: true)
       get manage_producer_setup_organization_path
-      expect(page.at_css("#setup_nonprofit_yes")["checked"]).to be_present
+      expect(page.at_css("#setup-nonprofit-yes")["checked"]).to be_present
     end
 
     it "uses one name for someone with one show" do
