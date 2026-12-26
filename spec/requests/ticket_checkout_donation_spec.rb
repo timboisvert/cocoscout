@@ -129,6 +129,24 @@ RSpec.describe "A donation at ticket checkout", type: :request do
     end
   end
 
+  describe "while a campaign is requested at checkout (1.6)" do
+    it "names the campaign the donation goes to, and nothing when no campaign runs" do
+      order = start
+      get tickets_checkout_path(token: order.token)
+      expect(box.at_css("[data-donation-campaign]")).to be_nil
+
+      org.nonprofit_status.answer!(true, by: owner, details: { kind: "c3" })
+      org.donation_campaigns.create!(name: "New lighting rig", at_checkout: true)
+      get tickets_checkout_path(token: order.token)
+      expect(box.at_css("[data-donation-campaign]").text).to eq("Donations today go to New lighting rig.")
+
+      choose(order, amount: "20", cover_fees: "no")
+      expect(org.ticket_donations.sole.donation_campaign.name).to eq("New lighting rig")
+      get tickets_checkout_path(token: order.token)
+      expect(box.at_css("[data-donation-campaign]").text).to include("New lighting rig")
+    end
+  end
+
   describe "where no donation is requested" do
     it "shows no box when the box office has donations off, or checkout isn't one of its places" do
       profile.update!(donations_at_checkout: false)
