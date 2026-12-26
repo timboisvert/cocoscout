@@ -9,7 +9,8 @@ module Manage
   # always did: the months, and Mark paid. CocoScout never decides which
   # taxes apply, and it doesn't file or pay for anyone.
   class TicketTaxesController < Manage::TicketingBaseController
-    before_action :set_returns
+    before_action :set_returns, except: %i[tickets answer_tickets exempt_scope]
+    before_action :require_nonprofit, only: %i[tickets answer_tickets exempt_scope]
     before_action :set_return, only: %i[tax_return pay_return unpay_return]
 
     def show
@@ -36,6 +37,42 @@ module Manage
           send_data report.to_csv, type: "text/csv", filename: "taxes-collected-#{report.kind}-#{label}-by-#{report.basis}-date.csv"
         end
       end
+    end
+
+    # Sales tax on your tickets (1.6, Nonprofits): one question for the
+    # whole box office, with the certificate read from Organization
+    # settings (TicketTaxExemption). A nonprofit's only.
+    def tickets
+      @exemption = TicketTaxExemption.new(Current.organization)
+      @status = Current.organization.nonprofit_status
+      @tax = TicketTaxSetting.current(Current.organization)
+    end
+
+    def answer_tickets
+      exemption = TicketTaxExemption.new(Current.organization)
+      exemption.answer!(params[:answer].to_s, reason: TicketTaxExemption.reason_from(params[:reason], params[:other_reason]))
+      case exemption.answer
+      when "all" then redirect_to manage_ticket_tax_exemption_path, notice: "Saved. No sales tax is charged on your tickets, at checkout or while you work the door."
+      when "some" then redirect_to manage_ticket_tax_exemption_path, notice: "Saved. A production or a date says it is exempt in its ticketing settings, under Fees and taxes."
+      else
+        set = TicketTaxSetting.current(Current.organization).set?
+        redirect_to (set ? manage_ticket_tax_exemption_path : manage_ticketing_settings_section_path(section: "tax", anchor: "tax-on-tickets")),
+                    notice: (set ? "Saved. Sales tax is collected on your tickets." : "Saved. Enter the tax you collect under Tax on tickets.")
+      end
+    rescue TicketTaxExemption::Error, ActiveRecord::RecordInvalid => e
+      redirect_to manage_ticket_tax_exemption_path, alert: e.message
+    end
+
+    # One production or one date, from its own Fees and taxes.
+    def exempt_scope
+      scope = params[:scope_type] == "TicketListing" ? Current.organization.ticket_listings.find(params[:scope_id]) : Current.organization.productions.find(params[:scope_id])
+      back = scope.is_a?(TicketListing) ? manage_edit_ticket_listing_path(scope, section: "fees") : manage_edit_production_ticketing_path(scope, section: "fees")
+      exempt = params[:exempt] == "1"
+      TicketTaxExemption.new(Current.organization).set!(scope, exempt: exempt, reason: TicketTaxExemption.reason_from(params[:reason], params[:other_reason]))
+      what = scope.is_a?(TicketListing) ? "this date" : scope.name
+      redirect_to back, notice: (exempt ? "Saved. Tickets for #{what} are exempt from sales tax." : "Saved. Sales tax is collected on tickets for #{what}, as your box office sets it.")
+    rescue TicketTaxExemption::Error, ActiveRecord::RecordInvalid => e
+      redirect_to back || manage_ticket_tax_exemption_path, alert: e.message
     end
 
     # "Mark paid" on a month, for a tax with no schedule entered: one tax,
@@ -127,6 +164,10 @@ module Manage
     end
 
     private
+
+    def require_nonprofit
+      redirect_to manage_ticket_taxes_path unless Current.organization.nonprofit_status.nonprofit?
+    end
 
     def set_returns
       @returns = SalesTaxReturns.new(Current.organization)

@@ -9,19 +9,28 @@ module Manage
   class BooksStatementsController < Manage::ManageController
     include BooksCategoriesGate
     KINDS = %w[pnl balance cash].freeze
+    # A nonprofit's also: its spending by what it was for (FunctionalExpenses).
+    FUNCTIONAL = "functional"
+    # The nonprofit's own year, when it isn't the calendar's.
+    OWN_YEAR = "own_year"
 
-    before_action :require_change!, only: %i[lock unlock]
+    before_action :require_change!, only: %i[lock unlock functions]
 
     def show
-      @kind = params[:kind].presence_in(KINDS) || "pnl"
-      @period = params[:period].presence_in(BooksReport::PERIODS.keys - [ "all_time" ]) || "this_month"
-      @range = BooksReport.period_range(@period)
+      @status = Current.organization.nonprofit_status
+      @kind = params[:kind].presence_in(KINDS + (@status.nonprofit? ? [ FUNCTIONAL ] : [])) || "pnl"
+      @own_year = (@status.year_containing(Date.current) unless @status.calendar_year?)
+      @period = params[:period].presence_in(BooksReport::PERIODS.keys - [ "all_time" ] + (@own_year ? [ OWN_YEAR ] : []))
+      # Functional expenses are read for a year: the organization's own, or the calendar's.
+      @period ||= @kind == FUNCTIONAL ? (@own_year ? OWN_YEAR : "this_year") : "this_month"
+      @range = @period == OWN_YEAR ? (@own_year.begin.beginning_of_day..@own_year.end.end_of_day) : BooksReport.period_range(@period)
       @as_of = (Date.parse(params[:as_of]) rescue nil) || Date.current
       @by_production = params[:by_production] == "1"
       @statements = BooksStatements.new(Current.organization, basis: params[:basis])
       @statement = case @kind
       when "balance" then @statements.balance_sheet(@as_of)
       when "cash" then @statements.cash_flow(@range)
+      when FUNCTIONAL then @statements.functional_expenses(@range)
       else @statements.profit_and_loss(@range, by_production: @by_production)
       end
       @words = @statements.words
@@ -57,6 +66,22 @@ module Manage
 
       Current.organization.update!(books_locked_through: nil, books_locked_at: nil, books_locked_by: nil)
       redirect_to manage_money_statements_path, notice: "Unlocked. Lock them again when you are done."
+    end
+
+    # Each spending category's function, set once (FunctionalExpenses).
+    def functions
+      accounts = FunctionalExpenses.categories(Current.organization).index_by { |account| account.id.to_s }
+      LedgerAccount.transaction do
+        params.fetch(:functions, {}).each do |id, shares|
+          account = accounts[id.to_s] or next
+          next if shares.values_at(:program, :management, :fundraising).all?(&:blank?)
+
+          FunctionalExpenses.set!(account, program: shares[:program], management: shares[:management], fundraising: shares[:fundraising])
+        end
+      end
+      redirect_to manage_money_statements_path(kind: FUNCTIONAL, period: params[:period].presence), notice: "Saved. The statement is worked out again with these shares."
+    rescue FunctionalExpenses::Error => e
+      redirect_to manage_money_statements_path(kind: FUNCTIONAL, period: params[:period].presence), alert: e.message
     end
 
     private

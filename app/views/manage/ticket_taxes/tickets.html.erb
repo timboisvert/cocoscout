@@ -1,0 +1,109 @@
+<% content_for :title, "Sales tax on your tickets" %>
+<%# Sales tax on your tickets (1.6, Nonprofits): one question for the whole
+    box office (TicketTaxExemption). The certificate is kept in
+    Organization settings, under Nonprofit, and read here. %>
+<%
+  exemption = @exemption
+  certificate = @status.certificate
+  reason = exemption.reason
+  listed = reason.nil? || TicketTaxExemption::REASONS.include?(reason)
+  owner_or_manager = current_user_is_global_manager?
+  nonprofit_path = section_manage_organization_path(Current.organization, section: "nonprofit")
+  input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+  tile = "block rounded-lg border px-4 py-3 cursor-pointer border-gray-200 bg-white has-[input[type=radio]:checked]:border-pink-500 has-[input[type=radio]:checked]:bg-pink-50 has-[input[type=radio]:checked]:ring-1 has-[input[type=radio]:checked]:ring-pink-500"
+  collected = @tax.set? ? "#{@tax.percent}% #{@tax.name.downcase}, #{@tax.mode == 'included' ? 'included in prices' : 'added at checkout'}." : "Choose the taxes and their rates."
+%>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: { breadcrumbs: sales_tax_breadcrumbs + [ [ "Sales tax", manage_ticket_taxes_path ] ], text: "Sales tax on your tickets" } %>
+
+  <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)] gap-4 items-start">
+    <div class="min-w-0 space-y-4">
+      <%= form_with url: manage_ticket_tax_exemption_path, method: :patch, class: "group bg-white border border-gray-200 rounded-xl px-5 py-5 space-y-3", data: { turbo_action: "replace", tax_question: true } do %>
+        <h2 class="text-base font-semibold text-gray-900">Do you collect sales tax on tickets?</h2>
+
+        <label class="<%= tile %>">
+          <%= radio_button_tag :answer, "none", exemption.answer == "none", id: "tax-answer-none", class: "sr-only" %>
+          <span class="block text-sm font-semibold text-gray-900">Yes, we collect it</span>
+          <span class="block text-sm text-gray-600 mt-0.5"><%= collected %></span>
+        </label>
+
+        <div class="<%= tile %> !cursor-default">
+          <label for="tax-answer-all" class="block cursor-pointer">
+            <%= radio_button_tag :answer, "all", exemption.all?, id: "tax-answer-all", class: "sr-only" %>
+            <span class="block text-sm font-semibold text-gray-900">No, our ticket sales are exempt</span>
+          </label>
+          <div class="hidden group-has-[#tax-answer-all:checked]:block mt-3 space-y-3" data-exempt-details>
+            <div>
+              <label for="tax-reason" class="block text-sm text-gray-600 mb-1.5">Why they are exempt</label>
+              <%= select_tag :reason, options_for_select(TicketTaxExemption::CHOICES, (listed ? reason : TicketTaxExemption::OTHER)), id: "tax-reason", class: input_class %>
+              <%= text_field_tag :other_reason, (reason unless listed), id: "tax-other-reason", placeholder: "The reason, as your return states it", "aria-label": "Another reason",
+                    class: "#{input_class} mt-2 hidden group-has-[option[value=other]:checked]:block" %>
+            </div>
+            <div class="rounded-lg border border-gray-200 bg-white px-4 py-3 flex flex-wrap items-center justify-between gap-3" data-certificate-row>
+              <div class="min-w-0">
+                <% if certificate %>
+                  <p class="text-sm font-semibold text-gray-900"><%= [ certificate.state_name, "certificate", certificate.number.presence ].compact.join(" ") %><%= ", good until #{certificate.expires_on.strftime('%B %-d, %Y')}" if certificate.expires_on %></p>
+                  <p class="text-xs text-gray-600 mt-0.5"><%= [ certificate.file&.filename&.to_s, "kept in Organization settings, under Nonprofit" ].compact.join(" · ") %></p>
+                <% else %>
+                  <p class="text-sm font-semibold text-gray-900">No certificate is kept here yet</p>
+                  <p class="text-xs text-gray-600 mt-0.5">Most states that exempt a nonprofit's tickets issue one. It is kept in Organization settings, under Nonprofit.</p>
+                <% end %>
+              </div>
+              <% if owner_or_manager %>
+                <%= render "shared/button", text: (certificate ? "Change it there" : "Add it there"), variant: "secondary", size: "small", path: nonprofit_path %>
+              <% end %>
+            </div>
+          </div>
+        </div>
+
+        <label class="<%= tile %>">
+          <%= radio_button_tag :answer, "some", exemption.some?, id: "tax-answer-some", class: "sr-only" %>
+          <span class="block text-sm font-semibold text-gray-900">Some dates are exempt and some are not</span>
+          <span class="block text-sm text-gray-600 mt-0.5">Set it for a production or a date in its ticketing settings.</span>
+        </label>
+
+        <div class="flex justify-end pt-1">
+          <%= render "shared/button", text: "Save", variant: "primary", size: "medium", type: :submit %>
+        </div>
+      <% end %>
+
+      <p class="bg-white border border-gray-200 rounded-xl px-5 py-4 text-sm text-gray-700">
+        Your state decides this, not CocoScout. Federal 501(c)(3) status alone doesn't make ticket sales exempt; most states that exempt them issue a certificate first. Your accountant or your state's revenue department can confirm.
+      </p>
+    </div>
+
+    <div class="space-y-4">
+      <section class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-what-happens>
+        <h2 class="px-5 py-3 text-base font-semibold text-gray-900 border-b border-gray-200">What happens next</h2>
+        <ul class="divide-y divide-gray-100 text-sm text-gray-700">
+          <% if exemption.all? %>
+            <li class="px-5 py-3">No tax line at checkout or while working the door.</li>
+            <li class="px-5 py-3">Exempt sales are still counted, for a return that requests them.</li>
+          <% elsif exemption.some? %>
+            <li class="px-5 py-3">A production or a date says it is exempt in its ticketing settings, under Fees and taxes.</li>
+            <li class="px-5 py-3">Every other date collects the tax your box office sets.</li>
+            <li class="px-5 py-3">Exempt sales are still counted, for a return that requests them.</li>
+          <% else %>
+            <li class="px-5 py-3">The tax your box office sets is charged at checkout and while working the door.</li>
+            <li class="px-5 py-3">Each return is on your Sales tax page when it is due.</li>
+          <% end %>
+          <% if certificate&.expires_on %>
+            <li class="px-5 py-3">A reminder 60 days before the certificate's last day.</li>
+          <% end %>
+        </ul>
+      </section>
+
+      <% if certificate&.file %>
+        <section class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-for-purchases>
+          <h2 class="px-5 py-3 text-base font-semibold text-gray-900 border-b border-gray-200">For what you purchase</h2>
+          <p class="px-5 py-3 text-sm text-gray-700 border-b border-gray-100">Keep the certificate vendors request when you purchase without tax.</p>
+          <div class="px-5 py-3 flex items-center justify-between gap-3">
+            <span class="text-sm text-gray-900 truncate"><%= certificate.file.filename %></span>
+            <%= render "shared/button", text: "Download", variant: "secondary", size: "small", path: rails_blob_path(certificate.file, disposition: "attachment"), data: { turbo: false } %>
+          </div>
+        </section>
+      <% end %>
+    </div>
+  </div>
+</div>

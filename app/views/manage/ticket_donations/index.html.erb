@@ -14,6 +14,7 @@
     # A nonprofit's own (1.6): campaigns, letters, and donations that came another way.
     (nonprofit ? { text: "Campaigns", path: manage_donation_campaigns_path, color: "white", any_manage_access: true } : nil),
     (nonprofit && report.any_ever? ? { text: "Year-end letters", path: manage_donation_letters_path, color: "white", any_manage_access: true } : nil),
+    (nonprofit ? { text: "Funds", path: manage_money_funds_path, color: "white", any_manage_access: true } : nil),
     (nonprofit && current_user_can_manage? ? record_button : nil),
     (@settings.page? ? { text: "Donation page", path: tickets_give_path(org: ticketing_profile.slug), data: { turbo: false } } : nil),
     # The Donations report in Reports (ReportCatalog), for whoever reads it.
@@ -25,7 +26,7 @@
 <div class="w-full mb-10">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
   <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: [ [ "Ticketing", manage_ticketing_path ] ],
+    breadcrumbs: donations_breadcrumbs,
     text: "Donations",
     links: links
   } %>

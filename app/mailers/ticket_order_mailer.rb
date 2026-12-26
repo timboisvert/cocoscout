@@ -18,9 +18,19 @@ class TicketOrderMailer < ApplicationMailer
     @receipt = order.total_cents.positive?
     # A donation given with these tickets is thanked here: one email, not two.
     @donations_html = order.ticket_donations.where(status: "paid").order(:id).map { |donation| TicketDonationMailer.with_tickets_html(donation) }
+    # A benefit ticket's receipt: what was paid, what was received, and the donation.
+    @donations_html.unshift(self.class.benefit_html(order)) if BenefitTickets.receipt(order)
     pdf = pdf_tickets(order)
     attachments[TicketPdf.filename(order)] = { mime_type: "application/pdf", content: pdf } if pdf
     deliver_tickets(order, **render_words("ticket_order_confirmation", self.class.ticket_variables(order).merge(pdf_attached: pdf ? "yes" : "")))
+  end
+
+  def self.benefit_html(order)
+    receipt = BenefitTickets.receipt(order)
+    money = ->(cents) { ActiveSupport::NumberHelper.number_to_currency(cents / 100.0) }
+    variables = { organization_name: order.organization.name, paid: money.call(receipt.paid_cents), value: money.call(receipt.value_cents),
+                  donation: money.call(receipt.donation_cents), tax_sentence: receipt.sentence.to_s }
+    ContentTemplateService.render_body("ticket_benefit_receipt", variables.transform_values { |value| ERB::Util.html_escape(value) })
   end
 
   # A few days before the show (as many as the theater chose): the time,

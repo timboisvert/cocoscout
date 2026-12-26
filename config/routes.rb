@@ -564,6 +564,8 @@ Rails.application.routes.draw do
     get  "/organizations/:id",  to: "superadmin#organization_detail", as: "organization_detail"
     delete "/organizations/:id", to: "superadmin#destroy_organization", as: "destroy_organization"
     patch "/organizations/:id/subscription", to: "superadmin#update_subscription", as: "organization_subscription"
+    # A nonprofit's EIN, checked by hand against the IRS's list (1.6).
+    patch "/organizations/:id/irs_list", to: "superadmin#update_irs_list", as: "organization_irs_list"
     get  "/organizations/:id/consolidate", to: "superadmin#organization_consolidation", as: "organization_consolidation"
     post "/organizations/:id/consolidate", to: "superadmin#organization_consolidation_execute", as: "organization_consolidation_execute"
     get  "/productions/:id/transfer", to: "superadmin#production_transfer", as: "production_transfer"
@@ -2019,6 +2021,9 @@ Rails.application.routes.draw do
     # return's walk-through, and where each tax is paid. The helper names
     # are the ones every link already used; the old Ticketing address forwards.
     get    "money/taxes/sales-tax",                 to: "ticket_taxes#show",             as: "ticket_taxes"
+    get    "money/taxes/sales-tax/tickets",         to: "ticket_taxes#tickets",          as: "ticket_tax_exemption"
+    patch  "money/taxes/sales-tax/tickets",         to: "ticket_taxes#answer_tickets"
+    patch  "money/taxes/sales-tax/tickets/scope",   to: "ticket_taxes#exempt_scope",     as: "ticket_tax_exemption_scope"
     post   "money/taxes/sales-tax/paid",            to: "ticket_taxes#mark_paid",        as: "ticket_tax_remittances"
     delete "money/taxes/sales-tax/paid/:id",        to: "ticket_taxes#unmark_paid",      as: "ticket_tax_remittance"
     get    "money/taxes/sales-tax/returns/:period", to: "ticket_taxes#tax_return",       as: "ticket_tax_return", constraints: { period: /\d{4}(-(\d{2}|Q[1-4]))?/ }
@@ -2215,6 +2220,13 @@ Rails.application.routes.draw do
     get  "money/books/statements", to: "books_statements#show", as: "money_statements"
     get  "money/books/statements/ledger", to: "books_statements#ledger", as: "money_statements_ledger"
     post "money/books/statements/lock", to: "books_statements#lock", as: "money_statements_lock"
+    patch "money/books/statements/functions", to: "books_statements#functions", as: "money_statement_functions"
+    # A nonprofit's (1.6): the board packet and the Form 990 summary.
+    get   "money/books/board", to: "board_packets#show", as: "money_board"
+    patch "money/books/board", to: "board_packets#choose"
+    get   "money/books/board/packet", to: "board_packets#packet", as: "money_board_packet"
+    post  "money/books/board/email", to: "board_packets#deliver", as: "money_board_email"
+    get   "money/books/board/form-990/:part", to: "board_packets#part", as: "money_form990_part", constraints: { part: /one|two|three/ }
     post "money/books/statements/unlock", to: "books_statements#unlock", as: "money_statements_unlock"
     # Money → Taxes: the one place for every tax (Tim, 2026-11-28): the hub,
     # then a page each for 1099s and W-9s, sales tax, and the year summary.

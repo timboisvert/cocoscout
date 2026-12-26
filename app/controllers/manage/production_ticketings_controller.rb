@@ -590,7 +590,7 @@ module Manage
       return {} unless rows.respond_to?(:each_pair)
 
       rows.each_pair.to_h do |key, row|
-        row = row.permit(:id, :name, :price, :quantity, :admits, :bundle_of_tier_id, :description, :position, :sells_at, :_destroy).to_h
+        row = row.permit(:id, :name, :price, :quantity, :admits, :bundle_of_tier_id, :description, :position, :sells_at, :benefit_value, :_destroy).to_h
         # A row sent with its id and position alone (a move, or Remove) changes only those.
         only_order = row["id"].present? && !row.key?("name")
         unless only_order

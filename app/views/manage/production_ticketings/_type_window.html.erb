@@ -12,6 +12,9 @@
   scope = "#{local_assigns[:scope_name] || 'production_ticketing'}[ticket_tiers_attributes][0]"
   title = tier.persisted? ? "Change #{tier.name}" : (bundle ? "Add a bundle" : "Add a ticket type")
   bases = local_assigns[:bases] || []
+  # Benefit tickets (1.6): only when the box office allows them, and never on a bundle, which has its type's.
+  benefit = !bundle && BenefitTickets.allowed?(Current.organization)
+  money = ->(cents) { number_to_currency(cents / 100.0) }
 %>
 <div id="<%= id %>" class="hidden fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center sm:p-4"
      data-controller="modal" data-action="click->modal#closeOnBackdrop" data-type-window="<%= key %>">
@@ -22,7 +25,7 @@
         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
       </button>
     </div>
-    <%= form_with url: url, method: :patch, class: "flex flex-col min-h-0", data: { turbo_action: "replace" } do %>
+    <%= form_with url: url, method: :patch, class: "flex flex-col min-h-0", data: { turbo_action: "replace", controller: ("benefit-ticket" if benefit) } do %>
       <% (local_assigns[:extras] || {}).each do |name, value| %><%= hidden_field_tag name, value, id: nil %><% end %>
       <% if tier.persisted? %>
         <%= hidden_field_tag "#{scope}[id]", tier.id, id: nil %>
@@ -39,7 +42,8 @@
           <div class="relative w-40">
             <span class="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-500 pointer-events-none">$</span>
             <%= text_field_tag "#{scope}[price]", (format("%.2f", tier.price_cents / 100.0) if tier.persisted? && tier.price_cents), id: "#{key}_price", required: true,
-                  inputmode: "decimal", placeholder: "0.00", class: "#{input_class} pl-7 tabular-nums" %>
+                  inputmode: "decimal", placeholder: "0.00", class: "#{input_class} pl-7 tabular-nums",
+                  data: { benefit_ticket_target: "price", action: "input->benefit-ticket#show" } %>
           </div>
           <p class="text-xs text-gray-500 mt-1">Enter 0 for a ticket that costs nothing.</p>
         </div>
@@ -69,7 +73,32 @@
         <div>
           <label for="<%= key %>_description" class="block text-sm font-medium text-gray-700 mb-1.5">Description <span class="font-normal text-gray-500">(optional)</span></label>
           <%= text_field_tag "#{scope}[description]", tier.description, id: "#{key}_description", placeholder: "Front row and a drink", class: input_class %>
+          <% if benefit %>
+            <button type="button" class="mt-1.5 text-xs text-gray-500 underline hover:text-gray-700 cursor-pointer <%= 'hidden' if tier.benefit_value_cents %>"
+                    data-benefit-ticket-target="link" data-action="click->benefit-ticket#open">Part of this price is a donation</button>
+          <% end %>
         </div>
+        <% if benefit %>
+          <div class="rounded-lg border border-pink-200 bg-pink-50 px-4 py-3 <%= 'hidden' unless tier.benefit_value_cents %>" data-benefit-ticket-target="box" data-benefit-box>
+            <div class="flex items-center justify-between gap-3">
+              <p class="text-sm font-semibold text-gray-900">Part of this price is a donation</p>
+              <button type="button" class="text-xs text-gray-600 underline hover:text-gray-800 cursor-pointer" data-action="click->benefit-ticket#off">Take this off</button>
+            </div>
+            <div class="mt-2 flex flex-wrap items-end gap-x-4 gap-y-2">
+              <div>
+                <label for="<%= key %>_benefit_value" class="block text-xs font-medium text-gray-700 mb-1">Value of what each buyer receives</label>
+                <div class="relative w-40">
+                  <span class="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-500 pointer-events-none">$</span>
+                  <%= text_field_tag "#{scope}[benefit_value]", (format("%.2f", tier.benefit_value_cents / 100.0) if tier.benefit_value_cents), id: "#{key}_benefit_value",
+                        inputmode: "decimal", placeholder: "0.00", class: "#{input_class} pl-7 tabular-nums",
+                        data: { benefit_ticket_target: "value", action: "input->benefit-ticket#show" } %>
+                </div>
+              </div>
+              <p class="text-sm text-gray-700 pb-2.5" data-benefit-ticket-target="words"><% if tier.benefit_value_cents %>So <strong><%= money.call(tier.benefit_donation_cents) %></strong> of each ticket is a donation.<% end %></p>
+            </div>
+            <p class="text-xs text-gray-600 mt-2">Your estimate, made in good faith, of what each buyer receives: the seat, a meal, and anything else. Sales tax, where you collect it, is on that value.</p>
+          </div>
+        <% end %>
       </div>
       <div class="px-4 sm:px-6 pt-3 pb-[calc(env(safe-area-inset-bottom)+12px)] sm:py-4 bg-gray-50 border-t border-gray-200 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 [&>*]:w-full sm:[&>*]:w-auto [&_button]:w-full sm:[&_button]:w-auto">
         <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>

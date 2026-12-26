@@ -180,7 +180,7 @@ module Manage
       end
 
       organization_role.apply_access!(manager: ActiveModel::Type::Boolean.new.cast(params[:manager]) || false,
-                                      roles: Array(params[:roles]),
+                                      roles: Array(params[:roles]) & (OrganizationAccess.role_keys_for(Current.organization) | organization_role.access_roles),
                                       grants: params[:grants].respond_to?(:to_unsafe_h) ? params[:grants].to_unsafe_h : nil)
       expire_team_cache
       render json: { success: true, label: organization_role.access_label, labels: organization_role.access_labels }
@@ -221,7 +221,7 @@ module Manage
       return {} unless access.respond_to?(:[])
       return { invitation_role: "manager", access_roles: [] } if access[:manager] == "1"
 
-      { access_roles: OrganizationAccess.normalize_roles(access[:roles]) }
+      { access_roles: OrganizationAccess.normalize_roles(access[:roles]) & OrganizationAccess.role_keys_for(Current.organization) }
     end
   end
 end

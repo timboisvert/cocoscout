@@ -146,6 +146,10 @@ module Manage
 
     def home_status_items(pro_manager)
       items = []
+      # What a nonprofit has due (1.6; NonprofitHome): first, as drawn.
+      @nonprofit_home = NonprofitHome.new(Current.organization)
+      items.concat(@nonprofit_home.actions(donations: OrganizationAccess.allows?(Current.user, Current.organization, :donations, :view),
+                                           certificate: Current.user.superadmin? || Current.organization.manageable_by?(Current.user)))
       v = @all_open_vacancies.size
       if v.positive?
         items << { key: "vacancies", topic: "Casting", tone: :red, text: "#{v} open #{'vacancy'.pluralize(v)}",

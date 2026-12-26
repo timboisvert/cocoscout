@@ -1,0 +1,64 @@
+<% content_for :title, Form990Summary::PARTS.fetch(@part) %>
+<%# One part of the Form 990 summary, in the form's order (Form990Summary). %>
+<%
+  summary = @summary
+  two = @part == :two
+  money = ->(cents) { cents.negative? ? "(#{number_to_currency(-cents / 100.0)})" : number_to_currency(cents / 100.0) }
+  year = (summary.key unless summary.key == Form990Summary.key(Form990Summary.years(Current.organization).first))
+%>
+<div class="w-full mb-10">
+  <%= render partial: "shared/top_menu", locals: {
+    breadcrumbs: books_breadcrumbs + [ [ "For your board and your tax return", manage_money_board_path(year: year) ] ],
+    text: Form990Summary::PARTS.fetch(@part),
+    links: [ { text: "CSV", path: manage_money_form990_part_path(part: @part, year: year, format: :csv), data: { turbo: false } } ] } %>
+
+  <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)] gap-4 items-start">
+    <section class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-form-part="<%= @part %>">
+      <div class="px-5 py-4 border-b border-gray-200">
+        <div class="text-lg font-semibold text-gray-900">Form 990-EZ, <%= Form990Summary::PARTS.fetch(@part) %></div>
+        <div class="text-sm text-gray-600"><%= summary.year_name %><%= summary.over? ? "" : ", so far, through #{summary.through.strftime('%B %-d, %Y')}" %> · Counted when it was earned</div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <% if two %>
+            <thead><tr class="bg-gray-50 text-xs font-semibold text-gray-600"><th class="px-5 py-2.5 text-left w-12">Line</th><th class="px-3 py-2.5 text-left"></th><th class="px-3 py-2.5 text-right whitespace-nowrap">Beginning of year</th><th class="px-5 py-2.5 text-right whitespace-nowrap"><%= summary.over? ? "End of year" : "Today" %></th></tr></thead>
+          <% end %>
+          <tbody>
+            <% @lines.each do |line| %>
+              <tr class="border-t border-gray-100 <%= line.total ? 'bg-gray-50 font-semibold' : '' %>" data-form-line="<%= line.number %>">
+                <td class="px-5 py-2.5 text-gray-600 tabular-nums w-12"><%= line.number %></td>
+                <td class="px-3 py-2.5 text-gray-900">
+                  <%= line.label %>
+                  <% if line.note %><span class="block text-xs font-normal text-gray-600"><%= line.note %></span><% end %>
+                </td>
+                <% if two %><td class="px-3 py-2.5 text-right tabular-nums text-gray-900 whitespace-nowrap"><%= money.call(line.start_cents.to_i) %></td><% end %>
+                <td class="px-5 py-2.5 text-right tabular-nums text-gray-900 whitespace-nowrap"><%= money.call(line.cents) %></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <div class="space-y-4">
+      <p class="bg-white border border-gray-200 rounded-xl px-5 py-4 text-sm text-gray-700">
+        <% case @part %>
+        <% when :one %>
+          Each line is the form's, filled in from your books. A line the books have no category for is $0.00, for your accountant to fill in.
+        <% when :two %>
+          What you have and what you owe on the year's first day and its last, from your books.
+        <% else %>
+          The Program share of each spending category, from your statement of functional expenses. The form also requests a few sentences on what each program accomplished, which are yours to write.
+        <% end %>
+      </p>
+      <% if @part == :three %>
+        <div class="bg-white border border-gray-200 rounded-xl px-5 py-4">
+          <%= render "shared/button", text: "Statement of functional expenses", variant: "secondary", size: "small", path: manage_money_statements_path(kind: "functional") %>
+        </div>
+      <% end %>
+      <% if summary.form == :full %>
+        <p class="bg-white border border-gray-200 rounded-xl px-5 py-4 text-sm text-gray-700">By the IRS's limits this year's return is the full Form 990, which requests the same numbers in more detail. Your accountant works from these.</p>
+      <% end %>
+      <p class="bg-white border border-gray-200 rounded-xl px-5 py-4 text-sm text-gray-700">CocoScout fills in the numbers, laid out in the form's order. Your accountant files the return.</p>
+    </div>
+  </div>
+</div>

@@ -15,7 +15,7 @@ module NonprofitDonations
   # Whether this person's place on the team lets them change donations
   # (OrganizationAccess, the one rule).
   def donations_change?
-    OrganizationAccess.allows?(Current.user, Current.organization, :ticketing, :manage)
+    OrganizationAccess.allows?(Current.user, Current.organization, :donations, :manage)
   end
 
   def require_nonprofit

@@ -189,6 +189,12 @@ module NavigationHelper
         { label: "Reports", path: manage_reports_path, icon: "reports", feature: :reports, module: "reports",
           active: controller_name == "reports" }
       ]
+      # Donations is reached from Ticketing. Someone whose role gives
+      # Donations without Ticketing (Fundraising, a board member) has it here.
+      if governed && !can_see.call("ticketing") && can_see.call("donations")
+        pro_items.insert(1, { label: "Donations", path: manage_ticket_donations_path, icon: "ticketing", feature: :ticketing, module: "donations",
+                              active: %w[ticket_donations donation_campaigns donation_letters funds].include?(controller_name) })
+      end
       if governed
         pro_items.select! do |item|
           case item[:module]

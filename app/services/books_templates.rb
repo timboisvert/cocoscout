@@ -46,7 +46,16 @@ class BooksTemplates
       subject: "Books check: {{headline}}",
       body: %(<p>Last night's check of each organization's books against the records they add up found books that don't agree. This is new, or has changed, since you were last told.</p>{{findings}}<p>Nothing was changed. Each organization sees the same lines on the Checks section of its Books.</p>),
       variables: [ { "name" => "headline", "description" => "One line: whose books, and what is off" },
-                   { "name" => "findings", "description" => "A list: each organization and each account that disagrees" } ] }
+                   { "name" => "findings", "description" => "A list: each organization and each account that disagrees" } ] },
+    # A nonprofit's board packet (1.6; BoardPacketMailer): an email, since
+    # it carries the PDF, sent only when someone presses "Email it to the board".
+    { key: "board_packet", name: "Board packet", channel: "email",
+      subject: "{{organization_name}}: the board packet for {{month}}",
+      body: %(#{HELLO}<p>The board packet for {{month}} is attached, from {{sender_name}} at {{organization_name}}. It has {{pages}}.</p><p>The numbers come from the organization's books in CocoScout, where you can read the statements at any time.</p><p><a href="{{books_url}}">Open the books</a></p>),
+      variables: WHO + [ { "name" => "month", "description" => "The month the packet is for, e.g. November 2026" },
+                         { "name" => "pages", "description" => "The pages in it, as a sentence" },
+                         { "name" => "sender_name", "description" => "Who sent it" },
+                         { "name" => "books_url", "description" => "The board's page in Books" } ] }
   ].freeze
 
   def self.ensure!(keys: nil, overwrite: false)

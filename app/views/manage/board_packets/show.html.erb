@@ -1,0 +1,129 @@
+<% content_for :title, "For your board and your tax return" %>
+<%# For your board and your tax return (1.6, Nonprofits): the board packet
+    on the left (BoardPacket), the Form 990 summary on the right
+    (Form990Summary). %>
+<%
+  packet = @packet
+  summary = @summary
+  status = Current.organization.nonprofit_status
+  can_change = module_change?(:books)
+  chosen = packet.keys
+  board = @board
+  month_key = packet.month.strftime("%Y-%m")
+  money = ->(cents) { cents.negative? ? "−#{number_to_currency(-cents / 100.0)}" : number_to_currency(cents / 100.0) }
+  select_class = "px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+  box = "h-4 w-4 mt-1 flex-shrink-0 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500"
+  names = board.map { |user| user.default_person&.name.presence || user.email_address }
+%>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: { breadcrumbs: books_breadcrumbs, text: "For your board and your tax return" } %>
+
+  <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] gap-4 items-start">
+    <section class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-board-packet>
+      <div class="px-5 py-3 border-b border-gray-200 flex flex-wrap items-center justify-between gap-3">
+        <h2 class="text-base font-semibold text-gray-900">Board packet</h2>
+        <%= form_with url: manage_money_board_path, method: :get, data: { controller: "auto-submit", turbo_action: "replace" } do %>
+          <% if params[:year].present? %><%= hidden_field_tag :year, params[:year], id: nil %><% end %>
+          <%= select_tag :month, options_for_select(BoardPacket.months(Current.organization).map { |month| [ month.strftime("%B %Y"), month.strftime("%Y-%m") ] }, month_key),
+                id: "packet-month", "aria-label": "The month the packet is for", class: select_class, data: { action: "change->auto-submit#submit" } %>
+        <% end %>
+      </div>
+      <p class="px-5 pt-4 pb-2 text-sm text-gray-700">One PDF with the pages a board reads each month. Choose what goes in; the choice is kept for next month.</p>
+      <%= form_with url: manage_money_board_path, method: :patch, data: { controller: "auto-submit", turbo_action: "replace" } do %>
+        <%= hidden_field_tag :month, month_key, id: nil %>
+        <%= hidden_field_tag "pages[]", "", id: nil %>
+        <ul class="divide-y divide-gray-100">
+          <% packet.all_pages.each do |page| %>
+            <li>
+              <label class="flex items-start gap-3 px-5 py-3 <%= can_change ? 'cursor-pointer' : '' %>">
+                <%= check_box_tag "pages[]", page.key, chosen.include?(page.key), id: "packet-page-#{page.key}", class: box, disabled: !can_change, data: { action: "change->auto-submit#submit" } %>
+                <span class="min-w-0">
+                  <span class="block text-sm font-semibold text-gray-900"><%= page.title %></span>
+                  <span class="block text-sm text-gray-600"><%= page.note %></span>
+                </span>
+              </label>
+            </li>
+          <% end %>
+        </ul>
+      <% end %>
+      <div class="px-5 py-4 border-t border-gray-200 flex flex-wrap items-center gap-3">
+        <%= render "shared/button", text: "Download the PDF", variant: "primary", size: "medium", path: manage_money_board_packet_path(month: month_key, download: "1"), data: { turbo: false } %>
+        <% if can_change && board.any? %>
+          <%= render "shared/button", text: "Email it to the board", variant: "secondary", size: "medium", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "email-board-packet" } %>
+        <% end %>
+        <span class="text-sm text-gray-600" data-board-count>
+          <% if board.any? %>
+            Goes to the <%= pluralize(board.size, "person") %> with the Board member role.
+          <% else %>
+            Nobody has the Board member role yet. It is given in Organization settings, under People.
+          <% end %>
+        </span>
+      </div>
+    </section>
+
+    <div class="space-y-4">
+      <section class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-form-990>
+        <div class="px-5 py-3 border-b border-gray-200 flex flex-wrap items-center justify-between gap-3">
+          <h2 class="text-base font-semibold text-gray-900">Form 990 summary</h2>
+          <% if @years.size > 1 %>
+            <%= form_with url: manage_money_board_path, method: :get, data: { controller: "auto-submit", turbo_action: "replace" } do %>
+              <% if params[:month].present? %><%= hidden_field_tag :month, params[:month], id: nil %><% end %>
+              <%= select_tag :year, options_for_select(@years.map { |range| [ status.year_name(range), Form990Summary.key(range) ] }, summary.key),
+                    id: "form-990-year", "aria-label": "The year", class: "#{select_class} py-1.5", data: { action: "change->auto-submit#submit" } %>
+            <% end %>
+          <% else %>
+            <span class="text-sm text-gray-600"><%= summary.year_name %></span>
+          <% end %>
+        </div>
+        <% if status.files_990? %>
+          <div class="px-5 py-4 border-b border-gray-200">
+            <p class="text-sm text-gray-600"><%= summary.over? ? "Gross receipts for the year" : "Gross receipts so far this year" %></p>
+            <p class="text-2xl font-bold text-gray-900 tabular-nums" data-gross-receipts><%= money.call(summary.gross_receipts_cents) %></p>
+            <ul class="mt-3 space-y-1">
+              <% summary.choices.each do |key, name, limit| %>
+                <% on = summary.form == key %>
+                <li class="flex items-baseline justify-between gap-3 text-sm rounded-md px-2 py-1.5 -mx-2 <%= on ? 'bg-pink-50 font-semibold text-gray-900' : 'text-gray-600' %>" <%= "data-form-chosen" if on %>>
+                  <span><%= name %></span><span class="whitespace-nowrap"><%= limit %></span>
+                </li>
+              <% end %>
+            </ul>
+            <p class="mt-3 text-xs text-gray-600">
+              <% if summary.over? %>
+                By the IRS's limits, the year's return is <%= summary.form_name %>.
+              <% else %>
+                By the IRS's limits, you are on track for <%= summary.form_name %>.
+              <% end %>
+              <% if summary.form == :full && summary.gross_receipts_cents < Form990Summary::EZ_RECEIPTS_CENTS %>
+                Your total assets are <%= money.call(summary.total_assets_cents) %>, and $500,000 or more means Form 990.
+              <% else %>
+                Total assets of $500,000 or more also mean Form 990.
+              <% end %>
+            </p>
+          </div>
+        <% else %>
+          <p class="px-5 py-4 border-b border-gray-200 text-sm text-gray-700">
+            <%= status.kind == "sponsored" ? "Your fiscal sponsor files the return, and these are the numbers it requests from you." : "An organization like yours usually files no Form 990. The numbers are here in its order for whoever requests them." %>
+          </p>
+        <% end %>
+        <ul class="divide-y divide-gray-100">
+          <% Form990Summary::PARTS.each do |part, name| %>
+            <li class="px-5 py-3 flex items-center justify-between gap-3">
+              <span class="text-sm text-gray-900"><%= name %></span>
+              <%= render "shared/button", text: "Open", variant: "secondary", size: "small", path: manage_money_form990_part_path(part: part, year: (summary.key if @years.size > 1 && summary.key != Form990Summary.key(@years.first))) %>
+            </li>
+          <% end %>
+        </ul>
+      </section>
+      <p class="bg-white border border-gray-200 rounded-xl px-5 py-4 text-sm text-gray-700">CocoScout fills in the numbers, laid out in the form's order. Your accountant files the return.</p>
+    </div>
+  </div>
+</div>
+
+<% if can_change && board.any? %>
+  <%= render "shared/confirm_modal", id: "email-board-packet",
+        title: "Email #{packet.month_name}'s packet to the board?",
+        message: "It goes to #{names.to_sentence}, with the PDF attached.",
+        confirm_text: "Email it",
+        url: manage_money_board_email_path, method: :post, params: { month: month_key } %>
+<% end %>

@@ -248,6 +248,27 @@ class TicketingTemplates
                    { "name" => "charged_with_tickets", "description" => "The one payment for the tickets and the donation, e.g. $72.00 (blank when the tickets cost nothing)" },
                    { "name" => "tax_receipt", "description" => "Set when donations to the organization are tax-deductible (blank otherwise)" },
                    { "name" => "tax_sentence", "description" => "What a donor needs for their taxes: the organization's legal name, its status, its EIN, and what was received in exchange" }) },
+    # Sixty days before a sales tax exemption certificate's last day
+    # (NonprofitCertificateReminderJob): a notification, never an email.
+    { key: "nonprofit_certificate_expiring", name: "Nonprofit: sales tax certificate ending", channel: "email",
+      subject: "Your {{state}} sales tax certificate is good until {{last_day}}",
+      body: %(<p>The {{state}} sales tax exemption certificate kept for {{organization_name}} is good until {{last_day}}. Once it is renewed, add the new one in Organization settings, under Nonprofit.</p>),
+      variables: v({ "name" => "organization_name", "description" => "The organization the certificate is for" },
+                   { "name" => "state", "description" => "The state that issued it, e.g. Florida" },
+                   { "name" => "last_day", "description" => "The certificate's last day, e.g. March 31, 2029" }) },
+
+    # A benefit ticket's receipt, in the ticket email (1.6, Nonprofits):
+    # what was paid, the value received, and the donation, with the
+    # sentence the IRS requires when a payment is part donation.
+    { key: "ticket_benefit_receipt", name: "Benefit tickets: the receipt, in a ticket email", channel: "email",
+      subject: "Your donation",
+      body: %(<p><strong>Part of what you paid is a donation to {{organization_name}}.</strong></p><table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border:1px solid #e5e7eb;border-radius:8px;border-collapse:separate;margin:8px 0"><tr><td style="padding:8px 12px;border-bottom:1px solid #e5e7eb">You paid</td><td style="padding:8px 12px;border-bottom:1px solid #e5e7eb;text-align:right">{{paid}}</td></tr><tr><td style="padding:8px 12px;border-bottom:1px solid #e5e7eb">Value of what you received</td><td style="padding:8px 12px;border-bottom:1px solid #e5e7eb;text-align:right">{{value}}</td></tr><tr><td style="padding:8px 12px;font-weight:bold">Your donation</td><td style="padding:8px 12px;font-weight:bold;text-align:right">{{donation}}</td></tr></table>{{#tax_sentence}}<p>{{tax_sentence}}</p>{{/tax_sentence}}),
+      variables: v({ "name" => "organization_name", "description" => "The organization the tickets are for" },
+                   { "name" => "paid", "description" => "What was paid for the benefit tickets, e.g. $150.00" },
+                   { "name" => "value", "description" => "The organization's estimate of what the buyer received, e.g. $40.00" },
+                   { "name" => "donation", "description" => "What was paid less the value received, e.g. $110.00" },
+                   { "name" => "tax_sentence", "description" => "The organization's status and how much of the payment is deductible (blank when its receipts carry no tax sentence)" }) },
+
     # The letter each donor gets when the year is over (1.6, Nonprofits).
     # The opening words are the organization's own when it wrote some; the
     # list, the tax sentence, and the signature are always there.

@@ -8,7 +8,7 @@
 <div class="w-full mb-10">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
   <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: [ [ "Ticketing", manage_ticketing_path ], [ "Donations", manage_ticket_donations_path ] ],
+    breadcrumbs: donations_breadcrumbs([ "Donations", manage_ticket_donations_path ]),
     text: "Campaigns", links: links } %>
 
   <% if @campaigns.empty? %>

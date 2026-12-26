@@ -105,6 +105,43 @@ RSpec.describe OrganizationAccess do
   # One rule everywhere: a page under Manage belongs to a section, or is
   # named with the reason it doesn't. A new controller that is in neither
   # list fails here, so no page is left to whatever check it happens to have.
+  describe "Donations, a section of its own (1.6)" do
+    let(:user) { create(:user) }
+    let!(:role) { create(:organization_role, user: user, organization: organization, company_role: "viewer") }
+
+    it "gives a Fundraising role donations without the rest of Ticketing or Money" do
+      role.apply_access!(roles: [ "fundraising" ])
+      expect(described_class.level(user, organization, :donations)).to eq("manage")
+      expect(described_class.level(user, organization, :ticketing)).to eq("none")
+      expect(described_class.level(user, organization, :books)).to eq("none")
+      expect(described_class.money_level(user, organization)).to eq("none")
+      expect(described_class.role_level_for_controller(user, organization, "manage/donation_campaigns")).to eq("manage")
+      expect(described_class.role_level_for_controller(user, organization, "manage/funds")).to eq("manage")
+    end
+
+    it "gives a Board member the books and donations to read, and nothing to change" do
+      role.apply_access!(roles: [ "board_member" ])
+      expect(described_class::MODULE_KEYS.map { |key| described_class.level(user, organization, key) }).not_to include("manage")
+      expect(described_class.level(user, organization, :books)).to eq("view")
+      expect(described_class.level(user, organization, :donations)).to eq("view")
+      expect(described_class.level(user, organization, :payouts)).to eq("none")
+      expect(described_class.level(user, organization, :staffing)).to eq("none")
+    end
+
+    it "keeps Donations with Ticketing for a grid kept before it was a section" do
+      role.update!(access_roles: [], module_grants: { "productions" => "view", "ticketing" => "manage" })
+      expect(described_class.level(user, organization, :donations)).to eq("manage")
+      role.update!(module_grants: { "productions" => "view", "ticketing" => "manage", "donations" => "none" })
+      expect(described_class.level(user, organization, :donations)).to eq("none")
+    end
+
+    it "offers the two nonprofit roles only to a nonprofit" do
+      expect(described_class.role_keys_for(organization)).not_to include("board_member", "fundraising")
+      organization.nonprofit_status.answer!(true, by: organization.owner, details: { kind: "c3" })
+      expect(described_class.role_keys_for(organization.reload)).to include("board_member", "fundraising")
+    end
+  end
+
   describe "every manage controller" do
     let(:controllers) do
       Dir[Rails.root.join("app/controllers/manage/**/*_controller.rb")].map do |file|

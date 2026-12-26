@@ -8,7 +8,7 @@
 
 <div class="w-full mb-10">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
-  <%= render partial: "shared/top_menu", locals: { breadcrumbs: books_breadcrumbs, text: "Funds", links: links } %>
+  <%= render partial: "shared/top_menu", locals: { breadcrumbs: (module_access?(:books) ? books_breadcrumbs : donations_breadcrumbs([ "Donations", manage_ticket_donations_path ])), text: "Funds", links: links } %>
 
   <%# The two totals a nonprofit's statements need, and what they add up to. %>
   <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4" data-fund-totals>

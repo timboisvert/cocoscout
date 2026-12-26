@@ -36,5 +36,6 @@
       <%= tax.set? ? "#{tax.percent}% #{tax.name.downcase}, #{tax.mode == 'included' ? 'included in prices' : 'added at checkout'}" : "No tax on tickets" %>.
       <%= link_to "Change it in Ticketing settings", manage_ticketing_settings_section_path(section: "tax"), class: "font-medium text-pink-600 hover:text-pink-700" %>
     </p>
+    <%= render "manage/ticket_taxes/scope_exemption", scope: production, what: production.name %>
   </div>
 </div>

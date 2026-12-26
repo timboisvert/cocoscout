@@ -122,6 +122,19 @@ class BooksStatements
                   bottom: Line.new(label: "Change in cash", cents: ins.sum(&:cents) - outs.sum(&:cents), emphasis: true), columns: [], basis_note: "Counted when the money moved")
   end
 
+  # A nonprofit's spending by what it was for (FunctionalExpenses), as a
+  # statement with a column for each function.
+  def functional_expenses(range)
+    functional = FunctionalExpenses.new(@organization, range, basis: @basis)
+    keys = FunctionalExpenses::FUNCTIONS.keys
+    lines = functional.rows.map { |row| Line.new(label: row.name, cents: row.cents, by_production: keys.to_h { |key| [ key, row[key] ] }) }
+    totals = keys.to_h { |key| [ key, functional.total(key) ] }
+    Statement.new(kind: "functional", title: "Statement of functional expenses", subtitle: period_label(range),
+                  sections: [ Section.new(title: words[:spending], lines: lines, total_label: "Total", total_cents: functional.total_cents, by_production: totals) ],
+                  bottom: Line.new(label: "Total", cents: functional.total_cents, by_production: totals, emphasis: true),
+                  columns: FunctionalExpenses::FUNCTIONS.to_a, basis_note: basis_note)
+  end
+
   def to_csv(statement)
     CSV.generate do |csv|
       csv << [ statement.title, statement.subtitle, statement.basis_note ]

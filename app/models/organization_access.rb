@@ -39,6 +39,7 @@ class OrganizationAccess
     { key: "contacts", label: "Contacts" },
     { key: "ticketing", label: "Ticketing", feature: :ticketing },
     { key: "door", label: "Working the door", feature: :ticketing },
+    { key: "donations", label: "Donations", feature: :ticketing, note: "with a nonprofit's campaigns, year-end letters, and funds" },
     { key: "mailing_lists", label: "Newsletters", feature: :mailing_lists },
     { key: "staffing", label: "Staffing", feature: :staffing, note: "hours and schedules" },
     { key: "contracts", label: "Contracts", feature: :contracts },
@@ -58,13 +59,18 @@ class OrganizationAccess
   # manager (everything); "custom" is any grid.
   TEMPLATES = {
     "manager" => { label: "Manager", blurb: "Everything, including people, billing, and the organization's settings." },
+    # The two a nonprofit has (1.6; NONPROFIT_ROLES): offered only to one.
+    "board_member" => { label: "Board member", blurb: "Books statements, funds, reports, and the board packet, all read-only. Nothing to change, and no one's pay.",
+                        grants: { "productions" => "view", "donations" => "view", "reports" => "view", "books" => "view" } },
+    "fundraising" => { label: "Fundraising", blurb: "Donations, campaigns, and year-end letters. Funds and Contacts to read.",
+                       grants: { "productions" => "view", "contacts" => "view", "donations" => "manage" } },
     "bookkeeper" => { label: "Bookkeeper", blurb: "All of Money: settling up, recording, bills, invoices, and Books. Payout runs to review but not send. Staffing hours and Contracts to read.",
-                      grants: { "productions" => "view", "shows" => "view", "contacts" => "view", "staffing" => "view", "contracts" => "view", "reports" => "view",
+                      grants: { "productions" => "view", "shows" => "view", "contacts" => "view", "staffing" => "view", "contracts" => "view", "reports" => "view", "donations" => "manage",
                                 "settle_up" => "manage", "payouts" => "view", "bills_invoices" => "manage", "books" => "manage", "money_settings" => "view" } },
     "accountant" => { label: "Accountant", blurb: "All of Money to read and download. Changes nothing.",
-                      grants: { "productions" => "view", "reports" => "view", "settle_up" => "view", "payouts" => "view", "bills_invoices" => "view", "books" => "view", "money_settings" => "view" } },
+                      grants: { "productions" => "view", "reports" => "view", "donations" => "view", "settle_up" => "view", "payouts" => "view", "bills_invoices" => "view", "books" => "view", "money_settings" => "view" } },
     "box_office" => { label: "Box office", blurb: "Ticketing, orders, comps, and working the door. Shows and Contacts to read.",
-                      grants: { "productions" => "view", "shows" => "view", "contacts" => "view", "ticketing" => "manage", "door" => "manage" } },
+                      grants: { "productions" => "view", "shows" => "view", "contacts" => "view", "ticketing" => "manage", "door" => "manage", "donations" => "manage" } },
     "show_scheduler" => { label: "Show scheduler", blurb: "Productions, Shows and events, Casting, and Contracts. Settle up to read.",
                           grants: { "productions" => "manage", "shows" => "manage", "casting" => "manage", "contacts" => "view", "contracts" => "manage", "settle_up" => "view" } },
     "education_manager" => { label: "Education manager", blurb: "Courses and their contracts, and Sign-ups. Course money to read.",
@@ -77,6 +83,13 @@ class OrganizationAccess
   # The roles a person can hold: every template but the two that aren't a
   # set of sections (a manager has everything; custom is any grid).
   ROLE_KEYS = (TEMPLATES.keys - %w[manager custom]).freeze
+  # The roles only a nonprofit is offered (NonprofitStatus).
+  NONPROFIT_ROLES = %w[board_member fundraising].freeze
+
+  # The roles this organization can give: a nonprofit's two only to a nonprofit.
+  def self.role_keys_for(organization)
+    organization&.nonprofit_status&.nonprofit? ? ROLE_KEYS : ROLE_KEYS - NONPROFIT_ROLES
+  end
 
   # Only real roles, each once, in the order they're listed.
   def self.normalize_roles(roles)
@@ -135,7 +148,7 @@ class OrganizationAccess
 
     key = module_key.to_s
     if role.module_grants.present?
-      role.module_grants[key] || (key == "productions" ? "view" : "none")
+      role.module_grants[key] || (key == "donations" ? donations_before_its_section(role.module_grants) : nil) || (key == "productions" ? "view" : "none")
     else
       # A viewer without grants: today's meaning. The free modules to read,
       # nothing Pro.
@@ -175,6 +188,11 @@ class OrganizationAccess
   def self.money_level(user, organization)
     MONEY_MODULES.map { |m| level(user, organization, m) }.max_by { |l| LEVEL_RANK[l] } || "none"
   end
+
+  # Donations was part of Ticketing until 1.6. A grid kept before then has
+  # no line for it: whoever has Ticketing has Donations the same way.
+  def self.donations_before_its_section(grants) = grants["ticketing"]
+  private_class_method :donations_before_its_section
 
   def self.role_for(user, organization)
     if user.organization_roles.loaded?
@@ -218,7 +236,10 @@ class OrganizationAccess
     "manage/ticket_door_actions" => "ticketing",
     "manage/seat_charts" => "ticketing", "manage/ticket_seat_maps" => "ticketing", "manage/ticket_memberships" => "ticketing",
     "manage/ticket_sets" => "ticketing",
-    "manage/ticket_donations" => "ticketing", "manage/donation_campaigns" => "ticketing", "manage/donation_letters" => "ticketing",
+    # Donations, a section of its own since 1.6, with a nonprofit's funds:
+    # a fund is read with donations, and changed only by who changes Books.
+    "manage/ticket_donations" => "donations", "manage/donation_campaigns" => "donations", "manage/donation_letters" => "donations",
+    "manage/funds" => "donations",
     "manage/comp_requests" => "ticketing", "manage/ticket_pages" => "ticketing", "manage/tickets_answers" => "ticketing",
     "manage/mailing_lists" => "mailing_lists", "manage/mailing_list_settings" => "mailing_lists", "manage/list_followers" => "mailing_lists",
     "manage/segments" => "mailing_lists", "manage/follower_emails" => "mailing_lists", "manage/email_packs" => "mailing_lists",
@@ -235,7 +256,7 @@ class OrganizationAccess
     "manage/books" => "books", "manage/ticket_balance" => "books", "manage/money_records" => "books", "manage/bank_statements" => "books",
     "manage/books_statements" => "books", "manage/books_taxes" => "books", "manage/money_files" => "books",
     "manage/bank_rules" => "books", "manage/books_setup" => "books", "manage/bank_sort" => "books",
-    "manage/taxes" => "books", "manage/tax1099s" => "books", "manage/funds" => "books",
+    "manage/taxes" => "books", "manage/tax1099s" => "books", "manage/board_packets" => "books",
     "manage/money_settings" => "money_settings"
   }.freeze
 

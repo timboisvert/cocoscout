@@ -490,7 +490,7 @@ module Manage
       permitted = params.require(:ticket_listing).permit(
         :title, :on_sale_at, :off_sale_at, :members_on_sale_at, :max_per_order, :fee_mode, :cash_tax, :price_display, :low_stock_threshold,
         :door_note, :age_note, :accessibility_note, :sell_products, :seating_mode, :seat_chart_id,
-        ticket_tiers_attributes: %i[id name price quantity admits bundle_of_tier_id description position sells_at _destroy]
+        ticket_tiers_attributes: %i[id name price quantity admits bundle_of_tier_id description position sells_at benefit_value _destroy]
       )
       permitted[:fee_mode] = permitted[:fee_mode].presence if permitted.key?(:fee_mode)
       permitted[:cash_tax] = permitted[:cash_tax].presence if permitted.key?(:cash_tax)

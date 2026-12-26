@@ -82,7 +82,7 @@ module Manage
     def require_nonprofit_for_recording
       return redirect_to(manage_ticket_donations_path, alert: "Recording a donation is for a nonprofit. Organization settings, under Nonprofit, is where that is answered.") unless Current.organization.nonprofit_status.nonprofit?
 
-      return if OrganizationAccess.allows?(Current.user, Current.organization, :ticketing, :manage)
+      return if OrganizationAccess.allows?(Current.user, Current.organization, :donations, :manage)
 
       redirect_to(manage_ticket_donations_path, alert: "You can look at donations but not change them.")
     end

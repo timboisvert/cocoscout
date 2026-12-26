@@ -13,6 +13,7 @@
   key = local_assigns[:key] || local_assigns[:production]&.id
   extras = local_assigns[:extras] || {}
   one_date = scope_name == "ticket_listing"
+  benefit_allowed = rows.any?(&:benefit?) && BenefitTickets.allowed?(Current.organization)
   next_position = rows.map { |t| t.position.to_i }.max.to_i + 1
   # Tickets are sold on each date's copy of a type, so they are counted there.
   sold_by_tier = local_assigns[:sold_by_tier] || Ticket.joins(:ticket_tier).where(ticket_tiers: { source_tier_id: rows.map(&:id) }, status: Ticket::SOLD_STATUSES)
@@ -37,6 +38,9 @@
             <p class="text-xs text-gray-500 truncate">
               <%= TicketTier::SELLS_AT_LABELS[tier.sells_at] || "Online and at the door" %><%= " · #{tier.description}" if tier.description.present? %><%= " · admits #{tier.admits} #{tier.bundle_of&.name}" if tier.bundle? %><%= " · #{sold_by_tier[tier.id]} sold" if sold_by_tier[tier.id].to_i.positive? %>
             </p>
+            <% if benefit_allowed && tier.benefit_donation_cents.positive? %>
+              <p class="mt-1"><span class="inline-flex rounded-full bg-pink-50 border border-pink-200 px-2 py-0.5 text-[11px] font-semibold text-pink-700" data-benefit-mark><%= number_to_currency(tier.benefit_donation_cents / 100.0) %> is a donation</span></p>
+            <% end %>
           </div>
           <div class="text-right flex-none">
             <p class="text-sm font-semibold text-gray-900 tabular-nums"><%= number_to_currency(tier.price_cents.to_i / 100.0) %></p>

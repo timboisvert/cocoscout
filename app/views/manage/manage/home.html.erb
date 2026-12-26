@@ -43,7 +43,13 @@
                   description: selling ? "See every order, and what each date has sold." : "Use your own ticket page and checkout." }
       tickets = nil unless module_access?(:ticketing)
       people = { icon: "user-plus", text: "Invite your people", description: "Bring in your performers and staff", path: manage_contacts_path }
-      cards = [
+      # A nonprofit's welcome leads with donations and Books (1.6).
+      nonprofit_cards = []
+      if Current.organization.nonprofit_status.nonprofit?
+        nonprofit_cards << { icon: "heart", text: "Request donations", description: "At checkout, while you work the door, and on a page of your own.", path: manage_ticket_donations_path } if module_access?(:donations)
+        nonprofit_cards << { icon: "book", text: "Set up your books", description: "Funds, statements, and the year in Form 990's order.", path: manage_money_books_path } if module_access?(:books)
+      end
+      cards = nonprofit_cards + [
         { icon: "calendar", text: "Schedule your shows", description: "Put dates on the calendar — everything else points at them", path: manage_shows_new_wizard_path },
         { icon: "clipboard-list", text: "Run auditions", description: "Collect sign-ups, review, and build your cast", path: manage_signups_path(new: "audition") },
         { icon: "user-group", text: "Cast your shows", description: "Assign people to roles, show by show", path: manage_casting_path },
@@ -71,6 +77,11 @@
           body: next_steps_body,
           cards: cards.compact,
           wide_cards: at_a_venue unless @setup_to_finish %>
+
+    <%# A nonprofit's donations (1.6), for whoever reads Donations. %>
+    <% if @nonprofit_home&.row? && module_access?(:donations) %>
+      <%= render "manage/manage/nonprofit_row", home: @nonprofit_home %>
+    <% end %>
 
     <%# The week, show by show (Design B, Tim 2026-10-27). %>
     <%= render "manage/manage/home_week" %>

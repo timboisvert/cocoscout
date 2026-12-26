@@ -37,6 +37,12 @@ class Ticket < ApplicationRecord
   # one chosen for it (Ticketing::SeatPlan), else the best available. Runs
   # inside Ticketing::Inventory.reserve!'s lock, which checked it fits.
   before_create :take_a_seat
+  # A benefit ticket keeps the value it was sold with (BenefitTickets), so
+  # its receipt and its year-end letter never change after the sale.
+  before_create { self.benefit_value_cents ||= BenefitTickets.value_for(ticket_tier) }
+
+  # The part of what was paid for this ticket that is a donation.
+  def benefit_donation_cents = benefit_value_cents ? [ price_cents - discount_cents - benefit_value_cents, 0 ].max : 0
 
   scope :sold, -> { where(status: SOLD_STATUSES) }
 

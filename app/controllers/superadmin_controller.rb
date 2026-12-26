@@ -255,6 +255,10 @@ class SuperadminController < ApplicationController
   def organizations_list
     @search = params[:search].to_s.strip
     @organizations = Organization.includes(owner: :default_person).order(created_at: :desc)
+    # The organizations that said they are a nonprofit (1.6).
+    @nonprofits = Organization.where(nonprofit: true).count
+    @only_nonprofits = params[:nonprofit] == "1"
+    @organizations = @organizations.where(nonprofit: true).includes(:nonprofit_profile) if @only_nonprofits
 
     # Filter by search term if provided (search by org name or owner email/name)
     if @search.present?
@@ -271,6 +275,23 @@ class SuperadminController < ApplicationController
 
   def organization_detail
     @organization = Organization.find(params[:id])
+  end
+
+  # "On the IRS list" on a nonprofit's own settings: CocoScout looked its EIN
+  # up on the IRS's list of tax-exempt organizations and found it (1.6).
+  # Marked by hand here, and taken off the same way.
+  def update_irs_list
+    organization = Organization.find(params[:id])
+    profile = organization.nonprofit_profile
+    return redirect_to(organization_detail_path(organization), alert: "#{organization.name} has not said it is a nonprofit.") unless organization.nonprofit_status.nonprofit? && profile
+
+    if params[:on_list] == "1"
+      profile.update!(irs_confirmed_at: Time.current, irs_confirmed_by: Current.user)
+      redirect_to organization_detail_path(organization), notice: "#{organization.name} is marked as on the IRS list."
+    else
+      profile.update!(irs_confirmed_at: nil, irs_confirmed_by: nil)
+      redirect_to organization_detail_path(organization), notice: "The mark was taken off #{organization.name}."
+    end
   end
 
   # Grant/remove complimentary Pro access for an organization, and comp (or

@@ -159,6 +159,11 @@ module Manage
     # is refused while a production or a date still uses it.
     def update_pricing
       raw = params.require(:ticketing_profile)
+      # Benefit tickets (1.6): a nonprofit's only, and saved whatever becomes of Pay what you can below.
+      benefit_was = ticketing_profile.benefit_tickets_enabled?
+      if raw.key?(:benefit_tickets_enabled) && Current.organization.nonprofit_status.nonprofit?
+        ticketing_profile.update!(benefit_tickets_enabled: raw[:benefit_tickets_enabled] == "1")
+      end
       if raw[:pwyc_enabled] == "1"
         attrs = { pwyc_enabled: true, pwyc_amounts: PricingOptions.amounts_from(raw[:pwyc_amounts]).presence || PricingOptions::DEFAULT_AMOUNTS,
                   pwyc_another_amount: raw[:pwyc_another_amount] == "1" }
@@ -176,6 +181,13 @@ module Manage
         "Saved. Productions and dates can choose Pay what you can, from #{PricingOptions.for_organization(Current.organization).all_amounts.map { |c| helpers.number_to_currency(c / 100.0).delete_suffix('.00') }.to_sentence}#{', or another amount' if ticketing_profile.pwyc_another_amount?}."
       else
         "Saved. Tickets are priced at a fixed price."
+      end
+      if ticketing_profile.benefit_tickets_enabled? != benefit_was
+        notice += if ticketing_profile.benefit_tickets_enabled?
+          " A fixed-price ticket type can say that part of its price is a donation."
+        else
+          " Benefit tickets are off: ticket types that had a donation part sell as plain tickets from now on."
+        end
       end
       redirect_to section_path("tax"), notice: notice
     end

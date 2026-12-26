@@ -21,7 +21,7 @@
 <div class="w-full mb-10">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
   <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: [ [ "Ticketing", manage_ticketing_path ], [ "Donations", manage_ticket_donations_path ], [ "Campaigns", manage_donation_campaigns_path ] ],
+    breadcrumbs: donations_breadcrumbs([ "Donations", manage_ticket_donations_path ], [ "Campaigns", manage_donation_campaigns_path ]),
     text: campaign.name, links: links,
     extra_buttons: (can_change && menu.any? ? render("shared/action_menu", id: "campaign-actions", title: campaign.name, items: menu) : nil) } %>
 

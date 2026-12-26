@@ -18,7 +18,8 @@ module Manage
         { icon: "banknotes", text: "Taxes", description: "1099s, sales tax, and the year for your return", path: manage_money_taxes_path },
         { icon: "dollar-sign", text: "Bank", description: "Check the books against your bank statement", path: manage_money_bank_path },
         # A nonprofit's own (1.6): money given for a purpose.
-        (nonprofit ? { icon: "heart", text: "Funds", description: "Money given for a purpose, and what is left of it", path: manage_money_funds_path } : nil)
+        (nonprofit ? { icon: "heart", text: "Funds", description: "Money given for a purpose, and what is left of it", path: manage_money_funds_path } : nil),
+        (nonprofit ? { icon: "clipboard-list", text: "Board and tax return", description: "The board packet, and the year in Form 990's order", path: manage_money_board_path } : nil)
       ].compact
     end
 

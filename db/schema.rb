@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_26_110100) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_26_150000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -2402,6 +2402,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_110100) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.string "description"
+    t.integer "program_percent"
+    t.integer "management_percent"
+    t.integer "fundraising_percent"
     t.index ["organization_id", "code"], name: "index_ledger_accounts_on_organization_id_and_code", unique: true
     t.index ["organization_id", "key"], name: "index_ledger_accounts_on_organization_id_and_key", unique: true, where: "(key IS NOT NULL)"
   end
@@ -2896,6 +2899,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_110100) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.text "letter_message"
+    t.date "exemption_reminded_for"
+    t.jsonb "board_packet_pages"
     t.index ["organization_id"], name: "index_nonprofit_profiles_on_organization_id", unique: true
   end
 
@@ -6690,6 +6695,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_110100) do
     t.bigint "good_in_tier_ids", default: [], null: false, array: true
     t.string "pricing", default: "fixed", null: false
     t.boolean "put_away", default: false, null: false
+    t.integer "benefit_value_cents"
     t.index ["bundle_of_tier_id"], name: "index_ticket_tiers_on_bundle_of_tier_id"
     t.index ["production_ticketing_id"], name: "index_ticket_tiers_on_production_ticketing_id"
     t.index ["source_tier_id"], name: "index_ticket_tiers_on_source_tier_id"
@@ -6834,6 +6840,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_110100) do
     t.boolean "pwyc_enabled", default: false, null: false
     t.integer "pwyc_amounts", default: [1000, 2000, 3000], null: false, array: true
     t.boolean "pwyc_another_amount", default: true, null: false
+    t.boolean "benefit_tickets_enabled", default: false, null: false
+    t.string "ticket_tax_exemptions", default: "none", null: false
     t.index ["organization_id"], name: "index_ticketing_profiles_on_organization_id", unique: true
     t.index ["previous_slugs"], name: "index_ticketing_profiles_on_previous_slugs", using: :gin
     t.index ["slug"], name: "index_ticketing_profiles_on_slug", unique: true
@@ -6861,6 +6869,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_110100) do
     t.bigint "seat_id"
     t.bigint "seat_section_id"
     t.string "access_place"
+    t.integer "benefit_value_cents"
     t.index ["bundle_tier_id"], name: "index_tickets_on_bundle_tier_id"
     t.index ["checked_in_by_id"], name: "index_tickets_on_checked_in_by_id"
     t.index ["code"], name: "index_tickets_on_code", unique: true
