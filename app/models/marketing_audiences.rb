@@ -155,7 +155,7 @@ module MarketingAudiences
 
   PAGES = {
     "nonprofit-theaters" => {
-      phrase: "nonprofit theaters", name: "Nonprofit theaters", group: :venue,
+      phrase: "nonprofit theaters", name: "Nonprofit theaters", group: :theater,
       newsletters: :season,
       line: "A box office, donations, season subscriptions, stipends, and bookkeeping your board can follow.",
       detail: "The board sees the whole season's money without anyone rebuilding a spreadsheet the night before the meeting.",
@@ -214,7 +214,7 @@ module MarketingAudiences
     },
 
     "theater-companies" => {
-      phrase: "theater companies", name: "Theater companies", group: :show,
+      phrase: "theater companies", name: "Theater companies", group: :theater,
       newsletters: :season,
       line: "A season of productions, each with its own auditions, cast, rehearsals, box office, and budget.",
       detail: "Every production sits side by side, so you can see which one is cast, which one is selling, and which one made money.",
@@ -244,7 +244,7 @@ module MarketingAudiences
     },
 
     "touring-companies" => {
-      phrase: "touring companies", name: "Touring companies", group: :show,
+      phrase: "touring companies", name: "Touring companies", group: :troupe,
       newsletters: :booked,
       line: "A contract for every stop, one cast and crew across every date, and everyone paid wherever the show lands.",
       detail: "Every payment is tracked against its contract, so you always know which dates have been paid.",
@@ -271,7 +271,7 @@ module MarketingAudiences
     },
 
     "festival-organizers" => {
-      phrase: "festival organizers", name: "Festival organizers", group: :show,
+      phrase: "festival organizers", name: "Festival organizers", group: :producer,
       newsletters: :books,
       line: "A pass that covers every show, a schedule across every room, and every act paid.",
       detail: "One pass covers the whole weekend, and it's scanned in any room.",
@@ -329,7 +329,7 @@ module MarketingAudiences
     },
 
     "dance-troupes" => {
-      phrase: "dance troupes", name: "Dance troupes", group: :show,
+      phrase: "dance troupes", name: "Dance troupes", group: :troupe,
       newsletters: :booked,
       line: "Auditions, rehearsals, casting, classes, and the concert.",
       detail: "Dancers mark which dates they can make before you build the week, so you know who's out before rehearsal day.",
@@ -385,7 +385,7 @@ module MarketingAudiences
     },
 
     "nonprofit-theater-companies" => {
-      phrase: "nonprofit theater companies", name: "Nonprofit theater companies", group: :show,
+      phrase: "nonprofit theater companies", name: "Nonprofit theater companies", group: :theater,
       newsletters: :season,
       line: "Donation campaigns, funds, year-end letters, a box office, and statements your board can read.",
       detail: "Say once that you are a nonprofit, and your receipts, your books, and your tax paperwork are set up for one.",
@@ -415,7 +415,7 @@ module MarketingAudiences
     },
 
     "independent-show-producers" => {
-      phrase: "independent show producers", name: "Independent show producers", group: :show, route: :producers_path, tools: true,
+      phrase: "independent show producers", name: "Independent show producers", group: :producer, route: :producers_path, tools: true,
       newsletters: :booked,
       line: "One show or ten, without a venue office behind you.",
       detail: "Each step passes its numbers to the next, so you never type the same thing twice.",
@@ -442,7 +442,7 @@ module MarketingAudiences
     },
 
     "repertory-companies" => {
-      phrase: "repertory companies", name: "Repertory companies", group: :show,
+      phrase: "repertory companies", name: "Repertory companies", group: :theater,
       newsletters: :season,
       line: "One company, several shows in rotation, season subscriptions, and everyone paid at once.",
       detail: "One table shows who plays what in each show, so a clash shows up before the schedule goes out.",
@@ -471,7 +471,7 @@ module MarketingAudiences
     },
 
     "community-theaters" => {
-      phrase: "community theaters", name: "Community theaters", group: :venue,
+      phrase: "community theaters", name: "Community theaters", group: :theater,
       newsletters: :season,
       line: "Open auditions, volunteers, a box office, donations, and simple bookkeeping.",
       detail: "Directors review and vote together, and the cast list goes straight to everyone's phone.",
@@ -500,7 +500,7 @@ module MarketingAudiences
     },
 
     "improv-troupes" => {
-      phrase: "improv troupes", name: "Improv troupes", group: :show,
+      phrase: "improv troupes", name: "Improv troupes", group: :troupe,
       newsletters: :booked,
       line: "Who's in for the show, the tickets, each person's share, and the troupe fund, for a troupe that runs itself.",
       detail: "Request availability once and the whole troupe answers from their phones.",
@@ -556,15 +556,35 @@ module MarketingAudiences
     }
   }.freeze
 
-  # The cards on /for, in two groups. The people in the show (the
+  # The order everywhere a visitor chooses from all of them: the menu in an
+  # audience page's headline, the list and the cards on /for, and each
+  # page's neighbors. By kind, and within a kind the widest first, so someone
+  # finds theirs by reading down (Tim, 2026-12-27: "the order isn't right").
+  # The home page headline keeps its own mixed order (HEADLINE_PHRASES).
+  MENU = [
+    [ :theater, "Theaters and theater companies", %w[theater-companies nonprofit-theater-companies nonprofit-theaters community-theaters repertory-companies] ],
+    [ :venue, "Venues", %w[performance-venues comedy-clubs cabaret-lounges] ],
+    [ :troupe, "Troupes and tours", %w[touring-companies dance-troupes improv-troupes] ],
+    [ :producer, "Producers", %w[independent-show-producers festival-organizers] ],
+    [ :performer, "Performers", %w[entertainers] ]
+  ].freeze
+
+  # Every page in that order, by slug.
+  ORDERED = MENU.flat_map(&:last).index_with { |slug| PAGES.fetch(slug) }.freeze
+
+  # The cards on /for, a group for each kind. The people in the show (the
   # :performer group) get the block under them instead of a card.
   GROUPS = [
+    { key: :theater, eyebrow: "You run a theater or a theater company", heading: "A season of productions, each with a cast, an audience, and a budget.",
+      support: "Auditions and casting, the box office, donations, payroll, and books, for the company and for each production." },
     { key: :venue, eyebrow: "You run a venue", heading: "You have your own stage and a calendar of shows to keep full.",
       support: "Your own shows, visiting productions, and private rentals: one calendar, one box office, one set of books." },
-    { key: :show, eyebrow: "You run the show", heading: "A cast, a run of dates, and people to pay.",
+    { key: :troupe, eyebrow: "You run a troupe or a tour", heading: "The same people, on a different stage every time.",
+      support: "Who is in for each date, each venue's contract, the tickets, and everyone's share." },
+    { key: :producer, eyebrow: "You produce the show", heading: "A cast, a run of dates, and people to pay.",
       support: "CocoScout carries the show from the first audition to the last payout." }
-  ].map { |group| group.merge(audiences: PAGES.select { |_, page| page[:group] == group[:key] }) }.freeze
+  ].map { |group| group.merge(audiences: ORDERED.select { |_, page| page[:group] == group[:key] }) }.freeze
 
   def self.page(slug) = PAGES[slug.to_s]
-  def self.slugs = PAGES.keys
+  def self.slugs = ORDERED.keys
 end

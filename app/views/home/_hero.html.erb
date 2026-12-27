@@ -32,19 +32,26 @@
         </h1>
         <nav id="audience-menu" hidden data-audience-menu-target="menu" aria-label="Who uses it"
              class="mt-5 max-w-3xl rounded-2xl border border-slate-200 bg-white shadow-lg p-2 sm:p-3">
-          <ul class="grid gap-x-2 sm:grid-cols-2">
-            <% MarketingAudiences::PAGES.each do |other, page| %>
-              <% current = other == picker %>
-              <li>
-                <%= link_to audience_link(other), aria: { current: (current ? "page" : nil) },
-                      class: "flex items-center justify-between gap-3 rounded-lg px-4 py-3 text-lg " +
-                             (current ? "bg-slate-100 font-semibold text-slate-900" : "text-slate-900 hover:bg-pink-50 hover:text-pink-600") do %>
-                  <span><%= page[:name] %></span>
-                  <% if current %><svg class="w-5 h-5 text-pink-500 shrink-0" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5"/></svg><% end %>
-                <% end %>
-              </li>
+          <div class="sm:columns-2 sm:gap-x-2">
+            <% MarketingAudiences::MENU.each do |_, label, slugs| %>
+              <div class="break-inside-avoid pb-2">
+                <p class="px-4 pt-2.5 pb-1 text-xs font-bold uppercase tracking-wide text-slate-500"><%= label %></p>
+                <ul>
+                  <% slugs.each do |other| %>
+                    <% current = other == picker %>
+                    <li>
+                      <%= link_to audience_link(other), aria: { current: (current ? "page" : nil) },
+                            class: "flex items-center justify-between gap-3 rounded-lg px-4 py-2.5 text-lg " +
+                                   (current ? "bg-slate-100 font-semibold text-slate-900" : "text-slate-900 hover:bg-pink-50 hover:text-pink-600") do %>
+                        <span><%= MarketingAudiences.page(other)[:name] %></span>
+                        <% if current %><svg class="w-5 h-5 text-pink-500 shrink-0" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5"/></svg><% end %>
+                      <% end %>
+                    </li>
+                  <% end %>
+                </ul>
+              </div>
             <% end %>
-          </ul>
+          </div>
         </nav>
       </div>
     <% else %>
