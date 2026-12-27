@@ -82,6 +82,10 @@ RSpec.describe "Superadmin Finances - Org Payouts", type: :request do
     end
 
     it "shows CocoScout's own money, apart from the organizations'" do
+      # A ticket's fee is counted in the month of its show, and the factory's
+      # show is a week away: from the 10th, that is this month on any day
+      # this runs (it failed in the last week of December 2026).
+      travel_to Time.current.beginning_of_month + 9.days + 12.hours
       listing = create(:ticket_listing, organization: organization)
       tier = listing.ticket_tiers.create!(name: "General", price_cents: 2_000, quantity: 60)
       order = TicketCheckout.start!(listing: listing, quantities: { tier.id.to_s => "2" })
