@@ -20,11 +20,24 @@
             <dt class="text-gray-600">From the year's payments</dt>
             <dd class="text-gray-900 tabular-nums text-right"><%= number_to_currency(form.nec_box1_cents / 100.0) %></dd>
           </dl>
+          <% if form.reported_tips_cents.positive? %>
+            <fieldset>
+              <legend class="block text-sm font-medium text-gray-700 mb-1">What <%= form.recipient_name %> was tipped for</legend>
+              <div class="space-y-2">
+                <% Tax::TippedOccupations::MOST.times do |i| %>
+                  <%= select_tag "tip_occupation_codes[]", options_for_select(Tax::TippedOccupations.options, form.tip_occupation_codes[i]),
+                        include_blank: (i.zero? ? "Choose an occupation" : "No second occupation"),
+                        id: "tip_occupation_#{form.id}_#{i}", "aria-label": (i.zero? ? "Occupation" : "Second occupation"), class: input_class %>
+                <% end %>
+              </div>
+              <p class="mt-1 text-xs text-gray-600">These are the IRS's occupations. Choose "<%= Tax::TippedOccupations.name_for("000") %>" for tips earned in other work, like running the light board.</p>
+            </fieldset>
+          <% end %>
           <div>
             <label for="adjustment_dollars_<%= form.id %>" class="block text-sm font-medium text-gray-700 mb-1">Adjustment, for payments that aren't recorded in CocoScout</label>
             <%= number_field_tag :adjustment_dollars, format("%.2f", form.adjustment_cents / 100.0), step: "0.01",
                   id: "adjustment_dollars_#{form.id}", class: input_class %>
-            <p class="mt-1 text-xs text-gray-600">A positive amount adds to Box 1, and a negative amount takes away from it.</p>
+            <p class="mt-1 text-xs text-gray-600">A positive amount adds to the amount on the 1099, and a negative amount takes away from it.</p>
           </div>
           <div>
             <label for="adjustment_note_<%= form.id %>" class="block text-sm font-medium text-gray-700 mb-1">Note</label>

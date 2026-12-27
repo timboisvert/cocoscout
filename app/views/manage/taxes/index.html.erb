@@ -7,7 +7,7 @@
   needs = roster ? roster.needs : []
   missing = needs.reject(&:w9)
   forms = needs.filter_map(&:form)
-  payer_ready = @tax_setting&.complete?
+  payer_ready = @tax_setting&.ready_for_1099s?
   next_return = @returns_to_file&.first
 
   cards = []
@@ -67,7 +67,7 @@
               <% if payer_ready %>
                 <p class="text-sm text-gray-600 mt-0.5"><%= @tax_setting.legal_name %>, EIN <%= @tax_setting.masked_ein %>. These go on every 1099.</p>
               <% else %>
-                <p class="text-sm text-gray-600 mt-0.5">Your legal name, EIN, and address go on every 1099 you send.</p>
+                <p class="text-sm text-gray-600 mt-0.5">Your legal name, EIN, address, and phone number go on every 1099 you send.</p>
               <% end %>
             </div>
             <% if @sees_staffing && !payer_ready %>

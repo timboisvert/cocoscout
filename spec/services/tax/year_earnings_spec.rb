@@ -77,6 +77,19 @@ RSpec.describe Tax::YearEarnings, type: :service do
     expect(result.reimbursement_cents).to eq(50_000)
   end
 
+  it "says how much of the pay was tips, takes back what the bank returned, and leaves out recorded cash tips" do
+    item = paid_batch_item(cents: 150_000, paid_at: Time.zone.local(2025, 5, 1))
+    item.payout_contributions.first.update!(amount_cents: 110_000)
+    line = { payout_batch: item.payout_batch, payout_batch_item: item, payee: person, category: "staffing" }
+    PayoutContribution.create!(**line, amount_cents: 40_000, label: "Tips")
+    PayoutContribution.create!(**line, amount_cents: 9_000, label: "Cash tips (recorded)", excluded_from_payout: true)
+    expect(described_class.for(org, tax_year)[person.id]).to have_attributes(paid_cents: 150_000, tips_cents: 40_000)
+
+    PayoutLedgerEntry.post!(organization: org, payee: person, entry_type: "reversal", amount_cents: 150_000, source: item,
+                            description: "returned", occurred_at: Time.zone.local(2025, 5, 3), category: "staffing")
+    expect(described_class.for(org, tax_year)[person.id]).to have_attributes(paid_cents: 0, tips_cents: 0)
+  end
+
   it "adds offline-paid time entries, minus any reimbursement portion" do
     entry = create(:staff_time_entry, organization: org, person: person,
                    started_at: Time.zone.local(2025, 3, 10, 18), ended_at: Time.zone.local(2025, 3, 10, 23))

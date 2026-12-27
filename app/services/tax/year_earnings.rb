@@ -26,11 +26,14 @@ module Tax
   class YearEarnings
     # Payout contribution labels that are NOT compensation.
     REIMBURSEMENT_LABELS = [ "Reimbursement" ].freeze
+    # The line staff tips are paid on (StaffPayRunService): part of the
+    # year's pay, and shown on their own on the 1099 from 2026.
+    TIPS_LABEL = "Tips"
     CATEGORIES = %w[staffing performer].freeze
     KINDS = %i[staff show contract instructor].freeze
     KIND_BY_MONEY_KIND = { staff: :staff, stipend: :staff, contract: :contract, course: :instructor }.freeze
 
-    Result = Struct.new(:person_id, :paid_cents, :reimbursement_cents, :onchain_cents, :offline_cents, :onchain_return_cents, :kind_cents, keyword_init: true) do
+    Result = Struct.new(:person_id, :paid_cents, :reimbursement_cents, :onchain_cents, :offline_cents, :onchain_return_cents, :kind_cents, :tips_cents, keyword_init: true) do
       def net_cents
         paid_cents
       end
@@ -72,12 +75,13 @@ module Tax
     def call
       results = Hash.new do |h, id|
         h[id] = Result.new(person_id: id, paid_cents: 0, reimbursement_cents: 0, onchain_cents: 0, offline_cents: 0,
-                           onchain_return_cents: 0, kind_cents: Hash.new(0))
+                           onchain_return_cents: 0, kind_cents: Hash.new(0), tips_cents: 0)
       end
       @payments = []
 
-      each_onchain_payment do |person_id, on, by_kind, reimbursement_cents, labels, how|
+      each_onchain_payment do |person_id, on, by_kind, reimbursement_cents, labels, how, tips_cents|
         r = results[person_id]
+        r.tips_cents += tips_cents
         by_kind.each do |kind, cents|
           r.paid_cents += cents
           r.onchain_cents += cents
@@ -88,8 +92,9 @@ module Tax
         note(person_id, on, nil, "Reimbursement", :payout_run, reimbursement_cents, counted: false)
       end
 
-      each_onchain_reversal do |person_id, on, by_kind, reimbursement_cents, labels|
+      each_onchain_reversal do |person_id, on, by_kind, reimbursement_cents, labels, tips_cents|
         r = results[person_id]
+        r.tips_cents -= tips_cents
         by_kind.each do |kind, cents|
           r.paid_cents -= cents
           r.onchain_return_cents += cents
@@ -151,14 +156,14 @@ module Tax
       ledger_entries("payout").find_each do |entry|
         item = entry.source
         # Show pay marked paid another way posts its own payout entry.
-        next yield(entry.payee_id, entry.occurred_at, { show: -entry.amount_cents }, 0, {}, :another_way) if item.is_a?(ShowPayoutLineItem)
+        next yield(entry.payee_id, entry.occurred_at, { show: -entry.amount_cents }, 0, {}, :another_way, 0) if item.is_a?(ShowPayoutLineItem)
         next unless item.is_a?(PayoutBatchItem)
 
         # payout entries are negative
-        by_kind, reimbursement, labels = scaled_split(item, entry.category, -entry.amount_cents)
+        by_kind, reimbursement, labels, tips = scaled_split(item, entry.category, -entry.amount_cents)
         next if by_kind.nil?
 
-        yield entry.payee_id, entry.occurred_at, by_kind, reimbursement, labels, :payout_run
+        yield entry.payee_id, entry.occurred_at, by_kind, reimbursement, labels, :payout_run, tips
       end
     end
 
@@ -169,10 +174,10 @@ module Tax
         item = entry.source
         next unless item.is_a?(PayoutBatchItem)
 
-        by_kind, reimbursement, labels = scaled_split(item, entry.category, entry.amount_cents)
+        by_kind, reimbursement, labels, tips = scaled_split(item, entry.category, entry.amount_cents)
         next if by_kind.nil?
 
-        yield entry.payee_id, entry.occurred_at, by_kind, reimbursement, labels
+        yield entry.payee_id, entry.occurred_at, by_kind, reimbursement, labels, tips
       end
     end
 
@@ -246,10 +251,10 @@ module Tax
     # A paid item's lines of the entry's category, scaled to what the entry
     # really moved (a hand-edited ledger entry should never differ from its
     # item, but scale if it does): [{ kind => cents }, reimbursement cents,
-    # { kind => "what it was for" }]. The kinds add up to exactly what the
+    # { kind => "what it was for" }, the part that was tips]. The kinds add up to exactly what the
     # one total would have rounded to, the odd cent going to the largest.
     def scaled_split(item, category, actual_cents)
-      reimbursement, by_kind, labels = split_item(item, category)
+      reimbursement, by_kind, labels, tips = split_item(item, category)
       reportable = by_kind.values.sum
       gross = reimbursement + reportable
       return nil if gross.zero?
@@ -261,7 +266,7 @@ module Tax
         largest = scaled.max_by { |_, cents| cents.abs }.first
         scaled[largest] += odd
       end
-      [ scaled.reject { |_, cents| cents.zero? }, (reimbursement * scale).round, labels ]
+      [ scaled.reject { |_, cents| cents.zero? }, (reimbursement * scale).round, labels, (tips * scale).round ]
     end
 
     # Sum the payable contributions on a paid batch item, split into
@@ -272,6 +277,7 @@ module Tax
     # payout entry.
     def split_item(item, category)
       reimbursement = 0
+      tips = 0
       by_kind = Hash.new(0)
       labels = Hash.new { |h, k| h[k] = [] }
       item.payout_contributions.payable.where(category: category).each do |c|
@@ -281,9 +287,10 @@ module Tax
           kind = KIND_BY_MONEY_KIND.fetch(c.money_kind, :show)
           by_kind[kind] += c.amount_cents
           labels[kind] << c.label
+          tips += c.amount_cents if c.label == TIPS_LABEL && c.category == "staffing"
         end
       end
-      [ reimbursement, by_kind, labels.transform_values { |list| list.uniq.first(3).join(", ") } ]
+      [ reimbursement, by_kind, labels.transform_values { |list| list.uniq.first(3).join(", ") }, tips ]
     end
 
     def year_range

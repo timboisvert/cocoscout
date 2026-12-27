@@ -38,7 +38,7 @@ RSpec.describe "Manage::Tax1099s", type: :request do
   end
 
   def payer_details!
-    org.create_tax_setting!(legal_name: "Stars & Garters LLC", ein: "123456789", address_line1: "1 Stage Door", city: "Chicago", state: "IL", zip: "60601")
+    org.create_tax_setting!(legal_name: "Stars & Garters LLC", ein: "123456789", address_line1: "1 Stage Door", city: "Chicago", state: "IL", zip: "60601", phone: "312-555-0100")
   end
 
   def w9_for(person, consent: true, **attrs)
@@ -350,9 +350,48 @@ RSpec.describe "Manage::Tax1099s", type: :request do
       get manage_irs_file_money_tax_1099s_path(format: :csv, tax_year: 2026)
       expect(response.media_type).to eq("text/csv")
       row = CSV.parse(response.body, headers: true).first
-      expect(row.to_h).to include("PayerEIN" => "123456789", "RecipientName" => "Sam Staffer", "RecipientTIN" => sam_w9.tin, "NECBox1" => "2600.00")
+      expect(row.to_h).to include("Payer EIN" => "123456789", "Payer phone" => "312-555-0100", "Recipient name" => "Sam Staffer", "Recipient tax ID" => sam_w9.tin,
+                                  "Box 1a: Nonemployee compensation" => "2600.00", "Box 1b: Cash tips (included in 1a)" => "0.00")
       # Thea's has no W-9, so it isn't reviewed and isn't in the file.
       expect(response.body).not_to include("Thea Fox")
+    end
+
+    # The 2026 form: tips in a box of their own, with what they were earned in.
+    it "holds a 1099 with tips until the occupation is chosen, then files both, still inside the whole amount" do
+      pay!(sam, 340_00, category: "staffing", label: "Tips", at: Time.zone.local(2026, 10, 1))
+      create_forms!
+      form = org.tax_form_1099s.find_by!(person: sam)
+      expect(form).to have_attributes(nec_box1_cents: 2_940_00, tips_cents: 340_00, needs_tip_occupation?: true)
+
+      get manage_money_tax_1099s_person_path(sam.id, tax_year: 2026)
+      expect(response.body).to include("Tips, included in the staff pay above", "Choose the occupation", "101, Bartender")
+      expect(response.body).not_to include("Mark as reviewed")
+      post manage_review_money_tax_1099_path(form)
+      expect(form.reload.status).to eq("draft")
+      expect(flash[:alert]).to include("Choose what Sam Staffer was tipped for")
+
+      patch manage_update_money_tax_1099_path(form), params: { adjustment_dollars: "0", federal_withheld_dollars: "0", tip_occupation_codes: [ "101", "999", "101" ] }
+      expect(form.reload.tip_occupation_codes).to eq([ "101" ])
+      get manage_money_tax_1099s_person_path(sam.id, tax_year: 2026)
+      expect(response.body).to include("Tipped as: Bartender (101)", "Mark as reviewed")
+      post manage_review_money_tax_1099_path(form)
+      expect(form.reload.status).to eq("ready")
+
+      get manage_irs_file_money_tax_1099s_path(format: :csv, tax_year: 2026)
+      row = CSV.parse(response.body, headers: true).first
+      expect(row.to_h).to include("Box 1a: Nonemployee compensation" => "2940.00", "Box 1b: Cash tips (included in 1a)" => "340.00", "Box 1c: Tipped occupation codes (TTOC)" => "101")
+
+      # A changed occupation, or tax withheld, is reviewed again.
+      patch manage_update_money_tax_1099_path(form), params: { adjustment_dollars: "0", federal_withheld_dollars: "0", tip_occupation_codes: %w[101 210] }
+      expect(form.reload).to have_attributes(status: "draft", tip_occupation_codes: %w[101 210])
+    end
+
+    it "won't create a 1099 without a phone number for people to call about it" do
+      org.tax_setting.update!(phone: nil)
+      get manage_money_tax_1099s_path(tax_year: 2026)
+      expect(response.body).to include("needs a phone number people can call")
+      expect { create_forms! }.not_to(change { org.tax_form_1099s.count })
+      expect(response).to redirect_to(manage_staffing_settings_section_path(section: "taxes"))
     end
 
     it "says when a draft is behind the payments, and brings it up to date" do

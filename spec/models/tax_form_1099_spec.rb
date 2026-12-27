@@ -9,7 +9,7 @@ RSpec.describe TaxForm1099, type: :model do
   let!(:w9) { create(:w9_submission, organization: org, person: person, organization_staff_member: member) }
   let!(:tax_setting) do
     org.create_tax_setting!(legal_name: "Stars & Garters LLC", ein: "123456789",
-                            address_line1: "1 Stage Door", city: "Chicago", state: "IL", zip: "60601")
+                            address_line1: "1 Stage Door", city: "Chicago", state: "IL", zip: "60601", phone: "312-555-0100")
   end
 
   describe ".generate_for_year!" do
@@ -149,19 +149,59 @@ RSpec.describe TaxForm1099, type: :model do
     expect(renderer_c.filename).to include("Copy C")
   end
 
-  it "exports IRIS-shaped CSV rows, with the payer's whole EIN and the recipient's whole tax ID" do
+  # What Publication 1179 requires of a copy the IRS didn't print.
+  describe "the 2026 form" do
+    def words(form, copy: :recipient)
+      PDF::Reader.new(StringIO.new(Tax::Form1099NecPdf.new(form, copy: copy).render)).pages.map(&:text).join(" ").squish
+    end
+
+    let(:form) do
+      create(:tax_form_1099, organization: org, person: person, w9_submission: w9, tax_year: 2026, payer_phone: "312-555-0100",
+             nec_box1_cents: 4_200_00, tips_cents: 340_50, tip_occupation_codes: [ "101" ])
+    end
+
+    it "has the payer's whole EIN and phone number, the boxes, the notice, and the instructions, and hides the person's tax ID" do
+      text = words(form)
+      expect(text).to include("Form 1099-NEC", "Nonemployee Compensation", "calendar year 2026", "Copy B, For Recipient", "OMB No. 1545-0116")
+      expect(text).to include("12-3456789", "312-555-0100", "***-**-6789")
+      expect(text).to include("1a", "$4,200.00", "1b", "$340.50", "101, Bartender", "Federal income tax withheld")
+      expect(text).to include("This is important tax information and is being", "Instructions for Recipient", "Tipped Occupation")
+      expect(text).not_to include(w9.formatted_tin)
+      expect(text).not_to match(/substitute/i)
+      expect(words(form, copy: :payer)).to include("Copy C, For Payer", w9.formatted_tin)
+    end
+
+    it "shows no tips on an earlier year's form, or more tips than the whole amount" do
+      form.update!(tax_year: 2025)
+      expect(form.reported_tips_cents).to eq(0)
+      expect(words(form)).not_to include("Cash tips")
+
+      form.update!(tax_year: 2026, adjustment_cents: -4_000_00)
+      expect(form.reported_tips_cents).to eq(200_00)
+    end
+  end
+
+  it "starts this year's occupations from last year's 1099" do
+    create(:tax_form_1099, organization: org, person: person, tax_year: 2026, tips_cents: 100_00, tip_occupation_codes: %w[101 210], status: "filed")
+    allow(Tax::YearEarnings).to receive(:for).and_return(
+      person.id => Tax::YearEarnings::Result.new(person_id: person.id, paid_cents: 5_000_00, tips_cents: 250_00)
+    )
+    form = described_class.generate_for_year!(organization: org, tax_year: 2027).first
+    expect(form).to have_attributes(tips_cents: 250_00, tip_occupation_codes: %w[101 210], needs_tip_occupation?: false)
+  end
+
+  it "exports a row to file from, with the payer's whole EIN and the recipient's whole tax ID" do
     form = create(:tax_form_1099, organization: org, person: person, w9_submission: w9,
                   nec_box1_cents: 4_200_00, status: "ready")
-    csv = Tax::IrisExport.new([ form ]).to_csv
-    expect(csv).to include("RecordType,TaxYear,PayerName")
+    csv = Tax::FilingExport.new([ form ]).to_csv
     expect(csv).to include("1099-NEC")
     expect(csv).to include("4200.00")
     expect(csv).to include(form.payer_name)
     # A masked EIN is a file the IRS can't take (found 2026-11-28).
     row = CSV.parse(csv, headers: true).first
-    expect(row["PayerEIN"]).to eq("123456789")
-    expect(row["RecipientTINType"]).to eq("SSN")
-    expect(row["RecipientTIN"]).to eq(w9.tin)
+    expect(row["Payer EIN"]).to eq("123456789")
+    expect(row["Recipient tax ID type"]).to eq("SSN")
+    expect(row["Recipient tax ID"]).to eq(w9.tin)
     expect(csv).not_to include("*****")
   end
 

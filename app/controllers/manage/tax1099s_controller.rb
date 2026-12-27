@@ -153,8 +153,9 @@ module Manage
         federal_withheld_cents: dollar_field(params[:federal_withheld_dollars]).abs,
         adjustment_note: params[:adjustment_note].to_s.strip.presence
       }
-      # A changed amount is reviewed again.
-      attrs[:status] = "draft" if @form.status == "ready" && attrs[:adjustment_cents] != @form.adjustment_cents
+      attrs[:tip_occupation_codes] = Tax::TippedOccupations.clean(params[:tip_occupation_codes]) if params.key?(:tip_occupation_codes)
+      # Anything changed on the 1099 itself is reviewed again.
+      attrs[:status] = "draft" if @form.status == "ready" && attrs.except(:adjustment_note).any? { |name, value| @form.public_send(name) != value }
       if @form.update(attrs)
         redirect_to form_page_path, notice: "Updated #{@form.recipient_name}'s 1099."
       else
@@ -166,6 +167,8 @@ module Manage
     def review
       return redirect_to(form_page_path, alert: "This 1099 has already gone out.") unless @form.editable?
       return redirect_to(form_page_path, alert: "#{@form.recipient_name}'s 1099 needs a W-9 on file before it can be reviewed.") unless @form.deliverable?
+
+      return redirect_to(form_page_path, alert: "Choose what #{@form.recipient_name} was tipped for before reviewing this 1099.") if @form.needs_tip_occupation?
 
       @form.mark_ready!
       next_form = next_to_review(@form.tax_year)
@@ -261,13 +264,13 @@ module Manage
     end
 
     # One file with every reviewed, sent, and filed 1099 for the year, full
-    # tax ID numbers included, for filing with the IRS.
+    # tax ID numbers included, to file from.
     def irs_file
       forms = Current.organization.tax_form_1099s.for_year(@tax_year).where(status: %w[ready delivered filed])
                      .includes(:w9_submission, organization: :tax_setting).to_a
       return redirect_to(list_path, alert: "No 1099 is reviewed yet, so there is nothing to put in the file.") if forms.empty?
 
-      exporter = Tax::IrisExport.new(forms)
+      exporter = Tax::FilingExport.new(forms)
       send_data exporter.to_csv, filename: exporter.filename(@tax_year), type: "text/csv"
     end
 

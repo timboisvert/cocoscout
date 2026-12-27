@@ -47,9 +47,9 @@
 
         <p class="text-sm text-gray-700">
           <% if over_line && @tax_year < Time.current.year %>
-            You were paid more than <%= money.(@threshold_cents) %> in <%= @tax_year %>, so <%= @organization.name %> will send you a Form 1099-NEC for <%= @tax_year %> by January 31, <%= @tax_year + 1 %>, and report the same amount to the IRS.
+            You were paid more than <%= money.(@threshold_cents) %> in <%= @tax_year %>, so <%= @organization.name %> will send you a Form 1099-NEC for <%= @tax_year %> by <%= Tax::Calendar.nec_due_date(@tax_year).strftime("%B %-d, %Y") %>, and report the same amount to the IRS.
           <% elsif over_line %>
-            You've been paid more than <%= money.(@threshold_cents) %> this year, so <%= @organization.name %> will send you a Form 1099-NEC for <%= @tax_year %> by January 31, <%= @tax_year + 1 %>, and report the same amount to the IRS.
+            You've been paid more than <%= money.(@threshold_cents) %> this year, so <%= @organization.name %> will send you a Form 1099-NEC for <%= @tax_year %> by <%= Tax::Calendar.nec_due_date(@tax_year).strftime("%B %-d, %Y") %>, and report the same amount to the IRS.
           <% elsif @paid_cents >= @request_at_cents %>
             You're <%= money.(@threshold_cents - @paid_cents) %> away from <%= money.(@threshold_cents) %>. Once <%= @organization.name %> has paid you that much this year, it has to send you a Form 1099-NEC and report the payments to the IRS. That's why it needs your W-9 now: so it has what it needs if you get there.
           <% else %>
@@ -68,7 +68,7 @@
         </div>
         <div>
           <h3 class="font-semibold text-gray-900">What a 1099-NEC is</h3>
-          <p class="mt-1">When an organization pays someone who isn't its employee <%= money.(@threshold_cents) %> or more in a year, it sends them a Form 1099-NEC by January 31 and sends the IRS a copy. It shows what you were paid. Nothing is taken out of your pay for taxes, so the 1099 helps you report that income on your own tax return.</p>
+          <p class="mt-1">When an organization pays someone who isn't its employee <%= money.(@threshold_cents) %> or more in a year, it sends them a Form 1099-NEC by the end of January and sends the IRS a copy. It shows what you were paid. Nothing is taken out of your pay for taxes, so the 1099 helps you report that income on your own tax return.</p>
         </div>
         <div>
           <h3 class="font-semibold text-gray-900">Where to get help</h3>

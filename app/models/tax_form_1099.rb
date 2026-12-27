@@ -4,7 +4,7 @@
 # given tax year. Generated as a draft (year's earnings + snapshot of the
 # person's W-9 + snapshot of the org's payer info), reviewed by the payer,
 # marked delivered when the recipient copy goes out, and marked filed by hand
-# after the manager uploads the IRS IRIS file (Phase 3 will file for you).
+# once the manager has filed it with the IRS.
 class TaxForm1099 < ApplicationRecord
   self.table_name = "tax_form_1099s"
 
@@ -26,7 +26,7 @@ class TaxForm1099 < ApplicationRecord
 
   validates :tax_year, numericality: { greater_than: 2020, less_than: 2100 }
   validates :status, inclusion: { in: STATUSES }
-  validates :nec_box1_cents, :federal_withheld_cents, :adjustment_cents,
+  validates :nec_box1_cents, :federal_withheld_cents, :adjustment_cents, :tips_cents,
             numericality: { only_integer: true }
 
   scope :for_year, ->(year) { where(tax_year: year) }
@@ -50,6 +50,31 @@ class TaxForm1099 < ApplicationRecord
     nec_box1_cents + adjustment_cents
   end
 
+  # The form shows tips on their own from this tax year (P.L. 119-21).
+  TIPS_FROM_YEAR = 2026
+
+  def reports_tips?
+    tax_year.to_i >= TIPS_FROM_YEAR
+  end
+
+  # Box 1b: the part of box 1a that was tips, paid to them on payout runs.
+  # Never more than box 1a itself, which an adjustment can take below it.
+  def reported_tips_cents
+    return 0 unless reports_tips?
+
+    tips_cents.clamp(0, [ reported_box1_cents, 0 ].max)
+  end
+
+  # Box 1c: what they were tipped for, in the IRS's codes.
+  def reported_tip_codes
+    reported_tips_cents.positive? ? tip_occupation_codes : []
+  end
+
+  # Tips can't be reported without the occupation they were earned in.
+  def needs_tip_occupation?
+    reported_tips_cents.positive? && tip_occupation_codes.empty?
+  end
+
   def under_threshold?
     reported_box1_cents < self.class.threshold_cents(tax_year)
   end
@@ -63,8 +88,15 @@ class TaxForm1099 < ApplicationRecord
     "#{prefix}#{recipient_tin_last4}"
   end
 
-  def masked_payer_ein
-    "••-•••#{payer_ein_last4}"
+  # The payer's whole EIN, read from the organization's payer details: the
+  # form keeps only its last four, and neither the person's copy (Pub. 1179)
+  # nor what is filed can hide any of it.
+  def payer_ein
+    organization.tax_setting&.ein.to_s
+  end
+
+  def formatted_payer_ein
+    payer_ein.length == 9 ? "#{payer_ein[0, 2]}-#{payer_ein[2..]}" : "••-•••#{payer_ein_last4}"
   end
 
   def recipient_address_lines
@@ -87,7 +119,7 @@ class TaxForm1099 < ApplicationRecord
   # line or for a corporation ("Create a 1099 anyway" on the person's page).
   def self.generate_for_year!(organization:, tax_year:, generated_by: nil, person_id: nil, anyway: false)
     payer = organization.tax_setting
-    raise ArgumentError, "add your payer details before generating 1099s" unless payer&.complete?
+    raise ArgumentError, "add your payer details before generating 1099s" unless payer&.ready_for_1099s?
 
     # Everyone the organization paid personally this year: staff, performers,
     # contract people and instructors (Tim, 2026-11-22), each with their
@@ -97,6 +129,9 @@ class TaxForm1099 < ApplicationRecord
     people = Person.where(id: earnings.keys).index_by(&:id)
     staff_names = organization.organization_staff_members.where(person_id: earnings.keys).index_by(&:person_id)
     w9s = current_w9s(organization, earnings.keys)
+    # What each person was tipped for last year is where this year's starts.
+    last_codes = organization.tax_form_1099s.not_void.where(person_id: earnings.keys, tax_year: tax_year - 1).order(:id)
+                             .pluck(:person_id, :tip_occupation_codes).to_h
     line_cents = threshold_cents(tax_year)
 
     generated = []
@@ -114,6 +149,8 @@ class TaxForm1099 < ApplicationRecord
         next unless anyway || (result.net_cents >= line_cents && !w9&.corporation?)
 
         form.nec_box1_cents = result.net_cents
+        form.tips_cents = result.tips_cents.to_i
+        form.tip_occupation_codes = last_codes[id] || []
         form.generated_by ||= generated_by
         snapshot_recipient_from(form, w9: w9, name: name)
         snapshot_payer_from(form, payer)
@@ -124,10 +161,12 @@ class TaxForm1099 < ApplicationRecord
         # Refresh amount and W-9 snapshot for drafts still being tuned; leave
         # anything delivered/filed frozen.
         form.nec_box1_cents = result.net_cents
+        form.tips_cents = result.tips_cents.to_i
         form.generated_by ||= generated_by
+        snapshot_payer_from(form, payer)
         snapshot_recipient_from(form, w9: w9, name: name) if w9 && form.recipient_snapshot_stale?(w9)
         # A reviewed form whose amount or W-9 changed is reviewed again.
-        form.status = "draft" if form.status == "ready" && (form.changed & %w[nec_box1_cents w9_submission_id recipient_e_delivery_consented]).any?
+        form.status = "draft" if form.status == "ready" && (form.changed & %w[nec_box1_cents tips_cents w9_submission_id recipient_e_delivery_consented]).any?
         form.save! if form.changed?
         generated << form
       end

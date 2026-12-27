@@ -71,7 +71,7 @@ RSpec.describe "W-9s for performers and contract people", type: :request do
 
       sign_in(performer)
       get my_tax_year_path(org.id)
-      expect(response.body).to include("Your 2026 with Stars &amp; Garters", "$2,300", "You were paid more than $2,000 in 2026", "by January 31, 2027")
+      expect(response.body).to include("Your 2026 with Stars &amp; Garters", "$2,300", "You were paid more than $2,000 in 2026", "by February 1, 2027")
     end
 
     it "leaves alone someone who ended the year under the 1099 amount" do
@@ -150,7 +150,7 @@ RSpec.describe "W-9s for performers and contract people", type: :request do
     expect(response.body).to include("Needs a 1099", "Thea Fox", "Performer", "$2,100.00", "W-9 requested #{Time.current.strftime('%b %-d')}")
 
     org.create_tax_setting!(legal_name: "Stars & Garters LLC", ein: "123456789", address_line1: "1 State St",
-                            city: "Chicago", state: "IL", zip: "60601")
+                            city: "Chicago", state: "IL", zip: "60601", phone: "312-555-0100")
     forms = TaxForm1099.generate_for_year!(organization: org, tax_year: year)
     expect(forms.map(&:person_id)).to eq([ person.id ])
     expect(forms.first.nec_box1_cents).to eq(2_100_00)
