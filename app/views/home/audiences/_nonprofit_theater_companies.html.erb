@@ -1,0 +1,60 @@
+<%# Nonprofit theater companies: giving, by campaign and by fund. A campaign
+    with its goal and its short link, the funds beside it with what was
+    given, spent, and left, and the year-end letters under both. Made-up
+    company, sample figures. %>
+<%
+  funds = [
+    [ "General operating",    "Without donor restrictions", "64,200", "51,900", "12,300" ],
+    [ "New lighting rig",     "Restricted by donors", "18,400", "0",      "18,400" ],
+    [ "Arts council grant",   "Restricted by a grant", "12,000", "7,500",  "4,500" ],
+    [ "Student matinees",     "Restricted by donors", "6,850",  "2,100",  "4,750" ]
+  ]
+  cell = "px-4 py-2.5 text-right tabular-nums whitespace-nowrap"
+%>
+<figure class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+  <figcaption class="px-5 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs font-bold uppercase tracking-wide text-slate-500"><span>Donations</span><span>This year · sample figures</span></figcaption>
+  <div class="grid lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
+    <div class="p-5 sm:p-6 flex flex-col gap-3">
+      <div class="flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-wide text-slate-500"><span>Campaign</span><%= marketing_chip("Running", :green) %></div>
+      <div class="coustard-regular text-2xl leading-tight text-slate-900">New lighting rig</div>
+      <div>
+        <div class="flex items-baseline justify-between gap-3">
+          <span class="text-3xl font-bold tabular-nums text-slate-900">$18,400</span>
+          <span class="text-sm text-slate-600">of $25,000</span>
+        </div>
+        <div class="mt-2 h-2.5 rounded-full bg-slate-100 overflow-hidden"><div class="h-full w-[74%] rounded-full bg-pink-500"></div></div>
+        <div class="mt-2 text-sm text-slate-600">96 gifts, at checkout, while working the door, and on its own page</div>
+      </div>
+      <div class="mt-auto rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-semibold text-slate-900 break-all">cocoscout.com/d/k7m2q</div>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full min-w-[32rem] text-[15px] text-slate-900">
+        <thead>
+          <tr class="border-b border-slate-200 text-sm">
+            <th class="px-5 py-3 text-left font-semibold text-slate-500">Fund</th>
+            <th class="<%= cell %> font-semibold text-slate-500">Given</th>
+            <th class="<%= cell %> font-semibold text-slate-500">Spent</th>
+            <th class="<%= cell %> font-bold bg-pink-50 text-pink-700">Left</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          <% funds.each do |name, kind, given, spent, left| %>
+            <tr>
+              <th class="px-5 py-2.5 text-left font-normal">
+                <span class="block font-bold"><%= name %></span>
+                <span class="block text-sm text-slate-500"><%= kind %></span>
+              </th>
+              <td class="<%= cell %>">$<%= given %></td>
+              <td class="<%= cell %>">$<%= spent %></td>
+              <td class="<%= cell %> bg-pink-50/60 font-bold">$<%= left %></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[15px] text-slate-900">
+    <span><span class="font-bold">Year-end letters for 2026</span> are ready to review: 214 letters, $89,450.</span>
+    <%= marketing_chip("January", :pink) %>
+  </div>
+</figure>

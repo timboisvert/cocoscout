@@ -30,11 +30,13 @@ module MarketingAudiences
     "live entertainment production",
     "nonprofit theaters",
     "entertainers",
+    "theater companies",
     "touring companies",
     "festival organizers",
     "comedy clubs",
     "dance troupes",
     "performance venues",
+    "nonprofit theater companies",
     "independent show producers",
     "repertory companies",
     "community theaters",
@@ -211,6 +213,36 @@ module MarketingAudiences
       closing_body: "Free forever for performers and staff."
     },
 
+    "theater-companies" => {
+      phrase: "theater companies", name: "Theater companies", group: :show,
+      newsletters: :season,
+      line: "A season of productions, each with its own auditions, cast, rehearsals, box office, and budget.",
+      detail: "Every production sits side by side, so you can see which one is cast, which one is selling, and which one made money.",
+      leads: [ "The whole season", "Auditions and casting", "Rehearsals", "#{FEE} ticketing" ],
+      sub: "Auditions, casting, rehearsals, the box office, contracts, and payroll for every production in your season.",
+      piece: { eyebrow: "The season", heading: "Every production in the season, from auditions to closing night.",
+               body: "A company has several productions going at once: one is selling, one is in rehearsal, and one is holding auditions. Each keeps its own cast, schedule, box office, and budget, and you see all of them together." },
+      sections: [
+        { title: "Auditions for each production", body: "Open the sign-up, collect audition requests, and review them together.",
+          points: [ "People pick a time slot and mark the dates they can do", "The directors vote, and the cast list goes to everyone's phone", "Talent pools you share across productions" ] },
+        { title: "Rehearsals and call times", body: "The rehearsal schedule and each night's call, on everyone's phone.",
+          points: [ "Request availability before you build the schedule", "A notification when a rehearsal moves", "A call time for the whole cast, or for each person" ] },
+        { title: "A budget for every production", body: "Ticket sales, artist fees, the rights, and the set, production by production.",
+          points: [ "Ticket money counted as it comes in", "Add the royalties, the set, and the hall as expenses", "What each production made, and the season as a whole" ] },
+        { title: "Actors, crew, and designers paid", body: "Pay a fee, a share of ticket sales, or a stipend, straight to their bank.",
+          points: [ "Contracts e-signed before the first rehearsal", "Everyone paid at once, for every production", "W-9s and 1099s handled for you" ] }
+      ],
+      instead_heading: "A season is too much to run from a shared drive and a group text.",
+      instead: [
+        [ "Instead of a ticketing site", "Your own box office for #{FEE} per paid ticket, with season subscriptions and single tickets together. Free tickets and comps cost nothing." ],
+        [ "Instead of Google Forms and Sheets", "Auditions with reviewing and voting built in, a casting board, and a rehearsal schedule that knows who is free." ],
+        [ "Instead of a call sheet by email", "Call times and changes go to everyone's phone, and the cast list updates itself." ],
+        [ "Instead of Gusto", "Actors, crew, designers, and staff paid straight to their bank accounts, show pay and stipends alike." ],
+        [ "Instead of QuickBooks", "Books for the company and for each production, with a login for your accountant and an export of everything." ]
+      ],
+      closing: "Start your next season today."
+    },
+
     "touring-companies" => {
       phrase: "touring companies", name: "Touring companies", group: :show,
       newsletters: :booked,
@@ -350,6 +382,36 @@ module MarketingAudiences
         [ "Instead of QuickBooks", "Books that track the building's money by show and by production, with a view for your accountant." ]
       ],
       closing: "Start running your venue today."
+    },
+
+    "nonprofit-theater-companies" => {
+      phrase: "nonprofit theater companies", name: "Nonprofit theater companies", group: :show,
+      newsletters: :season,
+      line: "Donation campaigns, funds, year-end letters, a box office, and statements your board can read.",
+      detail: "Say once that you are a nonprofit, and your receipts, your books, and your tax paperwork are set up for one.",
+      leads: [ "Donation campaigns", "Funds and grants", "Year-end letters", "Statements for the board" ],
+      sub: "A box office for #{FEE} per ticket, donations with campaigns and year-end letters, and books kept the way a nonprofit keeps them.",
+      piece: { eyebrow: "Giving", heading: "Every gift, by campaign and by fund.",
+               body: "Run a campaign with a page and a short link of its own, request donations at checkout and while you work the door, and record the checks and grants that arrive another way. Each gift is receipted, goes to the fund it was given for, and counts toward the campaign's goal." },
+      sections: [
+        { title: "Receipts and year-end letters", body: "Every gift gets a thank-you and a tax receipt by email, with your EIN on it.",
+          points: [ "Your own sentence in every thank-you", "A year-end letter for each donor in January, ready for you to review and send", "A benefit ticket's receipt says how much of the price is a donation" ] },
+        { title: "Funds and grants", body: "Money given for a purpose is kept to that purpose.",
+          points: [ "A fund for each restricted gift or grant", "What was given, what was spent, and what is left", "Spending marked as program, management, or fundraising" ] },
+        { title: "For the board and the accountant", body: "One PDF for the board each month, and the year in the order Form 990 asks for it.",
+          points: [ "Activities, financial position, and functional expenses", "A Board member role that reads the statements and changes nothing", "A Fundraising role for the person who runs your campaigns" ] },
+        { title: "Sales tax exemption on tickets", body: "Keep your state's exemption certificate on file, and your tickets are sold without sales tax.",
+          points: [ "Every ticket, or only the productions you choose", "A reminder before the certificate runs out", "Sales tax reports that show what was exempt" ] }
+      ],
+      instead_heading: "A small nonprofit should not need one system for tickets, another for donors, and a third for the books.",
+      instead: [
+        [ "Instead of a ticketing site", "Your own box office for #{FEE} per paid ticket and #{FEE} per donation, whatever its size. Free tickets and comps cost nothing." ],
+        [ "Instead of a donor database", "Campaigns, gifts, receipts, and year-end letters, in the same place your tickets are sold." ],
+        [ "Instead of a spreadsheet of restricted gifts", "A fund for each one, showing what was given, what was spent, and what is left." ],
+        [ "Instead of QuickBooks", "Books by fund and by production, with statements for the board, a login for your accountant, and an export for the audit." ],
+        [ "Instead of Gusto", "Artists, staff, and stipends paid straight to their bank accounts, with the W-9 and the 1099 handled for you." ]
+      ],
+      closing: "Start running your nonprofit today."
     },
 
     "independent-show-producers" => {

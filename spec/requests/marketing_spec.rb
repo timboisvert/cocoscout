@@ -166,7 +166,7 @@ RSpec.describe "Public marketing site", type: :request do
 
     it "gives every card two lines of words and its chips" do
       cards = Nokogiri::HTML(response.body).css("main article")
-      expect(cards.size).to eq(11)
+      expect(cards.size).to eq(13)
       MarketingAudiences::PAGES.except("entertainers").each_value do |view|
         expect(response.body).to include(ERB::Util.html_escape(view[:line]), ERB::Util.html_escape(view[:detail]))
         view[:leads].each { |lead| expect(response.body).to include(ERB::Util.html_escape(lead)) }

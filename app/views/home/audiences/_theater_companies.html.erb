@@ -1,0 +1,38 @@
+<%# Theater companies: the season, a production on each line, with where it
+    stands, its cast, and its tickets. Made-up company, sample figures. %>
+<%
+  productions = [
+    [ "Our Town",                  [ "Closed", :plain ],        "October 9 to 26",          "14 of 14 roles",  "1,842 tickets sold",         "$9,300 left after everyone was paid" ],
+    [ "Into the Woods",            [ "Running", :green ],       "Through December 28",      "22 of 22 roles",  "2,310 of 3,200 tickets sold", "$41,580 in ticket sales so far" ],
+    [ "The Glass Menagerie",       [ "In rehearsal", :pink ],   "Opens February 12",        "4 of 4 roles",    "212 tickets sold",            "First rehearsal was Monday" ],
+    [ "A Midsummer Night's Dream", [ "Auditions", :amber ],     "Opens May 7",              "9 of 21 roles",   "Not on sale yet",             "38 audition requests to review" ]
+  ]
+%>
+<figure class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+  <figcaption class="px-5 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs font-bold uppercase tracking-wide text-slate-500"><span>The 2026 to 2027 season</span><span>4 productions · sample figures</span></figcaption>
+  <div class="overflow-x-auto">
+    <table class="w-full min-w-[46rem] text-[15px] text-slate-900">
+      <thead>
+        <tr class="border-b border-slate-200 text-left text-sm font-semibold text-slate-500">
+          <th class="px-5 py-3 font-semibold">Production</th>
+          <th class="px-4 py-3 font-semibold">Cast</th>
+          <th class="px-4 py-3 font-semibold">Box office</th>
+          <th class="px-4 py-3 font-semibold">Right now</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        <% productions.each do |name, (stage, tone), dates, cast, tickets, now| %>
+          <tr class="<%= "bg-pink-50/60" if stage == "Running" %>">
+            <th class="px-5 py-3.5 text-left align-top">
+              <span class="block font-bold"><%= name %></span>
+              <span class="mt-1 flex flex-wrap items-center gap-2 font-normal text-sm text-slate-600"><%= marketing_chip(stage, tone) %><span><%= dates %></span></span>
+            </th>
+            <td class="px-4 py-3.5 align-top whitespace-nowrap"><%= cast %></td>
+            <td class="px-4 py-3.5 align-top whitespace-nowrap <%= "text-slate-400" if tickets.start_with?("Not") %>"><%= tickets %></td>
+            <td class="px-4 py-3.5 align-top text-slate-600"><%= now %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+</figure>
