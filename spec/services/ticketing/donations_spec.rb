@@ -224,8 +224,7 @@ RSpec.describe Ticketing::Donations do
 
   describe "the thank-you" do
     it "carries the tax sentence, with the EIN, only for a gift given while the organization said it is a 501(c)(3)" do
-      profile.update!(donation_tax_receipts: true)
-      org.create_tax_setting!(legal_name: "Lakeview Repertory Inc.", ein: "367104821")
+      org.nonprofit_status.answer!(true, details: { kind: "c3" }, payer: { legal_name: "Lakeview Repertory Inc.", ein: "367104821" })
       purchase = described_class.start_page!(organization: org, amount_cents: 2_000)
       donation = purchase.ticket_donations.first
       donation.update!(donor_name: "Dana Whitfield", donor_email: "dana@example.com")

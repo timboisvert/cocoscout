@@ -41,6 +41,7 @@ module Manage
       @venue = SetupVenue.of(@setup.location)
       @name = @setup.organization&.name
       @time_zone = @setup.organization&.time_zone
+      @nonprofit = @setup.organization ? @setup.organization.nonprofit : lead_says_nonprofit?
     end
 
     def save_organization
@@ -48,7 +49,8 @@ module Manage
       @name = params[:name].to_s.strip
       @time_zone = params[:time_zone].to_s
       @time_zone = TimeZones.named_for(@time_zone) if @time_zone.include?("/")
-      @setup.save_organization!(name: @name, venue: @venue, time_zone: @time_zone)
+      @nonprofit = params[:nonprofit] == "yes"
+      @setup.save_organization!(name: @name, venue: @venue, time_zone: @time_zone, nonprofit: (@nonprofit if params[:nonprofit].present?))
       # "I only have one show, so use its name": the show's name is entered too.
       if params[:show_name_too] == "1" && @setup.production.nil?
         @setup.update!(answers: @setup.answers.merge("show" => @setup.answer(:show).merge("name" => @name)))
@@ -176,6 +178,12 @@ module Manage
     end
 
     private
+
+    # Someone who came by a lead's link, when CocoScout's own notes say the
+    # lead is a nonprofit: the question starts on Yes.
+    def lead_says_nonprofit?
+      Lead.where(signed_up_user_id: Current.user.id, nonprofit: true).exists?
+    end
 
     def load_setup
       @setup = params[:new].present? ? FirstSetup.draft_for(Current.user) : FirstSetup.for(Current.user, organization: Current.organization)

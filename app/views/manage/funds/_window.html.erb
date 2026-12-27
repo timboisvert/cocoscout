@@ -1,0 +1,42 @@
+<%#
+  The window that adds a fund or changes one.
+    fund:  a new Fund, or the one being changed
+    id:    the window's id
+%>
+<%
+  input = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+  label = "block text-sm font-medium text-gray-700 mb-1.5"
+  key = fund.persisted? ? fund.id : "new"
+%>
+<%= render layout: "shared/window", locals: { id: id, title: (fund.persisted? ? "Edit the fund" : "New fund") } do %>
+  <%= form_with model: fund, url: (fund.persisted? ? manage_money_fund_path(fund) : manage_money_funds_path), method: (fund.persisted? ? :patch : :post),
+        class: "flex flex-col min-h-0", data: { turbo_action: "replace" } do |f| %>
+    <div class="px-6 py-5 space-y-4 overflow-y-auto">
+      <div>
+        <label for="fund_name_<%= key %>" class="<%= label %>">Name</label>
+        <%= f.text_field :name, id: "fund_name_#{key}", maxlength: 60, required: true, autocomplete: "off", placeholder: "Youth scholarships", class: input %>
+      </div>
+      <div>
+        <label for="fund_description_<%= key %>" class="<%= label %>">What it is for</label>
+        <%= f.text_field :description, id: "fund_description_#{key}", maxlength: 140, autocomplete: "off", placeholder: "Class fees for students who request help", class: input %>
+      </div>
+      <div role="radiogroup" aria-label="Who restricted it">
+        <p class="<%= label %>">Who restricted it</p>
+        <div class="grid grid-cols-2 gap-2">
+          <% [ [ "donor", "Donors", "They gave for this purpose." ], [ "grant", "A grant", "The grant says what it pays for." ] ].each do |value, title, line| %>
+            <label class="block p-3 bg-white border border-gray-200 rounded-xl cursor-pointer transition-colors hover:border-pink-300 has-[:checked]:border-pink-500 has-[:checked]:ring-2 has-[:checked]:ring-pink-200 has-[:checked]:bg-pink-50/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-pink-500">
+              <%= f.radio_button :kind, value, id: "fund_kind_#{value}_#{key}", class: "sr-only" %>
+              <span class="block text-sm font-semibold text-gray-900"><%= title %></span>
+              <span class="block text-xs text-gray-600 mt-0.5"><%= line %></span>
+            </label>
+          <% end %>
+        </div>
+      </div>
+      <div>
+        <label for="fund_spend_by_<%= key %>" class="<%= label %>">To be spent by <span class="font-normal text-gray-500">(optional)</span></label>
+        <%= f.date_field :spend_by, id: "fund_spend_by_#{key}", class: input %>
+      </div>
+    </div>
+    <%= render "shared/window_footer", submit: (fund.persisted? ? "Save" : "Add the fund") %>
+  <% end %>
+<% end %>

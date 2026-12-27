@@ -24,7 +24,8 @@
     matching.find { |rem| rem.exact?(from, to, basis: @basis) } || matching.find { |rem| rem.covers?(from, to, basis: @basis) }
   end
   modals = []
-  links = [ { text: "Download CSV", color: "white", path: manage_ticket_taxes_path(format: :csv, year: @year, **page_params.slice(:basis)), data: { turbo: false } } ]
+  links = [ (Current.organization.nonprofit_status.nonprofit? ? { text: "Sales tax on your tickets", color: "white", path: manage_ticket_tax_exemption_path } : nil),
+            { text: "Download CSV", color: "white", path: manage_ticket_taxes_path(format: :csv, year: @year, **page_params.slice(:basis)), data: { turbo: false } } ].compact
 %>
 
 <div class="w-full mb-10">

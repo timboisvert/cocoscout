@@ -36,7 +36,19 @@ class DonationCheckout
     return false unless purchase
     return settings.at_door? if at_door?
 
-    alone? ? settings.page? : settings.at_checkout?
+    # A campaign's own page takes donations whether or not the
+    # organization's donation page is switched on.
+    alone? ? (settings.page? || (settings.enabled? && donation&.donation_campaign_id.present?)) : settings.at_checkout?
+  end
+
+  # The campaign this donation goes to (1.6): the one already on it, or the
+  # one requested in this place right now. The box names it, so nobody
+  # gives to a campaign's fund without reading its name.
+  def campaign
+    return donation.donation_campaign if donation
+    return if alone?
+
+    DonationCampaign.requested(organization, at_door? ? :at_door : :at_checkout)
   end
 
   # :choose (nothing yet), :fees (an amount, the fee question open),

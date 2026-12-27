@@ -57,6 +57,10 @@ Rails.application.routes.draw do
   # organization's QR code, the link for its profile, and the form on its
   # own website. An address goes in, and the link in one email confirms it.
   # Its key is the list's short code from ShortKeyService.
+  # A donation campaign's own page (1.6): its key is the campaign's short
+  # code from ShortKeyService.
+  get  "/d/:code",                                  to: "donation_campaign_pages#show",      as: "donation_campaign_page", constraints: { code: /[A-Za-z0-9]{4,12}/ }
+  post "/d/:code",                                  to: "donation_campaign_pages#create",    constraints: { code: /[A-Za-z0-9]{4,12}/ }
   get  "/m/:code",                                  to: "follower_signups#show",             as: "mailing_list_signup"
   post "/m/:code",                                  to: "follower_signups#create"
   get  "/follow/confirm/:token",                    to: "follower_signups#confirm",          as: "follow_signup_confirm"
@@ -560,6 +564,8 @@ Rails.application.routes.draw do
     get  "/organizations/:id",  to: "superadmin#organization_detail", as: "organization_detail"
     delete "/organizations/:id", to: "superadmin#destroy_organization", as: "destroy_organization"
     patch "/organizations/:id/subscription", to: "superadmin#update_subscription", as: "organization_subscription"
+    # A nonprofit's EIN, checked by hand against the IRS's list (1.6).
+    patch "/organizations/:id/irs_list", to: "superadmin#update_irs_list", as: "organization_irs_list"
     get  "/organizations/:id/consolidate", to: "superadmin#organization_consolidation", as: "organization_consolidation"
     post "/organizations/:id/consolidate", to: "superadmin#organization_consolidation_execute", as: "organization_consolidation_execute"
     get  "/productions/:id/transfer", to: "superadmin#production_transfer", as: "production_transfer"
@@ -1605,6 +1611,11 @@ Rails.application.routes.draw do
         delete :remove_logo
         # Named settings sections, so a link never depends on tab position.
         get "section/:section", action: :show, as: :section
+        # Organization settings → Nonprofit: the answer, its certificate, and
+        # taking a paper off file (NonprofitStatus).
+        patch "nonprofit", action: :update_nonprofit, as: :nonprofit
+        patch "nonprofit/certificate", action: :update_certificate, as: :nonprofit_certificate
+        delete "nonprofit/papers/:paper", action: :remove_paper, as: :nonprofit_paper, constraints: { paper: /irs_letter|certificate/ }
       end
     end
 
@@ -1970,6 +1981,24 @@ Rails.application.routes.draw do
     post   "ticketing/shows/:id/change",          to: "ticket_listings#tell_change"
     post   "ticketing/shows/:id/change/told",     to: "ticket_listings#mark_change_told", as: "ticket_listing_change_told"
     get    "ticketing/donations",                 to: "ticket_donations#index",          as: "ticket_donations"
+    # A nonprofit's (1.6): campaigns, a donation recorded by hand, and the
+    # letter each donor gets when the year is over.
+    get    "ticketing/donations/campaigns",            to: "donation_campaigns#index",   as: "donation_campaigns"
+    post   "ticketing/donations/campaigns",            to: "donation_campaigns#create"
+    get    "ticketing/donations/campaigns/:id",        to: "donation_campaigns#show",    as: "donation_campaign"
+    patch  "ticketing/donations/campaigns/:id",        to: "donation_campaigns#update"
+    delete "ticketing/donations/campaigns/:id",        to: "donation_campaigns#destroy"
+    patch  "ticketing/donations/campaigns/:id/where",  to: "donation_campaigns#where",   as: "donation_campaign_where"
+    post   "ticketing/donations/campaigns/:id/end",    to: "donation_campaigns#finish",  as: "end_donation_campaign"
+    post   "ticketing/donations/campaigns/:id/reopen", to: "donation_campaigns#reopen",  as: "reopen_donation_campaign"
+    post   "ticketing/donations/record",               to: "ticket_donations#record",    as: "record_ticket_donation"
+    get    "ticketing/donations/letters",              to: "donation_letters#index",     as: "donation_letters"
+    get    "ticketing/donations/letters/letter",       to: "donation_letters#show",      as: "donation_letter"
+    get    "ticketing/donations/letters/print",        to: "donation_letters#print",     as: "print_donation_letters"
+    post   "ticketing/donations/letters/send",         to: "donation_letters#deliver",   as: "send_donation_letters"
+    post   "ticketing/donations/letters/test",         to: "donation_letters#test",      as: "test_donation_letter"
+    patch  "ticketing/donations/letters/text",         to: "donation_letters#text",      as: "donation_letter_text"
+    delete "ticketing/donations/:id",                  to: "ticket_donations#remove",    as: "ticket_donation", constraints: { id: /\d+/ }
     get    "ticketing/donations/sign",            to: "ticket_donations#sign",           as: "ticket_donation_sign"
     post   "ticketing/donations/:id/resend",      to: "ticket_donations#resend",         as: "resend_ticket_donation"
     post   "ticketing/donations/:id/refund",      to: "ticket_donations#refund",         as: "refund_ticket_donation"
@@ -1992,6 +2021,9 @@ Rails.application.routes.draw do
     # return's walk-through, and where each tax is paid. The helper names
     # are the ones every link already used; the old Ticketing address forwards.
     get    "money/taxes/sales-tax",                 to: "ticket_taxes#show",             as: "ticket_taxes"
+    get    "money/taxes/sales-tax/tickets",         to: "ticket_taxes#tickets",          as: "ticket_tax_exemption"
+    patch  "money/taxes/sales-tax/tickets",         to: "ticket_taxes#answer_tickets"
+    patch  "money/taxes/sales-tax/tickets/scope",   to: "ticket_taxes#exempt_scope",     as: "ticket_tax_exemption_scope"
     post   "money/taxes/sales-tax/paid",            to: "ticket_taxes#mark_paid",        as: "ticket_tax_remittances"
     delete "money/taxes/sales-tax/paid/:id",        to: "ticket_taxes#unmark_paid",      as: "ticket_tax_remittance"
     get    "money/taxes/sales-tax/returns/:period", to: "ticket_taxes#tax_return",       as: "ticket_tax_return", constraints: { period: /\d{4}(-(\d{2}|Q[1-4]))?/ }
@@ -2180,9 +2212,21 @@ Rails.application.routes.draw do
     # Books' sections, each its own page under the Books landing page
     # (Tim, 2026-11-02: sections, the way Money has them, not tabs).
     get "money/books/:section", to: "books#show", as: "money_books_section", constraints: { section: /accounts|entries|shows|checks/ }
+    # A nonprofit's funds (1.6): money given for a purpose.
+    get    "money/books/funds",     to: "funds#index",   as: "money_funds"
+    post   "money/books/funds",     to: "funds#create"
+    patch  "money/books/funds/:id", to: "funds#update",  as: "money_fund"
+    delete "money/books/funds/:id", to: "funds#destroy"
     get  "money/books/statements", to: "books_statements#show", as: "money_statements"
     get  "money/books/statements/ledger", to: "books_statements#ledger", as: "money_statements_ledger"
     post "money/books/statements/lock", to: "books_statements#lock", as: "money_statements_lock"
+    patch "money/books/statements/functions", to: "books_statements#functions", as: "money_statement_functions"
+    # A nonprofit's (1.6): the board packet and the Form 990 summary.
+    get   "money/books/board", to: "board_packets#show", as: "money_board"
+    patch "money/books/board", to: "board_packets#choose"
+    get   "money/books/board/packet", to: "board_packets#packet", as: "money_board_packet"
+    post  "money/books/board/email", to: "board_packets#deliver", as: "money_board_email"
+    get   "money/books/board/form-990/:part", to: "board_packets#part", as: "money_form990_part", constraints: { part: /one|two|three/ }
     post "money/books/statements/unlock", to: "books_statements#unlock", as: "money_statements_unlock"
     # Money → Taxes: the one place for every tax (Tim, 2026-11-28): the hub,
     # then a page each for 1099s and W-9s, sales tax, and the year summary.
@@ -2274,7 +2318,6 @@ Rails.application.routes.draw do
     patch  "money/settings/settle-up", to: "money_settings#update_settle_up", as: "money_settings_settle_up"
     patch  "money/settings/tips", to: "money_settings#update_tips", as: "money_settings_tips"
     patch  "money/settings/payout-runs", to: "money_settings#update_payout_runs", as: "money_settings_payout_runs"
-    patch  "money/settings/books", to: "money_settings#update_books", as: "money_settings_books"
     post   "money/settings/ticket-sources", to: "money_settings#create_ticket_source", as: "money_settings_ticket_sources"
     patch  "money/settings/ticket-sources/:id", to: "money_settings#update_ticket_source", as: "money_settings_ticket_source"
     delete "money/settings/ticket-sources/:id", to: "money_settings#archive_ticket_source"

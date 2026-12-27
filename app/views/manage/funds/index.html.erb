@@ -1,0 +1,87 @@
+<% content_for :title, "Funds" %>
+<%
+  balances = @balances
+  can_change = module_change?(:books)
+  money = ->(cents) { cents.negative? ? "−#{number_to_currency(-cents / 100.0)}" : number_to_currency(cents / 100.0) }
+  links = can_change ? [ { text: "New fund", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "new-fund" } } ] : []
+%>
+
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: { breadcrumbs: (module_access?(:books) ? books_breadcrumbs : donations_breadcrumbs([ "Donations", manage_ticket_donations_path ])), text: "Funds", links: links } %>
+
+  <%# The two totals a nonprofit's statements need, and what they add up to. %>
+  <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4" data-fund-totals>
+    <% [ [ "Without donor restrictions", balances.without_restrictions_cents ],
+         [ "With donor restrictions", balances.with_restrictions_cents ],
+         [ "Net assets, as of #{balances.as_of.strftime('%B %-d, %Y')}", balances.net_assets_cents ] ].each do |title, cents| %>
+      <div class="bg-white border border-gray-200 rounded-xl px-5 py-4">
+        <div class="text-xs text-gray-600"><%= title %></div>
+        <div class="text-2xl font-bold tabular-nums text-gray-900 mt-0.5"><%= money.call(cents) %></div>
+      </div>
+    <% end %>
+  </div>
+
+  <section class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-funds>
+    <%# A table on a computer; on a phone each fund is a row with its balance,
+        and the year's two numbers under its name. %>
+    <div class="hidden md:grid grid-cols-[minmax(0,2.4fr)_minmax(0,1.3fr)_repeat(3,minmax(0,1fr))_2.5rem] gap-x-4 px-5 py-2.5 bg-gray-50 border-b border-gray-200 text-xs font-semibold text-gray-600">
+      <span>Fund</span><span>Kind</span><span class="text-right">Came in this year</span><span class="text-right">Spent this year</span><span class="text-right">Balance</span><span class="sr-only">Actions</span>
+    </div>
+    <ul class="divide-y divide-gray-100">
+      <% balances.rows.each do |row| %>
+        <li class="grid grid-cols-[minmax(0,1fr)_auto_2.5rem] md:grid-cols-[minmax(0,2.4fr)_minmax(0,1.3fr)_repeat(3,minmax(0,1fr))_2.5rem] items-center gap-x-4 px-5 py-3" data-fund-row="<%= row.fund&.id || 'general' %>">
+          <div class="min-w-0">
+            <div class="text-sm font-semibold text-gray-900 truncate">
+              <%= row.name %>
+              <% if row.fund&.archived? %><span class="ml-1 inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium bg-gray-100 text-gray-700">Put away</span><% end %>
+            </div>
+            <% if row.description.present? %><div class="text-xs text-gray-600 truncate"><%= row.description %></div><% end %>
+            <div class="md:hidden text-xs text-gray-600 mt-0.5 tabular-nums">
+              <%= row.kind_words %> · <%= money.call(row.in_cents) %> in and <%= money.call(row.out_cents) %> out this year
+            </div>
+          </div>
+          <div class="hidden md:block text-sm text-gray-900"><%= row.kind_words %></div>
+          <div class="hidden md:block text-sm text-right tabular-nums text-gray-900"><%= money.call(row.in_cents) %></div>
+          <div class="hidden md:block text-sm text-right tabular-nums text-gray-900"><%= money.call(row.out_cents) %></div>
+          <div class="text-sm text-right tabular-nums font-semibold text-gray-900"><%= money.call(row.balance_cents) %></div>
+          <div class="flex justify-end">
+            <% if row.fund && can_change %>
+              <%= render "shared/action_menu", id: "fund-#{row.fund.id}-actions", fixed: true, title: row.fund.name, items: [
+                    { text: "Edit", data: { controller: "modal", action: "click->modal#open", modal_id: "edit-fund-#{row.fund.id}" } },
+                    (row.fund.archived? ? nil : { text: (row.fund.used? ? "Put it away" : "Remove"), data: { controller: "modal", action: "click->modal#open", modal_id: "remove-fund-#{row.fund.id}" } })
+                  ].compact %>
+            <% end %>
+          </div>
+        </li>
+      <% end %>
+    </ul>
+  </section>
+
+  <section class="mt-4 bg-white border border-gray-200 rounded-xl px-5 py-4" data-funds-how>
+    <h2 class="text-sm font-semibold text-gray-900">How money gets a fund</h2>
+    <div class="mt-2 grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-2 text-sm text-gray-700">
+      <p><span class="font-semibold text-gray-900">A donation to a campaign</span> goes to the campaign's fund by itself.</p>
+      <p><span class="font-semibold text-gray-900">A grant or a check you record</span> asks which fund it is for. General is chosen to start.</p>
+      <p><span class="font-semibold text-gray-900">Spending you record</span> can be paid from a fund. A fund can't be spent below $0.00.</p>
+    </div>
+  </section>
+</div>
+
+<% if can_change %>
+  <%= render "window", fund: Current.organization.funds.new(kind: "donor"), id: "new-fund" %>
+  <% balances.rows.filter_map(&:fund).each do |fund| %>
+    <%= render "window", fund: fund, id: "edit-fund-#{fund.id}" %>
+    <% unless fund.archived? %>
+      <% if fund.used? %>
+        <%= render "shared/confirm_modal", id: "remove-fund-#{fund.id}", title: "Put #{fund.name} away?",
+              message: "It leaves the lists where a fund is chosen. Its history stays in Books. A fund that still holds money can't be put away.",
+              confirm_text: "Put it away", url: manage_money_fund_path(fund), method: :delete %>
+      <% else %>
+        <%= render "shared/confirm_modal", id: "remove-fund-#{fund.id}", title: "Remove #{fund.name}?",
+              message: "Nothing was ever given to it or spent from it, so it is removed for good.",
+              confirm_text: "Remove", url: manage_money_fund_path(fund), method: :delete %>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>

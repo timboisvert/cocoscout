@@ -7,7 +7,8 @@ module Manage
   # refunding it (Ticketing::Donations); and the donation page's code as a
   # sign to print.
   class TicketDonationsController < Manage::TicketingBaseController
-    before_action :set_donation, only: %i[resend refund]
+    before_action :set_donation, only: %i[resend refund remove]
+    before_action :require_nonprofit_for_recording, only: %i[record remove]
 
     def index
       @report = DonationsReport.new(Current.organization, period: params[:period], production: params[:production], how: params[:how])
@@ -50,7 +51,56 @@ module Manage
       redirect_to back_path, alert: e.message
     end
 
+    # A donation that came another way, recorded by hand (1.6): a check,
+    # cash, a bank transfer, a grant, or goods and services.
+    def record
+      raw = params.fetch(:donation, {})
+      donation = Ticketing::Donations.record!(
+        organization: Current.organization, how: raw[:how], by: Current.user,
+        amount_cents: (raw[:amount].to_s.delete("$, ").to_d * 100).to_i,
+        donor_name: raw[:donor_name], donor_email: raw[:donor_email], received_on: raw[:received_on],
+        check_number: raw[:check_number], description: raw[:description],
+        purpose: purpose_from(raw[:purpose]), thank_you: raw[:thank_you] == "1"
+      )
+      amount = donation.in_kind? && donation.total_cents.zero? ? donation.description : helpers.number_to_currency(donation.total_cents / 100.0)
+      sent = donation.receipt_sent_at ? " A thank-you is on its way to #{donation.donor_email}." : ""
+      redirect_to recorded_return_path, notice: "Recorded: #{amount} from #{donation.donor_words}, for #{donation.donation_campaign&.name || donation.fund&.name || Fund::GENERAL}.#{sent}"
+    rescue Ticketing::Donations::Error, ActiveRecord::RecordNotFound => e
+      redirect_to recorded_return_path, alert: (e.is_a?(ActiveRecord::RecordNotFound) ? "That campaign or fund is not one of yours. Nothing was recorded." : "#{e.message} Nothing was recorded.")
+    end
+
+    # A recorded donation taken back off: its entry in Books is reversed.
+    def remove
+      Ticketing::Donations.remove_recorded!(@donation)
+      redirect_to recorded_return_path, notice: "Removed. #{@donation.donor_words}'s donation is off the list, and its entry in Books was reversed."
+    rescue Ticketing::Donations::Error => e
+      redirect_to recorded_return_path, alert: e.message
+    end
+
     private
+
+    def require_nonprofit_for_recording
+      return redirect_to(manage_ticket_donations_path, alert: "Recording a donation is for a nonprofit. Organization settings, under Nonprofit, is where that is answered.") unless Current.organization.nonprofit_status.nonprofit?
+
+      return if OrganizationAccess.allows?(Current.user, Current.organization, :donations, :manage)
+
+      redirect_to(manage_ticket_donations_path, alert: "You can look at donations but not change them.")
+    end
+
+    # "campaign_12", "fund_3", or nothing for General.
+    def purpose_from(raw)
+      kind, id = raw.to_s.split("_", 2)
+      case kind
+      when "campaign" then Current.organization.donation_campaigns.find(id)
+      when "fund" then Current.organization.funds.find(id)
+      end
+    end
+
+    # Back to the page the window was opened on: a campaign's, or Donations.
+    def recorded_return_path
+      path = params[:return_to].to_s
+      path.start_with?("/manage/ticketing/donations") && !path.start_with?("//") ? path : manage_ticket_donations_path
+    end
 
     def set_donation
       @donation = Current.organization.ticket_donations.find(params[:id])
@@ -59,6 +109,8 @@ module Manage
     # Its order's page, where both buttons sit; a donation given by itself
     # has none, and goes back to the Donations page.
     def back_path
+      return recorded_return_path if params[:return_to].present?
+
       @donation.ticket_order_id ? manage_ticket_order_path(@donation.ticket_order_id) : manage_ticket_donations_path
     end
   end

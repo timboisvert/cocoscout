@@ -110,7 +110,7 @@ module Manage
 
     def record_params
       params.require(:money_record).permit(:kind, :on, :amount, :category_key, :counterparty, :production_id, :show_id,
-                                           :via, :from_account, :to_account, :memo, :receipt)
+                                           :via, :from_account, :to_account, :memo, :receipt, :fund_id)
     end
   end
 end

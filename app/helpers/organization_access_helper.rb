@@ -7,6 +7,12 @@ module OrganizationAccessHelper
     OrganizationAccess.allows?(Current.user, Current.organization, module_key, level)
   end
 
+  # The trail above a Donations page: under Ticketing for whoever opens
+  # Ticketing, and on its own for a role with Donations alone (Fundraising).
+  def donations_breadcrumbs(*more)
+    (module_access?(:ticketing) ? [ [ "Ticketing", manage_ticketing_path ] ] : []) + more
+  end
+
   def module_change?(module_key)
     module_access?(module_key, :manage)
   end

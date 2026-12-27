@@ -1,0 +1,39 @@
+<%#
+  A donation's dot menu, on the Donations page and on a campaign's page:
+  its order, its receipt again, and a refund (given by card or in cash) or
+  a removal (recorded by hand). Its confirm windows sit beside it.
+    donation:   the TicketDonation
+    return_to:  the page to come back to
+%>
+<%
+  money = ->(cents) { number_to_currency(cents / 100.0) }
+  given = donation.status == "paid"
+  can_change = current_user_can_manage?
+  refund_id = "refund-donation-#{donation.id}"
+  remove_id = "remove-donation-#{donation.id}"
+  resend_id = "resend-donation-#{donation.id}"
+  items = [
+    (donation.ticket_order_id ? { text: "Open the order", path: manage_ticket_order_path(donation.ticket_order_id) } : nil),
+    (given && donation.donor_email.present? ? { text: (donation.receipt_sent_at ? "Resend the receipt" : "Send the receipt"), data: { controller: "modal", action: "click->modal#open", modal_id: resend_id } } : nil),
+    (given && can_change && !donation.recorded? ? { text: "Refund", data: { controller: "modal", action: "click->modal#open", modal_id: refund_id } } : nil),
+    (given && can_change && donation.recorded? ? { text: "Remove", data: { controller: "modal", action: "click->modal#open", modal_id: remove_id } } : nil)
+  ].compact
+%>
+<% if items.any? %>
+  <%= render "shared/action_menu", id: "donation-#{donation.id}-actions", fixed: true, title: donation.donor_words, items: items %>
+  <% if given && donation.donor_email.present? %>
+    <%= render "shared/confirm_modal", id: resend_id, title: "Send the receipt?",
+          message: "The thank-you goes to #{donation.donor_email}#{donation.receipt_sent_at ? ' again' : ''}.",
+          confirm_text: "Send it", url: manage_resend_ticket_donation_path(donation, return_to: return_to), method: :post %>
+  <% end %>
+  <% if given && can_change && !donation.recorded? %>
+    <%= render "shared/confirm_modal", id: refund_id, title: "Refund this donation?",
+          message: "#{money.call(donation.total_cents)} goes back to #{donation.donor_words}#{donation.cash? ? ', in cash from you' : ", and #{money.call(donation.total_cents - donation.platform_fee_cents)} comes out of your CocoScout balance"}.",
+          confirm_text: "Refund the donation", url: manage_refund_ticket_donation_path(donation, return_to: return_to), method: :post %>
+  <% end %>
+  <% if given && can_change && donation.recorded? %>
+    <%= render "shared/confirm_modal", id: remove_id, title: "Remove this donation?",
+          message: "#{donation.donor_words}'s donation comes off the list, and its entry in Books is reversed. Use this for one recorded by mistake, or a check that did not clear.",
+          confirm_text: "Remove", url: manage_ticket_donation_path(donation, return_to: return_to), method: :delete %>
+  <% end %>
+<% end %>

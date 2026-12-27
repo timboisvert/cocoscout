@@ -71,6 +71,16 @@ class TicketTier < ApplicationRecord
     self.good_in_tier_ids = []
   end
 
+  # A benefit ticket (1.6, Nonprofits): part of the price is a donation.
+  # benefit_value_cents is the organization's good-faith estimate of what
+  # each buyer receives; the rest of the price is the donation. A fixed
+  # price only, and a bundle has its type's value for each person it
+  # admits. What it does to a sale is BenefitTickets'.
+  validates :benefit_value_cents, numericality: { only_integer: true, greater_than_or_equal_to: 0 }, allow_nil: true
+  validate { errors.add(:base, "The value of what each buyer receives must be an amount in dollars.") if @benefit_value_not_a_number }
+  validate :benefit_value_leaves_a_donation, if: -> { benefit_value_cents && (benefit_value_cents_changed? || price_cents_changed?) }
+  before_validation { self.benefit_value_cents = nil if bundle? || pay_what_you_can? }
+
   scope :pay_what_you_can, -> { where(pricing: "pay_what_you_can") }
 
   # A type and its price in a sentence: "General $20.00", or "Pay what you
@@ -212,6 +222,22 @@ class TicketTier < ApplicationRecord
     self.class.split(cents, admits.to_i.clamp(1, 20))
   end
 
+  # Dollars as typed in the ticket type's window; empty takes it off.
+  def benefit_value=(dollars)
+    typed = dollars.to_s.delete("$,").strip
+    amount = Float(typed, exception: false)
+    @benefit_value_not_a_number = typed.present? && amount.nil?
+    self.benefit_value_cents = amount && (amount * 100).round
+  end
+
+  def benefit? = base_tier&.benefit_value_cents.present?
+
+  # What one purchase's buyers receive: the type's value, for each person a bundle admits.
+  def benefit_received_cents = benefit? ? base_tier.benefit_value_cents * admits.to_i.clamp(1, 20) : 0
+
+  # The part of one purchase's price that is a donation.
+  def benefit_donation_cents = benefit? ? [ price_cents - benefit_received_cents, 0 ].max : 0
+
   def self.split(cents, parts)
     base, extra = cents.to_i.divmod(parts)
     Array.new(parts) { |i| base + (i < extra ? 1 : 0) }
@@ -231,6 +257,12 @@ class TicketTier < ApplicationRecord
   def live? = archived_at.nil? && !put_away
 
   def pay_what_you_can? = pricing == "pay_what_you_can"
+
+  def benefit_value_leaves_a_donation
+    return if benefit_value_cents < price_cents
+
+    errors.add(:base, "The value of what each buyer receives has to be less than the price, so that part of the price is a donation.")
+  end
 
   # The least a buyer can pay for one ticket (0: any amount).
   def minimum_cents = pay_what_you_can? ? price_cents : nil

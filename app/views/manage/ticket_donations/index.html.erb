@@ -8,7 +8,14 @@
   select_class = "appearance-none pl-3 pr-8 py-1.5 rounded text-xs font-medium cursor-pointer"
   production_choices = [ [ "Every production", "" ] ] + report.productions.map { |p| [ p.name, p.id ] } +
                        (report.page_donations? ? [ [ "The donation page", DonationsReport::PAGE ] ] : [])
+  nonprofit = Current.organization.nonprofit_status.nonprofit?
+  record_button = { text: "Record a donation", type: :button, color: "white", data: { controller: "modal", action: "click->modal#open", modal_id: "record-donation" } }
   links = [
+    # A nonprofit's own (1.6): campaigns, letters, and donations that came another way.
+    (nonprofit ? { text: "Campaigns", path: manage_donation_campaigns_path, color: "white", any_manage_access: true } : nil),
+    (nonprofit && report.any_ever? ? { text: "Year-end letters", path: manage_donation_letters_path, color: "white", any_manage_access: true } : nil),
+    (nonprofit ? { text: "Funds", path: manage_money_funds_path, color: "white", any_manage_access: true } : nil),
+    (nonprofit && current_user_can_manage? ? record_button : nil),
     (@settings.page? ? { text: "Donation page", path: tickets_give_path(org: ticketing_profile.slug), data: { turbo: false } } : nil),
     # The Donations report in Reports (ReportCatalog), for whoever reads it.
     (report.any_ever? && ReportCatalog.new(Current.user, Current.organization).readable?(:donations) ? { text: "Report", path: manage_report_donations_path } : nil),
@@ -19,7 +26,7 @@
 <div class="w-full mb-10">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
   <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: [ [ "Ticketing", manage_ticketing_path ] ],
+    breadcrumbs: donations_breadcrumbs,
     text: "Donations",
     links: links
   } %>
@@ -30,10 +37,11 @@
       <p class="text-gray-900 font-medium">No donations yet.</p>
       <p class="mt-1 text-sm text-gray-600">
         <% if @settings.enabled? %>
-          Each donation shows here the moment it is given: at checkout, at your door, or on your donation page.
+          Each donation shows here the moment it is given: at checkout, while you work the door, or on your donation page.
         <% else %>
-          Request donations at checkout, at your door, and on a page of your own. Each one shows here the moment it is given.
+          Request donations at checkout, while you work the door, and on a page of your own. Each one shows here the moment it is given.
         <% end %>
+        <% if nonprofit %>A check, cash, a bank transfer, or a grant is recorded here by hand.<% end %>
       </p>
       <% if module_change?(:ticketing) %>
         <div class="mt-4 flex justify-center">
@@ -53,8 +61,8 @@
           <%= select_tag :production, options_for_select(production_choices, report.production_key.to_s),
                 id: "donations-production", data: { action: "change->page-frame#choose", page_frame_param: "production" },
                 class: "#{select_class} bg-white text-gray-700 border border-gray-300 hover:border-gray-400" %>
-          <label for="donations-how" class="sr-only">Online or at the door</label>
-          <%= select_tag :how, options_for_select([ [ "Online and at the door", "" ] ] + DonationsReport::HOW_LABELS.map { |key, label| [ label, key ] }, report.how.to_s),
+          <label for="donations-how" class="sr-only">How it was given</label>
+          <%= select_tag :how, options_for_select([ [ "However it was given", "" ] ] + DonationsReport::HOW_LABELS.map { |key, label| [ label, key ] }, report.how.to_s),
                 id: "donations-how", data: { action: "change->page-frame#choose", page_frame_param: "how" },
                 class: "#{select_class} bg-white text-gray-700 border border-gray-300 hover:border-gray-400" %>
           <label for="donations-period" class="text-xs font-medium text-gray-500 uppercase tracking-wide">Period</label>
@@ -95,7 +103,7 @@
           <div class="p-4">
             <%= render "shared/empty_state", icon: "inbox", compact: true,
                   title: (report.all_time? ? "No donations match" : "No donations in this period"),
-                  body: (report.all_time? ? "Choose another production, or online and at the door together." : "Choose a longer period to look further back.") %>
+                  body: (report.all_time? ? "Choose another production, or every way of giving together." : "Choose a longer period to look further back.") %>
           </div>
         <% else %>
           <ul class="divide-y divide-gray-100">
@@ -126,29 +134,11 @@
                   </div>
                 </div>
                 <div class="text-right">
-                  <div class="text-sm font-semibold tabular-nums <%= refunded ? 'text-gray-400 line-through' : 'text-gray-900' %>"><%= money.call(donation.total_cents) %></div>
-                  <div class="text-xs text-gray-500 tabular-nums"><%= refunded ? "#{money.call(donation.refunded_cents)} went back" : "You received #{money.call(donation.org_net_cents)}" %></div>
+                  <div class="text-sm font-semibold tabular-nums <%= refunded ? 'text-gray-400 line-through' : 'text-gray-900' %>"><%= donation.in_kind? && donation.total_cents.zero? ? "No value stated" : money.call(donation.total_cents) %></div>
+                  <div class="text-xs text-gray-500 tabular-nums"><%= refunded ? "#{money.call(donation.refunded_cents)} went back" : (donation.in_kind? ? donation.description : "You received #{money.call(donation.org_net_cents)}") %></div>
                 </div>
-                <%# A donation given by itself has no order page, so its two buttons sit here. %>
-                <% if order.nil? && !refunded %>
-                  <div class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-                    <% if donation.donor_email.present? %>
-                      <%= button_to manage_resend_ticket_donation_path(donation), method: :post, form: { class: "inline", data: { turbo_frame: "_top" } } do %>
-                        <%= render "shared/button", text: "Resend the receipt", variant: "secondary", size: "xs", type: :button %>
-                      <% end %>
-                    <% end %>
-                    <% if current_user_can_manage? %>
-                      <% cid = "refund-donation-#{donation.id}" %>
-                      <%= render "shared/button", text: "Refund", variant: "secondary", size: "xs", type: :button,
-                            data: { controller: "modal", action: "click->modal#open", modal_id: cid } %>
-                      <%= render "shared/confirm_modal", id: cid,
-                            title: "Refund this donation?",
-                            message: "#{money.call(donation.total_cents)} goes back to #{donation.donor_words}#{donation.cash? ? ', in cash from you' : ", and #{money.call(donation.total_cents - donation.platform_fee_cents)} comes out of your CocoScout balance"}.",
-                            confirm_text: "Refund the donation",
-                            url: manage_refund_ticket_donation_path(donation), method: :post %>
-                    <% end %>
-                  </div>
-                <% end %>
+                <%# One dot menu for each donation: its order, its receipt, and a refund or a removal. %>
+                <div class="flex justify-end"><%= render "row_menu", donation: donation, return_to: manage_ticket_donations_path(filters) %></div>
               </li>
             <% end %>
           </ul>
@@ -188,3 +178,6 @@
     </div>
   <% end %>
 </div>
+<% if nonprofit && current_user_can_manage? %>
+  <%= render "record_window", return_to: manage_ticket_donations_path(filters) %>
+<% end %>

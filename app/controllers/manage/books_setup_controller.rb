@@ -1,12 +1,14 @@
 # frozen_string_literal: true
 
 module Manage
-  # Money → Books → Set up your categories (Tim, 2026-11-02): the first thing
-  # Books asks for, and the one place to change it later. A few questions
-  # about the organization, the built-in categories each answer recommends,
-  # the organization's own, and "These are my categories". Until that is
-  # said, every Books page comes here (BooksCategoriesGate). Needs manage on
-  # Books; someone who can only look is sent to the books.
+  # Money → Books → Set up Books (Tim, 2026-11-02; two questions and one
+  # button since 1.6): the first thing Books asks for, and the one place to
+  # change it later. What kind of organization it is and which of six things
+  # are true; the categories come from the answers unless someone opened
+  # "Review the categories" and chose by hand. Whether it is a nonprofit is
+  # the organization's own answer, never asked here (NonprofitStatus). Until
+  # Start Books, every Books page comes here (BooksCategoriesGate). Needs
+  # manage on Books; someone who can only look is sent to the books.
   class BooksSetupController < Manage::ManageController
     before_action :require_change!
 
@@ -20,9 +22,11 @@ module Manage
       return redirect_to manage_money_books_setup_path, alert: "First, choose what kind of organization this is." unless setup.answered?
 
       first_time = Current.organization.books_categories_set_up_at.nil?
-      setup.save!(by: Current.user, offered: params[:offered], custom: custom_params)
+      # Nobody looked at the lists: they are what the answers recommend.
+      offered = first_time && params[:reviewed] != "1" ? setup.categories.select(&:recommended).map(&:id) : params[:offered]
+      setup.save!(by: Current.user, offered: offered, custom: custom_params)
       if first_time
-        redirect_to manage_money_books_path, notice: "Your categories are set. Books is yours; change them any time on Money settings → Books."
+        redirect_to manage_money_books_path, notice: "Books is set up. You can change its categories any time in Money settings, under Books."
       else
         redirect_to manage_money_settings_section_path(section: "books"), notice: "Your categories are saved."
       end

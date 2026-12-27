@@ -97,7 +97,11 @@ class TicketDonationPurchasesController < ApplicationController
   end
 
   # Where "Change the amount" goes: the donation page, to start again.
+  # Given on a campaign's own page, that page.
   def start_over_path
+    campaign = @donation.donation_campaign if @donation.channel == "page"
+    return donation_campaign_page_path(code: campaign.short_code!, **embed_params) if campaign
+
     tickets_give_path(org: @ticketing_profile.slug, **embed_params) if DonationSettings.for_organization(@organization).page?
   end
   helper_method :start_over_path

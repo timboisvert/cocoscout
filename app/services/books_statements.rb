@@ -28,7 +28,7 @@ class BooksStatements
 
   attr_reader :basis
 
-  def nonprofit? = @organization.books_nonprofit
+  def nonprofit? = @organization.nonprofit_status.nonprofit?
 
   def words
     nonprofit? ? { pnl: "Statement of activities", profit: "Change in net assets", equity: "Net assets", income: "Support and revenue", spending: "Expenses" }
@@ -83,7 +83,15 @@ class BooksStatements
     liabilities = section.call("liability", "What you owe", "Total of what you owe")
     equity = section.call("equity", words[:equity], "Total #{words[:equity].downcase}")
     earned = accounts.select { |a| a.account_type.in?(%w[income expense]) }.sum { |a| -sums[a.id].to_i }
-    equity_lines = equity.lines + [ Line.new(label: (nonprofit? ? "Net assets from activities to date" : "Earnings kept in the organization to date"), cents: earned) ]
+    # A nonprofit with money given for a purpose shows its net assets in
+    # the two classes its statements need (FundBalances has each fund's).
+    restricted = nonprofit? ? FundBalances.new(@organization, as_of: as_of).with_restrictions_cents : 0
+    equity_lines = equity.lines + if restricted.zero?
+      [ Line.new(label: (nonprofit? ? "Net assets from activities to date" : "Earnings kept in the organization to date"), cents: earned) ]
+                   else
+      [ Line.new(label: "Without donor restrictions, from activities to date", cents: earned - restricted),
+        Line.new(label: "With donor restrictions", cents: restricted) ]
+                   end
     equity = Section.new(title: equity.title, lines: equity_lines, total_label: equity.total_label, total_cents: equity_lines.sum(&:cents), by_production: {})
     Statement.new(kind: "balance", title: (nonprofit? ? "Statement of financial position" : "Balance sheet"), subtitle: "As of #{as_of.strftime('%B %-d, %Y')}",
                   sections: [ assets, liabilities, equity ],
@@ -112,6 +120,19 @@ class BooksStatements
     ]
     Statement.new(kind: "cash", title: "Cash flow", subtitle: period_label(range), sections: sections,
                   bottom: Line.new(label: "Change in cash", cents: ins.sum(&:cents) - outs.sum(&:cents), emphasis: true), columns: [], basis_note: "Counted when the money moved")
+  end
+
+  # A nonprofit's spending by what it was for (FunctionalExpenses), as a
+  # statement with a column for each function.
+  def functional_expenses(range)
+    functional = FunctionalExpenses.new(@organization, range, basis: @basis)
+    keys = FunctionalExpenses::FUNCTIONS.keys
+    lines = functional.rows.map { |row| Line.new(label: row.name, cents: row.cents, by_production: keys.to_h { |key| [ key, row[key] ] }) }
+    totals = keys.to_h { |key| [ key, functional.total(key) ] }
+    Statement.new(kind: "functional", title: "Statement of functional expenses", subtitle: period_label(range),
+                  sections: [ Section.new(title: words[:spending], lines: lines, total_label: "Total", total_cents: functional.total_cents, by_production: totals) ],
+                  bottom: Line.new(label: "Total", cents: functional.total_cents, by_production: totals, emphasis: true),
+                  columns: FunctionalExpenses::FUNCTIONS.to_a, basis_note: basis_note)
   end
 
   def to_csv(statement)

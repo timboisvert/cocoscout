@@ -84,8 +84,7 @@ RSpec.describe "Manage::BooksStatements", type: :request do
   end
 
   it "uses nonprofit words when the organization says so" do
-    patch manage_money_settings_books_path, params: { books_nonprofit: "1" }
-    expect(org.reload.books_nonprofit).to be(true)
+    org.nonprofit_status.answer!(true)
     get manage_money_statements_path
     expect(response.body).to include("Statement of activities", "Support and revenue", "Change in net assets")
     get manage_money_statements_path(kind: "balance")

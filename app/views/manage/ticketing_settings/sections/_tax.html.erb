@@ -3,13 +3,27 @@
 <div class="space-y-6">
   <%= render "manage/ticketing_settings/fees_card" %>
   <%= render "manage/ticketing_settings/pricing_card" %>
-  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="tax">
-    <div class="px-6 py-4 border-b border-gray-200">
-      <h2 class="text-lg font-semibold text-gray-900">Tax on tickets</h2>
-      <p class="text-sm text-gray-600 mt-1">What you charge, and whether it sits on top of a price or inside it.</p>
+  <%# A nonprofit answers once whether its ticket sales are exempt (TicketTaxExemption). %>
+  <% exemption = (TicketTaxExemption.new(Current.organization) if Current.organization.nonprofit_status.nonprofit?) %>
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="tax" id="tax-on-tickets">
+    <div class="px-6 py-4 border-b border-gray-200 flex flex-wrap items-start justify-between gap-3">
+      <div class="min-w-0">
+        <h2 class="text-lg font-semibold text-gray-900">Tax on tickets</h2>
+        <p class="text-sm text-gray-600 mt-1">What you charge, and whether it sits on top of a price or inside it.</p>
+      </div>
+      <% if exemption && !exemption.all? %>
+        <%= render "shared/button", text: (exemption.some? ? "Some dates are exempt" : "Our ticket sales are exempt"), variant: "secondary", size: "small", path: manage_ticket_tax_exemption_path %>
+      <% end %>
     </div>
-    <div class="px-6 py-5">
-      <%= render "shared/one_tax_setting", tax: @tax, url: manage_ticketing_settings_tax_path, what: "tickets", example_cents: 2_000, set_aside: Current.organization %>
-    </div>
+    <% if exemption&.all? %>
+      <div class="px-6 py-5 flex flex-wrap items-center justify-between gap-3" data-tax-exempt>
+        <p class="text-sm text-gray-700 min-w-0">Your ticket sales are exempt from sales tax: <%= exemption.reason %>. No tax is charged at checkout or while you work the door.</p>
+        <%= render "shared/button", text: "Change", variant: "secondary", size: "small", path: manage_ticket_tax_exemption_path %>
+      </div>
+    <% else %>
+      <div class="px-6 py-5">
+        <%= render "shared/one_tax_setting", tax: @tax, url: manage_ticketing_settings_tax_path, what: "tickets", example_cents: 2_000, set_aside: Current.organization %>
+      </div>
+    <% end %>
   </div>
 </div>

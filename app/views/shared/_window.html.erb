@@ -1,0 +1,19 @@
+<%#
+  A window with the pink header (the standard for every modal). Its block
+  is what goes under the header: usually a form, ending in shared/window_footer.
+    id:     what a trigger names (data: { controller: "modal", action: "click->modal#open", modal_id: id })
+    title:  the header's words
+    width:  its width on a computer (default "sm:max-w-md")
+%>
+<div id="<%= id %>" class="hidden fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center sm:p-4"
+     data-controller="modal" data-action="click->modal#closeOnBackdrop">
+  <div class="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full <%= local_assigns.fetch(:width, "sm:max-w-md") %> sm:mx-4 overflow-hidden max-h-[90dvh] flex flex-col" data-action="click->modal#stopPropagation">
+    <div class="flex items-center justify-between bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4">
+      <h3 class="text-lg font-semibold text-white"><%= title %></h3>
+      <button type="button" data-action="click->modal#close" aria-label="Close" class="rounded-full p-1 text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+      </button>
+    </div>
+    <%= yield %>
+  </div>
+</div>

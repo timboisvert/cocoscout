@@ -49,7 +49,7 @@ RSpec.describe "The Donations page", type: :request do
     get manage_ticketing_path
     expect(doc.at_css("a[href='#{manage_ticket_donations_path}']")).to be_nil
     get manage_ticket_donations_path
-    expect(doc.at_css("[data-donations-empty]").text.squish).to include("Request donations at checkout, at your door, and on a page of your own.")
+    expect(doc.at_css("[data-donations-empty]").text.squish).to include("Request donations at checkout, while you work the door, and on a page of your own.")
   end
 
   it "shows the four numbers, the chart, the list, and what each production brought in" do
@@ -66,7 +66,7 @@ RSpec.describe "The Donations page", type: :request do
     rows = doc.css("[data-donation-row]").map { |row| row.text.squish }
     expect(rows.size).to eq(3)
     expect(rows.find { |r| r.include?("Dana Whitfield") }).to include("Carols in the Park, with 2 tickets", "Online", "$22.00", "You received $20.56")
-    expect(rows.find { |r| r.include?("No name") }).to include("Carols in the Park", "At the door, cash", "$10.00", "You received $10.00", "No receipt, no email address", "Refund")
+    expect(rows.find { |r| r.include?("No name given") }).to include("Carols in the Park", "While working the door, cash", "$10.00", "You received $10.00", "No receipt, no email address", "Refund")
     expect(rows.find { |r| r.include?("Priya Raman") }).to include("The donation page", "Online", "$50.00", "You received $47.75", "Resend the receipt", "Refund")
     expect(doc.at_css("[data-donation-row] a[href='#{manage_ticket_order_path(order)}']").text).to eq("Dana Whitfield")
     expect(doc.css("[data-donations-by-production] li").map { |li| li.text.squish }).to eq([ "The donation page $50.00", "Carols in the Park $32.00" ])
@@ -75,7 +75,7 @@ RSpec.describe "The Donations page", type: :request do
   it "narrows by production, by online or at the door, and by period, and downloads what it shows" do
     give_three
     get manage_ticket_donations_path(production: carols.id, how: "door")
-    expect(doc.css("[data-donation-row]").map { |row| row.text.squish }).to contain_exactly(a_string_including("At the door, cash"))
+    expect(doc.css("[data-donation-row]").map { |row| row.text.squish }).to contain_exactly(a_string_including("While working the door, cash"))
     expect(doc.css("[data-donation-tiles] > div").first.text.squish).to eq("Given $10.00 1 donation")
     expect(doc.at_css("#donations-production option[selected]").text).to eq("Carols in the Park")
 
@@ -99,7 +99,7 @@ RSpec.describe "The Donations page", type: :request do
     cash = org.ticket_donations.find_by!(channel: "door_cash")
     post manage_refund_ticket_donation_path(cash)
     expect(response).to redirect_to(manage_ticket_donations_path)
-    expect(flash[:notice]).to eq("$10.00 was refunded to No name.")
+    expect(flash[:notice]).to eq("$10.00 was refunded to No name given.")
 
     get manage_ticket_donations_path
     row = doc.at_css("[data-donation-row='#{cash.id}']").text.squish

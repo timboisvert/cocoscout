@@ -1,0 +1,42 @@
+<%# Sales tax on one production's or one date's tickets (1.6, Nonprofits),
+    in its own Fees and taxes: shown only to a nonprofit whose box office
+    said "Some dates are exempt and some are not" (TicketTaxExemption), or
+    that every sale is exempt. Locals: scope (a Production or a
+    TicketListing), what (its name in a sentence). %>
+<%
+  exemption = (TicketTaxExemption.new(Current.organization) if Current.organization.nonprofit_status.nonprofit?)
+  one_date = scope.is_a?(TicketListing)
+  key = "#{one_date ? 'date' : 'production'}-#{scope.id}"
+  own = exemption&.some? ? exemption.rule_for(scope) : nil
+  # A date of a production that is exempt is exempt with it.
+  through = (exemption.rule_for(scope.production) if exemption&.some? && one_date && !own)
+  reason = own&.exemption_reason
+  listed = reason.nil? || TicketTaxExemption::REASONS.include?(reason)
+  input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+%>
+<% if exemption&.all? %>
+  <p class="px-6 py-4 border-t border-gray-100 text-sm text-gray-700" data-scope-exemption="all">Your ticket sales are exempt from sales tax, so none is charged here.</p>
+<% elsif through %>
+  <p class="px-6 py-4 border-t border-gray-100 text-sm text-gray-700" data-scope-exemption="production">
+    Tickets for <%= scope.production.name %> are exempt from sales tax: <%= through.exemption_reason %>. That covers this date.
+  </p>
+<% elsif exemption&.some? %>
+  <%= form_with url: manage_ticket_tax_exemption_scope_path, method: :patch, class: "group px-6 py-4 border-t border-gray-100 space-y-3", data: { turbo_action: "replace", scope_exemption: "own" } do %>
+    <%= hidden_field_tag :scope_type, scope.class.name, id: nil %>
+    <%= hidden_field_tag :scope_id, scope.id, id: nil %>
+    <div class="flex items-start gap-3">
+      <%= render "shared/toggle_switch", name: "exempt", checked: own.present?, hidden_false: true, id: "exempt-#{key}", aria_label: "Exempt from sales tax" %>
+      <label for="exempt-<%= key %>" class="min-w-0 cursor-pointer">
+        <span class="block text-sm font-medium text-gray-900">Tickets for <%= what %> are exempt from sales tax</span>
+        <span class="block text-xs text-gray-600 mt-0.5">No tax line at checkout or while you work the door. Exempt sales are still counted, for a return that requests them.</span>
+      </label>
+    </div>
+    <div class="ml-14 hidden group-has-[input[name=exempt]:checked]:block space-y-2">
+      <label for="exempt-reason-<%= key %>" class="block text-sm font-medium text-gray-700">Why they are exempt</label>
+      <%= select_tag :reason, options_for_select(TicketTaxExemption::CHOICES, (listed ? reason : TicketTaxExemption::OTHER)), id: "exempt-reason-#{key}", class: "#{input_class} sm:max-w-md" %>
+      <%= text_field_tag :other_reason, (reason unless listed), id: "exempt-other-#{key}", placeholder: "The reason, as your return states it", "aria-label": "Another reason",
+            class: "#{input_class} sm:max-w-md hidden group-has-[option[value=other]:checked]:block" %>
+    </div>
+    <div><%= render "shared/button", text: "Save", variant: "secondary", size: "small", type: :submit %></div>
+  <% end %>
+<% end %>

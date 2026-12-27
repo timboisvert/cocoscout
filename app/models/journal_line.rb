@@ -11,6 +11,7 @@ class JournalLine < ApplicationRecord
   belongs_to :production, optional: true
   belongs_to :show, optional: true
   belongs_to :payee, polymorphic: true, optional: true
+  belongs_to :fund, optional: true
 
   validates :amount_cents, numericality: { only_integer: true, other_than: 0 }
 

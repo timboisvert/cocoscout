@@ -6,7 +6,9 @@
     ["Organizations", manage_organizations_path]
   ],
   sections: sections,
-  current: @section
+  current: @section,
+  # The Nonprofit section has its list of what the answer changes beside it.
+  width: ("max-w-[940px]" if @section == "nonprofit")
 } do %>
   <%# Section content still hangs off these page-level controllers. %>
   <div data-controller="org-team-modals org-messages">

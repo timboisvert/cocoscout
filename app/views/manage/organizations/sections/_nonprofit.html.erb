@@ -1,0 +1,183 @@
+<%# Organization settings → Nonprofit (1.6; the screen Tim approved
+    2026-12-26, canvas screen B): the one place the answer lives, with
+    everything about the organization's status beside it (NonprofitStatus).
+    The list on the right is what each part of CocoScout made of the answer;
+    switches for rare things stay where they are used. Everything under the
+    question shows only while Yes is chosen (group-has, no script). %>
+<%
+  status = @organization.nonprofit_status
+  profile = @organization.nonprofit_profile
+  certificate = status.certificate
+  input = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
+  label = "block text-sm font-medium text-gray-700 mb-1.5"
+  answer = "flex-1 sm:flex-none sm:w-28 min-h-[40px] inline-flex items-center justify-center rounded-lg border border-gray-300 bg-white text-sm font-semibold text-gray-900 cursor-pointer transition-colors hover:border-pink-300 has-[:checked]:border-pink-500 has-[:checked]:ring-2 has-[:checked]:ring-pink-200 has-[:checked]:bg-pink-50 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-pink-500"
+  tile = "block p-3.5 bg-white border border-gray-200 rounded-xl cursor-pointer transition-colors hover:border-pink-300 has-[:checked]:border-pink-500 has-[:checked]:ring-2 has-[:checked]:ring-pink-200 has-[:checked]:bg-pink-50/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-pink-500"
+  months = Date::MONTHNAMES.compact.each_with_index.map { |name, index| [ name, index + 1 ] }
+  hub = NonprofitHub.new(@organization).lines
+%>
+<div class="lg:grid lg:grid-cols-[minmax(0,1fr)_290px] lg:gap-6 lg:items-start space-y-6 lg:space-y-0" data-nonprofit-settings>
+  <%= form_with url: nonprofit_manage_organization_path(@organization), method: :patch, multipart: true, id: "nonprofit-form",
+        class: "group bg-white border border-gray-200 rounded-xl overflow-hidden", data: { turbo_action: "replace", controller: "file-upload" } do %>
+    <div class="px-5 sm:px-6 py-5">
+      <fieldset class="flex flex-col sm:flex-row sm:items-center gap-3">
+        <legend class="contents"><span class="flex-1 text-base font-semibold text-gray-900">Is <%= @organization.name %> a nonprofit?</span></legend>
+        <span class="flex gap-2.5">
+          <label class="<%= answer %>"><%= radio_button_tag "nonprofit[answer]", "no", !status.nonprofit?, id: "nonprofit-answer-no", class: "sr-only accent-pink-500" %>No</label>
+          <label class="<%= answer %>"><%= radio_button_tag "nonprofit[answer]", "yes", status.nonprofit?, id: "nonprofit-answer-yes", class: "sr-only accent-pink-500" %>Yes</label>
+        </span>
+      </fieldset>
+
+      <div class="hidden group-has-[#nonprofit-answer-yes:checked]:block" data-nonprofit-details>
+        <fieldset class="mt-5">
+          <legend class="<%= label %>">What kind?</legend>
+          <div class="grid gap-2.5 sm:grid-cols-2">
+            <% NonprofitStatus::KINDS.each do |kind| %>
+              <label class="<%= tile %>">
+                <%= radio_button_tag "nonprofit[kind]", kind.key, profile&.kind == kind.key, id: "nonprofit_kind_#{kind.key}", class: "sr-only accent-pink-500" %>
+                <span class="block text-sm font-semibold text-gray-900"><%= kind.title %></span>
+                <span class="block mt-0.5 text-xs text-gray-600"><%= kind.line %></span>
+              </label>
+            <% end %>
+          </div>
+        </fieldset>
+
+        <%# One row of four where there is room for it, as drawn; two rows of two beside the app's own menu. %>
+        <div class="mt-5 grid gap-4 sm:grid-cols-6 min-[1700px]:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,0.9fr)]">
+          <div class="sm:col-span-4 min-[1700px]:col-span-1">
+            <label for="nonprofit_legal_name" class="<%= label %>">Legal name</label>
+            <%= text_field_tag "nonprofit[legal_name]", status.tax_setting&.legal_name, id: "nonprofit_legal_name", maxlength: 160, placeholder: @organization.name, autocomplete: "organization", class: input %>
+          </div>
+          <div class="sm:col-span-2 min-[1700px]:col-span-1">
+            <label for="nonprofit_ein" class="<%= label %> flex items-center gap-2">EIN
+              <% if status.irs_confirmed? %><span class="inline-flex items-center rounded-full bg-green-50 px-2 py-0.5 text-[11px] font-semibold text-green-700 ring-1 ring-inset ring-green-600/15" data-irs-confirmed>On the IRS list</span><% end %>
+            </label>
+            <%= text_field_tag "nonprofit[ein]", status.ein_words, id: "nonprofit_ein", inputmode: "numeric", autocomplete: "off", placeholder: "12-3456789", class: "#{input} tabular-nums" %>
+          </div>
+          <div class="sm:col-span-3 min-[1700px]:col-span-1">
+            <label for="nonprofit_year_start_month" class="<%= label %>">Year starts in</label>
+            <%= select_tag "nonprofit[year_start_month]", options_for_select(months, profile&.year_start_month || 1), id: "nonprofit_year_start_month", class: input %>
+          </div>
+          <div class="sm:col-span-3 min-[1700px]:col-span-1">
+            <label for="nonprofit_state" class="<%= label %>">State</label>
+            <%= select_tag "nonprofit[state]", options_for_select(UsStates::NAMES.map { |code, name| [ name, code ] }, status.state), include_blank: "Choose", id: "nonprofit_state", class: input %>
+          </div>
+        </div>
+
+        <div class="mt-4 grid gap-4 sm:grid-cols-2">
+          <div>
+            <label for="nonprofit_signer_name" class="<%= label %>">Who signs letters to donors</label>
+            <%= text_field_tag "nonprofit[signer_name]", profile&.signer_name, id: "nonprofit_signer_name", maxlength: 120, autocomplete: "off", class: input %>
+          </div>
+          <div>
+            <label for="nonprofit_signer_title" class="<%= label %>">Their title</label>
+            <%= text_field_tag "nonprofit[signer_title]", profile&.signer_title, id: "nonprofit_signer_title", maxlength: 120, autocomplete: "off", placeholder: "Board president", class: input %>
+          </div>
+        </div>
+
+        <div class="mt-5 border border-gray-200 rounded-xl divide-y divide-gray-200">
+          <div class="flex items-center gap-3 px-4 py-3" data-nonprofit-paper="irs_letter">
+            <span class="min-w-0 flex-1">
+              <span class="block text-sm font-semibold text-gray-900">IRS determination letter</span>
+              <span class="block text-xs text-gray-600 truncate" data-file-upload-target="filename"><%= status.irs_letter ? status.irs_letter.filename : "Not on file. A PDF or a photo, up to 10 MB." %></span>
+            </span>
+            <%= file_field_tag "nonprofit[irs_letter]", accept: "image/jpeg,image/png,application/pdf", class: "hidden", id: "nonprofit_irs_letter",
+                  data: { file_upload_target: "input", action: "change->file-upload#fileSelected" } %>
+            <%= render "shared/button", text: (status.irs_letter ? "Replace" : "Add"), variant: "secondary", size: "small", type: :button, data: { action: "click->file-upload#triggerFileSelect" } %>
+            <% if status.irs_letter %>
+              <%= render "shared/action_menu", id: "irs-letter-actions", title: "IRS determination letter", label: "Actions for the IRS determination letter", fixed: true, items: [
+                    { text: "Open it", path: rails_blob_path(status.irs_letter, disposition: "inline"), target: "_blank" },
+                    { text: "Remove", data: { controller: "modal", action: "click->modal#open", modal_id: "remove-irs-letter" } } ] %>
+            <% end %>
+          </div>
+          <div class="flex items-center gap-3 px-4 py-3" data-nonprofit-paper="certificate">
+            <span class="min-w-0 flex-1">
+              <span class="block text-sm font-semibold text-gray-900">State sales tax exemption certificate</span>
+              <span class="block text-xs text-gray-600"><%= certificate ? [ certificate.words, certificate.file&.filename ].compact.join(" · ") : "Not on file. Your state issues it; ticket sales can be marked exempt once it is here." %></span>
+            </span>
+            <%= render "shared/button", text: (certificate ? "Change" : "Add"), variant: "secondary", size: "small", type: :button,
+                  data: { controller: "modal", action: "click->modal#open", modal_id: "nonprofit-certificate" } %>
+            <% if certificate %>
+              <%= render "shared/action_menu", id: "certificate-actions", title: "Sales tax exemption certificate", label: "Actions for the sales tax exemption certificate", fixed: true, items: [
+                    ({ text: "Open it", path: rails_blob_path(certificate.file, disposition: "inline"), target: "_blank" } if certificate.file),
+                    { text: "Remove", data: { controller: "modal", action: "click->modal#open", modal_id: "remove-certificate" } } ].compact %>
+            <% end %>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="px-5 sm:px-6 py-4 border-t border-gray-200 bg-gray-50 flex justify-end">
+      <%= render "shared/button", text: "Save", variant: "primary", size: "medium", type: :submit %>
+    </div>
+  <% end %>
+
+  <aside class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-nonprofit-hub>
+    <h2 class="px-5 py-3.5 border-b border-gray-200 text-sm font-semibold text-gray-900"><%= status.nonprofit? ? "What this changes" : "What Yes changes" %></h2>
+    <ul class="divide-y divide-gray-100">
+      <% hub.each do |line| %>
+        <li>
+          <% inside = capture do %>
+            <span class="min-w-0 flex-1"><span class="block text-sm font-semibold text-gray-900"><%= line.title %></span><span class="block text-xs text-gray-600 mt-0.5"><%= line.words %></span></span>
+            <% if line.path %><svg class="w-4 h-4 flex-none mt-1 text-gray-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg><% end %>
+          <% end %>
+          <% if line.path %>
+            <%= link_to inside, line.path, class: "flex items-start gap-3 px-5 py-3 hover:bg-gray-50 transition-colors" %>
+          <% else %>
+            <div class="flex items-start gap-3 px-5 py-3"><%= inside %></div>
+          <% end %>
+        </li>
+      <% end %>
+    </ul>
+    <% unless status.nonprofit? %>
+      <p class="px-5 py-3 border-t border-gray-100 text-xs text-gray-500">The price of CocoScout is the same either way.</p>
+    <% end %>
+  </aside>
+</div>
+
+<%# The certificate's own window, and the two removals: outside the form above. %>
+<div id="nonprofit-certificate" class="hidden fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center sm:p-4"
+     data-controller="modal" data-action="click->modal#closeOnBackdrop">
+  <div class="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full sm:max-w-md sm:mx-4 overflow-hidden max-h-[90dvh] flex flex-col" data-action="click->modal#stopPropagation">
+    <div class="flex items-center justify-between bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4">
+      <h3 class="text-lg font-semibold text-white">Sales tax exemption certificate</h3>
+      <button type="button" data-action="click->modal#close" aria-label="Close" class="rounded-full p-1 text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+      </button>
+    </div>
+    <%= form_with url: nonprofit_certificate_manage_organization_path(@organization), method: :patch, multipart: true, class: "flex flex-col min-h-0", data: { turbo_action: "replace" } do %>
+      <div class="px-6 py-5 space-y-4 overflow-y-auto">
+        <p class="text-sm text-gray-600">The certificate your state issued, the one a vendor requests when you purchase without tax.</p>
+        <div>
+          <label for="certificate_state" class="<%= label %>">State</label>
+          <%= select_tag "certificate[state]", options_for_select(UsStates::NAMES.map { |code, name| [ name, code ] }, certificate&.state || status.state), include_blank: "Choose", id: "certificate_state", required: true, class: input %>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="certificate_number" class="<%= label %>">Certificate number</label>
+            <%= text_field_tag "certificate[number]", certificate&.number, id: "certificate_number", maxlength: 60, required: true, autocomplete: "off", class: input %>
+          </div>
+          <div>
+            <label for="certificate_expires_on" class="<%= label %>">Its last day <span class="font-normal text-gray-500">(optional)</span></label>
+            <%= date_field_tag "certificate[expires_on]", certificate&.expires_on, id: "certificate_expires_on", class: input %>
+          </div>
+        </div>
+        <div>
+          <label for="certificate_file" class="<%= label %>">The certificate itself <span class="font-normal text-gray-500">(optional)</span></label>
+          <%= file_field_tag "certificate[file]", accept: "image/jpeg,image/png,application/pdf", id: "certificate_file", class: "block w-full text-sm text-gray-700" %>
+          <p class="text-xs text-gray-500 mt-1"><%= certificate&.file ? "#{certificate.file.filename} is on file. Choose another to replace it." : "A PDF or a photo, up to 10 MB." %></p>
+        </div>
+      </div>
+      <div class="px-4 sm:px-6 pt-3 pb-[calc(env(safe-area-inset-bottom)+12px)] sm:py-4 bg-gray-50 border-t border-gray-200 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 [&>*]:w-full sm:[&>*]:w-auto [&_button]:w-full sm:[&_button]:w-auto">
+        <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>
+        <%= render "shared/button", text: "Save", variant: "primary", size: "medium", type: :submit %>
+      </div>
+    <% end %>
+  </div>
+</div>
+<% if status.irs_letter %>
+  <%= render "shared/confirm_modal", id: "remove-irs-letter", title: "Remove the IRS letter?", message: "#{status.irs_letter.filename} comes off file. You can add it again.",
+        confirm_text: "Remove", url: nonprofit_paper_manage_organization_path(@organization, paper: "irs_letter"), method: :delete %>
+<% end %>
+<% if certificate %>
+  <%= render "shared/confirm_modal", id: "remove-certificate", title: "Remove the certificate?", message: "Its number, its last day, and the file come off file. Ticket sales marked exempt because of it will need another reason.",
+        confirm_text: "Remove", url: nonprofit_paper_manage_organization_path(@organization, paper: "certificate"), method: :delete %>
+<% end %>

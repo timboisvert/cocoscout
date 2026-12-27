@@ -13,20 +13,26 @@
   </div>
 </div>
 
-<%= form_with url: manage_money_settings_books_path, method: :patch do %>
-  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
-    <div class="px-6 py-4 border-b border-gray-200">
-      <h3 class="text-sm font-semibold text-gray-900">Statements</h3>
-    </div>
-    <div class="px-6 py-5 flex flex-col sm:flex-row sm:items-center gap-4">
-      <label class="flex items-start gap-3 cursor-pointer flex-1">
-        <input type="checkbox" name="books_nonprofit" value="1" <%= "checked" if Current.organization.books_nonprofit %> class="mt-1 h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500">
-        <span class="text-sm"><span class="font-semibold text-gray-900">We are a nonprofit</span><span class="block text-gray-600 mt-0.5">Statements use nonprofit words: statement of activities, net assets, support and revenue; the Taxes page groups income the way a 990-EZ lays it out.</span></span>
-      </label>
-      <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
-    </div>
+<%# The statements' wording is the organization's own answer (Organization
+    settings → Nonprofit; NonprofitStatus). Books asks nothing of its own. %>
+<% status = Current.organization.nonprofit_status %>
+<div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-books-wording>
+  <div class="px-6 py-4 border-b border-gray-200">
+    <h3 class="text-sm font-semibold text-gray-900">Statements</h3>
   </div>
-<% end %>
+  <div class="px-6 py-5 flex flex-col sm:flex-row sm:items-center gap-4">
+    <p class="text-sm text-gray-700 flex-1">
+      <% if status.nonprofit? %>
+        <span class="font-semibold text-gray-900"><%= status.legal_name %> is a nonprofit,</span> so statements use nonprofit wording: statement of activities, net assets, support and revenue. The Taxes page lays income out the way a Form 990 does.
+      <% else %>
+        Statements use business wording: profit and loss, balance sheet. A nonprofit's use nonprofit wording, once Organization settings says it is one.
+      <% end %>
+    </p>
+    <% if Current.organization.manageable_by?(Current.user) %>
+      <%= render "shared/button", text: "Organization settings", variant: "secondary", size: "small", path: section_manage_organization_path(Current.organization, section: "nonprofit") %>
+    <% end %>
+  </div>
+</div>
 
 <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
   <div class="px-6 py-4 border-b border-gray-200">
