@@ -10,9 +10,10 @@
 # checkout charges.
 #
 # NOT BUILT YET (Tim, 2026-12-04: "add them now as if they're real, we'll add
-# them all in the next few weeks"). Three things these pages sell do not
-# exist in the app. Search for the tag to find every place:
-#   [donations]      nonprofit theaters, community theaters
+# them all in the next few weeks"). Two things these pages sell were not in
+# the app when they were written. Search for the tag to find every place.
+# (Donations were the third: they shipped with 1.5, and campaigns, funds,
+# year-end letters, and the board packet with 1.6.)
 #   [tables]         comedy clubs, cabaret lounges
 #   [subscriptions]  nonprofit theaters, repertory companies (a season pass,
 #                    one seat per show, does exist: TicketPass; holding seats
@@ -157,17 +158,22 @@ module MarketingAudiences
     "nonprofit-theaters" => {
       phrase: "nonprofit theaters", name: "Nonprofit theaters", group: :theater,
       newsletters: :season,
-      line: "A box office, donations, season subscriptions, stipends, and bookkeeping your board can follow.",
+      line: "A box office, donation campaigns, season subscriptions, stipends, and books your board can follow.",
       detail: "The board sees the whole season's money without anyone rebuilding a spreadsheet the night before the meeting.",
-      leads: [ "Books for the board", "Donations", "Season subscriptions", "Stipends" ],
-      sub: "Box office, donations, season subscriptions, stipends, payroll, and books your board and your auditor can read.",
+      leads: [ "Books for the board", "Donation campaigns", "Season subscriptions", "Stipends" ],
+      sub: "A box office for #{FEE} per ticket, donation campaigns, season subscriptions, stipends, payroll, and books your board and your auditor can read.",
       piece: { eyebrow: "For the board meeting", heading: "The numbers for the whole theater, and for each production.",
                body: "One statement of activities for the theater as a whole, with a column for every production beside it. Ticket sales, donations, payroll, and artist fees flow into it as they happen, so nobody rebuilds it in a spreadsheet the night before the meeting." },
       sections: [
-        { title: "Donations", body: "Take a gift at checkout, or on a donation page of its own.", # [donations]
-          points: [ "A thank-you letter and a tax receipt by email", "Every gift recorded in the books as it arrives", "Giving and ticket buying in one record for each person" ] },
+        { title: "Donations", body: "Run a campaign with a page of its own, and request donations at checkout and while you work the door.",
+          points: [ "A thank-you and a tax receipt by email, with your EIN on it", "A fund for each restricted gift or grant: what was given, spent, and left",
+                    "Checks, cash, and grants recorded as they arrive", "A year-end letter for each donor in January" ] },
         { title: "Season subscriptions", body: "Sell the whole season at once, alongside single tickets for everyone else.", # [subscriptions]
           points: [ "One subscription covers every show in the season", "Subscribers choose their dates", "Seats held for subscribers before the public sale" ] },
+        { title: "The board packet", body: "One PDF for the board each month, emailed to your board members when you choose.",
+          points: [ "Activities, financial position, and functional expenses", "A Board member role that reads the books and changes nothing", "The year in the order Form 990 asks for it" ] },
+        { title: "Tax exemption and benefit tickets", body: "Keep your state's exemption certificate on file, and your tickets are sold without sales tax.",
+          points: [ "A reminder before the certificate runs out", "Benefit tickets, where part of the price is a donation", "The receipt says how much of the price is deductible" ] },
         { title: "Stipends for the people who keep it running", body: "Pay your artistic director, music director, or marketing lead a set amount on a schedule, such as $1,000 per month.",
           points: [ "Paid with everyone else, straight to their bank, on the day you choose", "A short report of the work before each payment, if you want one", "Pause it for the summer, change the amount, or end it when the work ends" ] },
         { title: "Volunteers and paid staff on one schedule", body: "Ushers, box office staff, and crew pick up shifts alongside the people on payroll.",
@@ -175,11 +181,11 @@ module MarketingAudiences
       ],
       instead_heading: "One system for the box office, the donors, and the books.",
       instead: [
-        [ "Instead of a ticketing site", "Your own box office for #{FEE} a paid ticket. Add the fees at checkout, and the full price of every ticket is yours. Free tickets and comps cost nothing." ],
+        [ "Instead of a ticketing site", "Your own box office for #{FEE} per paid ticket and #{FEE} per donation, whatever its size. Add the fees at checkout, and the full price of every ticket is yours. Free tickets and comps cost nothing." ],
         [ "Instead of Mailchimp", "Mailing lists that ticket buyers join at checkout. Write to everyone, or only the people who haven't been back." ],
         [ "Instead of writing stipend checks", "Each stipend paid on its day with the rest of your staff, with the W-9 and the 1099 handled for you." ],
-        [ "Instead of a donor database", "Giving and ticket buying in one record for each person, with receipts sent for you." ], # [donations]
-        [ "Instead of QuickBooks", "Books for the whole theater and for each production, with a login for your accountant, months you can lock, and an export ready for the audit." ]
+        [ "Instead of a donor database", "Campaigns, receipts, and year-end letters, with every gift in the books under its fund." ],
+        [ "Instead of QuickBooks", "Books for the whole theater and for each production, with a packet for the board, a login for your accountant, months you can lock, and an export ready for the audit." ]
       ],
       closing: "Start running your theater today."
     },
@@ -484,7 +490,7 @@ module MarketingAudiences
           points: [ "Pro is $#{PRO} a month, and you need it once you sell tickets", "#{FEE} a paid ticket, and nothing on free ones", "Free for every actor and volunteer" ] },
         { title: "Volunteers for every job", body: "Ushers, set builders, and box office staff on one schedule.",
           points: [ "Assign shifts and everyone sees theirs on their phone", "Unpaid shifts cost nothing", "A stipend for the director or music director, paid on a schedule", "Message the whole company at once" ] },
-        { title: "Donations", body: "Take a gift with a ticket, or on a donation page of its own.", # [donations]
+        { title: "Donations", body: "Take a gift with a ticket, or on a donation page of its own.",
           points: [ "A thank-you letter and a tax receipt by email", "Every gift recorded in the books as it arrives", "See who gives and who comes to shows" ] },
         { title: "Simple books for the treasurer", body: "Income and expenses by show, in plain language.",
           points: [ "Ticket sales and gifts recorded for you", "Add the royalties, the set, and the hall rental", "A report for the board meeting" ] }
