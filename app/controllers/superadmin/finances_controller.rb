@@ -31,6 +31,7 @@ module Superadmin
           @money_now = CocoScoutMoneyNow.new(check: @check, give_back: @give_back)
           @plan = StripeWithdrawalPlan.new(money: @money_now)
           @timeline = BankTimeline.new(plan: @plan, money: @money_now)
+          @own_money = CompanyOwnMoney.new(money: @money_now, must: @plan.must)
         end
         format.csv do
           finances = CocoScoutFinances.new(params[:period], give_back: UsageOverbilling.all_rows)

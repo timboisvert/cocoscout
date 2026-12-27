@@ -29,6 +29,9 @@ RSpec.describe "Superadmin Finances - Org Payouts", type: :request do
       expect(response.body).to include("CocoScout is short", "What to do about it", "short until we add money or earn more", "Add $500.00 from our bank",
                                        "$1,309.85 of it held for organizations")
       expect(response.body).not_to include("-$309.85", "-$500.00", "theater")
+      own = Nokogiri::HTML(response.body).at_css("[data-own-money]").text.squish
+      expect(own).to include("CocoScout's own money in Stripe None", "Ours: none", "Stripe holds $500.00 less than the organizations' balances add up to",
+                             "Nothing in Stripe is ours right now.", "In Stripe Short $500.00", "CocoScout has Short $500.00")
       get finances_profit_path(period: "all_time")
       expect(response.body).to include("Spent more than earned", "$500.00 spent against $0.00 earned")
       expect(response.body).not_to include("-$500.00", "theater")
@@ -220,6 +223,21 @@ RSpec.describe "Superadmin Finances - Org Payouts", type: :request do
                                          "$136.00", 'value="114.00"')
         # The bank's side isn't known, and that never stops a withdrawal.
         expect(response.body).to include("Not known", "isn't known until you enter the bank&#39;s balance")
+      end
+
+      it "says how much of what's in Stripe is CocoScout's own, and what that is made of" do
+        check_row
+        get finances_path
+        own = Nokogiri::HTML(response.body).at_css("[data-own-money]").text.squish
+        expect(own).to include("CocoScout's own money in Stripe $250.00", "of $5,250.00 in Stripe", "Ours: $250.00 (5%)", "The organizations': $5,000.00 (95%)")
+        expect(own).to include("What ours is made of", "Free to withdraw today", "$114.00", "Kept for Stripe's own fees", "$136.00", "Ours in Stripe $250.00")
+        expect(own).to include("Everything that is CocoScout's, wherever it is", "In our bank Not entered", "Owed to us $0.00", "CocoScout has $250.00", "Without what's in the bank")
+
+        CompanyBank.save!(balance_cents: 193_000, least_cents: 0, through_on: nil)
+        get finances_path
+        own = Nokogiri::HTML(response.body).at_css("[data-own-money]").text.squish
+        expect(own).to include("In our bank $1,930.00 Entered today", "CocoScout has $2,180.00")
+        expect(own).not_to include("Without what's in the bank")
       end
 
       it "sends our own money, and never the organizations'" do
