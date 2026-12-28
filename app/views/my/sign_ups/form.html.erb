@@ -117,6 +117,7 @@
         <% if choosing && @sign_up_form.registrations_per_person.to_i > 1 && @sign_up_form.registrations_per_person < 999 %>
           <p class="m-0 -mt-1 text-[13px] text-gray-600">Each person can take up to <%= pluralize(@sign_up_form.registrations_per_person, "spot") %>, one at a time.</p>
         <% end %>
+        <% name_width = spot_name_width(@slots) %>
         <% @slots.each do |slot| %>
           <%
             active = slot.sign_up_registrations.reject { |r| r.status == "cancelled" }
@@ -130,18 +131,18 @@
             <%# Settings, Holding: off means held-back spots aren't shown at all. %>
           <% elsif slot.is_held? %>
             <div class="flex items-center gap-3 px-3.5 py-3 border border-gray-100 bg-gray-50 rounded-xl text-base text-gray-600" data-spot="held">
-              <span class="w-[18px] flex-none"></span><b class="w-16 flex-none"><%= spot_name(slot) %></b><span class="flex-1"><%= slot.held_reason.presence || "Held by the producers" %></span>
+              <span class="w-[18px] flex-none"></span><b class="flex-none" style="<%= name_width %>"><%= spot_name(slot) %></b><span class="flex-1"><%= slot.held_reason.presence || "Held by the producers" %></span>
             </div>
           <% elsif mine %>
             <div class="flex items-center gap-3 px-3.5 py-3 border border-pink-300 bg-pink-50 rounded-xl text-base text-gray-900" data-spot="mine">
               <span class="w-[18px] flex-none text-pink-700" aria-hidden="true">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>
               </span>
-              <b class="w-16 flex-none"><%= spot_name(slot) %></b><span class="flex-1 font-medium"><%= @changing ? "Your spot now" : "Your spot" %></span>
+              <b class="flex-none" style="<%= name_width %>"><%= spot_name(slot) %></b><span class="flex-1 font-medium"><%= @changing ? "Your spot now" : "Your spot" %></span>
             </div>
           <% elsif slot.full? || !choosing %>
             <div class="flex items-center gap-3 px-3.5 py-3 border border-gray-100 bg-gray-50 rounded-xl text-base text-gray-600" data-spot="<%= slot.full? ? 'taken' : 'open' %>">
-              <span class="w-[18px] flex-none"></span><b class="w-16 flex-none"><%= spot_name(slot) %></b><span class="flex-1 truncate"><%= slot.full? ? taken_words : (names.presence || "Open") %></span>
+              <span class="w-[18px] flex-none"></span><b class="flex-none" style="<%= name_width %>"><%= spot_name(slot) %></b><span class="flex-1 truncate"><%= slot.full? ? taken_words : (names.presence || "Open") %></span>
             </div>
           <% else %>
             <label class="group flex items-center gap-3 px-3.5 py-3 border border-gray-200 bg-white rounded-xl cursor-pointer text-base text-gray-900 has-[:checked]:border-pink-500 has-[:checked]:ring-1 has-[:checked]:ring-pink-500 has-[:checked]:bg-pink-50 has-[:disabled]:cursor-not-allowed has-[:disabled]:bg-gray-50 has-[:disabled]:border-gray-100"
@@ -149,7 +150,7 @@
               <%= radio_button_tag :slot_id, slot.id, @chosen_slot_id == slot.id.to_s, required: true, id: "slot_#{slot.id}",
                     class: "w-[18px] h-[18px] flex-none accent-pink-500",
                     data: { spot_choice_target: "spot", spot_name: spot_name(slot), action: "change->spot-choice#choose" } %>
-              <b class="w-16 flex-none"><%= spot_name(slot) %></b>
+              <b class="flex-none" style="<%= name_width %>"><%= spot_name(slot) %></b>
               <span class="flex-1 min-w-0 truncate">
                 <%# A chosen spot keeps its words: its pink box and filled circle
                     say it is chosen (Tim, 2026-12-19: not "Yours, if you sign up"). %>

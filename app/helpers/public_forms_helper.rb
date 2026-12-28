@@ -30,7 +30,15 @@ module PublicFormsHelper
     name.present? && !name.match?(/\A(?:(?:slot|spot)\s*)?\d+\z/i)
   end
 
-  # "The Backroom, 1823 Main Street"
+  # How wide the name column of a date's spot list is, so every row's
+  # words start at the same place and a time ("12:00 PM") stays on one
+  # line: as wide as the longest name there, between a number's width and
+  # a short name's. A longer name than that wraps.
+  def spot_name_width(slots)
+    longest = slots.map { |slot| spot_name(slot).length }.max.to_i
+    "width: #{(longest * 0.62 + 0.4).clamp(4.0, 9.0).round(2)}rem"
+  end
+
   # How many of a sign-up date's spots are open, beside "Choose a spot"
   # ("8 of 12 open") or in a sentence ("8 of 12 spots open"). A spot held
   # back is never counted. Nil with no spots.
@@ -56,6 +64,7 @@ module PublicFormsHelper
     end
   end
 
+  # "The Backroom, 1823 Main Street"
   def public_form_place(location)
     return nil unless location
 

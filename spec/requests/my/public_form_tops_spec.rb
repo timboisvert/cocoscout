@@ -82,6 +82,15 @@ RSpec.describe "The top of a performer's audition and sign-up forms", type: :req
       expect(list.at_css("[data-sign-ups-close]").text.squish).to eq("Sign-ups close when the show starts.")
     end
 
+    it "makes the spots' name column as wide as the longest name, so a time stays on one line" do
+      get my_sign_up_form_path(form.short_code, instance_id: instance.id)
+      expect(page.css("[data-spot-list] [data-spot] b").map { |name| name["style"] }.uniq).to eq([ "width: 4.0rem" ])
+
+      SignUpSlot.where(sign_up_form_instance: instance).first.update!(name: "12:00 PM")
+      get my_sign_up_form_path(form.short_code, instance_id: instance.id)
+      expect(page.css("[data-spot-list] [data-spot] b").map { |name| name["style"] }.uniq).to eq([ "width: 5.36rem" ])
+    end
+
     it "says who is signing up on one line" do
       get my_sign_up_form_path(form.short_code, instance_id: instance.id)
       expect(page.at_css("[data-public-form-who]").text.squish).to eq("Signing up as Maya Chen Change my profile")
