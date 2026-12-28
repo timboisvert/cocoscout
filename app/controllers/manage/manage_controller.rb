@@ -224,6 +224,10 @@ module Manage
           items << { key: "sales-tax", topic: "Money", tone: :amber, text: "#{helpers.pluralize(tax[:count], 'sales tax return')} to file",
                      detail: tax[:detail], action: { path: manage_ticket_taxes_path } }
         end
+        if (forms = forms_1099_to_do)
+          items << { key: "1099s", topic: "Money", tone: :amber, text: forms[:text], detail: forms[:detail],
+                     action: { path: manage_money_tax_1099s_path(tax_year: forms[:year]) } }
+        end
         items.concat(contracts_written_items)
       end
       if pro_manager && Current.organization.feature_available?(:contracts)
@@ -280,6 +284,22 @@ module Manage
           { count: 0 }
         end
       end.then { |found| found if found[:count].positive? }
+    end
+
+    # The next step on last year's 1099s (Tax::YearEndSteps; Tim, 2026-12-28),
+    # or nil. Working out who needs one reads the whole year's pay, so the
+    # answer is kept for an hour, and for no longer than the next change to a
+    # 1099, a W-9, or the payer details.
+    def forms_1099_to_do
+      organization = Current.organization
+      return unless organization.feature_available?(:money)
+
+      count_and_latest = [ Arel.sql("COUNT(*)"), Arel.sql("MAX(updated_at)") ]
+      stamp = [ organization.tax_form_1099s.pick(*count_and_latest), organization.w9_submissions.pick(*count_and_latest), organization.tax_setting&.updated_at ]
+      Rails.cache.fetch([ "home-1099s", organization.id, stamp, Date.current ], expires_in: 1.hour) do
+        steps = Tax::YearEndSteps.new(organization)
+        steps.any? ? { text: steps.words, detail: steps.detail, year: steps.year } : {}
+      end.presence
     end
 
     # What the contracts this organization WROTE are waiting on it for (Tim,
@@ -357,6 +377,7 @@ module Manage
         { key: "ticketing-withdrawal", topic: "Ticketing", tone: :amber, text: "A withdrawal to your bank didn't go through", action: { path: manage_ticketing_path } },
         { key: "financials", topic: "Money", tone: :gray, text: "2 shows that need financials", action: { path: manage_money_financials_path } },
         { key: "pay", topic: "Money", tone: :pink, text: "$380.00 to pay", action: { path: manage_money_payouts_path } },
+        { key: "1099s", topic: "Money", tone: :amber, text: "Four 1099s to review", detail: "Each person's copy and the IRS filing are due February 1, 2027.", action: { path: manage_money_tax_1099s_path } },
         { key: "contracts", topic: "Contracts", tone: :gray, text: "1 contract out for signature", action: { path: manage_contracts_path } },
         { key: "connect", topic: "Contracts", tone: :pink, text: "Your show is booked at Stars & Garters: you can connect that contract to #{Current.organization.name}",
           detail: "Its dates and their ticket sales would appear here, in a production of yours.", action: { path: my_contracts_path } },

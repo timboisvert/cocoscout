@@ -5,7 +5,7 @@
   whole = ->(cents) { number_to_currency(cents / 100, precision: 0) }
   line = whole.call(roster.threshold_cents)
   close_from = whole.call(roster.close_from_cents)
-  payer_ready = @tax_setting&.complete?
+  payer_ready = @tax_setting&.ready_for_1099s?
   due = @due_date.strftime("%B %-d, %Y")
   next_year = @tax_year + 1
 
@@ -109,7 +109,7 @@
             <% if payer_ready %>
               <p class="text-sm text-gray-600 mt-0.5"><%= @tax_setting.legal_name %>, EIN <%= @tax_setting.masked_ein %>. These go on every 1099.</p>
             <% else %>
-              <p class="text-sm text-gray-600 mt-0.5">Your organization's legal name, EIN, and address go on every 1099.</p>
+              <p class="text-sm text-gray-600 mt-0.5"><%= @tax_setting&.complete? ? "Every 1099 also needs a phone number people can call with questions about it, and yours isn't on file yet." : "Your organization's legal name, EIN, address, and phone number go on every 1099." %></p>
             <% end %>
           </div>
           <% unless payer_ready %>
@@ -171,7 +171,7 @@
             <%= render "manage/tax1099s/check", state: :later %>
             <div class="flex-1 min-w-0 basis-56">
               <p class="text-sm font-medium text-gray-900">File with the IRS</p>
-              <p class="text-sm text-gray-600 mt-0.5">By <%= due %>. CocoScout doesn't file for you: you download one file with every 1099's details, file them on the IRS's site, and mark them as filed here.</p>
+              <p class="text-sm text-gray-600 mt-0.5">By <%= due %>. CocoScout doesn't file for you: you download one file with every 1099's details, file them on a filing service's website or the IRS's, and mark them as filed here.</p>
             </div>
           </li>
         <% else %>
@@ -194,6 +194,10 @@
                   Each one opens with every payment behind its amount. <%= names.call(needs_all.select { |row| row.form&.stage == :to_review }) %> <%= stage_count.call(:to_review) == 1 ? "is" : "are" %> left.
                 <% else %>
                   Every 1099 that can be reviewed has been.
+                <% end %>
+                <% no_occupation = needs_all.select { |row| row.form&.stage == :to_review && row.form.needs_tip_occupation? } %>
+                <% if no_occupation.any? %>
+                  <%= names.call(no_occupation) %> <%= no_occupation.one? ? "was" : "were" %> paid tips, so choose what <%= no_occupation.one? ? "that person was" : "each person was" %> tipped for first.
                 <% end %>
                 <% if stage_count.call(:waiting_on_w9).positive? %>
                   <%= names.call(needs_all.select { |row| row.form&.stage == :waiting_on_w9 }) %> can't be reviewed until the W-9 is in.
@@ -248,9 +252,8 @@
             <div class="flex-1 min-w-0 basis-56">
               <p class="text-sm font-medium text-gray-900">File with the IRS<%= ": #{stage_count.call(:filed)} of #{forms.size} filed" if has_forms %></p>
               <p class="text-sm text-gray-600 mt-0.5">
-                By <%= due %>. CocoScout doesn't file for you. Download one file with every reviewed 1099's details, full tax ID numbers included, file them on
-                <a href="https://www.irs.gov/filing/e-file-forms-1099-with-iris" target="_blank" rel="noopener" class="text-pink-600 hover:text-pink-700">the IRS's site for 1099s (the IRS calls it IRIS)</a>,
-                then mark them as filed here.
+                By <%= due %>. CocoScout doesn't file for you. Download one file with every reviewed 1099's details, full tax ID numbers included, and enter them on a 1099 filing service's website, which files under its own IRS code. Then mark them as filed here.
+                You can also file for free on <a href="https://www.irs.gov/filing/e-file-information-returns-with-iris" target="_blank" rel="noopener" class="text-pink-600 hover:text-pink-700">the IRS's own site (the IRS calls it IRIS)</a>, but only with a code from the IRS, which can take up to 45 business days to get.
               </p>
             </div>
             <div class="flex flex-wrap gap-2 max-sm:basis-full">
@@ -263,7 +266,7 @@
                 <%= render "shared/button", text: "Mark #{to_file == 1 ? 'it' : "all #{to_file}"} as filed", variant: "secondary", size: "small", type: :button, classes: "max-sm:flex-1",
                       data: { controller: "modal", action: "click->modal#open", modal_id: fid } %>
                 <%= render "manage/tax1099s/mark_filed_modal", id: fid, url: manage_mark_all_filed_money_tax_1099s_path(tax_year: @tax_year),
-                      intro: "This marks the #{pluralize(to_file, '1099')} that #{to_file == 1 ? 'has' : 'have'} gone out as filed. Only do this once they are filed on the IRS's site." %>
+                      intro: "This marks the #{pluralize(to_file, '1099')} that #{to_file == 1 ? 'has' : 'have'} gone out as filed. Only do this once the IRS has accepted them." %>
               <% end %>
             </div>
           </li>

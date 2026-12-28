@@ -129,7 +129,7 @@ RSpec.describe "Staffing W-9 uploads", type: :request do
   it "fills a 1099 from an uploaded W-9 like any other" do
     StaffW9Upload.new(staff_member: member, uploaded_by: owner, params: w9_params).save
     org.create_tax_setting!(legal_name: "Stars & Garters LLC", ein: "123456789",
-                            address_line1: "1 Stage Door", city: "Chicago", state: "IL", zip: "60601")
+                            address_line1: "1 Stage Door", city: "Chicago", state: "IL", zip: "60601", phone: "312-555-0100")
     allow(Tax::YearEarnings).to receive(:for).and_return(
       staffer.id => Tax::YearEarnings::Result.new(person_id: staffer.id, paid_cents: 5_000_00,
                                                    reimbursement_cents: 0, onchain_cents: 5_000_00,

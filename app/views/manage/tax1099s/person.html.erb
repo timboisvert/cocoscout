@@ -7,7 +7,7 @@
   w9 = row.w9
   whole = ->(cents) { number_to_currency(cents / 100, precision: 0) }
   line = whole.call(@threshold_cents)
-  payer_ready = @tax_setting&.complete?
+  payer_ready = @tax_setting&.ready_for_1099s?
   due = @due_date.strftime("%B %-d, %Y")
   on_form_cents = form ? form.reported_box1_cents : row.total_cents
   base = { tax_year: @tax_year }
@@ -26,7 +26,7 @@
   only_together = row.group == :needs && row.kind_cents.size > 1 && row.total_cents >= @threshold_cents && row.kind_cents.values.all? { |cents| cents < @threshold_cents }
 
   # A draft made before the latest payment or W-9: it can be brought up to date.
-  stale = form&.editable? && (form.nec_box1_cents != row.total_cents || (w9 && form.recipient_snapshot_stale?(w9)))
+  stale = form&.editable? && (form.nec_box1_cents != row.total_cents || form.tips_cents != @result&.tips_cents.to_i || (w9 && form.recipient_snapshot_stale?(w9)))
   step = ->(state) { state == :done ? "bg-green-100 text-green-600" : (state == :now ? "bg-pink-500 text-white" : "border-2 border-gray-300 text-gray-500") }
   stage = form&.stage
 %>
@@ -98,6 +98,22 @@
                 <span class="block text-xs text-gray-600 mt-0.5"><%= tax_money(row.reimbursement_cents) %> paid back for expenses. Not income, so not on a 1099.</span>
               </span>
               <span class="text-gray-600">Not counted</span>
+            </li>
+          <% end %>
+          <% if form&.reported_tips_cents.to_i.positive? %>
+            <% tip_words = form.tip_occupation_codes.map { |code| "#{Tax::TippedOccupations.name_for(code)} (#{code})" }.to_sentence %>
+            <li class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-3" data-tax-tips>
+              <span class="min-w-0 flex-1 basis-48">
+                <span class="font-medium text-gray-900">Tips, included in the staff pay above</span>
+                <span class="block text-xs mt-0.5 <%= tip_words.present? ? 'text-gray-600' : 'text-amber-800' %>"><%= tip_words.present? ? "Tipped as: #{tip_words}. The IRS requires tips in their own box, with the occupation." : "The IRS requires the occupation #{name} was tipped for. Choose it before reviewing this 1099." %></span>
+              </span>
+              <span class="flex items-center gap-3">
+                <span class="font-semibold text-gray-900 tabular-nums"><%= tax_money(form.reported_tips_cents) %></span>
+                <% if form.editable? %>
+                  <%= render "shared/button", text: (tip_words.present? ? "Change" : "Choose the occupation"), variant: (tip_words.present? ? "secondary" : "primary"), size: "small", type: :button,
+                        data: { controller: "modal", action: "click->modal#open", modal_id: "edit-1099-#{form.id}" } %>
+                <% end %>
+              </span>
             </li>
           <% end %>
           <% if form %>
@@ -226,7 +242,7 @@
             <% end %>
           </p>
           <% if @year_closed && !payer_ready %>
-            <p class="text-sm text-gray-600 mt-2">Add your payer details in <%= link_to "Tax settings", manage_staffing_settings_section_path(section: "taxes"), class: "text-pink-600 hover:text-pink-700" %> before creating a 1099.</p>
+            <p class="text-sm text-gray-600 mt-2">Add your payer details, with a phone number, in <%= link_to "Tax settings", manage_staffing_settings_section_path(section: "taxes"), class: "text-pink-600 hover:text-pink-700" %> before creating a 1099.</p>
           <% elsif @year_closed && row.group == :needs %>
             <div class="mt-4">
               <%= form_with url: manage_create_money_tax_1099s_person_path(person.id, tax_year: @tax_year), method: :post, class: "max-sm:w-full" do %>
@@ -287,7 +303,7 @@
                   <% if stage == :filed %>
                     On <%= form.filed_at&.strftime("%B %-d, %Y") %><%= ", confirmation #{form.filing_reference}" if form.filing_reference.present? %>.
                   <% else %>
-                    Due <%= due %>. You file it on the IRS's site, from the file on the 1099s and W-9s page.
+                    Due <%= due %>. You file it from the file on the 1099s and W-9s page.
                   <% end %>
                 </span>
               </span>
@@ -295,7 +311,7 @@
           </ol>
 
           <div class="mt-5 flex flex-wrap gap-2 max-sm:[&>*]:w-full max-sm:[&_a]:w-full max-sm:[&_button]:w-full">
-            <% if stage == :to_review %>
+            <% if stage == :to_review && !form.needs_tip_occupation? %>
               <%= form_with url: manage_review_money_tax_1099_path(form), method: :post do %>
                 <%= render "shared/button", text: "Mark as reviewed", variant: "primary", size: "small", type: :submit %>
               <% end %>

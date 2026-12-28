@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_26_150000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_28_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -5673,6 +5673,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_150000) do
     t.bigint "adjustment_cents", default: 0, null: false
     t.string "adjustment_note"
     t.string "status", default: "draft", null: false
+    t.bigint "tips_cents", default: 0, null: false
+    t.string "tip_occupation_codes", default: [], null: false, array: true
     t.string "recipient_name", null: false
     t.string "recipient_business_name"
     t.string "recipient_tin_type", null: false

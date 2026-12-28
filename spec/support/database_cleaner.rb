@@ -267,6 +267,7 @@ def seed_content_templates
   VacancyTemplates.ensure!(overwrite: true)
   DateChangeTemplates.ensure!(overwrite: true)
   SalesTaxTemplates.ensure!(overwrite: true)
+  Form1099Templates.ensure!(overwrite: true)
   AvailabilityRequestTemplates.ensure!(overwrite: true)
   GuestShowNotice.ensure!(overwrite: true)
   AuditionNotify.ensure!(overwrite: true)

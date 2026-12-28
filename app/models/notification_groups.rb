@@ -20,7 +20,7 @@ module NotificationGroups
     Group.new("casting", "Casting and vacancies", "You're cast, a show changes, someone needs cover.", :yours, true, :person, true, true, %w[vacancy_invitations vacancy_notifications], "Casting"),
     Group.new("signups", "Sign-ups and auditions", "Spots, results, invitations to audition, reminders before a deadline.", :yours, true, :person, true, true, %w[audition_invitations], "Sign-ups"),
     Group.new("invitations", "Invitations", "To join a production team, or to answer a questionnaire.", :yours, true, :person, true, true, %w[group_invitations], nil),
-    Group.new("pay", "Pay and payouts", "Your pay on its way or sent back; for managers, payout runs that bounce, come back, or pay by themselves.", :yours, true, :person, true, true, [], "Pay"),
+    Group.new("pay", "Pay and payouts", "Your pay on its way or sent back; for managers, payout runs that bounce, come back, or pay by themselves, and 1099s to send and file.", :yours, true, :person, true, true, [], "Pay"),
     # Email always goes for contracts: it carries the signing link or the signed copy.
     Group.new("contracts", "Contracts", "Requests and reminders to sign, signed and countersigned, and ones that stall or expire.", :yours, true, :always, true, true, [], "Contracts"),
     # Push on by default, as for Casting (Tim, 2026-11-07): a shift notice

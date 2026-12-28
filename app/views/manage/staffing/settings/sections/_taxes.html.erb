@@ -23,7 +23,7 @@
   </div>
 
   <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
-    <%= render "shared/section_heading", title: "Payer details", intro: "The legal name, EIN, and address your 1099s are issued under. Use exactly what the IRS has on file for your business." %>
+    <%= render "shared/section_heading", title: "Payer details", intro: "The legal name, EIN, address, and phone number your 1099s are issued under. Use exactly what the IRS has on file for your business." %>
     <div class="px-6 py-5">
 
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -42,6 +42,7 @@
       <div>
         <label for="phone" class="<%= label %>">Phone</label>
         <%= telephone_field_tag :phone, @tax_setting.phone, class: input, autocomplete: "tel" %>
+        <p class="mt-1 text-xs text-gray-600">Printed on every 1099, for people to call with questions about it.</p>
       </div>
       <div class="sm:col-span-2">
         <label for="address_line1" class="<%= label %>">Street address</label>

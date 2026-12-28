@@ -349,6 +349,12 @@ production:
     class: SalesTaxRemindersJob
     schedule: at 9:30am every day
 
+  # Last year's 1099s, in January until they are due: a notification to an
+  # organization's managers for what is left to create, send, or file.
+  form_1099_notices:
+    class: Form1099NoticesJob
+    schedule: at 9:40am every day
+
   # Ticket checkouts nobody paid for: their seat holds lapse after ten minutes.
   expire_ticket_holds:
     class: ExpireTicketHoldsJob

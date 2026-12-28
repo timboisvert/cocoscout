@@ -20,6 +20,12 @@ class OrganizationTaxSetting < ApplicationRecord
     [ legal_name, ein, address_line1, city, state, zip ].all?(&:present?)
   end
 
+  # A person's 1099 also has to carry a number they can call with questions
+  # about it (Pub. 1179).
+  def ready_for_1099s?
+    complete? && phone.present?
+  end
+
   def masked_ein
     ein_last4.present? ? "••-•••#{ein_last4}" : nil
   end
