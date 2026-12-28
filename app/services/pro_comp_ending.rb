@@ -44,11 +44,11 @@ class ProCompEnding
   def ends_on = organization.comped_until.to_date
   def days_left = [ (ends_on - @now.to_date).to_i, 0 ].max
 
-  # A nonprofit: its lead says so, or it said so itself in Books.
+  # A nonprofit: its lead says so, or it said so itself.
   def nonprofit?
     return @nonprofit if defined?(@nonprofit)
 
-    @nonprofit = organization.books_nonprofit? || Lead.exists?(organization_id: organization.id, nonprofit: true)
+    @nonprofit = organization.nonprofit_status.nonprofit? || Lead.exists?(organization_id: organization.id, nonprofit: true)
   end
 
   def template_key = nonprofit? ? "nonprofit_comp_ending" : "pro_comp_ending"

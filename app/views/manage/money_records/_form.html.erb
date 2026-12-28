@@ -25,6 +25,9 @@
     "move" => "Door cash you deposited, or money between your own accounts. Nothing is earned or spent; it just changes where it sits. Taking money out of your CocoScout balance happens on the balance page."
   }[kind]
   verb = record.persisted? ? "Save" : (kind == "move" ? "Record the move" : "Record")
+  # A nonprofit's funds (1.6): money given for a purpose, or spent from it.
+  funds = record.organization.nonprofit_status.nonprofit? ? record.organization.funds.active.by_name.to_a : []
+  funds |= [ record.fund ] if record.fund
   url = record.persisted? ? manage_money_record_path(record) : manage_money_records_path
 %>
 <%= form_with model: record, url: url, method: (record.persisted? ? :patch : :post), id: "record-#{kind}",
@@ -112,6 +115,13 @@
           </div>
         </div>
       </div>
+
+      <% if funds.any? %>
+        <label class="<%= label %>">
+          <span><%= kind == "in" ? "Which fund it is for" : "Which fund it is spent from" %></span>
+          <%= f.select :fund_id, [ [ "#{Fund::GENERAL}: not given for a purpose", "" ] ] + funds.map { |fund| [ fund.name, fund.id ] }, {}, class: input, id: "money_record_fund_id_#{kind}" %>
+        </label>
+      <% end %>
 
       <fieldset>
         <legend class="<%= label %>"><%= kind == "in" ? "Paid into" : "Paid from" %></legend>

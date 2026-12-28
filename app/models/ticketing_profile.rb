@@ -7,6 +7,10 @@ class TicketingProfile < ApplicationRecord
   include HasWideImage
   include HasPageColors
 
+  # Whether receipts carry the tax sentence is the organization's own answer
+  # now (NonprofitStatus). The switch it replaced goes in a later release.
+  self.ignored_columns += %w[donation_tax_receipts]
+
   # The box office's colors keep only what differs from the standard look,
   # so a color left at the standard one follows it if the standard changes.
   before_validation do

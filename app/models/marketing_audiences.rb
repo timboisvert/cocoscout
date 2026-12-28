@@ -10,9 +10,10 @@
 # checkout charges.
 #
 # NOT BUILT YET (Tim, 2026-12-04: "add them now as if they're real, we'll add
-# them all in the next few weeks"). Three things these pages sell do not
-# exist in the app. Search for the tag to find every place:
-#   [donations]      nonprofit theaters, community theaters
+# them all in the next few weeks"). Two things these pages sell were not in
+# the app when they were written. Search for the tag to find every place.
+# (Donations were the third: they shipped with 1.5, and campaigns, funds,
+# year-end letters, and the board packet with 1.6.)
 #   [tables]         comedy clubs, cabaret lounges
 #   [subscriptions]  nonprofit theaters, repertory companies (a season pass,
 #                    one seat per show, does exist: TicketPass; holding seats
@@ -30,11 +31,13 @@ module MarketingAudiences
     "live entertainment production",
     "nonprofit theaters",
     "entertainers",
+    "theater companies",
     "touring companies",
     "festival organizers",
     "comedy clubs",
     "dance troupes",
     "performance venues",
+    "nonprofit theater companies",
     "independent show producers",
     "repertory companies",
     "community theaters",
@@ -153,19 +156,24 @@ module MarketingAudiences
 
   PAGES = {
     "nonprofit-theaters" => {
-      phrase: "nonprofit theaters", name: "Nonprofit theaters", group: :venue,
+      phrase: "nonprofit theaters", name: "Nonprofit theaters", group: :theater,
       newsletters: :season,
-      line: "A box office, donations, season subscriptions, stipends, and bookkeeping your board can follow.",
+      line: "A box office, donation campaigns, season subscriptions, stipends, and books your board can follow.",
       detail: "The board sees the whole season's money without anyone rebuilding a spreadsheet the night before the meeting.",
-      leads: [ "Books for the board", "Donations", "Season subscriptions", "Stipends" ],
-      sub: "Box office, donations, season subscriptions, stipends, payroll, and books your board and your auditor can read.",
+      leads: [ "Books for the board", "Donation campaigns", "Season subscriptions", "Stipends" ],
+      sub: "A box office for #{FEE} per ticket, donation campaigns, season subscriptions, stipends, payroll, and books your board and your auditor can read.",
       piece: { eyebrow: "For the board meeting", heading: "The numbers for the whole theater, and for each production.",
                body: "One statement of activities for the theater as a whole, with a column for every production beside it. Ticket sales, donations, payroll, and artist fees flow into it as they happen, so nobody rebuilds it in a spreadsheet the night before the meeting." },
       sections: [
-        { title: "Donations", body: "Take a gift at checkout, or on a donation page of its own.", # [donations]
-          points: [ "A thank-you letter and a tax receipt by email", "Every gift recorded in the books as it arrives", "Giving and ticket buying in one record for each person" ] },
+        { title: "Donations", body: "Run a campaign with a page of its own, and request donations at checkout and while you work the door.",
+          points: [ "A thank-you and a tax receipt by email, with your EIN on it", "A fund for each restricted gift or grant: what was given, spent, and left",
+                    "Checks, cash, and grants recorded as they arrive", "A year-end letter for each donor in January" ] },
         { title: "Season subscriptions", body: "Sell the whole season at once, alongside single tickets for everyone else.", # [subscriptions]
           points: [ "One subscription covers every show in the season", "Subscribers choose their dates", "Seats held for subscribers before the public sale" ] },
+        { title: "The board packet", body: "One PDF for the board each month, emailed to your board members when you choose.",
+          points: [ "Activities, financial position, and functional expenses", "A Board member role that reads the books and changes nothing", "The year in the order Form 990 asks for it" ] },
+        { title: "Tax exemption and benefit tickets", body: "Keep your state's exemption certificate on file, and your tickets are sold without sales tax.",
+          points: [ "A reminder before the certificate runs out", "Benefit tickets, where part of the price is a donation", "The receipt says how much of the price is deductible" ] },
         { title: "Stipends for the people who keep it running", body: "Pay your artistic director, music director, or marketing lead a set amount on a schedule, such as $1,000 per month.",
           points: [ "Paid with everyone else, straight to their bank, on the day you choose", "A short report of the work before each payment, if you want one", "Pause it for the summer, change the amount, or end it when the work ends" ] },
         { title: "Volunteers and paid staff on one schedule", body: "Ushers, box office staff, and crew pick up shifts alongside the people on payroll.",
@@ -173,11 +181,11 @@ module MarketingAudiences
       ],
       instead_heading: "One system for the box office, the donors, and the books.",
       instead: [
-        [ "Instead of a ticketing site", "Your own box office for #{FEE} a paid ticket. Add the fees at checkout, and the full price of every ticket is yours. Free tickets and comps cost nothing." ],
+        [ "Instead of a ticketing site", "Your own box office for #{FEE} per paid ticket and #{FEE} per donation, whatever its size. Add the fees at checkout, and the full price of every ticket is yours. Free tickets and comps cost nothing." ],
         [ "Instead of Mailchimp", "Mailing lists that ticket buyers join at checkout. Write to everyone, or only the people who haven't been back." ],
         [ "Instead of writing stipend checks", "Each stipend paid on its day with the rest of your staff, with the W-9 and the 1099 handled for you." ],
-        [ "Instead of a donor database", "Giving and ticket buying in one record for each person, with receipts sent for you." ], # [donations]
-        [ "Instead of QuickBooks", "Books for the whole theater and for each production, with a login for your accountant, months you can lock, and an export ready for the audit." ]
+        [ "Instead of a donor database", "Campaigns, receipts, and year-end letters, with every gift in the books under its fund." ],
+        [ "Instead of QuickBooks", "Books for the whole theater and for each production, with a packet for the board, a login for your accountant, months you can lock, and an export ready for the audit." ]
       ],
       closing: "Start running your theater today."
     },
@@ -211,8 +219,38 @@ module MarketingAudiences
       closing_body: "Free forever for performers and staff."
     },
 
+    "theater-companies" => {
+      phrase: "theater companies", name: "Theater companies", group: :theater,
+      newsletters: :season,
+      line: "A season of productions, each with its own auditions, cast, rehearsals, box office, and budget.",
+      detail: "Every production sits side by side, so you can see which one is cast, which one is selling, and which one made money.",
+      leads: [ "The whole season", "Auditions and casting", "Rehearsals", "#{FEE} ticketing" ],
+      sub: "Auditions, casting, rehearsals, the box office, contracts, and payroll for every production in your season.",
+      piece: { eyebrow: "The season", heading: "Every production in the season, from auditions to closing night.",
+               body: "A company has several productions going at once: one is selling, one is in rehearsal, and one is holding auditions. Each keeps its own cast, schedule, box office, and budget, and you see all of them together." },
+      sections: [
+        { title: "Auditions for each production", body: "Open the sign-up, collect audition requests, and review them together.",
+          points: [ "People pick a time slot and mark the dates they can do", "The directors vote, and the cast list goes to everyone's phone", "Talent pools you share across productions" ] },
+        { title: "Rehearsals and call times", body: "The rehearsal schedule and each night's call, on everyone's phone.",
+          points: [ "Request availability before you build the schedule", "A notification when a rehearsal moves", "A call time for the whole cast, or for each person" ] },
+        { title: "A budget for every production", body: "Ticket sales, artist fees, the rights, and the set, production by production.",
+          points: [ "Ticket money counted as it comes in", "Add the royalties, the set, and the hall as expenses", "What each production made, and the season as a whole" ] },
+        { title: "Actors, crew, and designers paid", body: "Pay a fee, a share of ticket sales, or a stipend, straight to their bank.",
+          points: [ "Contracts e-signed before the first rehearsal", "Everyone paid at once, for every production", "W-9s and 1099s handled for you" ] }
+      ],
+      instead_heading: "A season is too much to run from a shared drive and a group text.",
+      instead: [
+        [ "Instead of a ticketing site", "Your own box office for #{FEE} per paid ticket, with season subscriptions and single tickets together. Free tickets and comps cost nothing." ],
+        [ "Instead of Google Forms and Sheets", "Auditions with reviewing and voting built in, a casting board, and a rehearsal schedule that knows who is free." ],
+        [ "Instead of a call sheet by email", "Call times and changes go to everyone's phone, and the cast list updates itself." ],
+        [ "Instead of Gusto", "Actors, crew, designers, and staff paid straight to their bank accounts, show pay and stipends alike." ],
+        [ "Instead of QuickBooks", "Books for the company and for each production, with a login for your accountant and an export of everything." ]
+      ],
+      closing: "Start your next season today."
+    },
+
     "touring-companies" => {
-      phrase: "touring companies", name: "Touring companies", group: :show,
+      phrase: "touring companies", name: "Touring companies", group: :troupe,
       newsletters: :booked,
       line: "A contract for every stop, one cast and crew across every date, and everyone paid wherever the show lands.",
       detail: "Every payment is tracked against its contract, so you always know which dates have been paid.",
@@ -239,7 +277,7 @@ module MarketingAudiences
     },
 
     "festival-organizers" => {
-      phrase: "festival organizers", name: "Festival organizers", group: :show,
+      phrase: "festival organizers", name: "Festival organizers", group: :producer,
       newsletters: :books,
       line: "A pass that covers every show, a schedule across every room, and every act paid.",
       detail: "One pass covers the whole weekend, and it's scanned in any room.",
@@ -297,7 +335,7 @@ module MarketingAudiences
     },
 
     "dance-troupes" => {
-      phrase: "dance troupes", name: "Dance troupes", group: :show,
+      phrase: "dance troupes", name: "Dance troupes", group: :troupe,
       newsletters: :booked,
       line: "Auditions, rehearsals, casting, classes, and the concert.",
       detail: "Dancers mark which dates they can make before you build the week, so you know who's out before rehearsal day.",
@@ -352,8 +390,38 @@ module MarketingAudiences
       closing: "Start running your venue today."
     },
 
+    "nonprofit-theater-companies" => {
+      phrase: "nonprofit theater companies", name: "Nonprofit theater companies", group: :theater,
+      newsletters: :season,
+      line: "Donation campaigns, funds, year-end letters, a box office, and statements your board can read.",
+      detail: "Say once that you are a nonprofit, and your receipts, your books, and your tax paperwork are set up for one.",
+      leads: [ "Donation campaigns", "Funds and grants", "Year-end letters", "Statements for the board" ],
+      sub: "A box office for #{FEE} per ticket, donations with campaigns and year-end letters, and books kept the way a nonprofit keeps them.",
+      piece: { eyebrow: "Giving", heading: "Every gift, by campaign and by fund.",
+               body: "Run a campaign with a page and a short link of its own, request donations at checkout and while you work the door, and record the checks and grants that arrive another way. Each gift is receipted, goes to the fund it was given for, and counts toward the campaign's goal." },
+      sections: [
+        { title: "Receipts and year-end letters", body: "Every gift gets a thank-you and a tax receipt by email, with your EIN on it.",
+          points: [ "Your own sentence in every thank-you", "A year-end letter for each donor in January, ready for you to review and send", "A benefit ticket's receipt says how much of the price is a donation" ] },
+        { title: "Funds and grants", body: "Money given for a purpose is kept to that purpose.",
+          points: [ "A fund for each restricted gift or grant", "What was given, what was spent, and what is left", "Spending marked as program, management, or fundraising" ] },
+        { title: "For the board and the accountant", body: "One PDF for the board each month, and the year in the order Form 990 asks for it.",
+          points: [ "Activities, financial position, and functional expenses", "A Board member role that reads the statements and changes nothing", "A Fundraising role for the person who runs your campaigns" ] },
+        { title: "Sales tax exemption on tickets", body: "Keep your state's exemption certificate on file, and your tickets are sold without sales tax.",
+          points: [ "Every ticket, or only the productions you choose", "A reminder before the certificate runs out", "Sales tax reports that show what was exempt" ] }
+      ],
+      instead_heading: "A small nonprofit should not need one system for tickets, another for donors, and a third for the books.",
+      instead: [
+        [ "Instead of a ticketing site", "Your own box office for #{FEE} per paid ticket and #{FEE} per donation, whatever its size. Free tickets and comps cost nothing." ],
+        [ "Instead of a donor database", "Campaigns, gifts, receipts, and year-end letters, in the same place your tickets are sold." ],
+        [ "Instead of a spreadsheet of restricted gifts", "A fund for each one, showing what was given, what was spent, and what is left." ],
+        [ "Instead of QuickBooks", "Books by fund and by production, with statements for the board, a login for your accountant, and an export for the audit." ],
+        [ "Instead of Gusto", "Artists, staff, and stipends paid straight to their bank accounts, with the W-9 and the 1099 handled for you." ]
+      ],
+      closing: "Start running your nonprofit today."
+    },
+
     "independent-show-producers" => {
-      phrase: "independent show producers", name: "Independent show producers", group: :show, route: :producers_path, tools: true,
+      phrase: "independent show producers", name: "Independent show producers", group: :producer, route: :producers_path, tools: true,
       newsletters: :booked,
       line: "One show or ten, without a venue office behind you.",
       detail: "Each step passes its numbers to the next, so you never type the same thing twice.",
@@ -380,7 +448,7 @@ module MarketingAudiences
     },
 
     "repertory-companies" => {
-      phrase: "repertory companies", name: "Repertory companies", group: :show,
+      phrase: "repertory companies", name: "Repertory companies", group: :theater,
       newsletters: :season,
       line: "One company, several shows in rotation, season subscriptions, and everyone paid at once.",
       detail: "One table shows who plays what in each show, so a clash shows up before the schedule goes out.",
@@ -409,7 +477,7 @@ module MarketingAudiences
     },
 
     "community-theaters" => {
-      phrase: "community theaters", name: "Community theaters", group: :venue,
+      phrase: "community theaters", name: "Community theaters", group: :theater,
       newsletters: :season,
       line: "Open auditions, volunteers, a box office, donations, and simple bookkeeping.",
       detail: "Directors review and vote together, and the cast list goes straight to everyone's phone.",
@@ -422,7 +490,7 @@ module MarketingAudiences
           points: [ "Pro is $#{PRO} a month, and you need it once you sell tickets", "#{FEE} a paid ticket, and nothing on free ones", "Free for every actor and volunteer" ] },
         { title: "Volunteers for every job", body: "Ushers, set builders, and box office staff on one schedule.",
           points: [ "Assign shifts and everyone sees theirs on their phone", "Unpaid shifts cost nothing", "A stipend for the director or music director, paid on a schedule", "Message the whole company at once" ] },
-        { title: "Donations", body: "Take a gift with a ticket, or on a donation page of its own.", # [donations]
+        { title: "Donations", body: "Take a gift with a ticket, or on a donation page of its own.",
           points: [ "A thank-you letter and a tax receipt by email", "Every gift recorded in the books as it arrives", "See who gives and who comes to shows" ] },
         { title: "Simple books for the treasurer", body: "Income and expenses by show, in plain language.",
           points: [ "Ticket sales and gifts recorded for you", "Add the royalties, the set, and the hall rental", "A report for the board meeting" ] }
@@ -438,7 +506,7 @@ module MarketingAudiences
     },
 
     "improv-troupes" => {
-      phrase: "improv troupes", name: "Improv troupes", group: :show,
+      phrase: "improv troupes", name: "Improv troupes", group: :troupe,
       newsletters: :booked,
       line: "Who's in for the show, the tickets, each person's share, and the troupe fund, for a troupe that runs itself.",
       detail: "Request availability once and the whole troupe answers from their phones.",
@@ -494,15 +562,35 @@ module MarketingAudiences
     }
   }.freeze
 
-  # The cards on /for, in two groups. The people in the show (the
+  # The order everywhere a visitor chooses from all of them: the menu in an
+  # audience page's headline, the list and the cards on /for, and each
+  # page's neighbors. By kind, and within a kind the widest first, so someone
+  # finds theirs by reading down (Tim, 2026-12-27: "the order isn't right").
+  # The home page headline keeps its own mixed order (HEADLINE_PHRASES).
+  MENU = [
+    [ :theater, "Theaters and theater companies", %w[theater-companies nonprofit-theater-companies nonprofit-theaters community-theaters repertory-companies] ],
+    [ :venue, "Venues", %w[performance-venues comedy-clubs cabaret-lounges] ],
+    [ :troupe, "Troupes and tours", %w[touring-companies dance-troupes improv-troupes] ],
+    [ :producer, "Producers", %w[independent-show-producers festival-organizers] ],
+    [ :performer, "Performers", %w[entertainers] ]
+  ].freeze
+
+  # Every page in that order, by slug.
+  ORDERED = MENU.flat_map(&:last).index_with { |slug| PAGES.fetch(slug) }.freeze
+
+  # The cards on /for, a group for each kind. The people in the show (the
   # :performer group) get the block under them instead of a card.
   GROUPS = [
+    { key: :theater, eyebrow: "You run a theater or a theater company", heading: "A season of productions, each with a cast, an audience, and a budget.",
+      support: "Auditions and casting, the box office, donations, payroll, and books, for the company and for each production." },
     { key: :venue, eyebrow: "You run a venue", heading: "You have your own stage and a calendar of shows to keep full.",
       support: "Your own shows, visiting productions, and private rentals: one calendar, one box office, one set of books." },
-    { key: :show, eyebrow: "You run the show", heading: "A cast, a run of dates, and people to pay.",
+    { key: :troupe, eyebrow: "You run a troupe or a tour", heading: "The same people, on a different stage every time.",
+      support: "Who is in for each date, each venue's contract, the tickets, and everyone's share." },
+    { key: :producer, eyebrow: "You produce the show", heading: "A cast, a run of dates, and people to pay.",
       support: "CocoScout carries the show from the first audition to the last payout." }
-  ].map { |group| group.merge(audiences: PAGES.select { |_, page| page[:group] == group[:key] }) }.freeze
+  ].map { |group| group.merge(audiences: ORDERED.select { |_, page| page[:group] == group[:key] }) }.freeze
 
   def self.page(slug) = PAGES[slug.to_s]
-  def self.slugs = PAGES.keys
+  def self.slugs = ORDERED.keys
 end

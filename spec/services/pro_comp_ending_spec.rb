@@ -98,8 +98,8 @@ RSpec.describe "Complimentary Pro ending", type: :request do
     end
   end
 
-  it "knows a nonprofit that said so in Books" do
-    org.update!(books_nonprofit: true)
+  it "knows a nonprofit that said so itself" do
+    org.nonprofit_status.answer!(true)
     expect(ProCompEnding.new(org).template_key).to eq("nonprofit_comp_ending")
   end
 

@@ -1,11 +1,32 @@
 <%#
-  The title of a performer's public page: what it's for, centered, with one
-  line under it (Tim's drawings P-signup and P-audition).
-  Locals: title, subtitle (optional)
+  The title of a performer's public page: what it's for, centered, with a
+  few plain lines of facts under it and no box (Tim, 2026-12-28: the boxes
+  at the top of the audition and sign-up forms said too little, or said it
+  twice).
+  Locals:
+    title
+    subtitle  optional: one line under the title (the page for a form that isn't open)
+    state     optional: a darker line first, for where this person stands ("Your audition request")
+    lead      optional: the main fact, in dark text (a sign-up's date and time)
+    lines     optional: lines of facts, each an array. On a computer a line's
+              facts sit side by side with a dot between; on a phone each
+              fact has its own line, so none breaks in the middle.
 %>
+<% facts = Array(local_assigns[:lines]).map { |line| Array(line).compact_blank }.reject(&:empty?) %>
 <div class="text-center flex flex-col gap-1.5 px-4 pt-7 pb-2">
   <h1 class="m-0 coustard-regular text-[28px] leading-9 sm:text-4xl sm:leading-[44px] text-gray-900"><%= title %></h1>
   <% if local_assigns[:subtitle].present? %>
     <p class="m-0 text-[15px] leading-[22px] text-gray-600"><%= subtitle %></p>
+  <% end %>
+  <% if local_assigns[:state].present? || local_assigns[:lead].present? || facts.any? %>
+    <div class="flex flex-col gap-0.5 text-[15px] leading-[22px]" data-public-form-facts>
+      <% if local_assigns[:state].present? %><p class="m-0 font-semibold text-gray-900"><%= state %></p><% end %>
+      <% if local_assigns[:lead].present? %><p class="m-0 text-gray-900"><%= lead %></p><% end %>
+      <% facts.each do |line| %>
+        <p class="m-0 text-gray-600">
+          <% line.each_with_index do |fact, index| %><% if index.positive? %><span class="hidden sm:inline" aria-hidden="true"> · </span><% end %><span class="block sm:inline"><%= fact %></span><% end %>
+        </p>
+      <% end %>
+    </div>
   <% end %>
 </div>

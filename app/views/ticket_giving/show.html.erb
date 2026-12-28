@@ -13,6 +13,9 @@
   <div class="text-center">
     <h1 class="page-heading text-3xl sm:text-4xl coustard-regular text-gray-900"><%= @settings.heading %></h1>
     <% if @settings.message.present? %><p class="page-text mt-2 text-base text-gray-600"><%= @settings.message %></p><% end %>
+    <% if (page_campaign = DonationCampaign.requested(@organization, :on_page)) %>
+      <p class="page-text mt-2 text-base text-gray-900" data-page-campaign>Donations today go to <span class="font-semibold"><%= page_campaign.name %></span>.</p>
+    <% end %>
   </div>
 
   <%= form_with url: tickets_give_path(org: @ticketing_profile.slug, **embed_params), method: :post, class: "rounded-2xl border border-gray-200 bg-white overflow-hidden" do %>

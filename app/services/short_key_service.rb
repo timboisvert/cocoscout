@@ -9,6 +9,7 @@
 # - /t/<key> - Ticketing short links (ShortLink.code): a production's code, or a named link
 # - /f/<key> - Where a form on an organization's own website posts (WebsiteForm.short_code)
 # - /m/<key> - A mailing list's public sign-up page (MailingList.short_code)
+# - /d/<key> - A donation campaign's page (DonationCampaign.short_code)
 #
 # Keys are "sacred" - once assigned, they should last forever.
 # This service ensures uniqueness across both key namespaces and provides
@@ -51,6 +52,11 @@ class ShortKeyService
       model: "MailingList",
       column: :short_code,
       path_prefix: "/m/"
+    },
+    campaign: {
+      model: "DonationCampaign",
+      column: :short_code,
+      path_prefix: "/d/"
     }
   }.freeze
 
@@ -222,7 +228,7 @@ class ShortKeyService
 
       records = if type == :link
         model.where.not(column => nil).includes(:organization, :target)
-      elsif type.in?(%i[form mailing_list])
+      elsif type.in?(%i[form mailing_list campaign])
         model.where.not(column => nil).includes(:organization)
       else
         model.where.not(column => nil).includes(production: :organization)
@@ -238,7 +244,7 @@ class ShortKeyService
       production = record.respond_to?(:production) ? record.production : nil
       production = record.target if type == :link && record.target.is_a?(Production)
       # These belong to an organization, with no production between.
-      organization_owned = type.in?(%i[link form mailing_list])
+      organization_owned = type.in?(%i[link form mailing_list campaign])
 
       base_info = {
         key: key,
@@ -279,6 +285,8 @@ class ShortKeyService
         base_info.merge(name: record.name, active: true, status: "active")
       when :mailing_list
         base_info.merge(name: record.name, active: !record.archived?, status: record.archived? ? "inactive" : "active")
+      when :campaign
+        base_info.merge(name: record.name, active: !record.ended?, status: record.ended? ? "inactive" : "active")
       else
         base_info
       end

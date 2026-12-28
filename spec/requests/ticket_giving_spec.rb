@@ -98,8 +98,7 @@ RSpec.describe "An organization's donation page", type: :request do
   end
 
   it "lands on the thank-you page once it is given, with one email and the tax sentence only for a 501(c)(3)" do
-    profile.update!(donation_tax_receipts: true)
-    org.create_tax_setting!(legal_name: "Lakeview Repertory Inc.", ein: "367104821")
+    org.nonprofit_status.answer!(true, details: { kind: "c3" }, payer: { legal_name: "Lakeview Repertory Inc.", ein: "367104821" })
     purchase = start("20")
     patch tickets_donation_purchase_donation_path(token: purchase.token), params: { amount: "20", covered: true }, as: :json
     donation = purchase.ticket_donations.sole

@@ -1,0 +1,154 @@
+<% content_for :title, "Year-end letters for #{@year}" %>
+<%
+  year = @donor_year
+  donor = @donor
+  can_change = current_user_can_manage?
+  money = ->(cents) { number_to_currency(cents / 100.0) }
+  open = ->(modal) { { controller: "modal", action: "click->modal#open", modal_id: modal } }
+  unsent = year.unsent.size
+  to_print = year.to_print.size
+  here = ->(extra = {}) { manage_donation_letters_path({ year: @year, donor: donor&.key, page: (@page if @page > 1) }.merge(extra).compact) }
+  links = can_change ? [
+    { text: "Change the letter's text", type: :button, color: "white", data: open.call("letter-text") },
+    (donor ? { text: "Send me a test", type: :button, color: "white", data: open.call("letter-test") } : nil),
+    (unsent.positive? ? { text: "Send #{pluralize(number_with_delimiter(unsent), 'letter')}", type: :button, data: open.call("send-letters") } : nil)
+  ].compact : []
+%>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: {
+    breadcrumbs: donations_breadcrumbs([ "Donations", manage_ticket_donations_path ]),
+    text: "Year-end letters for #{@year}", links: links } %>
+
+  <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-4 items-start">
+    <div class="min-w-0 space-y-4">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3" data-letter-totals>
+        <% [ [ "Donors in #{@year}", number_with_delimiter(year.donors.size) ], [ "Donated", money.call(year.total_cents) ],
+             [ "With no email: to print", number_with_delimiter(to_print) ] ].each do |title, value| %>
+          <div class="bg-white border border-gray-200 rounded-xl px-5 py-4">
+            <div class="text-xs text-gray-600"><%= title %></div>
+            <div class="text-2xl font-bold tabular-nums text-gray-900 mt-0.5"><%= value %></div>
+          </div>
+        <% end %>
+      </div>
+
+      <section class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-letter-donors>
+        <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-b border-gray-200">
+          <h2 class="text-base font-semibold text-gray-900">Who gets one</h2>
+          <div class="flex items-center gap-3">
+            <span class="hidden sm:inline text-sm text-gray-600">One letter for each email address</span>
+            <% if @years.size > 1 %>
+              <label for="letters-year" class="sr-only">Year</label>
+              <%= select_tag :year, options_for_select(@years, @year), id: "letters-year",
+                    data: { action: "change->page-frame#choose", page_frame_param: "year" },
+                    class: "appearance-none pl-3 pr-8 py-1.5 rounded text-xs font-medium cursor-pointer bg-pink-500 text-white border-0 hover:bg-pink-600" %>
+            <% end %>
+          </div>
+        </div>
+        <% if @donors.empty? %>
+          <p class="px-5 py-6 text-sm text-gray-600">Nobody with a name or an email address gave in <%= @year %>. A donation recorded with its donor's name and email shows here.</p>
+        <% else %>
+          <ul class="divide-y divide-gray-100">
+            <% @donors.each do |row| %>
+              <%
+                chosen = donor && row.key == donor.key
+                items = [
+                  (row.letter? ? { text: "See the letter", path: here.call(donor: row.key) } : nil),
+                  (row.letter? ? { text: "Open it as a PDF", path: manage_donation_letter_path(year: @year, donor: row.key), target: "_blank" } : nil),
+                  (row.emailed? && can_change ? { text: (row.sent_at ? "Send it again" : "Send it now"), path: manage_send_donation_letters_path(year: @year, donor: row.key), method: :post } : nil)
+                ].compact
+              %>
+              <li class="grid grid-cols-[minmax(0,1fr)_auto_2.5rem] md:grid-cols-[minmax(0,1.3fr)_minmax(0,1.5fr)_7.5rem_2.5rem] items-center gap-x-3 px-5 py-2.5 <%= 'bg-pink-50/50' if chosen %>" data-letter-donor="<%= row.key %>">
+                <div class="min-w-0">
+                  <div class="text-sm font-semibold text-gray-900 truncate"><%= row.display_name %></div>
+                  <div class="md:hidden text-xs text-gray-600 truncate"><%= row.what_words %><%= " · sent #{row.sent_at.strftime('%B %-d')}" if row.sent_at %></div>
+                </div>
+                <div class="hidden md:block text-sm text-gray-600 truncate"><%= row.what_words %><%= " · sent #{row.sent_at.strftime('%B %-d')}" if row.sent_at %></div>
+                <div class="text-sm font-semibold tabular-nums text-right text-gray-900"><%= row.stated? ? money.call(row.total_cents) : "No value stated" %></div>
+                <div class="flex justify-end">
+                  <%= render "shared/action_menu", id: "letter-#{row.key.parameterize}-actions", fixed: true, title: row.display_name, items: items %>
+                </div>
+              </li>
+            <% end %>
+          </ul>
+          <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-t border-gray-100">
+            <span class="text-sm text-gray-600">Showing <%= number_with_delimiter(@donors.size) %> of <%= number_with_delimiter(year.donors.size) %></span>
+            <span class="flex flex-wrap gap-2">
+              <% if @page > 1 %><%= render "shared/button", text: "Previous", variant: "secondary", size: "small", path: here.call(page: (@page - 1 if @page > 2)) %><% end %>
+              <% if @page < @pages %><%= render "shared/button", text: "Next", variant: "secondary", size: "small", path: here.call(page: @page + 1) %><% end %>
+              <% if to_print.positive? %>
+                <%= render "shared/button", text: "Print the #{to_print} with no email", variant: "secondary", size: "small",
+                      path: manage_print_donation_letters_path(year: @year), target: "_blank" %>
+              <% end %>
+            </span>
+          </div>
+        <% end %>
+      </section>
+    </div>
+
+    <%# The letter itself, as the chosen donor will read it. %>
+    <aside class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-letter-preview>
+      <div class="flex items-center justify-between gap-3 px-5 py-3 border-b border-gray-200">
+        <h2 class="text-base font-semibold text-gray-900">The letter</h2>
+        <% if donor %><span class="text-sm text-gray-600 truncate"><%= donor.display_name %></span><% end %>
+      </div>
+      <% if donor %>
+        <div class="px-5 py-4 space-y-3 text-sm text-gray-900">
+          <p class="font-semibold"><%= @status.legal_name %></p>
+          <p>Dear <%= donor.first_name || "friend" %>,</p>
+          <p><%= @status.letter_message(@year) %></p>
+          <div class="rounded-lg border border-gray-200 divide-y divide-gray-100">
+            <% donor.lines.each do |line| %>
+              <div class="flex items-baseline justify-between gap-3 px-3 py-2">
+                <span class="min-w-0"><%= line.label %></span>
+                <span class="tabular-nums whitespace-nowrap"><%= line.stated ? money.call(line.cents) : "No value stated" %></span>
+              </div>
+            <% end %>
+            <% if donor.stated? %>
+              <div class="flex items-baseline justify-between gap-3 px-3 py-2 font-semibold">
+                <span>Total</span><span class="tabular-nums"><%= money.call(donor.total_cents) %></span>
+              </div>
+            <% end %>
+          </div>
+          <% if @status.letter_sentence %><p><%= @status.letter_sentence %></p><% end %>
+          <p>With thanks,<br><%= @status.signer_words || Current.organization.name %></p>
+        </div>
+        <% unless @status.signer_words %>
+          <div class="px-5 py-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs text-gray-600">Signed with the organization's name until someone is chosen to sign.</span>
+            <% if current_user_is_global_manager? %>
+              <%= render "shared/button", text: "Choose who signs", variant: "secondary", size: "xs", path: section_manage_organization_path(Current.organization, section: "nonprofit") %>
+            <% end %>
+          </div>
+        <% end %>
+      <% else %>
+        <p class="px-5 py-6 text-sm text-gray-600">The letter shows here once someone has given in <%= @year %>.</p>
+      <% end %>
+    </aside>
+  </div>
+</div>
+
+<% if can_change %>
+  <%= render layout: "shared/window", locals: { id: "letter-text", title: "The letter's text", width: "sm:max-w-lg" } do %>
+    <%= form_with url: manage_donation_letter_text_path(year: @year, donor: donor&.key), method: :patch, class: "flex flex-col min-h-0", data: { turbo_action: "replace" } do %>
+      <div class="px-6 py-5 space-y-3 overflow-y-auto">
+        <label for="letter_message" class="block text-sm font-medium text-gray-700">How the letter opens</label>
+        <%= text_area_tag :letter_message, Current.organization.nonprofit_profile&.letter_message, rows: 5, maxlength: 600,
+              placeholder: Current.organization.nonprofit_status.letter_message(@year),
+              class: "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" %>
+        <p class="text-xs text-gray-600">Leave it empty for the words shown. Your own words go in every year's letter as written, so name the year only if you change them each January. The list of donations, the tax sentence, and the signature are always in the letter.</p>
+      </div>
+      <%= render "shared/window_footer", submit: "Save" %>
+    <% end %>
+  <% end %>
+  <% if donor %>
+    <%= render "shared/confirm_modal", id: "letter-test", title: "Send yourself a test?",
+          message: "#{donor.display_name}'s letter for #{@year} goes to you at #{Current.user.email_address}, with its PDF. Nothing goes to the donor.",
+          confirm_text: "Send me a test", url: manage_test_donation_letter_path(year: @year, donor: donor.key), method: :post %>
+  <% end %>
+  <% if unsent.positive? %>
+    <%= render "shared/confirm_modal", id: "send-letters", title: "Send #{pluralize(number_with_delimiter(unsent), 'letter')} for #{@year}?",
+          message: "Each donor with an email address gets one letter listing what they gave in #{@year}, with a PDF. Donors whose letter already went are left out#{to_print.positive? ? ", and the #{to_print} with no email address #{to_print == 1 ? 'is' : 'are'} yours to print" : ''}.",
+          confirm_text: "Send #{pluralize(number_with_delimiter(unsent), 'letter')}", url: manage_send_donation_letters_path(year: @year), method: :post %>
+  <% end %>
+<% end %>

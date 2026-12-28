@@ -13,7 +13,14 @@
 
   <!-- Search Bar -->
   <div class="mb-4 mt-4">
+    <% if @nonprofits.positive? %>
+      <div class="mb-3 flex items-center gap-2" data-nonprofit-filter>
+        <%= link_to organizations_list_path(search: @search.presence) do %><%= render "shared/button", text: "Every organization", variant: (@only_nonprofits ? "secondary" : "primary"), size: "small" %><% end %>
+        <%= link_to organizations_list_path(nonprofit: "1", search: @search.presence) do %><%= render "shared/button", text: "Nonprofits (#{@nonprofits})", variant: (@only_nonprofits ? "primary" : "secondary"), size: "small" %><% end %>
+      </div>
+    <% end %>
     <%= form_with url: organizations_list_path, method: :get, class: "flex gap-2" do |f| %>
+      <% if @only_nonprofits %><%= hidden_field_tag :nonprofit, "1", id: nil %><% end %>
       <div class="relative flex-1">
         <%= f.text_field :search,
             value: @search,
@@ -61,6 +68,7 @@
               <tr class="hover:bg-gray-50 cursor-pointer" onclick="window.location='<%= organization_detail_path(org) %>'">
                 <td class="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900">
                   <%= org.name %>
+                  <% if org.nonprofit? %><span class="ml-1 inline-flex items-center rounded-full bg-green-50 px-2 py-0.5 text-[11px] font-semibold text-green-700 ring-1 ring-inset ring-green-600/15">Nonprofit</span><% end %>
                 </td>
                 <td class="px-4 py-3 whitespace-nowrap text-sm">
                   <% if org.on_paid_plan? %>
@@ -102,12 +110,12 @@
         <div class="bg-white px-4 py-3 flex items-center justify-between border-t border-gray-200 sm:px-6">
           <div class="flex-1 flex justify-between sm:hidden">
             <% if @pagy.previous %>
-              <%= link_to "Previous", organizations_list_path(page: @pagy.previous, search: @search), class: "relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50" %>
+              <%= link_to "Previous", organizations_list_path(page: @pagy.previous, search: @search, nonprofit: ("1" if @only_nonprofits)), class: "relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50" %>
             <% else %>
               <span class="relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-500 bg-white cursor-not-allowed">Previous</span>
             <% end %>
             <% if @pagy.next %>
-              <%= link_to "Next", organizations_list_path(page: @pagy.next, search: @search), class: "ml-3 relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50" %>
+              <%= link_to "Next", organizations_list_path(page: @pagy.next, search: @search, nonprofit: ("1" if @only_nonprofits)), class: "ml-3 relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50" %>
             <% else %>
               <span class="ml-3 relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-500 bg-white cursor-not-allowed">Next</span>
             <% end %>
@@ -124,12 +132,12 @@
             </div>
             <div class="flex gap-2">
               <% if @pagy.previous %>
-                <%= link_to "Previous", organizations_list_path(page: @pagy.previous, search: @search), class: "relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50" %>
+                <%= link_to "Previous", organizations_list_path(page: @pagy.previous, search: @search, nonprofit: ("1" if @only_nonprofits)), class: "relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50" %>
               <% else %>
                 <span class="relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-300 bg-white cursor-not-allowed">Previous</span>
               <% end %>
               <% if @pagy.next %>
-                <%= link_to "Next", organizations_list_path(page: @pagy.next, search: @search), class: "relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50" %>
+                <%= link_to "Next", organizations_list_path(page: @pagy.next, search: @search, nonprofit: ("1" if @only_nonprofits)), class: "relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50" %>
               <% else %>
                 <span class="relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-300 bg-white cursor-not-allowed">Next</span>
               <% end %>

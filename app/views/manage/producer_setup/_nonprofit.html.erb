@@ -1,0 +1,13 @@
+<%# First setup's one question about being a nonprofit (1.6; canvas screen
+    C): No or Yes, and nothing more. The kind, the EIN, and the letters are
+    in Organization settings, each wanted the first time something needs it
+    (NonprofitStatus). The line under the answers shows only on Yes. %>
+<% choice = "flex-1 min-h-[46px] px-4 inline-flex items-center rounded-lg border border-gray-300 bg-white text-base font-semibold text-gray-900 cursor-pointer transition-colors hover:border-pink-300 has-[:checked]:border-pink-500 has-[:checked]:ring-2 has-[:checked]:ring-pink-200 has-[:checked]:bg-pink-50 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-pink-500" %>
+<div class="group mt-5 p-4 bg-white border border-gray-200 rounded-xl shadow-sm" role="radiogroup" aria-labelledby="setup-nonprofit-question" data-setup-nonprofit>
+  <p id="setup-nonprofit-question" class="mb-2.5 text-sm font-medium text-gray-700">Is it a nonprofit?</p>
+  <div class="flex gap-2.5">
+    <label class="<%= choice %>"><%= radio_button_tag "nonprofit", "no", !nonprofit, id: "setup-nonprofit-no", class: "sr-only accent-pink-500" %>No</label>
+    <label class="<%= choice %>"><%= radio_button_tag "nonprofit", "yes", nonprofit, id: "setup-nonprofit-yes", class: "sr-only accent-pink-500" %>Yes, a nonprofit</label>
+  </div>
+  <p class="hidden group-has-[#setup-nonprofit-yes:checked]:block mt-2.5 text-sm text-gray-600">Donations, Books, and your tax paperwork will be set up for a nonprofit. There is nothing more to answer now.</p>
+</div>

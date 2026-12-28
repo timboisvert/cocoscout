@@ -168,6 +168,11 @@ development:
     class: InvoiceRemindersJob
     schedule: at 9am every day America/Chicago
 
+  # Sixty days before a nonprofit's sales tax exemption certificate ends.
+  nonprofit_certificate_reminders:
+    class: NonprofitCertificateReminderJob
+    schedule: at 9am every day America/Chicago
+
   staff_shift_reminders:
     class: StaffShiftRemindersJob
     schedule: every hour at minute 15
@@ -440,6 +445,11 @@ production:
   # once when they're overdue.
   invoice_reminders:
     class: InvoiceRemindersJob
+    schedule: at 9am every day America/Chicago
+
+  # Sixty days before a nonprofit's sales tax exemption certificate ends.
+  nonprofit_certificate_reminders:
+    class: NonprofitCertificateReminderJob
     schedule: at 9am every day America/Chicago
 
   staff_shift_reminders:

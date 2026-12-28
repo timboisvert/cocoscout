@@ -17,7 +17,7 @@
       <span class="block text-sm text-gray-600"><%= OrganizationAccess::TEMPLATES.dig("manager", :blurb) %></span>
     </span>
   </label>
-  <% OrganizationAccess::ROLE_KEYS.each do |key| %>
+  <% (OrganizationAccess.role_keys_for(Current.organization) | roles).each do |key| %>
     <label class="<%= row %>">
       <input type="checkbox" name="access[roles][]" value="<%= key %>" <%= "checked" if !manager && roles.include?(key) %> <%= "disabled" if manager %> class="<%= box %>"
              data-team-access-target="role" data-action="change->team-access#pickRole">

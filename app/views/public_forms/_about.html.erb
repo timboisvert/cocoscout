@@ -1,11 +1,16 @@
 <%#
-  The organization's own words about a sign-up or an audition, folded away
-  under one line (Tim's drawing P-signup: "About this sign-up").
-  Locals: title, body (rich text)
+  The organization's own words about a sign-up or an audition: open, as
+  plain text with no box, since they are the first thing a performer wants
+  to read (Tim, 2026-12-28; they were folded away under one line). Long
+  words show their first lines with "Read more".
+  Locals: title (what a screen reader calls it), body (rich text)
 %>
 <% if body.present? %>
-  <details class="bg-white border border-gray-200 rounded-2xl px-4 py-3.5 group" data-public-form-about>
-    <summary class="text-sm font-semibold text-gray-900 cursor-pointer"><%= title %></summary>
-    <div class="prose prose-sm prose-slate max-w-none mt-2.5 text-gray-600"><%= body %></div>
-  </details>
+  <div data-controller="text-expand" data-text-expand-max-height-value="144" role="region" aria-label="<%= title %>" data-public-form-about>
+    <div class="relative">
+      <div data-text-expand-target="content" class="prose prose-sm prose-slate max-w-none text-gray-700 overflow-hidden" style="max-height: 144px;"><%= body %></div>
+      <div data-text-expand-target="fade" class="absolute bottom-0 inset-x-0 h-8 bg-gradient-to-t from-gray-50 to-transparent pointer-events-none"></div>
+    </div>
+    <button type="button" class="mt-1 py-1 text-[13px] text-gray-600 underline hover:text-gray-900 cursor-pointer" data-action="text-expand#toggle" data-text-expand-target="toggleBtn">Read more</button>
+  </div>
 <% end %>

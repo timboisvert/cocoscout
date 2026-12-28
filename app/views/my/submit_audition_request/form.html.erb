@@ -5,8 +5,10 @@
 <% end %>
 <%#
   Sending an audition request (Tim's drawings P-audition-computer,
-  P-audition-phone, and P-audition-choice-phone): a card with how the
-  audition is held and when, then one column: who is sending it, what the
+  P-audition-phone, and P-audition-choice-phone; the top redrawn
+  2026-12-28): under the title, plain lines saying how the audition is
+  held, when requests close, and the performances, then one column: the
+  organization's words, who is sending it on one line, what the
   audition asks for by how people audition, "What do you do?", the dates
   they can perform, the organization's questions, and one big button.
   What they have entered is kept on their device until it is sent
@@ -32,22 +34,8 @@
   <div class="bg-gray-800 text-white text-center text-sm px-4 py-2.5" data-form-preview>This is a preview. Nothing you enter is sent.</div>
 <% end %>
 <div data-controller="audition-request-form" data-audition-request-form-profile-url-value="<%= update_profile_path(@requestable) %>">
-<%= render "public_forms/heading", title: audition_title(cycle), subtitle: (existing ? "Your audition request" : "Send an audition request") %>
-
-<div class="max-w-[928px] mx-auto px-4 sm:px-6 py-4">
-  <div class="bg-white border border-gray-200 rounded-2xl px-4 py-3.5 sm:px-5 sm:py-[18px] flex flex-col sm:flex-row sm:flex-wrap gap-1 sm:gap-4 sm:justify-between text-sm" data-audition-card>
-    <div>
-      <div class="text-[15px] font-semibold text-gray-900 inline sm:block"><%= audition_way_title(cycle) %></div>
-      <% if closes_words %><span class="sm:hidden text-gray-900"> · <%= closes_words.sub("Requests", "requests") %></span><div class="hidden sm:block text-sm text-gray-600"><%= closes_words %></div><% end %>
-    </div>
-    <% if performances %>
-      <div>
-        <div class="hidden sm:block text-[15px] font-semibold text-gray-900">Performances</div>
-        <div class="text-sm text-gray-600"><span class="sm:hidden">Performances </span><%= performances %></div>
-      </div>
-    <% end %>
-  </div>
-</div>
+<%= render "public_forms/heading", title: audition_title(cycle), state: ("Your audition request" if existing),
+      lines: [ [ audition_way_title(cycle), closes_words ], [ ("#{@shows.one? ? 'Performance' : 'Performances'} #{performances}" if performances) ] ] %>
 
 <%= form_with model: @audition_request, url: my_submit_submit_audition_request_form_path(cycle.token), method: :post, local: true,
       html: { multipart: true, id: "audition-request-form" },
@@ -55,13 +43,24 @@
                                                           form_draft_since_value: (existing ? (@audition_request.updated_at.to_f * 1000).ceil : nil) }.compact) do |form| %>
   <%= hidden_field_tag :requestable_id, @requestable.id %>
   <% if @preview %><%= hidden_field_tag :preview, "1" %><% end %>
-  <div class="max-w-[560px] mx-auto px-4 sm:px-6 pt-2 pb-36 sm:pb-0 flex flex-col gap-5" <%= "data-controller=audition-way" if choice %>>
+  <div class="max-w-[560px] mx-auto px-4 sm:px-6 pt-4 pb-36 sm:pb-0 flex flex-col gap-5" <%= "data-controller=audition-way" if choice %>>
     <% problems = Array(@problems).presence || (@audition_request.errors.any? ? @audition_request.errors.full_messages : []) %>
     <% if problems.any? %>
       <%= render "public_forms/problem", alert: safe_join(problems, tag.br) %>
     <% end %>
 
     <%= render "public_forms/about", title: "About this audition", body: cycle.instruction_text %>
+
+    <% switcher = nil %>
+    <% if @profiles.many? %>
+      <% switcher = capture do %>
+        <%= render "shared/action_menu", id: "requesting-as", title: "Requesting as",
+              link: "Change",
+              items: @profiles.reject { |p| p.id == @requestable.id }.map { |p| { text: "Request as #{p.name}", path: my_submit_audition_request_form_path(cycle.token, requestable_id: p.id) } } +
+                     [ { text: "Change my profile", path: edit_profile_path(@requestable) } ] %>
+      <% end %>
+    <% end %>
+    <%= render "public_forms/who", person: @requestable, label: "Requesting as", change: switcher %>
 
     <% if @missing_profile.any? %>
       <div class="flex gap-3 items-start flex-wrap px-4 py-3.5 rounded-xl bg-amber-50 border border-amber-300 text-sm leading-5 text-gray-900" data-profile-needs>
@@ -70,17 +69,6 @@
               data: { action: "click->audition-request-form#openProfileSetup" } %>
       </div>
     <% end %>
-
-    <% switcher = nil %>
-    <% if @profiles.many? %>
-      <% switcher = capture do %>
-        <%= render "shared/action_menu", id: "requesting-as", title: "Requesting as",
-              button: { text: "Change", variant: "secondary", size: "small" },
-              items: @profiles.reject { |p| p.id == @requestable.id }.map { |p| { text: "Request as #{p.name}", path: my_submit_audition_request_form_path(cycle.token, requestable_id: p.id) } } +
-                     [ { text: "Change my profile", path: edit_profile_path(@requestable) } ] %>
-      <% end %>
-    <% end %>
-    <%= render "public_forms/who", person: @requestable, label: "Requesting as", change: switcher %>
 
     <% if choice %>
       <div class="flex flex-col gap-1.5" role="radiogroup" aria-labelledby="how-label">

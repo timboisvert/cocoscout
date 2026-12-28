@@ -126,13 +126,12 @@ module Manage
     end
 
     # The Donations tab (Tim, 2026-12-08): whether the box office requests
-    # donations, with which words and amounts, where, and (its second box)
-    # whether the thank-you carries the 501(c)(3) sentence (DonationSettings).
+    # donations, with which words and amounts, and where (DonationSettings).
+    # What the thank-you says for a donor's taxes is the organization's own
+    # answer (NonprofitStatus), shown on the tab and never set there.
     def update_donations
       raw = params.require(:ticketing_profile)
-      attrs = if params[:card] == "tax"
-        { donation_tax_receipts: raw[:donation_tax_receipts] == "1" }
-      elsif raw[:donations_enabled] == "1"
+      attrs = if raw[:donations_enabled] == "1"
         { donations_enabled: true,
           donation_heading: raw[:donation_heading].to_s.squish.first(DonationSettings::HEADING_LIMIT).presence,
           donation_message: raw[:donation_message].to_s.strip.first(DonationSettings::MESSAGE_LIMIT).presence,
@@ -146,7 +145,7 @@ module Manage
       end
 
       if ticketing_profile.update(attrs)
-        redirect_to section_path("donations"), notice: donations_notice(params[:card] == "tax")
+        redirect_to section_path("donations"), notice: donations_notice
       else
         @section = "donations"
         flash.now[:alert] = ticketing_profile.errors.full_messages.to_sentence
@@ -160,6 +159,11 @@ module Manage
     # is refused while a production or a date still uses it.
     def update_pricing
       raw = params.require(:ticketing_profile)
+      # Benefit tickets (1.6): a nonprofit's only, and saved whatever becomes of Pay what you can below.
+      benefit_was = ticketing_profile.benefit_tickets_enabled?
+      if raw.key?(:benefit_tickets_enabled) && Current.organization.nonprofit_status.nonprofit?
+        ticketing_profile.update!(benefit_tickets_enabled: raw[:benefit_tickets_enabled] == "1")
+      end
       if raw[:pwyc_enabled] == "1"
         attrs = { pwyc_enabled: true, pwyc_amounts: PricingOptions.amounts_from(raw[:pwyc_amounts]).presence || PricingOptions::DEFAULT_AMOUNTS,
                   pwyc_another_amount: raw[:pwyc_another_amount] == "1" }
@@ -177,6 +181,13 @@ module Manage
         "Saved. Productions and dates can choose Pay what you can, from #{PricingOptions.for_organization(Current.organization).all_amounts.map { |c| helpers.number_to_currency(c / 100.0).delete_suffix('.00') }.to_sentence}#{', or another amount' if ticketing_profile.pwyc_another_amount?}."
       else
         "Saved. Tickets are priced at a fixed price."
+      end
+      if ticketing_profile.benefit_tickets_enabled? != benefit_was
+        notice += if ticketing_profile.benefit_tickets_enabled?
+          " A fixed-price ticket type can say that part of its price is a donation."
+        else
+          " Benefit tickets are off: ticket types that had a donation part sell as plain tickets from now on."
+        end
       end
       redirect_to section_path("tax"), notice: notice
     end
@@ -482,9 +493,8 @@ module Manage
     end
 
     # What the Donations tab says it saved.
-    def donations_notice(tax_card)
+    def donations_notice
       profile = ticketing_profile
-      return profile.donation_tax_receipts? ? "Saved. The thank-you email carries the 501(c)(3) sentence." : "Saved. The thank-you email is sent without the tax sentence." if tax_card
       return "Saved. Nobody is requested to donate." unless profile.donations_enabled?
 
       places = [ ("at checkout" if profile.donations_at_checkout?), ("at the door" if profile.donations_at_door?), ("on your donation page" if profile.donation_page?) ].compact

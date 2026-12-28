@@ -1,0 +1,55 @@
+<%# Beside the statement of functional expenses: where each number comes
+    from, the shared costs, and the window that sets each category's
+    function (FunctionalExpenses). Local: can_change. %>
+<%
+  categories = FunctionalExpenses.categories(Current.organization).reject { |account| account.subtype == "contra" }
+  shared = categories.select { |account| FunctionalExpenses.shared?(account) }
+  open = { controller: "modal", action: "click->modal#open", modal_id: "category-functions" }
+  input_class = "block w-full px-2 py-2 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-right tabular-nums focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+%>
+<section class="rounded-xl border border-gray-200 bg-white px-5 py-4" data-functional-source>
+  <h3 class="text-sm font-semibold text-gray-900">Where each number comes from</h3>
+  <p class="mt-1 text-sm text-gray-700">Every spending category has a usual function. Performer pay is Program; accounting is Management and general.</p>
+  <% if can_change %>
+    <div class="mt-3"><%= render "shared/button", text: "Set each category's function", variant: "secondary", size: "small", type: :button, data: open %></div>
+  <% end %>
+</section>
+<section class="rounded-xl border border-gray-200 bg-white px-5 py-4" data-functional-shared>
+  <h3 class="text-sm font-semibold text-gray-900">Shared costs</h3>
+  <% if shared.any? %>
+    <p class="mt-1 text-sm text-gray-700">These serve more than one function. Each is split by a share you set once.</p>
+    <ul class="mt-2 space-y-1.5">
+      <% shared.each do |account| %>
+        <li class="flex items-baseline justify-between gap-3 text-sm"><span class="text-gray-900 min-w-0 truncate"><%= account.name %></span><span class="text-gray-600 tabular-nums whitespace-nowrap"><%= FunctionalExpenses.split_words(account) %></span></li>
+      <% end %>
+    </ul>
+  <% else %>
+    <p class="mt-1 text-sm text-gray-700">Rent and staff pay often serve all three. A category like that is split by a share you set once: Program, then Management and general, then Fundraising.</p>
+  <% end %>
+</section>
+
+<% if can_change %>
+  <%= render layout: "shared/window", locals: { id: "category-functions", title: "Each category's function", width: "sm:max-w-2xl" } do %>
+    <%= form_with url: manage_money_statement_functions_path, method: :patch, class: "flex flex-col min-h-0", data: { turbo_action: "replace" } do %>
+      <%= hidden_field_tag :period, @period, id: nil %>
+      <div class="px-6 py-4 overflow-y-auto">
+        <p class="text-sm text-gray-600 mb-3">The share of each category that is Program, Management and general, and Fundraising, in whole percents that add up to 100.</p>
+        <div class="grid grid-cols-[minmax(0,1fr)_4.5rem_4.5rem_4.5rem] gap-x-2 gap-y-2 items-center">
+          <span class="text-xs font-semibold text-gray-600">Category</span>
+          <span class="text-xs font-semibold text-gray-600 text-right">Program</span>
+          <span class="text-xs font-semibold text-gray-600 text-right" title="Management and general">Manage&shy;ment</span>
+          <span class="text-xs font-semibold text-gray-600 text-right">Fund&shy;raising</span>
+          <% categories.each do |account| %>
+            <% split = FunctionalExpenses.split_for(account) %>
+            <span class="text-sm text-gray-900 min-w-0 leading-snug" data-function-category="<%= account.id %>"><%= account.name %></span>
+            <% split.each do |function, percent| %>
+              <%= number_field_tag "functions[#{account.id}][#{function}]", percent, id: "function-#{account.id}-#{function}", min: 0, max: 100, step: 1,
+                    "aria-label": "#{account.name}: #{FunctionalExpenses::FUNCTIONS[function]}, in percent", class: input_class %>
+            <% end %>
+          <% end %>
+        </div>
+      </div>
+      <%= render "shared/window_footer", submit: "Save" %>
+    <% end %>
+  <% end %>
+<% end %>

@@ -2,8 +2,8 @@
 
 <%# /for ("Is CocoScout right for you?" on the home page goes here): every
     audience on one page. The top lists all of them as links, so a visitor
-    can pick theirs straight away (Tim, 2026-12-05); under it they sit in two
-    groups of cards, each linking to the page written for it
+    can pick theirs straight away (Tim, 2026-12-05); under it they sit in a
+    group of cards for each kind, each linking to the page written for it
     (MarketingAudiences::GROUPS). The people in the show have the block under
     the groups. %>
 <%
@@ -41,7 +41,7 @@
             is a place to go. %>
         <nav aria-label="Who uses it" class="pt-6 sm:pt-8">
           <ul class="flex flex-wrap gap-2 sm:gap-2.5">
-            <% MarketingAudiences::PAGES.each do |slug, audience| %>
+            <% MarketingAudiences::ORDERED.each do |slug, audience| %>
               <li>
                 <%= link_to audience_link(slug),
                       class: "group inline-flex items-center gap-2 rounded-full border-2 border-slate-200 bg-white px-4 py-2 text-[15px] sm:pl-5 sm:pr-4 sm:py-2.5 sm:text-base font-semibold leading-snug text-slate-900 transition hover:border-pink-500 hover:bg-pink-50 hover:text-pink-600" do %>

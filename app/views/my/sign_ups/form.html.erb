@@ -1,11 +1,24 @@
 <% content_for :title, @sign_up_form.name %>
 <%#
-  Taking a spot (Tim's drawings P-signup-computer and P-signup-phone): the
-  date in one card, then one column in the order it is done: who, the spot,
-  the questions, and one big button. No window to confirm. On a phone the
+  Taking a spot (Tim's drawings P-signup-computer and P-signup-phone; the
+  top redrawn 2026-12-28, with no card): the date and the place in plain
+  lines under the title, then one column in the order it is done: the
+  organization's words, who, the spot (with how many are open and when
+  sign-ups close), the questions, and one big button. No window to confirm. On a phone the
   button stays at the bottom with the spot and its hold over it.
 %>
-<%= render "public_forms/heading", title: @sign_up_form.name, subtitle: "Sign up for a spot" %>
+<%
+  heading_show = @show_date_picker ? nil : (@instance && @show)
+  place = if heading_show.nil? then []
+          elsif heading_show.is_online then [ "Online" ]
+          elsif heading_show.location
+            directions = public_form_directions_url(heading_show.location)
+            [ public_form_place(heading_show.location),
+              (link_to("Directions", directions, target: "_blank", rel: "noopener", class: "underline hover:text-gray-900") if directions) ]
+          else []
+          end
+%>
+<%= render "public_forms/heading", title: @sign_up_form.name, lead: (public_form_when(heading_show.date_and_time) if heading_show), lines: [ place ] %>
 
 <% if @show_date_picker %>
   <div class="max-w-[560px] mx-auto px-4 sm:px-6 pt-4 pb-6 flex flex-col gap-3">
@@ -51,13 +64,11 @@
               spot_choice_verb_value: (@changing ? "Move to" : "Sign up for") } do %>
   <% if @changing %><%= hidden_field_tag :registration_id, @changing.id %><% end %>
 
-  <% if @instance %>
-    <div class="max-w-[928px] mx-auto px-4 sm:px-6 py-4">
-      <%= render "my/sign_ups/date_card", instance: @instance, show: @show, slots: @slots %>
-    </div>
-  <% end %>
-
-  <div class="max-w-[560px] mx-auto px-4 sm:px-6 pt-2 <%= signing_up || @changing ? 'pb-36 sm:pb-0' : '' %> flex flex-col gap-5">
+  <%
+    spots_open = sign_up_spots_open(@slots)
+    closes_words = sign_up_closes_words(@instance, @show)
+  %>
+  <div class="max-w-[560px] mx-auto px-4 sm:px-6 pt-4 <%= signing_up || @changing ? 'pb-36 sm:pb-0' : '' %> flex flex-col gap-5">
     <%= render "shared/notice", notice: notice %>
     <%= render "public_forms/problem", alert: flash[:alert] %>
 
@@ -96,12 +107,17 @@
 
     <% if @slots.any? && (choosing || (!accepting && @registrations_visible) || (@my_registrations.any? && !@list_mode)) %>
       <div class="flex flex-col gap-2.5" data-spot-list>
-        <h2 class="m-0 text-base font-bold text-gray-900">
-          <% if @changing %>Choose a new spot<% elsif choosing %>Choose a spot<% else %><%= @sign_up_form.show_registrations ? "Who's signed up" : "The spots" %><% end %>
-        </h2>
+        <div class="flex items-baseline justify-between gap-3">
+          <h2 class="m-0 text-base font-bold text-gray-900">
+            <% if @changing %>Choose a new spot<% elsif choosing %>Choose a spot<% else %><%= @sign_up_form.show_registrations ? "Who's signed up" : "The spots" %><% end %>
+          </h2>
+          <span class="flex-none text-[13px] text-gray-600" data-spots-open><%= sign_up_spots_open(@slots, short: true) %></span>
+        </div>
+        <% if closes_words %><p class="m-0 -mt-1 text-[13px] text-gray-600" data-sign-ups-close><%= closes_words %></p><% end %>
         <% if choosing && @sign_up_form.registrations_per_person.to_i > 1 && @sign_up_form.registrations_per_person < 999 %>
           <p class="m-0 -mt-1 text-[13px] text-gray-600">Each person can take up to <%= pluralize(@sign_up_form.registrations_per_person, "spot") %>, one at a time.</p>
         <% end %>
+        <% name_width = spot_name_width(@slots) %>
         <% @slots.each do |slot| %>
           <%
             active = slot.sign_up_registrations.reject { |r| r.status == "cancelled" }
@@ -115,18 +131,18 @@
             <%# Settings, Holding: off means held-back spots aren't shown at all. %>
           <% elsif slot.is_held? %>
             <div class="flex items-center gap-3 px-3.5 py-3 border border-gray-100 bg-gray-50 rounded-xl text-base text-gray-600" data-spot="held">
-              <span class="w-[18px] flex-none"></span><b class="w-16 flex-none"><%= spot_name(slot) %></b><span class="flex-1"><%= slot.held_reason.presence || "Held by the producers" %></span>
+              <span class="w-[18px] flex-none"></span><b class="flex-none" style="<%= name_width %>"><%= spot_name(slot) %></b><span class="flex-1"><%= slot.held_reason.presence || "Held by the producers" %></span>
             </div>
           <% elsif mine %>
             <div class="flex items-center gap-3 px-3.5 py-3 border border-pink-300 bg-pink-50 rounded-xl text-base text-gray-900" data-spot="mine">
               <span class="w-[18px] flex-none text-pink-700" aria-hidden="true">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>
               </span>
-              <b class="w-16 flex-none"><%= spot_name(slot) %></b><span class="flex-1 font-medium"><%= @changing ? "Your spot now" : "Your spot" %></span>
+              <b class="flex-none" style="<%= name_width %>"><%= spot_name(slot) %></b><span class="flex-1 font-medium"><%= @changing ? "Your spot now" : "Your spot" %></span>
             </div>
           <% elsif slot.full? || !choosing %>
             <div class="flex items-center gap-3 px-3.5 py-3 border border-gray-100 bg-gray-50 rounded-xl text-base text-gray-600" data-spot="<%= slot.full? ? 'taken' : 'open' %>">
-              <span class="w-[18px] flex-none"></span><b class="w-16 flex-none"><%= spot_name(slot) %></b><span class="flex-1 truncate"><%= slot.full? ? taken_words : (names.presence || "Open") %></span>
+              <span class="w-[18px] flex-none"></span><b class="flex-none" style="<%= name_width %>"><%= spot_name(slot) %></b><span class="flex-1 truncate"><%= slot.full? ? taken_words : (names.presence || "Open") %></span>
             </div>
           <% else %>
             <label class="group flex items-center gap-3 px-3.5 py-3 border border-gray-200 bg-white rounded-xl cursor-pointer text-base text-gray-900 has-[:checked]:border-pink-500 has-[:checked]:ring-1 has-[:checked]:ring-pink-500 has-[:checked]:bg-pink-50 has-[:disabled]:cursor-not-allowed has-[:disabled]:bg-gray-50 has-[:disabled]:border-gray-100"
@@ -134,7 +150,7 @@
               <%= radio_button_tag :slot_id, slot.id, @chosen_slot_id == slot.id.to_s, required: true, id: "slot_#{slot.id}",
                     class: "w-[18px] h-[18px] flex-none accent-pink-500",
                     data: { spot_choice_target: "spot", spot_name: spot_name(slot), action: "change->spot-choice#choose" } %>
-              <b class="w-16 flex-none"><%= spot_name(slot) %></b>
+              <b class="flex-none" style="<%= name_width %>"><%= spot_name(slot) %></b>
               <span class="flex-1 min-w-0 truncate">
                 <%# A chosen spot keeps its words: its pink box and filled circle
                     say it is chosen (Tim, 2026-12-19: not "Yours, if you sign up"). %>
@@ -155,9 +171,17 @@
         <% else %>
           <b>Every spot is taken.</b>
         <% end %>
+        <%# The words above already say when every spot is taken. %>
+        <% open_words = spots_open unless spots_open == "Every spot is taken" %>
+        <% if open_words || closes_words %>
+          <div class="mt-1 text-[13px] text-gray-600"><% if open_words %><span data-spots-open><%= open_words %>.</span> <% end %><% if closes_words %><span data-sign-ups-close><%= closes_words %></span><% end %></div>
+        <% end %>
       </div>
     <% elsif accepting && @slots.empty? %>
       <p class="m-0 text-sm text-gray-600">There are no spots to take yet.</p>
+    <% elsif @slots.any? %>
+      <%# Nothing to choose and no list to show: the count and the closing still say where the date stands. %>
+      <p class="m-0 text-sm text-gray-600"><span data-spots-open><%= spots_open %>.</span><% if closes_words %> <span data-sign-ups-close><%= closes_words %></span><% end %></p>
     <% end %>
 
     <% if signing_up %>

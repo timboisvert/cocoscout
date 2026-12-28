@@ -7,6 +7,8 @@
 <%
   profile = ticketing_profile
   options = PricingOptions.for_organization(Current.organization)
+  # Benefit tickets (1.6): the row is a nonprofit's only. Everyone else sees the two ways above it.
+  nonprofit = Current.organization.nonprofit_status
 %>
 <%= form_with url: manage_ticketing_settings_pricing_path, method: :patch, data: { controller: "fieldset-toggle" } do %>
   <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="pricing">
@@ -36,6 +38,30 @@
                 heading: "The amounts buyers choose from, unless a production has its own" %>
         </fieldset>
       </div>
+      <% if nonprofit.nonprofit? %>
+        <div class="px-6 py-4" data-pricing-way="benefit_tickets">
+          <div class="flex items-start gap-3">
+            <%= render "shared/toggle_switch", name: "ticketing_profile[benefit_tickets_enabled]", checked: profile.benefit_tickets_enabled?, hidden_false: true,
+                  id: "ticketing_profile_benefit_tickets_enabled", aria_label: "Benefit tickets" %>
+            <label for="ticketing_profile_benefit_tickets_enabled" class="min-w-0 cursor-pointer">
+              <span class="block text-sm font-medium text-gray-900">Benefit tickets</span>
+              <span class="block text-xs text-gray-600 mt-0.5">A fixed-price ticket type can say that part of its price is a donation, for a gala or a benefit. The buyer's receipt says how much of it is tax-deductible.</span>
+            </label>
+          </div>
+          <div class="mt-3 ml-14 rounded-lg border border-gray-200 bg-white px-4 py-3 text-sm text-gray-700 flex flex-wrap items-center justify-between gap-x-4 gap-y-2" data-benefit-receipt-words>
+            <span class="min-w-0">
+              <% if nonprofit.status_sentence %>
+                Receipts will say: <%= nonprofit.status_sentence %>
+              <% else %>
+                Receipts will state what each buyer paid, the value they received, and the donation. They carry no tax sentence for the kind of nonprofit you are.
+              <% end %>
+            </span>
+            <% if current_user_is_global_manager? %>
+              <%= render "shared/button", text: "Change these in Organization settings", variant: "secondary", size: "xs", path: section_manage_organization_path(Current.organization, section: "nonprofit") %>
+            <% end %>
+          </div>
+        </div>
+      <% end %>
     </div>
     <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
       <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>

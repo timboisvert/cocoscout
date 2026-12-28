@@ -5,6 +5,7 @@
   base = { kind: @kind, period: (@period unless @period == "this_month"), basis: (@statements.basis == :cash ? "cash" : nil), as_of: (@as_of.iso8601 if @kind == "balance" && @as_of != Date.current), by_production: ("1" if @by_production) }.compact
   path = ->(extra = {}) { manage_money_statements_path(base.merge(extra).compact) }
   can_lock = module_change?(:books)
+  functional = @kind == "functional"
   input = "mt-1 block w-full px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm text-sm focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
 %>
 <% if params[:print] == "1" %>
@@ -17,8 +18,8 @@
 <div class="w-full mb-10">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
   <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: books_breadcrumbs,
-    text: "Statements",
+    breadcrumbs: books_breadcrumbs + (functional ? [ [ "Statements", manage_money_statements_path ] ] : []),
+    text: (functional ? "Statement of functional expenses" : "Statements"),
     links: [
       { text: "Print", path: path.call(print: "1"), data: { turbo: false } },
       { text: "PDF", path: path.call(format: :pdf), data: { turbo: false } },
@@ -33,11 +34,13 @@
       { label: "Statement", filters: [
         { text: @words[:pnl], path: path.call(kind: "pnl"), active: @kind == "pnl" },
         { text: (@statements.nonprofit? ? "Financial position" : "Balance sheet"), path: path.call(kind: "balance"), active: @kind == "balance" },
-        { text: "Cash flow", path: path.call(kind: "cash"), active: @kind == "cash" }
-      ] },
+        { text: "Cash flow", path: path.call(kind: "cash"), active: @kind == "cash" },
+        ({ text: "Functional expenses", path: manage_money_statements_path(kind: "functional"), active: functional } if @status.nonprofit?)
+      ].compact },
       ({ partial: "shared/filters/dropdown_filter", locals: {
         label: "Period", name: "period", selected: @period,
-        options: (BooksReport::PERIOD_LABELS.except("all_time")).map { |k, v| { value: k, text: v } },
+        options: (BooksReport::PERIOD_LABELS.except("all_time")).map { |k, v| { value: k, text: v } } +
+                 (@own_year ? [ { value: "own_year", text: "Your year, from #{@own_year.begin.strftime('%B %-d, %Y')}" } ] : []),
         extra_url_params: base.except(:period) } } if @kind != "balance"),
       ({ label: "Count money", filters: [
         { text: "When earned", path: path.call(basis: nil), active: @statements.basis == :accrual },
@@ -59,10 +62,17 @@
 
   <div class="grid grid-cols-1 lg:grid-cols-[1fr_20rem] gap-6 items-start">
     <div class="min-w-0">
-      <%= render "manage/books_statements/statement", statement: @statement, money: money %>
-      <p class="mt-3 text-xs text-gray-500"><% if @kind == "balance" %>The two sides agree by construction: every dollar earned less spent to that day sits under <%= @words[:equity].downcase %>.<% elsif @kind == "cash" %>Cash is the bank, door cash, and the CocoScout balance together, by when money moved.<% else %>The same lines as the Overview, laid out the way an accountant reads them.<% end %></p>
+      <% if functional %>
+        <%= render "manage/books_statements/functional", statement: @statement, money: money %>
+      <% else %>
+        <%= render "manage/books_statements/statement", statement: @statement, money: money %>
+      <% end %>
+      <p class="mt-3 text-xs text-gray-500"><% if @kind == "balance" %>The two sides agree by construction: every dollar earned less spent to that day sits under <%= @words[:equity].downcase %>.<% elsif @kind == "cash" %>Cash is the bank, door cash, and the CocoScout balance together, by when money moved.<% elsif functional %>The spending already in Books, by the function each category is given. Nothing is entered twice.<% else %>The same lines as the Overview, laid out the way an accountant reads them.<% end %></p>
     </div>
     <div class="space-y-4">
+      <% if functional %>
+        <%= render "manage/books_statements/functional_side", can_change: can_lock %>
+      <% else %>
       <section class="rounded-xl border border-gray-200 bg-white px-5 py-4">
         <h3 class="text-sm font-semibold text-gray-900">Closed months</h3>
         <% if org.books_locked_through %>
@@ -109,6 +119,7 @@
         <% end %>
         <p class="mt-3 text-xs text-gray-500">An accountant can also be given Books, view only, on the organization team.</p>
       </section>
+      <% end %>
     </div>
   </div>
 

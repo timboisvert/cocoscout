@@ -23,6 +23,8 @@
            with those words in place of the three dots: an "Add" button
            whose menu lists what can be added. The menu then opens from
            the button's left edge.
+    link   words make the trigger a small underlined link with a chevron,
+           for a rare choice on a quiet line ("Change" beside "Requesting as")
     alert  true puts a small amber dot on the button: something in the
            menu wants doing. Give that item alert: true and it carries
            the same dot. The label says so too.
@@ -34,6 +36,12 @@
   <% if (trigger = local_assigns[:button]) %>
     <%= render "shared/button", text: trigger[:text], icon: trigger[:icon], variant: trigger[:variant] || "primary", size: trigger[:size] || "medium", type: :button,
           data: { action: "action-menu#open" } %>
+  <% elsif (words = local_assigns[:link]) %>
+    <button type="button" data-action="action-menu#open" aria-haspopup="menu"
+            class="inline-flex items-center gap-0.5 py-2 -my-2 text-[13px] text-gray-600 hover:text-gray-900 cursor-pointer">
+      <span class="underline"><%= words %></span>
+      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+    </button>
   <% else %>
   <button type="button" data-action="action-menu#open"
           class="relative w-11 h-11 sm:w-9 sm:h-9 inline-flex items-center justify-center rounded-lg border border-gray-300 bg-white text-gray-600 hover:bg-gray-50 hover:text-gray-900 transition-colors cursor-pointer"

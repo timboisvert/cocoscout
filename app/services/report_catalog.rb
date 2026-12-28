@@ -49,7 +49,7 @@ class ReportCatalog
         { key: :ticket_buyers, title: "Ticket Buyers", path: :manage_report_ticket_buyers_path, own: true,
           description: "Everyone who bought tickets in a period, with their contact details." },
         # Ticketing's own, like the buyers list: it has each donor's email.
-        { key: :donations, title: "Donations", path: :manage_report_donations_path, own: true, uses: :donations,
+        { key: :donations, title: "Donations", path: :manage_report_donations_path, own: true, uses: :donations, module: "donations",
           description: "Every donation in a period: who gave, what for, online or at the door, and what you received." },
         # Ticketing's own page, where tax is set aside and marked paid, not a
         # report page: it has no Report switch.

@@ -18,6 +18,9 @@
   <%# What to withdraw and by when, and the bills leaving the bank day by day. %>
   <%= render "superadmin/finances/bills_timeline", timeline: @timeline, plan: @plan, money: m %>
 
+  <%# How much of what's in Stripe is CocoScout's own, and everything it has. %>
+  <%= render "superadmin/finances/own_money", own: @own_money %>
+
   <%# Everything the top is worked out from. Open when something in it needs doing. %>
   <% needs_a_look = m.ours_in_stripe_cents.negative? || m.unpaid_bills.any? { |bill| bill.state.in?(%i[late duplicate]) } %>
   <details class="mt-4 group" id="details" <%= "open" if needs_a_look %>>

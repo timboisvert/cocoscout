@@ -1,0 +1,104 @@
+<%# A campaign's own page: its picture, its words, what it has raised, and
+    the amounts. Continue opens the donation's own checkout, where the fees
+    are chosen and the card is taken. %>
+<% content_for :title, "#{@campaign.name} · #{@organization.name}" %>
+<% content_for :head do %>
+  <meta name="description" content="<%= @campaign.purpose.presence || "Donate to #{@campaign.name} at #{@organization.name}." %>">
+<% end %>
+<%
+  campaign = @campaign
+  whole = ->(cents) { number_to_currency(cents / 100.0, precision: (cents % 100).zero? ? 0 : 2) }
+  input = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+  tile = "flex items-center justify-center min-h-[2.75rem] px-3 py-2 bg-white border border-gray-300 rounded-lg cursor-pointer text-sm font-semibold text-gray-900 tabular-nums transition-colors hover:border-pink-300 has-[:checked]:border-pink-500 has-[:checked]:ring-2 has-[:checked]:ring-pink-200 has-[:checked]:bg-pink-50 has-[:checked]:text-pink-800 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-pink-500"
+  amounts = @settings.amounts.first(3)
+  facts = [
+    (campaign.show_goal? ? "of #{whole.call(campaign.goal_cents)}" : nil),
+    (campaign.show_raised? ? pluralize(number_with_delimiter(campaign.donations_count), "donation") : nil),
+    (campaign.running? && campaign.ends_on ? "until #{campaign.ends_on.strftime('%B %-d')}" : nil)
+  ].compact
+%>
+<div class="mx-auto max-w-5xl">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <div class="grid grid-cols-1 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] gap-x-8 gap-y-5 items-start">
+    <div class="min-w-0" data-campaign-story>
+      <% if campaign.picture.attached? %>
+        <%= image_tag campaign.picture.variant(resize_to_fill: [ 1200, 620 ]), alt: "", class: "w-full aspect-[1200/620] rounded-2xl object-cover" %>
+      <% end %>
+      <h1 class="page-heading <%= 'mt-5' if campaign.picture.attached? %> text-3xl sm:text-4xl coustard-regular text-gray-900"><%= campaign.name %></h1>
+      <% if campaign.story.present? %>
+        <div class="page-text mt-3 text-base text-gray-700 space-y-3"><%= simple_format(campaign.story, {}, wrapper_tag: "p") %></div>
+      <% elsif campaign.purpose.present? %>
+        <p class="page-text mt-3 text-base text-gray-700"><%= campaign.purpose %></p>
+      <% end %>
+      <% if campaign.show_raised? %>
+        <div class="mt-5 flex flex-wrap items-baseline gap-x-2" data-campaign-progress>
+          <span class="page-heading text-3xl font-bold tabular-nums text-gray-900"><%= whole.call(campaign.raised_cents) %></span>
+          <span class="page-text text-sm text-gray-600 tabular-nums"><%= facts.join(" · ") %></span>
+        </div>
+        <% if campaign.show_goal? %>
+          <div class="mt-2 h-2.5 rounded-full bg-gray-100 overflow-hidden" role="img" aria-label="<%= campaign.percent %>% of the goal">
+            <div class="page-button h-full rounded-full bg-pink-500" style="width: <%= campaign.bar_percent %>%"></div>
+          </div>
+        <% end %>
+      <% elsif facts.any? %>
+        <p class="page-text mt-4 text-sm text-gray-600"><%= facts.join(" · ").sub(/\Auntil/, "Until") %></p>
+      <% end %>
+    </div>
+
+    <% if @open %>
+      <%= form_with url: donation_campaign_page_path(code: campaign.short_code, **embed_params), method: :post,
+            class: "group rounded-2xl border border-gray-200 bg-white overflow-hidden", data: { campaign_give: true } do %>
+        <%= render "tickets/bot_trap", id: "campaign_website" %>
+        <div class="px-5 py-4 space-y-4">
+          <h2 class="font-semibold text-gray-900">Make a donation</h2>
+          <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Amount">
+            <% amounts.each do |cents| %>
+              <label class="<%= tile %>">
+                <%= radio_button_tag :amount, cents / 100, false, id: "campaign-amount-#{cents / 100}", required: true, class: "sr-only" %>
+                <%= whole.call(cents) %>
+              </label>
+            <% end %>
+            <label class="<%= tile %>">
+              <%= radio_button_tag :amount, "other", false, id: "campaign-amount-other", required: true, class: "sr-only" %>
+              Other
+            </label>
+          </div>
+          <div class="hidden group-has-[#campaign-amount-other:checked]:block">
+            <label for="other_amount" class="block text-sm text-gray-600 mb-1">Another amount, in whole dollars</label>
+            <div class="relative">
+              <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-gray-500">$</span>
+              <%= number_field_tag :other_amount, nil, min: 1, max: TicketDonation::MAX_CENTS / 100, step: 1, inputmode: "numeric", class: "#{input} pl-7 tabular-nums" %>
+            </div>
+          </div>
+          <div>
+            <label for="donor_name" class="block text-sm text-gray-600 mb-1">Your name</label>
+            <%= text_field_tag :donor_name, nil, autocomplete: "name", maxlength: 120, class: input %>
+          </div>
+          <div>
+            <label for="donor_email" class="block text-sm text-gray-600 mb-1">Email, for your receipt</label>
+            <%= email_field_tag :donor_email, nil, autocomplete: "email", class: input %>
+          </div>
+          <%= render "shared/button", text: "Continue", variant: "primary", size: "jumbo", type: :submit %>
+          <p class="page-faint text-xs text-gray-500">
+            <%= @status.public_line %>
+            <% if @settings.cover_fees? %>On the next page you choose whether to cover the fees.<% end %>
+          </p>
+        </div>
+      <% end %>
+    <% else %>
+      <div class="rounded-2xl border border-gray-200 bg-white px-5 py-6" data-campaign-closed>
+        <p class="font-semibold text-gray-900">
+          <%= if campaign.upcoming? then "This campaign starts #{campaign.starts_on.strftime('%B %-d, %Y')}."
+              elsif campaign.ended? then "This campaign has ended."
+              elsif campaign.closes_at_goal? && campaign.reached_goal? then "This campaign reached its goal."
+              else "This campaign isn't taking donations right now."
+              end %>
+        </p>
+        <p class="mt-1 text-sm text-gray-600"><%= campaign.upcoming? ? "Come back then to make a donation." : "Thank you to everyone who gave." %></p>
+        <div class="mt-4">
+          <%= render "shared/button", text: "See what's on at #{@organization.name}", variant: "secondary", size: "medium", path: tickets_box_office_path(org: @ticketing_profile.slug, **embed_params) %>
+        </div>
+      </div>
+    <% end %>
+  </div>
+</div>

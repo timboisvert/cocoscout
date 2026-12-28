@@ -129,7 +129,9 @@ class FirstSetup < ApplicationRecord
 
   # A venue's organization is at the venue, in its time zone. A producer's
   # has no venue yet, so it starts in the time zone of their browser.
-  def save_organization!(name:, venue: nil, time_zone: nil)
+  # nonprofit: the step's one question (1.6), true or false; nil leaves the
+  # organization's answer as it is.
+  def save_organization!(name:, venue: nil, time_zone: nil, nonprofit: nil)
     errors = {}
     errors[:venue] = "Choose your venue, or add it." if venue? && venue.nil?
     errors[:name] = "Enter your organization's name." if name.blank?
@@ -142,6 +144,7 @@ class FirstSetup < ApplicationRecord
       moved = organization.persisted? && organization.time_zone != zone
       organization.update!(name: name, time_zone: zone)
       OrganizationRole.create!(user: user, organization: organization, company_role: "manager") if made
+      organization.nonprofit_status.answer!(nonprofit, by: user) unless nonprofit.nil? || nonprofit == organization.nonprofit
       use_venue!(venue) if venue
       save!
       # Dates entered before the clock changed keep the hour they were given.

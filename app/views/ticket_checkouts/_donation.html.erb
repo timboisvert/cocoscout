@@ -16,6 +16,9 @@
   <div class="px-5 py-4">
     <h2 class="font-semibold text-gray-900"><%= settings.heading %></h2>
     <% if settings.message.present? && state.in?(%i[choose fees]) %><p class="text-sm text-gray-600 mt-0.5"><%= settings.message %></p><% end %>
+    <% if (campaign = box.campaign) && state != :declined %>
+      <p class="text-sm text-gray-900 mt-1" data-donation-campaign>Donations today go to <span class="font-semibold"><%= campaign.name %></span>.</p>
+    <% end %>
   </div>
 
   <% if state == :given %>

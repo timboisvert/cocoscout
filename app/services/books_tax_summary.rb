@@ -44,7 +44,7 @@ class BooksTaxSummary
 
   attr_reader :year, :basis, :range
 
-  def nonprofit? = @organization.books_nonprofit
+  def nonprofit? = @organization.nonprofit_status.nonprofit?
 
   def sums
     @sums ||= begin

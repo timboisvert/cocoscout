@@ -34,6 +34,8 @@ class MoneyRecord < ApplicationRecord
   belongs_to :production, optional: true
   belongs_to :show, optional: true
   belongs_to :recorded_by, class_name: "User", optional: true
+  # Money given for a purpose, or spent from it (Fund). None is General.
+  belongs_to :fund, optional: true
 
   has_one_attached :receipt
   include HierarchicalStorageKey # after the attachment, so the key moves once the file is up
@@ -46,6 +48,7 @@ class MoneyRecord < ApplicationRecord
   validates :from_account, :to_account, inclusion: { in: MOVE_ACCOUNTS.keys }, if: -> { kind == "move" }
   validate :move_between_different_accounts
   validate :show_belongs_to_production
+  validate :fund_is_ours_and_has_the_money
   validate :acceptable_receipt
 
   after_commit :post_to_books, on: %i[create update]
@@ -106,9 +109,12 @@ class MoneyRecord < ApplicationRecord
 
   def lines
     dims = { production: production, show: show }
+    # The fund rides on the income or spending line: that is the line a
+    # fund's balance is counted from (FundBalances).
+    purpose = dims.merge(fund_id: fund_id)
     case kind
-    when "in" then [ { account: via_account, amount_cents: amount_cents }.merge(dims), { account: category_account, amount_cents: -amount_cents }.merge(dims) ]
-    when "out" then [ { account: category_account, amount_cents: amount_cents }.merge(dims), { account: via_account, amount_cents: -amount_cents }.merge(dims) ]
+    when "in" then [ { account: via_account, amount_cents: amount_cents }.merge(dims), { account: category_account, amount_cents: -amount_cents }.merge(purpose) ]
+    when "out" then [ { account: category_account, amount_cents: amount_cents }.merge(purpose), { account: via_account, amount_cents: -amount_cents }.merge(dims) ]
     when "move" then [ { account: MOVE_ACCOUNTS.fetch(to_account)[1], amount_cents: amount_cents }, { account: MOVE_ACCOUNTS.fetch(from_account)[1], amount_cents: -amount_cents } ]
     end
   end
@@ -139,6 +145,21 @@ class MoneyRecord < ApplicationRecord
 
     self.production ||= show.production
     errors.add(:show, "is not part of that production") if production && show.production_id != production.id
+  end
+
+  # A fund can't be spent below $0.00: what it holds, with this record's own
+  # earlier amount put back, has to cover what is spent from it.
+  def fund_is_ours_and_has_the_money
+    self.fund_id = nil if move?
+    return if fund_id.nil?
+    return errors.add(:fund, "is not one of your funds") unless fund && fund.organization_id == organization_id
+    return unless out? && amount_cents.to_i.positive?
+
+    held = FundBalances.new(organization).balance_of(fund)
+    held += amount_cents_was.to_i if persisted? && fund_id_was == fund_id && kind_was == "out"
+    return if held >= amount_cents
+
+    errors.add(:base, "#{fund.name} holds #{ActiveSupport::NumberHelper.number_to_currency(held / 100.0)}, and a fund can't be spent below $0.00.")
   end
 
   def acceptable_receipt

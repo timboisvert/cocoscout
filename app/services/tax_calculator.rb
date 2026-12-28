@@ -65,6 +65,8 @@ class TaxCalculator
   # it to the rule.
   def self.for_ticket(listing, tier, base_cents, mode: nil)
     scopes = [ tier, listing, listing.production, listing.show.location ]
+    # The donation part of a benefit ticket is no sale: tax is on what the buyer receives.
+    base_cents = BenefitTickets.taxable_cents(tier, base_cents)
     book = listing.tax_book
     rule = book ? book.rule_for(scopes) : rule_for(listing.organization, "tickets", scopes: scopes)
     quote(rule, base_cents, mode: mode, rates: (book.rates_for(rule) if book && rule))

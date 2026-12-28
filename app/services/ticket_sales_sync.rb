@@ -67,6 +67,11 @@ class TicketSalesSync
     included_tax = TaxLine.where(taxable_type: "Ticket", taxable_id: paid.select(:id), included: true).sum(:tax_cents)
     face_cents = paid.sum("tickets.price_cents - tickets.discount_cents") - included_tax
 
+    # The donation part of a benefit ticket is a donation, in Books and
+    # here: in the show's net, never in a split (BenefitTickets).
+    benefit_cents = BenefitTickets.sync!(listing)
+    face_cents -= benefit_cents
+
     counted, other = product_face_cents(listing)
 
     source = source_for(show.production.organization)
@@ -78,7 +83,7 @@ class TicketSalesSync
       line.update!(tickets_sold: count, amount: (face_cents + counted) / 100.0)
     end
     sync_other_revenue!(financials, other)
-    sync_other_revenue!(financials, donation_cents(listing), DONATIONS_LABEL)
+    sync_other_revenue!(financials, donation_cents(listing) + benefit_cents, DONATIONS_LABEL)
     # A contract settling off this show's sales (a revenue share, a minus-fee
     # deal) follows every sale, refund and exchange, not just worksheet saves.
     ContractPaymentSyncService.new(show).call unless Show.skip_contract_payment_sync?

@@ -1692,6 +1692,47 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_160000) do
     t.index ["production_document_id"], name: "index_document_shares_on_production_document_id"
   end
 
+  create_table "donation_campaigns", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "fund_id"
+    t.string "short_code"
+    t.string "name", null: false
+    t.string "purpose"
+    t.text "story"
+    t.bigint "goal_cents"
+    t.date "starts_on"
+    t.date "ends_on"
+    t.string "progress", default: "raised_and_goal", null: false
+    t.boolean "closes_at_goal", default: false, null: false
+    t.boolean "at_checkout", default: true, null: false
+    t.boolean "at_door", default: true, null: false
+    t.boolean "on_page", default: true, null: false
+    t.datetime "ended_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["fund_id"], name: "index_donation_campaigns_on_fund_id"
+    t.index ["organization_id"], name: "index_donation_campaigns_on_organization_id"
+    t.index ["short_code"], name: "index_donation_campaigns_on_short_code", unique: true
+  end
+
+  create_table "donation_letters", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.integer "year", null: false
+    t.string "donor_key", null: false
+    t.string "donor_email"
+    t.string "donor_name"
+    t.bigint "total_cents", default: 0, null: false
+    t.integer "donations_count", default: 0, null: false
+    t.string "token", null: false
+    t.datetime "sent_at"
+    t.bigint "sent_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_id", "year", "donor_key"], name: "idx_on_organization_id_year_donor_key_f1a0d72b23", unique: true
+    t.index ["organization_id"], name: "index_donation_letters_on_organization_id"
+    t.index ["token"], name: "index_donation_letters_on_token", unique: true
+  end
+
   create_table "email_batches", force: :cascade do |t|
     t.bigint "user_id", null: false
     t.string "subject"
@@ -1980,6 +2021,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_160000) do
     t.index ["organization_id"], name: "index_followers_on_organization_id"
     t.index ["person_id"], name: "index_followers_on_person_id"
     t.index ["unsubscribe_token"], name: "index_followers_on_unsubscribe_token", unique: true
+  end
+
+  create_table "funds", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.string "name", null: false
+    t.string "description"
+    t.string "kind", default: "donor", null: false
+    t.date "spend_by"
+    t.datetime "archived_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index "organization_id, lower((name)::text)", name: "index_funds_on_organization_and_name", unique: true
+    t.index ["organization_id"], name: "index_funds_on_organization_id"
   end
 
   create_table "group_invitations", force: :cascade do |t|
@@ -2348,6 +2402,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_160000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.string "description"
+    t.integer "program_percent"
+    t.integer "management_percent"
+    t.integer "fundraising_percent"
     t.index ["organization_id", "code"], name: "index_ledger_accounts_on_organization_id_and_code", unique: true
     t.index ["organization_id", "key"], name: "index_ledger_accounts_on_organization_id_and_key", unique: true, where: "(key IS NOT NULL)"
   end
@@ -2798,11 +2855,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_160000) do
     t.bigint "recorded_by_id"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.bigint "fund_id"
     t.index ["organization_id", "on"], name: "index_money_records_on_organization_id_and_on"
     t.index ["organization_id"], name: "index_money_records_on_organization_id"
     t.index ["production_id"], name: "index_money_records_on_production_id"
     t.index ["recorded_by_id"], name: "index_money_records_on_recorded_by_id"
     t.index ["show_id"], name: "index_money_records_on_show_id"
+    t.index ["fund_id"], name: "index_money_records_on_fund_id"
   end
 
   create_table "newsletter_templates", force: :cascade do |t|
@@ -2822,6 +2881,27 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_160000) do
     t.index ["created_by_id"], name: "index_newsletter_templates_on_created_by_id"
     t.index ["organization_id"], name: "index_newsletter_templates_on_organization_id"
     t.index ["saved_from_email_id"], name: "index_newsletter_templates_on_saved_from_email_id"
+  end
+
+  create_table "nonprofit_profiles", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.string "kind"
+    t.integer "year_start_month", default: 1, null: false
+    t.string "signer_name"
+    t.string "signer_title"
+    t.string "exemption_state"
+    t.string "exemption_number"
+    t.date "exemption_expires_on"
+    t.datetime "irs_confirmed_at"
+    t.bigint "irs_confirmed_by_id"
+    t.datetime "answered_at"
+    t.bigint "answered_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.text "letter_message"
+    t.date "exemption_reminded_for"
+    t.jsonb "board_packet_pages"
+    t.index ["organization_id"], name: "index_nonprofit_profiles_on_organization_id", unique: true
   end
 
   create_table "notifications", force: :cascade do |t|
@@ -3119,6 +3199,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_160000) do
     t.integer "course_pwyc_amounts", default: [1000, 2000, 3000], null: false, array: true
     t.boolean "course_pwyc_another_amount", default: true, null: false
     t.string "course_instructor_pay", default: "self", null: false
+    t.boolean "nonprofit", default: false, null: false
     t.index ["books_categories_set_up_by_id"], name: "index_organizations_on_books_categories_set_up_by_id"
     t.index ["books_locked_by_id"], name: "index_organizations_on_books_locked_by_id"
     t.index ["invite_token"], name: "index_organizations_on_invite_token", unique: true
@@ -5773,6 +5854,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_160000) do
     t.string "stripe_refund_id"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.bigint "donation_campaign_id"
+    t.bigint "fund_id"
+    t.string "check_number"
+    t.string "description"
     t.index ["organization_id", "donor_email"], name: "index_ticket_donations_on_organization_id_and_donor_email"
     t.index ["organization_id", "status", "paid_at"], name: "idx_on_organization_id_status_paid_at_836b0112c1"
     t.index ["organization_id"], name: "index_ticket_donations_on_organization_id"
@@ -5782,6 +5867,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_160000) do
     t.index ["ticket_order_id"], name: "index_ticket_donations_on_ticket_order_id"
     t.index ["ticket_purchase_id"], name: "index_ticket_donations_on_ticket_purchase_id"
     t.index ["token"], name: "index_ticket_donations_on_token", unique: true
+    t.index ["donation_campaign_id"], name: "index_ticket_donations_on_donation_campaign_id"
+    t.index ["fund_id"], name: "index_ticket_donations_on_fund_id"
   end
 
   create_table "ticket_door_actions", force: :cascade do |t|
@@ -6610,6 +6697,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_160000) do
     t.bigint "good_in_tier_ids", default: [], null: false, array: true
     t.string "pricing", default: "fixed", null: false
     t.boolean "put_away", default: false, null: false
+    t.integer "benefit_value_cents"
     t.index ["bundle_of_tier_id"], name: "index_ticket_tiers_on_bundle_of_tier_id"
     t.index ["production_ticketing_id"], name: "index_ticket_tiers_on_production_ticketing_id"
     t.index ["source_tier_id"], name: "index_ticket_tiers_on_source_tier_id"
@@ -6754,6 +6842,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_160000) do
     t.boolean "pwyc_enabled", default: false, null: false
     t.integer "pwyc_amounts", default: [1000, 2000, 3000], null: false, array: true
     t.boolean "pwyc_another_amount", default: true, null: false
+    t.boolean "benefit_tickets_enabled", default: false, null: false
+    t.string "ticket_tax_exemptions", default: "none", null: false
     t.index ["organization_id"], name: "index_ticketing_profiles_on_organization_id", unique: true
     t.index ["previous_slugs"], name: "index_ticketing_profiles_on_previous_slugs", using: :gin
     t.index ["slug"], name: "index_ticketing_profiles_on_slug", unique: true
@@ -6781,6 +6871,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_160000) do
     t.bigint "seat_id"
     t.bigint "seat_section_id"
     t.string "access_place"
+    t.integer "benefit_value_cents"
     t.index ["bundle_tier_id"], name: "index_tickets_on_bundle_tier_id"
     t.index ["checked_in_by_id"], name: "index_tickets_on_checked_in_by_id"
     t.index ["code"], name: "index_tickets_on_code", unique: true
@@ -7356,6 +7447,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_160000) do
   add_foreign_key "document_productions", "production_documents"
   add_foreign_key "document_productions", "productions"
   add_foreign_key "document_shares", "production_documents"
+  add_foreign_key "donation_campaigns", "funds"
+  add_foreign_key "donation_campaigns", "organizations"
+  add_foreign_key "donation_letters", "organizations"
   add_foreign_key "email_batches", "users"
   add_foreign_key "email_drafts", "shows"
   add_foreign_key "email_groups", "audition_cycles"
@@ -7393,6 +7487,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_160000) do
   add_foreign_key "follower_sources", "ticket_orders"
   add_foreign_key "followers", "organizations"
   add_foreign_key "followers", "people"
+  add_foreign_key "funds", "organizations"
   add_foreign_key "group_invitations", "groups"
   add_foreign_key "group_memberships", "groups"
   add_foreign_key "group_memberships", "people"
@@ -7477,6 +7572,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_160000) do
   add_foreign_key "money_records", "shows"
   add_foreign_key "money_records", "users", column: "recorded_by_id"
   add_foreign_key "newsletter_templates", "organizations"
+  add_foreign_key "nonprofit_profiles", "organizations"
   add_foreign_key "notifications", "messages", on_delete: :nullify
   add_foreign_key "notifications", "organizations"
   add_foreign_key "notifications", "users"

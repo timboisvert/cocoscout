@@ -147,12 +147,14 @@ RSpec.describe "Public marketing site", type: :request do
       expect(response).to redirect_to("/for")
     end
 
-    it "opens with every audience as a link to its page, in the headline's order" do
+    it "opens with every audience as a link to its page, by kind" do
       top = Nokogiri::HTML(response.body).css("main section").first
       expect(top.text).to include("Built for whoever runs the show.", "Find the setup that fits how you work.")
       expect(top.at_css("nav").css("p, h2")).to be_empty # the links follow the words above, with no label of their own
       links = top.css("nav a")
-      expect(links.map { |link| link.text.squish }).to eq(MarketingAudiences::PAGES.values.map { |view| view[:name] })
+      expect(links.map { |link| link.text.squish }).to eq(MarketingAudiences::ORDERED.values.map { |view| view[:name] })
+      expect(links.first(3).map { |link| link.text.squish }).to eq([ "Theater companies", "Nonprofit theater companies", "Nonprofit theaters" ])
+      expect(links.last.text.squish).to eq("Entertainers")
       expect(links.map { |link| link["href"] }).to include(audience_path("comedy-clubs"), producers_path, performers_path)
       expect(top.at_css("img")["class"].split).to include("hidden", "lg:block") # Coco, at desktop width only
     end
@@ -166,7 +168,7 @@ RSpec.describe "Public marketing site", type: :request do
 
     it "gives every card two lines of words and its chips" do
       cards = Nokogiri::HTML(response.body).css("main article")
-      expect(cards.size).to eq(11)
+      expect(cards.size).to eq(13)
       MarketingAudiences::PAGES.except("entertainers").each_value do |view|
         expect(response.body).to include(ERB::Util.html_escape(view[:line]), ERB::Util.html_escape(view[:detail]))
         view[:leads].each { |lead| expect(response.body).to include(ERB::Util.html_escape(lead)) }
@@ -204,14 +206,22 @@ RSpec.describe "Public marketing site", type: :request do
       get audience_path("cabaret-lounges")
       menu = Nokogiri::HTML(response.body).at_css("#audience-menu")
       expect(menu.css("a").map { |link| link["href"] }).to eq(
-        MarketingAudiences::PAGES.map { |slug, view| view[:route] ? send(view[:route]) : audience_path(slug) }
+        MarketingAudiences::ORDERED.map { |slug, view| view[:route] ? send(view[:route]) : audience_path(slug) }
       )
       expect(menu.at_css("a[aria-current='page']").text).to include("Cabaret lounges")
       expect(response.body).to include('data-action="audience-menu#toggle"')
 
-      # The last page wraps around to the first.
+      # The menu names each kind over its pages (Tim, 2026-12-27).
+      expect(menu.css("p").map { |label| label.text.squish }).to eq([ "Theaters and theater companies", "Venues", "Troupes and tours", "Producers", "Performers" ])
+
+      # Its neighbors are the pages beside it in that order, across kinds.
       neighbors = Nokogiri::HTML(response.body).at_css("nav[aria-label='More pages like this one']")
-      expect(neighbors.css("a").map { |link| link["href"] }).to eq([ audience_path("improv-troupes"), audience_path("nonprofit-theaters") ])
+      expect(neighbors.css("a").map { |link| link["href"] }).to eq([ audience_path("comedy-clubs"), audience_path("touring-companies") ])
+
+      # The last page wraps around to the first.
+      get performers_path
+      neighbors = Nokogiri::HTML(response.body).at_css("nav[aria-label='More pages like this one']")
+      expect(neighbors.css("a").map { |link| link["href"] }).to eq([ audience_path("festival-organizers"), audience_path("theater-companies") ])
     end
 
     it "gives no two pages the same centerpiece or sections" do

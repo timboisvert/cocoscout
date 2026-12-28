@@ -1,0 +1,76 @@
+<%#
+  The window that starts a campaign or changes one.
+    campaign:  a new DonationCampaign, or the one being changed
+    id:        the window's id
+%>
+<%
+  input = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+  label = "block text-sm font-medium text-gray-700 mb-1.5"
+  optional = tag.span("(optional)", class: "font-normal text-gray-500")
+  key = campaign.persisted? ? campaign.id : "new"
+  funds = Current.organization.funds.active.by_name.to_a
+  funds |= [ campaign.fund ] if campaign.fund
+  fund_choices = (campaign.persisted? && campaign.fund ? [] : [ [ "A fund of its own, restricted by donors", "own" ] ]) +
+                 funds.map { |fund| [ fund.words, fund.id ] } + [ [ "#{Fund::GENERAL}: no restriction", "general" ] ]
+  fund_chosen = campaign.persisted? ? (campaign.fund_id || "general") : "own"
+%>
+<%= render layout: "shared/window", locals: { id: id, title: (campaign.persisted? ? "Edit the campaign" : "New campaign"), width: "sm:max-w-xl" } do %>
+  <%= form_with model: campaign, scope: :campaign, url: (campaign.persisted? ? manage_donation_campaign_path(campaign) : manage_donation_campaigns_path),
+        method: (campaign.persisted? ? :patch : :post), multipart: true, class: "flex flex-col min-h-0", data: { turbo_action: "replace" } do |f| %>
+    <div class="px-6 py-5 space-y-4 overflow-y-auto">
+      <div class="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_10rem] gap-3">
+        <div>
+          <label for="campaign_name_<%= key %>" class="<%= label %>">Name</label>
+          <%= f.text_field :name, id: "campaign_name_#{key}", maxlength: DonationCampaign::NAME_LIMIT, required: true, autocomplete: "off", placeholder: "New lighting rig", class: input %>
+        </div>
+        <div>
+          <label for="campaign_goal_<%= key %>" class="<%= label %>">Goal <%= optional %></label>
+          <div class="relative">
+            <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-gray-500">$</span>
+            <%= f.text_field :goal, id: "campaign_goal_#{key}", value: (campaign.goal_cents && number_with_precision(campaign.goal, precision: 2, delimiter: ",")),
+                  inputmode: "decimal", autocomplete: "off", placeholder: "30,000.00", class: "#{input} pl-7 tabular-nums" %>
+          </div>
+        </div>
+      </div>
+      <div>
+        <label for="campaign_purpose_<%= key %>" class="<%= label %>">What it's for, in a few words</label>
+        <%= f.text_field :purpose, id: "campaign_purpose_#{key}", maxlength: DonationCampaign::PURPOSE_LIMIT, autocomplete: "off", placeholder: "LED lights for the main stage", class: input %>
+      </div>
+      <div>
+        <label for="campaign_story_<%= key %>" class="<%= label %>">What its page says <%= optional %></label>
+        <%= f.text_area :story, id: "campaign_story_#{key}", rows: 4, maxlength: DonationCampaign::STORY_LIMIT, class: input,
+              placeholder: "Why you are raising it, and what a donation makes possible." %>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label for="campaign_starts_on_<%= key %>" class="<%= label %>">Starts <%= optional %></label>
+          <%= f.date_field :starts_on, id: "campaign_starts_on_#{key}", class: input %>
+        </div>
+        <div>
+          <label for="campaign_ends_on_<%= key %>" class="<%= label %>">Its last day <%= optional %></label>
+          <%= f.date_field :ends_on, id: "campaign_ends_on_#{key}", class: input %>
+        </div>
+      </div>
+      <div>
+        <label for="campaign_fund_<%= key %>" class="<%= label %>">The fund its donations are kept in</label>
+        <%= select_tag "campaign[fund_choice]", options_for_select(fund_choices, fund_chosen), id: "campaign_fund_#{key}", class: input %>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label for="campaign_progress_<%= key %>" class="<%= label %>">Its page shows</label>
+          <%= f.select :progress, DonationCampaign::PROGRESS.map { |value, words| [ words, value ] }, {}, id: "campaign_progress_#{key}", class: input %>
+        </div>
+        <div>
+          <label for="campaign_closes_<%= key %>" class="<%= label %>">If it passes the goal</label>
+          <%= f.select :closes_at_goal, [ [ "It keeps taking donations", false ], [ "It stops taking donations", true ] ], {}, id: "campaign_closes_#{key}", class: input %>
+        </div>
+      </div>
+      <div>
+        <label for="campaign_picture_<%= key %>" class="<%= label %>">Its picture <%= optional %></label>
+        <%= f.file_field :picture, id: "campaign_picture_#{key}", accept: "image/jpeg,image/png,image/webp", class: "block w-full text-sm text-gray-700" %>
+        <p class="text-xs text-gray-500 mt-1"><%= campaign.picture.attached? ? "#{campaign.picture.filename} is its picture. Choose another to replace it." : "A wide photo works best. JPG, PNG, or WebP, up to 10 MB." %></p>
+      </div>
+    </div>
+    <%= render "shared/window_footer", submit: (campaign.persisted? ? "Save" : "Start the campaign") %>
+  <% end %>
+<% end %>

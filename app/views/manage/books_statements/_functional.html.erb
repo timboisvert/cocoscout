@@ -1,0 +1,50 @@
+<%# A nonprofit's statement of functional expenses (1.6): each spending
+    category across Program, Management and general, and Fundraising, with
+    its total last, then the totals and each function's share of all
+    spending. Locals: statement (BooksStatements#functional_expenses), money. %>
+<%
+  s = statement
+  section = s.sections.first
+  cell = "px-3 py-2.5 text-right tabular-nums whitespace-nowrap"
+%>
+<div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-functional-expenses>
+  <div class="px-5 py-4 border-b border-gray-200">
+    <div class="text-lg font-semibold text-gray-900"><%= s.title %></div>
+    <div class="text-sm text-gray-600"><%= s.subtitle %> · <%= s.basis_note %></div>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="w-full text-sm min-w-[640px]">
+      <thead>
+        <tr class="bg-gray-50 text-xs font-semibold text-gray-600">
+          <th class="px-5 py-2.5 text-left">Spending</th>
+          <% s.columns.each do |_, name| %><th class="px-3 py-2.5 text-right whitespace-nowrap"><%= name %></th><% end %>
+          <th class="px-5 py-2.5 text-right">Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if section.lines.empty? %>
+          <tr><td colspan="<%= 2 + s.columns.size %>" class="px-5 py-4 text-gray-600">Nothing was spent in this period.</td></tr>
+        <% end %>
+        <% section.lines.each do |line| %>
+          <tr class="border-t border-gray-100" data-functional-row>
+            <td class="px-5 py-2.5 font-medium text-gray-900"><%= line.label %></td>
+            <% s.columns.each do |key, _| %><td class="<%= cell %> text-gray-900"><%= money.call(line.by_production[key].to_i) %></td><% end %>
+            <td class="px-5 py-2.5 text-right tabular-nums font-semibold text-gray-900 whitespace-nowrap"><%= money.call(line.cents) %></td>
+          </tr>
+        <% end %>
+        <tr class="bg-gray-50 border-t-2 border-gray-900 font-bold" data-functional-total>
+          <td class="px-5 py-2.5 text-gray-900">Total</td>
+          <% s.columns.each do |key, _| %><td class="<%= cell %> text-gray-900"><%= money.call(section.by_production[key].to_i) %></td><% end %>
+          <td class="px-5 py-2.5 text-right tabular-nums text-gray-900 whitespace-nowrap"><%= money.call(section.total_cents) %></td>
+        </tr>
+        <% if section.total_cents.positive? %>
+          <tr class="border-t border-gray-100 text-gray-600" data-functional-shares>
+            <td class="px-5 py-2.5">Share of all spending</td>
+            <% s.columns.each do |key, _| %><td class="<%= cell %>"><%= (section.by_production[key].to_i * 100.0 / section.total_cents).round %>%</td><% end %>
+            <td class="px-5 py-2.5"></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+</div>
