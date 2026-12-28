@@ -31,6 +31,31 @@ module PublicFormsHelper
   end
 
   # "The Backroom, 1823 Main Street"
+  # How many of a sign-up date's spots are open, beside "Choose a spot"
+  # ("8 of 12 open") or in a sentence ("8 of 12 spots open"). A spot held
+  # back is never counted. Nil with no spots.
+  def sign_up_spots_open(slots, short: false)
+    return nil if slots.blank?
+
+    open_slots = slots.reject(&:is_held?)
+    total = open_slots.sum { |slot| slot.capacity.to_i }
+    left = open_slots.sum(&:spots_remaining)
+    return left.positive? ? "Spots are open" : "Every spot is taken" if total >= 1000
+
+    short ? "#{left} of #{total} open" : "#{left} of #{pluralize(total, 'spot')} open"
+  end
+
+  # When a sign-up date stops taking sign-ups, as a sentence. Nil when it
+  # has no closing time.
+  def sign_up_closes_words(instance, show)
+    closes_at = instance&.closes_at
+    if closes_at.nil? then nil
+    elsif closes_at <= Time.current then "Sign-ups are closed."
+    elsif show && (closes_at - show.date_and_time).abs < 60 then "Sign-ups close when the show starts."
+    else "Sign-ups close #{closes_at.strftime('%A, %B %-d')} at #{closes_at.strftime('%-I:%M %p')}."
+    end
+  end
+
   def public_form_place(location)
     return nil unless location
 
@@ -61,7 +86,7 @@ module PublicFormsHelper
     cycle.respond_to?(:display_name) ? cycle.display_name : "#{cycle.owner_name} auditions"
   end
 
-  # How an audition is held, as the card at the top of its form says it.
+  # How an audition is held, as the line under its form's title says it.
   def audition_way_title(cycle)
     case cycle.auditions_by
     when "video" then "Video auditions"
