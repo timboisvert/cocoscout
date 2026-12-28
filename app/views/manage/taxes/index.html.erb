@@ -10,10 +10,14 @@
   payer_ready = @tax_setting&.ready_for_1099s?
   next_return = @returns_to_file&.first
 
+  # Once the year is over, everyone whose 1099 isn't finished; before that,
+  # whose W-9 is missing.
+  year_end = @sees_people && @tax_year == Date.current.year - 1 ? Tax::YearEndSteps.new(Current.organization, roster: roster) : nil
+
   cards = []
   if @sees_people
     cards << { icon: "document-text", text: "1099s and W-9s", description: "Who needs a 1099, and whose W-9 is missing",
-               path: manage_money_tax_1099s_path(year_params), badge: missing.size }
+               path: manage_money_tax_1099s_path(year_params), badge: (year_end&.any? ? year_end.total : missing.size) }
   end
   if @sees_sales_tax
     cards << { icon: "banknotes", text: "Sales tax", description: "Which returns are due, and a walk-through for each",

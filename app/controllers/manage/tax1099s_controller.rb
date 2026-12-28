@@ -13,6 +13,8 @@ module Manage
     before_action :set_tax_year
     before_action :set_form, only: %i[form recipient_copy update review deliver mark_mailed mark_filed correct void]
     before_action :set_person_row, only: %i[person create_form request_w9 w9]
+    # A notice to a manager about something just done isn't true any more.
+    after_action -> { Form1099Notices.retract(Current.organization) }, unless: -> { request.get? || request.head? }
 
     PAID_AS = %w[staff show contract instructor].freeze
 
