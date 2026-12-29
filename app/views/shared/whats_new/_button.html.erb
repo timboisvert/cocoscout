@@ -1,6 +1,6 @@
-<%# In the apps only: What's new beside Home's title, until their own top bar
-    has the megaphone the website has beside Messages. Nothing while the list
-    has nothing in it for them. %>
+<%# In V1 installs of the apps only (whats_new_button_on_home?): What's new
+    beside Home's title. Later builds have it in the Coco menu. Nothing
+    while the list has nothing in it for them. %>
 <% if (count = WhatsNew.unseen_count(Current.user)) %>
 <%= link_to whats_new_path, class: "inline-flex items-center gap-2 min-h-11 px-5 rounded bg-white border border-gray-300 hover:bg-gray-50 text-sm font-medium text-gray-700 whitespace-nowrap transition-colors", data: { whats_new_button: true } do %>
   <%= whats_new_icon("megaphone", classes: "w-[17px] h-[17px]") %>What's new

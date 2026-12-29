@@ -45,6 +45,13 @@ module NativeAppHelper
     NativeAppVersion.production_mode?(request.user_agent)
   end
 
+  # What's new as a button beside Home's title: only for V1 installs, whose
+  # menu the server doesn't send. Every later build has it in the Coco menu
+  # (native_nav).
+  def whats_new_button_on_home?
+    turbo_native_app? && native_nav_generation.to_i < 2
+  end
+
   # App builds that still draw the Coco menu button floating over the page's
   # bottom right corner: every install before the button moved into the top
   # bar (Tim, 2026-11-09; NativeAppVersion.menu_in_bar?). Everything below
@@ -197,11 +204,18 @@ module NativeAppHelper
     production = native_production_mode?
     context = production ? :production : :talent
     icons = panel_universal_icons(production_mode: production)
+    # What's new lives in the Coco menu (Tim, 2026-12-29): the menu's first
+    # tile, with how many they haven't seen, while the list has anything for
+    # them. whatsNew says the same for builds that draw it as a row of its
+    # own and put a dot on Coco; those leave the tile out by its id.
+    news = icons[:whats_new]
+    news_section = news ? [ { label: nil, items: [ { id: "whats-new", title: "What's new", path: news[:path], icon: "megaphone", badge: news[:count].to_i, locked: false } ] } ] : []
     {
       mode: production ? "production" : "my",
-      sections: panel_nav_sections(context).map do |section|
+      sections: news_section + panel_nav_sections(context).map do |section|
         { label: section[:label], items: section[:items].reject { |item| item[:web_only] }.map { |item| native_nav_item(item) } }
       end + native_superadmin_sections(user),
+      whatsNew: (news ? { path: news[:path], count: news[:count].to_i } : nil),
       icons: {
         messages: { path: icons[:messages][:path], count: icons[:messages][:count] },
         notifications: { path: icons[:notifications][:path], count: icons[:notifications][:count] }

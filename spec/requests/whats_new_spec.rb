@@ -120,7 +120,17 @@ RSpec.describe "What's new", type: :request do
     expect(megaphone).to eq("What's new")
   end
 
-  it "keeps the button beside Home in the apps, whose own bar has no megaphone yet" do
+  # Tim, 2026-12-29: What's new lives in the Coco menu, not on Home.
+  it "is the first tile of the app's menu, with its count, and Home has no button" do
+    item
+    get my_dashboard_path, headers: { "User-Agent" => "CocoScout/1.2 (30; nav 2) Hotwire Native iOS; Turbo Native iOS; bridge-components: [form menu]" }
+    nav = JSON.parse(Nokogiri::HTML(response.body).at_css('[data-controller="bridge--menu"]')["data-bridge--menu-nav-value"])
+    expect(nav["sections"].first["items"]).to eq([ { "id" => "whats-new", "title" => "What's new", "path" => whats_new_path, "icon" => "megaphone", "badge" => 1, "locked" => false } ])
+    expect(nav["whatsNew"]).to eq("path" => whats_new_path, "count" => 1)
+    expect(page.at_css("[data-whats-new-button]")).to be_nil
+  end
+
+  it "keeps the button beside Home in V1 installs of the apps, whose menu the server doesn't send" do
     item
     get my_dashboard_path, headers: { "User-Agent" => "CocoScout/1.5 Turbo Native iOS" }
     expect(page.at_css("[data-whats-new-button]").text.squish).to eq("What's new 1")
