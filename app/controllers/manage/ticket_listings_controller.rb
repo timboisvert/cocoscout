@@ -179,6 +179,7 @@ module Manage
       return update_comps if @section == "comps"
       return update_own_codes if @section == "codes"
       return update_refunds if @section == "refunds"
+      return update_waitlist if @section == "sales" && params[:waitlist].present?
       return update_donations if @section == "donations"
 
       return update_pwyc_box if @section == "tickets" && params[:pwyc_box].present?
@@ -301,6 +302,15 @@ module Manage
     end
 
     # The Codes tab's switch: this date's own codes instead of the production's.
+    # Basic info's Waitlist card: this date's own rules (the override on),
+    # or the ones above it (WaitlistRules).
+    def update_waitlist
+      raw = params.fetch(:waitlist, {}).permit(:own, :enabled, :way, :hold_minutes)
+      own = raw[:own] == "1"
+      @listing.update!(waitlist_rules: own ? WaitlistRules.attributes(raw) : nil)
+      redirect_to settings_path("sales"), notice: own ? "Saved. This date has its own waitlist settings." : "Saved. This date uses the waitlist settings above it."
+    end
+
     # The Refunds tab: this date's own refund policy (the override on), or
     # the one above it (off: every field cleared), as a production's does.
     def update_refunds

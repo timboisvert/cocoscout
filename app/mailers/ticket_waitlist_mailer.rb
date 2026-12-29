@@ -14,10 +14,14 @@ class TicketWaitlistMailer < ApplicationMailer
   def offer(entry)
     order = entry.offer_order
     words = render_words("ticket_waitlist_offer", variables(entry).merge(
-      checkout_url: tickets_checkout_url(token: order.token), offer_until: entry.offer_expires_at.strftime("%-l:%M %p"),
-      minutes: ((entry.offer_expires_at - Time.current) / 60).ceil.to_s
+      checkout_url: tickets_checkout_url(token: order.token), offer_until: entry.offer_until_words
     ))
     deliver(entry, **words)
+  end
+
+  # Seats are back, and everyone waiting is told at once (WaitlistRules).
+  def seats_back(entry)
+    deliver(entry, **render_words("ticket_waitlist_seats_back", variables(entry)))
   end
 
   def missed(entry)

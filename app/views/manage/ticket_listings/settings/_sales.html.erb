@@ -71,3 +71,11 @@
         message: "Its page and prices are deleted. The show itself stays on your calendar.",
         confirm_text: "Remove", url: manage_ticket_listing_path(listing), method: :delete %>
 <% end %>
+<%# The waitlist: the rules above this date (its production's own, else the
+    box office's), or this date's own (WaitlistRules). %>
+<% above = setup&.waitlist_rules.present? %>
+<div class="mt-6">
+  <%= render "manage/ticketing/waitlist_card", url: manage_ticket_listing_path(listing), extras: { "section" => "sales" }, rules: WaitlistRules.for(listing),
+        own: listing.waitlist_rules.present?, follows: (above ? listing.production.name : "your box office"),
+        settings_path: (above ? manage_edit_production_ticketing_path(listing.production, section: "dates") : manage_ticketing_settings_section_path(section: "box_office")), only: "this date" %>
+</div>

@@ -11,7 +11,7 @@
     <% when "waiting" %>
       <p class="text-lg font-semibold text-gray-900">You're on the waitlist</p>
       <p class="text-gray-700"><%= pluralize(@entry.quantity, "ticket") %> for <%= @entry.name %>. <%= @ahead.zero? ? "You're first in line." : "#{pluralize(@ahead, 'party')} ahead of you." %></p>
-      <p class="text-sm text-gray-600">If seats come back, we'll email <%= @entry.email %> an offer, held for 30 minutes.</p>
+      <p class="text-sm text-gray-600">If seats come back, <%= WaitlistRules.for(@entry.ticket_listing).buyer_words.sub("email you", "email #{@entry.email}") %>.</p>
       <% cid = "leave-waitlist" %>
       <%= render "shared/button", text: "Leave the list", variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: cid } %>
       <%= render "shared/confirm_modal", id: cid, title: "Leave the waitlist?", message: "You won't be offered seats for this date.", confirm_text: "Leave the list",

@@ -10,7 +10,9 @@
   input = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
   label = "block text-sm font-medium text-gray-700"
   party = ->(entry) { "party of #{entry.quantity}#{', together' if entry.preference == 'together'}" }
-  on = @listing.production_ticketing&.waitlist?
+  on = @rules.enabled?
+  whose = { listing: "this date's own", production: "#{possessive(@listing.production.name)} own", box_office: "your box office's" }.fetch(@rules.source)
+  can_offer = !@sold_out && @listing.selling?
   tiles = [
     [ "Waiting", @waiting.size, (@waiting.any? ? "#{pluralize(@waiting.size, 'party')}, #{pluralize(@waiting.sum(&:quantity), 'seat')}" : "Nobody is waiting") ],
     [ "Offers out", @offered.size, (@offered.any? ? "#{pluralize(@offered.sum(&:quantity), 'seat')} held for them" : "No seats are held") ],
@@ -27,9 +29,9 @@
   } %>
 
   <% unless on %>
-    <%= render "shared/alert_panel", eyebrow: "Waitlist off", headline: "This production's waitlist is off",
-          body: "Sold-out dates don't take names until it is switched on, on Basic info in the production's ticketing settings.",
-          actions: [ { text: "Basic info", path: manage_edit_production_ticketing_path(@listing.production, section: "dates") } ] %>
+    <%= render "shared/alert_panel", eyebrow: "Waitlist not enabled", headline: "This date does not take names for a waitlist",
+          body: "A sold out date takes names once the waitlist is enabled: for your box office, for #{@listing.production.name}, or for this date alone.",
+          actions: [ { text: "This date's Basic info", path: manage_edit_ticket_listing_path(@listing, section: "sales") } ] %>
   <% end %>
 
   <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
@@ -45,7 +47,7 @@
   <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
     <div class="lg:col-span-2 space-y-6">
       <div class="bg-white border border-gray-200 rounded-lg overflow-hidden" data-waitlist-line>
-        <%= render "shared/section_heading", title: "The line", intro: "In the order people joined. A seat goes to the first party it fits." do %>
+        <%= render "shared/section_heading", title: "The line", intro: (@rules.in_order? ? "In the order people joined. A seat goes to the first party it fits." : (@rules.everyone? ? "In the order people joined. When seats come back, everyone here is emailed at once." : "In the order people joined. When seats come back, you choose who is offered them.")) do %>
           <% if @open %>
             <%= render "shared/button", text: "Add someone", variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "waitlist-add" } %>
           <% end %>
@@ -64,6 +66,9 @@
                 <p class="text-sm <%= entry.offered? ? 'text-amber-800 font-medium' : 'text-gray-700' %>" data-waitlist-state><%= @words[entry.id] %></p>
                 <% if entry.offered? && entry.offer_order %>
                   <%= render "shared/button", text: "The order", variant: "secondary", size: "xs", path: manage_ticket_order_path(entry.offer_order) %>
+                <% end %>
+                <% if entry.waiting? && can_offer && !@rules.in_order? %>
+                  <%= button_to manage_ticket_listing_waitlist_entry_offer_path(@listing, entry), method: :post, form: { class: "inline" } do %><%= render "shared/button", text: "Offer seats", variant: "primary", size: "xs", type: :submit %><% end %>
                 <% end %>
                 <% cid = "remove-waitlist-#{entry.id}" %>
                 <%= render "shared/button", text: "Remove", variant: "secondary", size: "xs", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: cid } %>
@@ -95,12 +100,18 @@
       <div class="bg-white border border-gray-200 rounded-lg px-5 py-4 space-y-2" data-waitlist-how>
         <h3 class="font-semibold text-gray-900">How this line works</h3>
         <ul class="text-sm text-gray-700 space-y-1.5">
-          <li><%= on ? "#{@listing.production.name} takes names when a date sells out." : "#{@listing.production.name} does not take names when a date sells out." %></li>
-          <li>An offer is held for <%= TicketWaitlistEntry::OFFER_WINDOW.in_minutes.to_i %> minutes. When it runs out, the seats pass to the next party by themselves.</li>
+          <li><%= on ? "This date takes names when it sells out." : "This date does not take names when it sells out." %></li>
+          <% if @rules.in_order? %>
+            <li>Seats that come back are offered in order. An offer is held for <%= @rules.hold_words %>; when it runs out, the seats pass to the next party by themselves.</li>
+          <% elsif @rules.everyone? %>
+            <li>When seats come back, everyone waiting is emailed at once, and the first to check out has them.</li>
+          <% else %>
+            <li>When seats come back, you are notified, and you offer them to a party with Offer seats. An offer is held for <%= @rules.hold_words %>.</li>
+          <% end %>
           <li>Everyone is notified by email.</li>
         </ul>
-        <p class="text-xs text-gray-600">Taking names is set once for the production, on Basic info.</p>
-        <%= render "shared/button", text: "Basic info", variant: "secondary", size: "xs", path: manage_edit_production_ticketing_path(@listing.production, section: "dates") %>
+        <p class="text-xs text-gray-600">These are <%= whose %> waitlist settings.</p>
+        <%= render "shared/button", text: "This date's Basic info", variant: "secondary", size: "xs", path: manage_edit_ticket_listing_path(@listing, section: "sales") %>
       </div>
 
       <% if live.any? %>

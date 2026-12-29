@@ -265,10 +265,10 @@ RSpec.describe "Manage ticketing settings", type: :request do
       patch manage_ticketing_settings_notifications_path, params: { recipient: "user:#{superadmin.id}", plan: "everything", kinds: [ "" ] }
       expect(response).to redirect_to(manage_ticketing_settings_section_path(section: "notifications"))
       # A manager's sales as they happen are notifications, not emails (Tim, 2026-11-09).
-      expect(flash[:notice]).to include("gets everything: 11 emails and 4 kinds as notifications.")
+      expect(flash[:notice]).to include("gets everything: 11 emails and 5 kinds as notifications.")
       expect(fresh.call.emails_for("sale")).to eq([])
       expect(fresh.call.emails_for("daily_summary")).to eq([ superadmin.email_address ])
-      expect(page.at_css("[data-recipient='user:#{superadmin.id}']").text.squish).to include("Everything · 11 emails · 4 notifications")
+      expect(page.at_css("[data-recipient='user:#{superadmin.id}']").text.squish).to include("Everything · 11 emails · 5 notifications")
 
       patch manage_ticketing_settings_notifications_path,
             params: { recipient: "new", email: "box@starsandgarters.com", plan: "custom", kinds: [ "", "sale", "door_sale" ] }

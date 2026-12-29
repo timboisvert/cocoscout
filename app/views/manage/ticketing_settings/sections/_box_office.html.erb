@@ -123,3 +123,6 @@
     <% end %>
   </div>
 </div>
+<div class="mt-6">
+  <%= render "manage/ticketing/waitlist_card", url: manage_ticketing_settings_waitlist_path, rules: WaitlistRules.for_organization(Current.organization) %>
+</div>

@@ -8,8 +8,7 @@ class TicketWaitlistEntry < ApplicationRecord
   STATUSES = %w[waiting offered bought missed removed].freeze
   LIVE_STATUSES = %w[waiting offered].freeze
   PREFERENCES = { "any" => "Any seats", "together" => "Only seats together" }.freeze
-  # How long an offer holds its seats.
-  OFFER_WINDOW = 30.minutes
+  # How long an offer holds its seats is the date's WaitlistRules#hold.
   MAX_QUANTITY = 10
 
   belongs_to :organization
@@ -40,10 +39,18 @@ class TicketWaitlistEntry < ApplicationRecord
   def live? = status.in?(LIVE_STATUSES)
   def first_name = name.to_s.split.first
 
+  # "3:00 PM", or with its day when the offer runs past today.
+  def offer_until_words
+    return "" unless offer_expires_at
+
+    at = offer_expires_at.in_time_zone
+    at.to_date == Time.zone.today ? at.strftime("%-l:%M %p") : at.strftime("%A at %-l:%M %p")
+  end
+
   def status_label
     case status
     when "waiting" then "Waiting"
-    when "offered" then "Offered, until #{offer_expires_at&.strftime('%-l:%M %p')}"
+    when "offered" then "Offered, until #{offer_until_words}"
     when "bought" then "Purchased"
     when "missed" then "Missed the offer"
     else "Left the line"

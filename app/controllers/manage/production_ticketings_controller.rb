@@ -73,7 +73,7 @@ module Manage
     def update
       @setup = ProductionTicketing.for(@production)
       case @section
-      when "dates" then update_dates
+      when "dates" then params[:waitlist].present? ? update_waitlist : update_dates
       when "tickets"
         if params[:pricing_way].present? then switch_pricing_way
         elsif params[:pwyc_box].present? then update_pwyc_box
@@ -452,7 +452,6 @@ module Manage
       raw = params.require(:production_ticketing)
       permitted = raw.permit(:max_per_order, :fee_mode, :cash_tax, :price_display, :low_stock_threshold, :title, :description, :page_key,
                              :door_note, :age_note, :accessibility_note).to_h.transform_values(&:presence)
-      permitted[:waitlist] = raw[:waitlist] == "1" if raw.key?(:waitlist)
       if raw.key?(:age_choice)
         age = AgeLimit.value_for(raw[:age_choice], raw[:age_other])
         return redirect_to(section_path("sales"), alert: "Type an age from 1 to 99.") if age == :invalid
@@ -477,6 +476,15 @@ module Manage
       end
 
       redirect_to section_path(back), notice: "Saved. Dates without their own settings use these."
+    end
+
+    # Basic info's Waitlist card: its own rules (the switch on), or the box
+    # office's (WaitlistRules).
+    def update_waitlist
+      raw = params.fetch(:waitlist, {}).permit(:own, :enabled, :way, :hold_minutes)
+      own = raw[:own] == "1"
+      @setup.update!(waitlist_rules: own ? WaitlistRules.attributes(raw) : nil)
+      redirect_to section_path("dates"), notice: own ? "Saved. #{@production.name} has its own waitlist settings." : "Saved. #{@production.name} uses your box office's waitlist settings."
     end
 
     # The Refunds tab: its own refund policy (the switch on), or the box

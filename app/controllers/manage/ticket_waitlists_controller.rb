@@ -18,6 +18,7 @@ module Manage
       @words = Ticketing::Waitlist.line_words(@listing, @waiting + @offered)
       @sold_out = @listing.inventory.sold_out?
       @open = Ticketing::Waitlist.open?(@listing)
+      @rules = WaitlistRules.for(@listing)
       @other = Ticketing::Waitlist.date_with_room(@listing)
       show = @listing.show
       message = if @other
@@ -53,9 +54,19 @@ module Manage
 
     # Offer whatever seats are free right now, without waiting for the sweep.
     def offer
-      offered = Ticketing::Waitlist.offer_returned_seats!(@listing)
-      notice = offered.any? ? "Offered seats to #{offered.map(&:name).to_sentence}; they have 30 minutes." : "No seats are free for anyone waiting right now."
+      offered = Ticketing::Waitlist.offer_returned_seats!(@listing, by_hand: true)
+      notice = offered.any? ? "Offered seats to #{offered.map(&:name).to_sentence}; they have #{WaitlistRules.for(@listing).hold_words}." : "No seats are free for anyone waiting right now."
       redirect_to manage_ticket_listing_waitlist_path(@listing), notice: notice
+    end
+
+    # Seats offered to the one party the box office chose.
+    def offer_one
+      entry = @listing.waitlist_entries.find_by!(token: params[:entry_id])
+      if Ticketing::Waitlist.offer!(entry)
+        redirect_to manage_ticket_listing_waitlist_path(@listing), notice: "Offered #{helpers.pluralize(entry.quantity, 'seat')} to #{entry.name}; they have #{WaitlistRules.for(@listing).hold_words}.", status: :see_other
+      else
+        redirect_to manage_ticket_listing_waitlist_path(@listing), alert: "No #{'seat'.pluralize(entry.quantity)} #{entry.quantity == 1 ? 'is' : 'are'} free for #{entry.name}'s party of #{entry.quantity} right now.", status: :see_other
+      end
     end
 
     def destroy

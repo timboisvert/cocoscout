@@ -1822,6 +1822,7 @@ Rails.application.routes.draw do
     patch "ticketing/settings/page/colors",       to: "ticketing_settings#update_page_colors", as: "ticketing_settings_page_colors"
     patch "ticketing/settings/tax",               to: "ticketing_settings#update_tax",   as: "ticketing_settings_tax"
     patch "ticketing/settings/refunds",           to: "ticketing_settings#update_refunds", as: "ticketing_settings_refunds"
+    patch "ticketing/settings/waitlist",          to: "ticketing_settings#update_waitlist", as: "ticketing_settings_waitlist"
     patch "ticketing/settings/donations",         to: "ticketing_settings#update_donations", as: "ticketing_settings_donations"
     patch "ticketing/settings/pricing",           to: "ticketing_settings#update_pricing", as: "ticketing_settings_pricing"
     patch "ticketing/settings/notifications",     to: "ticketing_settings#update_notifications", as: "ticketing_settings_notifications"
@@ -1947,6 +1948,7 @@ Rails.application.routes.draw do
     post   "ticketing/shows/:id/waitlist/add",    to: "ticket_waitlists#create",         as: "ticket_listing_waitlist_add"
     post   "ticketing/shows/:id/waitlist/note",   to: "ticket_waitlists#send_note",      as: "ticket_listing_waitlist_note"
     post   "ticketing/shows/:id/waitlist/offer",  to: "ticket_waitlists#offer",          as: "ticket_listing_waitlist_offer"
+    post   "ticketing/shows/:id/waitlist/:entry_id/offer", to: "ticket_waitlists#offer_one", as: "ticket_listing_waitlist_entry_offer"
     delete "ticketing/shows/:id/waitlist/:entry_id", to: "ticket_waitlists#destroy",     as: "ticket_listing_waitlist_entry"
     # Visibility: who can see a show's (or a whole production's) sales —
     # producers, performers — share, invite, revoke.

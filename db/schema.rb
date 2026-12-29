@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_29_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_29_130000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -3832,6 +3832,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_120000) do
     t.integer "access_companion_places"
     t.integer "pwyc_amounts", array: true
     t.boolean "pwyc_another_amount"
+    t.jsonb "waitlist_rules"
     t.index ["organization_id", "page_key"], name: "index_production_ticketings_on_org_and_page_key", unique: true, where: "(page_key IS NOT NULL)"
     t.index ["organization_id"], name: "index_production_ticketings_on_organization_id"
     t.index ["production_id"], name: "index_production_ticketings_on_production_id", unique: true
@@ -6074,6 +6075,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_120000) do
     t.datetime "first_public_at"
     t.integer "pwyc_amounts", array: true
     t.boolean "pwyc_another_amount"
+    t.jsonb "waitlist_rules"
+    t.datetime "waitlist_told_at"
     t.index ["contract_id"], name: "index_ticket_listings_on_contract_id"
     t.index ["organization_id", "slug"], name: "index_ticket_listings_on_organization_id_and_slug", unique: true
     t.index ["organization_id", "status"], name: "index_ticket_listings_on_organization_id_and_status"
@@ -6871,6 +6874,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_120000) do
     t.boolean "pwyc_another_amount", default: true, null: false
     t.boolean "benefit_tickets_enabled", default: false, null: false
     t.string "ticket_tax_exemptions", default: "none", null: false
+    t.jsonb "waitlist_rules", default: {}, null: false
     t.index ["organization_id"], name: "index_ticketing_profiles_on_organization_id", unique: true
     t.index ["previous_slugs"], name: "index_ticketing_profiles_on_previous_slugs", using: :gin
     t.index ["slug"], name: "index_ticketing_profiles_on_slug", unique: true

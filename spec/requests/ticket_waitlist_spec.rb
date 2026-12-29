@@ -3,9 +3,10 @@
 require "rails_helper"
 
 # The waitlist (advanced ticketing plan §7b, V1.4 step 2): a sold-out date
-# takes names when the production's waitlist is on; returned seats go to the
-# first party they fit, held 30 minutes, by email; the box office sees the
-# line and can write to it.
+# takes names when its waitlist rules say so (the Box office's, a
+# production's own, or the date's own); returned seats go to the first party
+# they fit, to everyone waiting at once, or to whoever the box office
+# chooses; the box office sees the line and can write to it.
 RSpec.describe "Ticket waitlist", type: :request do
   include ActiveJob::TestHelper
 
@@ -14,7 +15,7 @@ RSpec.describe "Ticket waitlist", type: :request do
   let(:org) { create(:organization, :pro, name: "Stars & Garters", owner: owner) }
   let!(:profile) { TicketingProfile.for(org).tap { |p| p.update!(enabled: true, slug: "starsandgarters") } }
   let(:production) { create(:production, organization: org, name: "Boylesque") }
-  let!(:setup) { ProductionTicketing.create!(production: production, organization: org, enabled: true, waitlist: true) }
+  let!(:setup) { ProductionTicketing.create!(production: production, organization: org, enabled: true, waitlist_rules: { "enabled" => true, "way" => "order", "hold_minutes" => 30 }) }
   let(:listing) { TicketListing.create!(show: create(:show, production: production, date_and_time: 6.days.from_now.change(hour: 19)), status: "on_sale") }
   let!(:general) { listing.ticket_tiers.create!(name: "General", price_cents: 2_500, quantity: 2) }
   let!(:role) { create(:organization_role, :manager, user: owner, organization: org) }
@@ -44,7 +45,7 @@ RSpec.describe "Ticket waitlist", type: :request do
     expect(response.body).not_to include("Only if we can sit together")
     expect(Ticketing::ListingPayload.for(listing)[:waitlist]).to be(true)
 
-    setup.update!(waitlist: false)
+    setup.update!(waitlist_rules: { "enabled" => false })
     get tickets_event_path(org: "starsandgarters", event: listing.slug)
     expect(response.body).not_to include("Join the waitlist")
     post tickets_join_waitlist_path(org: "starsandgarters", event: listing.slug), params: { name: "Late Larry", email: "larry@example.com" }
@@ -142,7 +143,7 @@ RSpec.describe "Ticket waitlist", type: :request do
     expect(response).to have_http_status(:ok)
     line = Nokogiri::HTML(response.body).at_css("[data-waitlist-line]").text.squish
     expect(line).to include("The line", "Avery Waits · party of 2", "Next in line, when 2 seats come back at once", "Blake Behind · party of 1", "Next for a single seat", "Add someone")
-    expect(response.body).to include("2 parties, 3 seats", "No seats are held", "How this line works", "Boylesque takes names when a date sells out",
+    expect(response.body).to include("2 parties, 3 seats", "No seats are held", "How this line works", "This date takes names when it sells out",
                                      "An offer is held for 30 minutes", "Email the line", "Offer free seats now", "waitlist-note", "{{first_name}}")
     expect(response.body).not_to include("Another date has room")
 
@@ -206,20 +207,92 @@ RSpec.describe "Ticket waitlist", type: :request do
 
   # The switch sits with the orders boxes on Basic info since the settings were
   # tidied (2026-11-13); they save through the ticket page's action.
-  it "is off until the production's Basic info turns it on" do
-    setup.update!(waitlist: false)
+  it "is set for the Box office, and a production and a date can each override it" do
+    setup.update!(waitlist_rules: nil)
     post handle_signin_path, params: { email_address: owner.email_address, password: password }
     get manage_path
-    get manage_edit_production_ticketing_path(production, section: "sales")
-    expect(response.body).not_to include("production_ticketing[waitlist]")
+    expect(WaitlistRules.for(listing)).to have_attributes(enabled: false, source: :box_office)
+
+    get manage_ticketing_settings_section_path(section: "box_office")
+    expect(response.body).to include("Take names for a waitlist when a date sells out", "Offer them in order", "Email everyone waiting", "I choose who gets them")
+    patch manage_ticketing_settings_waitlist_path, params: { waitlist: { enabled: "1", way: "everyone", hold_minutes: "120" } }
+    expect(response).to redirect_to(manage_ticketing_settings_section_path(section: "box_office"))
+    expect(WaitlistRules.for(TicketListing.find(listing.id))).to have_attributes(enabled: true, way: "everyone", hold_minutes: 120, source: :box_office)
+
     get manage_edit_production_ticketing_path(production, section: "dates")
-    expect(response.body).to include("production_ticketing[waitlist]")
+    expect(response.body).to include("waitlist[own]", "Take names for a waitlist when a date sells out")
+    patch manage_update_production_ticketing_path(production, section: "dates"), params: { waitlist: { own: "1", enabled: "1", way: "hand", hold_minutes: "1440" } }
+    expect(response).to redirect_to(manage_edit_production_ticketing_path(production, section: "dates"))
+    expect(WaitlistRules.for(TicketListing.find(listing.id))).to have_attributes(enabled: true, way: "hand", hold_minutes: 1440, source: :production)
 
-    patch manage_update_production_ticketing_path(production, section: "sales"), params: { production_ticketing: { waitlist: "1", max_per_order: 10, fee_mode: "buyer" } }
-    expect(setup.reload.waitlist).to be(true)
-
+    get manage_edit_ticket_listing_path(listing, section: "sales")
+    expect(response.body).to include("waitlist[own]")
+    patch manage_ticket_listing_path(listing), params: { section: "sales", waitlist: { own: "1", enabled: "0", way: "order", hold_minutes: "30" } }
+    expect(WaitlistRules.for(TicketListing.find(listing.id))).to have_attributes(enabled: false, source: :listing)
     buy(2)
+    get tickets_event_path(org: "starsandgarters", event: listing.slug)
+    expect(response.body).not_to include("Join the waitlist")
     get manage_ticket_listing_waitlist_path(listing)
-    expect(response.body).not_to include("This production's waitlist is off")
+    expect(response.body).to include("This date does not take names for a waitlist")
+
+    patch manage_ticket_listing_path(listing), params: { section: "sales", waitlist: { own: "0" } }
+    patch manage_update_production_ticketing_path(production, section: "dates"), params: { waitlist: { own: "0" } }
+    expect(WaitlistRules.for(TicketListing.find(listing.id))).to have_attributes(enabled: true, way: "everyone", source: :box_office)
+    get tickets_event_path(org: "starsandgarters", event: listing.slug)
+    expect(response.body).to include("Join the waitlist", "we will email everyone on the waitlist, and the first to purchase has them")
+  end
+
+  it "emails everyone waiting at once when that is the way, once each time seats come back" do
+    setup.update!(waitlist_rules: { "enabled" => true, "way" => "everyone" })
+    paid = buy(2)
+    pair = join("Pat Pair", "pat@example.com", 2)
+    one = join("Solo Sam", "sam@example.com", 1)
+    ActionMailer::Base.deliveries.clear
+
+    perform_enqueued_jobs { TicketOrderRefund.issue!(paid.reload, ticket_ids: [ paid.tickets.first.id ]) }
+    expect([ pair.reload.status, one.reload.status ]).to eq(%w[waiting waiting])
+    back = ActionMailer::Base.deliveries.select { |m| m.subject.start_with?("Seats are back") }
+    expect(back.flat_map(&:to)).to contain_exactly("pat@example.com", "sam@example.com")
+    expect(back.first.body.encoded).to include(tickets_event_path(org: "starsandgarters", event: listing.slug), "whoever purchases them first")
+    expect(listing.inventory.sold_out?).to be(false)
+
+    ActionMailer::Base.deliveries.clear
+    perform_enqueued_jobs { WaitlistOfferJob.perform_later }
+    expect(ActionMailer::Base.deliveries.select { |m| m.subject.start_with?("Seats are back") }).to be_empty
+
+    # Sam purchases the usual way and is off the line.
+    order = TicketCheckout.start!(listing: listing, quantities: { general.id.to_s => "1" })
+    order.update!(buyer_name: "Solo Sam", buyer_email: "Sam@example.com")
+    TicketPurchaseSettlement.settle!(order.ticket_purchase, payment_intent_id: "pi_sam")
+    expect(one.reload.status).to eq("bought")
+    expect(pair.reload.status).to eq("waiting")
+  end
+
+  it "notifies the box office and waits for its choice when seats are offered by hand" do
+    setup.update!(waitlist_rules: { "enabled" => true, "way" => "hand", "hold_minutes" => 1440 })
+    paid = buy(2)
+    first = join("First Up", "first-up@example.com", 1)
+    second = join("Second Up", "second@example.com", 1)
+    post handle_signin_path, params: { email_address: owner.email_address, password: password }
+    get manage_path
+    get manage_ticket_listing_waitlist_path(listing)
+    expect(response.body).not_to include(manage_ticket_listing_waitlist_entry_offer_path(listing, first))
+
+    expect {
+      perform_enqueued_jobs { TicketOrderRefund.issue!(paid.reload, ticket_ids: [ paid.tickets.first.id ]) }
+    }.to change { Notification.where(user: owner).count }.by_at_least(1)
+    expect([ first.reload.status, second.reload.status ]).to eq(%w[waiting waiting])
+    expect(listing.reload.waitlist_told_at).to be_present
+
+    get manage_ticket_listing_waitlist_path(listing)
+    expect(response.body).to include(manage_ticket_listing_waitlist_entry_offer_path(listing, first), "you choose who is offered them", "An offer is held for 24 hours.")
+    post manage_ticket_listing_waitlist_entry_offer_path(listing, second)
+    expect(flash[:notice]).to include("Offered 1 seat to Second Up; they have 24 hours.")
+    expect(second.reload.status).to eq("offered")
+    expect(second.offer_order.expires_at).to be_within(2.minutes).of(24.hours.from_now)
+    expect(first.reload.status).to eq("waiting")
+
+    post manage_ticket_listing_waitlist_entry_offer_path(listing, first)
+    expect(flash[:alert]).to include("No seat is free for First Up's party of 1 right now.")
   end
 end

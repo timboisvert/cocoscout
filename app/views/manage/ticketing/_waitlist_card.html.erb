@@ -1,0 +1,49 @@
+<%# The waitlist rules (WaitlistRules) on a settings page: the Box office's,
+    a production's, or a date's. Its own form. With `own` given (true or
+    false) the card opens with the one override control; without it (the
+    Box office) the fields are simply the rules.
+    Locals: url, rules (the ones in force), own, and for an override:
+    follows, settings_path, only. Extra hidden fields in `extras`. %>
+<%
+  overridable = !local_assigns[:own].nil?
+  live = !overridable || own
+  input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
+  intro = "When a date sells out, its ticket page takes names. Seats come back from a refund, a moved order, or a checkout that ran out of time."
+%>
+<%= form_with url: url, method: :patch, data: { turbo_action: "replace" } do %>
+  <% (local_assigns[:extras] || {}).each do |name, value| %><%= hidden_field_tag name, value, id: nil %><% end %>
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-controller="fieldset-toggle" data-settings-card="waitlist">
+    <% if overridable %>
+      <%= render "manage/ticketing/own_switch", title: "Waitlist", what: "waitlist settings", follows: follows, settings_path: settings_path, intro: intro,
+            only: only, name: "waitlist[own]", id: "waitlist_own", checked: own %>
+    <% else %>
+      <%= render "shared/section_heading", title: "Waitlist", intro: "#{intro} A production can override these, and a date can override its production." %>
+    <% end %>
+    <fieldset <%= "disabled" unless live %> data-fieldset-toggle-target="fields" class="min-w-0 px-6 py-5 space-y-5 disabled:opacity-50">
+      <label class="flex items-start gap-3 rounded-lg border border-gray-200 px-4 py-3 cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50">
+        <%= hidden_field_tag "waitlist[enabled]", "0", id: nil %>
+        <%= check_box_tag "waitlist[enabled]", "1", rules.enabled?, id: "waitlist_enabled", class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %>
+        <span class="block text-sm font-medium text-gray-900">Take names for a waitlist when a date sells out</span>
+      </label>
+      <div>
+        <p class="block text-sm font-medium text-gray-700 mb-1.5">When seats come back</p>
+        <div class="rounded-lg border border-gray-200 divide-y divide-gray-100">
+          <% WaitlistRules::WAYS.each do |key, (title, words)| %>
+            <label class="flex items-start gap-3 px-4 py-3 cursor-pointer has-[:checked]:bg-pink-50">
+              <%= radio_button_tag "waitlist[way]", key, rules.way == key, class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500" %>
+              <span class="min-w-0"><span class="block text-sm font-medium text-gray-900"><%= title %></span><span class="block text-xs text-gray-600 mt-0.5"><%= words %></span></span>
+            </label>
+          <% end %>
+        </div>
+      </div>
+      <div>
+        <label for="waitlist_hold_minutes" class="block text-sm font-medium text-gray-700 mb-1.5">An offer holds its seats for</label>
+        <%= select_tag "waitlist[hold_minutes]", options_for_select(WaitlistRules::HOLDS.map { |minutes, words| [ words, minutes ] }, rules.hold_minutes), id: "waitlist_hold_minutes", class: "#{input_class} max-w-[12rem]" %>
+        <p class="text-xs text-gray-500 mt-1">For seats offered to one party: in order, or by you.</p>
+      </div>
+    </fieldset>
+    <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+      <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+    </div>
+  </div>
+<% end %>

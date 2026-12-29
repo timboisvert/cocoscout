@@ -111,6 +111,13 @@ module Manage
     # the same tab.
     # The Refunds tab: the policy buyers see, for every production that
     # doesn't set its own (RefundPolicy).
+    # Basic info's Waitlist card: the rules every production uses unless it
+    # overrides them (WaitlistRules).
+    def update_waitlist
+      ticketing_profile.update!(waitlist_rules: WaitlistRules.attributes(params.fetch(:waitlist, {}).permit(:enabled, :way, :hold_minutes)))
+      redirect_to section_path("box_office"), notice: "Waitlist settings saved."
+    end
+
     def update_refunds
       raw = params.require(:ticketing_profile).permit(:refund_choice, :refund_window, :refund_days, :refund_fees, :refund_policy_note)
       attrs = { refund_fees: raw[:refund_fees] == "1" && RefundPolicy.choice_from(raw).to_s != "none", refund_policy_note: raw[:refund_policy_note].to_s.strip.presence }

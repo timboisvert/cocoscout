@@ -2,8 +2,13 @@
 
 module Ticketing
   # The waitlist for a sold-out date (advanced ticketing plan §7b): joining,
-  # offering returned seats to the first party that fits, and the sweep that
-  # passes a missed offer to the next person. Notices go by email only (D6).
+  # handing out returned seats, and the sweep that passes a missed offer to
+  # the next person. Notices go by email only (D6).
+  #
+  # Whether a date takes names, and how seats that come back are handed
+  # out, are its WaitlistRules (the Box office's, a production's, or the
+  # date's own): offered in order, emailed to everyone waiting at once, or
+  # offered by the box office by hand.
   #
   # An offer is an ordinary checkout (TicketCheckout.start!) whose hold is
   # stretched to the offer window, so the seats are counted as taken by
@@ -12,9 +17,9 @@ module Ticketing
     class Error < StandardError; end
 
     # Can people join this date's list right now? Only when it's sold out,
-    # still selling, and its production has the waitlist on.
+    # still selling, and its waitlist rules take names.
     def self.open?(listing, inventory = listing.inventory)
-      listing.production_ticketing&.waitlist? && listing.selling? && inventory.sold_out? && !listing.show.canceled
+      WaitlistRules.for(listing).enabled? && listing.selling? && inventory.sold_out? && !listing.show.canceled
     end
 
     def self.join!(listing, name:, email:, phone: nil, quantity: 1, preference: "any")
@@ -30,7 +35,7 @@ module Ticketing
 
     # Why nobody can join right now, for the box office.
     def self.closed_words(listing)
-      return "#{listing.production.name} does not take names for a waitlist. Turn it on in Basic info." unless listing.production_ticketing&.waitlist?
+      return "This date does not take names for a waitlist. Enable it on the date's Basic info." unless WaitlistRules.for(listing).enabled?
       return "This date still has seats for sale, so there is no line to join." if listing.selling? && !listing.show.canceled && !listing.inventory.sold_out?
 
       "This date isn't taking a waitlist right now."
@@ -89,8 +94,15 @@ module Ticketing
     # Seats came back on a date: offer them to the first waiting party that
     # fits, then the next, while seats last. Each offer takes the cheapest
     # ticket type on sale that fits the party.
-    def self.offer_returned_seats!(listing)
-      return [] unless listing.production_ticketing&.waitlist? && listing.selling? && !listing.show.canceled
+    #
+    # That is "in order". Where everyone is emailed at once, or the box
+    # office offers by hand, nobody is offered here: seats_back! says so,
+    # once each time seats come back. by_hand: the box office pressed
+    # "Offer free seats now", which offers in order whatever the way.
+    def self.offer_returned_seats!(listing, by_hand: false)
+      rules = WaitlistRules.for(listing)
+      return [] unless rules.enabled? && listing.selling? && !listing.show.canceled
+      return seats_back!(listing, rules) unless rules.in_order? || by_hand
 
       offered = []
       listing.waitlist_entries.waiting.to_a.each do |entry|
@@ -99,6 +111,33 @@ module Ticketing
         break if listing.inventory.sold_out?
       end
       offered
+    end
+
+    # Seats are back on a date whose line is not offered them in order.
+    # Everyone waiting is emailed (the first to check out has them), or the
+    # box office is notified to choose. Once: again only after the date has
+    # sold out and seats have come back another time.
+    def self.seats_back!(listing, rules)
+      if listing.inventory.sold_out?
+        listing.update_columns(waitlist_told_at: nil) if listing.waitlist_told_at
+        return []
+      end
+      waiting = listing.waitlist_entries.waiting.to_a
+      return [] if listing.waitlist_told_at || waiting.empty?
+
+      listing.update_columns(waitlist_told_at: Time.current)
+      if rules.everyone?
+        waiting.each { |entry| TicketWaitlistMailer.seats_back(entry).deliver_later }
+      else
+        left = listing.inventory.remaining
+        show = listing.show
+        TicketingNotifier.notify(listing.organization, :waitlist_seats, about: listing, variables: {
+          show_title: listing.display_title, show_date: show.date_and_time.strftime("%A, %B %-d"), show_time: show.date_and_time.strftime("%-l:%M %p"),
+          seats: (left ? ActionController::Base.helpers.pluralize(left, "seat") : "Seats"), parties: ActionController::Base.helpers.pluralize(waiting.size, "party"),
+          show_url: Rails.application.routes.url_helpers.manage_ticket_listing_waitlist_url(listing, **(Rails.application.config.action_mailer.default_url_options || { host: "localhost", port: 3000 }))
+        })
+      end
+      []
     end
 
     # One party's offer: a checkout held for the offer window, emailed. Nil
@@ -113,7 +152,7 @@ module Ticketing
         return nil unless entry.waiting?
 
         order = TicketCheckout.start!(listing: listing, quantities: { tier.id => entry.quantity }, channel: "online")
-        expires = TicketWaitlistEntry::OFFER_WINDOW.from_now
+        expires = WaitlistRules.for(listing).hold.from_now
         order.update!(expires_at: expires, buyer_name: entry.name, buyer_email: entry.email, buyer_phone: entry.phone, waitlist_offer: true)
         order.ticket_purchase&.update!(expires_at: expires)
         entry.update!(status: "offered", offered_at: Time.current, offer_expires_at: expires, offer_order: order)
@@ -145,11 +184,15 @@ module Ticketing
       listings.uniq.each { |l| offer_returned_seats!(l) }
     end
 
-    # An offer's checkout was paid.
+    # An offer's checkout was paid. Someone waiting who purchased the usual
+    # way (everyone was emailed that seats are back) is off the line too.
     def self.bought!(order)
-      return unless order.waitlist_offer?
-
-      TicketWaitlistEntry.offered.where(offer_order_id: order.id).update_all(status: "bought", updated_at: Time.current)
+      if order.waitlist_offer?
+        TicketWaitlistEntry.offered.where(offer_order_id: order.id).update_all(status: "bought", updated_at: Time.current)
+      elsif order.buyer_email.present?
+        TicketWaitlistEntry.where(status: "waiting", ticket_listing_id: order.ticket_listing_id, email: order.buyer_email.strip.downcase)
+                           .update_all(status: "bought", offer_order_id: order.id, updated_at: Time.current)
+      end
     end
 
     # The box office's note to everyone waiting (a nearby date opened, say):

@@ -29,6 +29,8 @@ class TicketingNotifications
     Kind.new("door_sale", "Sales as they happen", "Each door sale", "Tap, scan to pay or cash at the door: who sold it, and how it was paid.", false),
     Kind.new("comp_issued", "Sales as they happen", "Each comp issued", "Comps from Ticketing, a production team or the door: who issued them, and to whom.", false),
     Kind.new("pass_redeemed", "Sales as they happen", "Each pass redeemed", "Someone uses a pass, online or at the door, and what's left on it.", false),
+    # Only for a waitlist offered by hand (WaitlistRules). On in every plan but Nothing and Just the money.
+    Kind.new("waitlist_seats", "Sales as they happen", "Seats came back with people waiting", "For a waitlist you offer by hand: how many seats came back, and how many parties are waiting.", true),
     Kind.new("daily_summary", "Reports", "Daily summary", "Every morning: yesterday's sales and refunds, and how each upcoming show is selling.", true),
     Kind.new("show_day", "Reports", "Show day", "The morning of each show: tickets sold, comps, and the door list.", true),
     Kind.new("after_show", "Reports", "After the show", "The day after: who came, who didn't, and the money now available.", true),

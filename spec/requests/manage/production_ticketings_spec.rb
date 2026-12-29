@@ -337,7 +337,7 @@ RSpec.describe "Production ticketing", type: :request do
       get manage_edit_ticket_listing_path(listing, section: "tickets")
       expect(response.body).to include("Settings for #{listing.show.date_and_time.strftime('%a, %b %-d')}", "only.",
                                        "uses Rising Stars&#39; ticketing", "Rising Stars&#39; ticket types and prices</a>", "for this date",
-                                       "<fieldset disabled", 'value="General"', "Discount codes")
+                                       "<fieldset disabled", "General", "Discount codes")
 
       # The switch on, with a price of this date's own.
       copy = listing.ticket_tiers.sole

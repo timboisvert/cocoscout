@@ -6,7 +6,7 @@
 <% other, = Ticketing::Waitlist.date_with_room(listing) %>
 <div class="border-t border-gray-100 px-5 py-4" data-waitlist>
   <h3 class="font-semibold text-gray-900">Join the waitlist</h3>
-  <p class="text-sm text-gray-600 mt-1">Leave your name. If seats come back, we will email you and hold them for <%= TicketWaitlistEntry::OFFER_WINDOW.in_minutes.to_i %> minutes.</p>
+  <p class="text-sm text-gray-600 mt-1">Leave your name. If seats come back, <%= WaitlistRules.for(listing).buyer_words %>.</p>
   <%= form_with url: tickets_join_waitlist_path(org: profile.slug, event: listing.slug), method: :post, data: { turbo: false }, class: "mt-3 space-y-3" do %>
     <%= hidden_field_tag :embed, "1" if embed? %>
     <%= render "tickets/bot_trap", id: "waitlist_website" %>

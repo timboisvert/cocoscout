@@ -51,7 +51,7 @@ RSpec.describe "Ticketing notifications" do
       # notifications, not emails (Tim, 2026-11-09), and the rest are emails.
       everything = fresh.recipient("user:#{manager.id}")
       expect(everything.kinds).to eq(TicketingNotifications::KEYS)
-      expect(everything.notified_kinds).to eq(%w[sale door_sale comp_issued pass_redeemed])
+      expect(everything.notified_kinds).to eq(%w[sale door_sale comp_issued pass_redeemed waitlist_seats])
       emailed = TicketingNotifications::KEYS - TicketingNotifications::AS_THEY_HAPPEN
       expect(emailed.map { |key| fresh.emails_for(key).include?("manager@sg.example") }).to all(be(true))
       expect(TicketingNotifications::AS_THEY_HAPPEN.map { |key| fresh.emails_for(key).include?("manager@sg.example") }).to all(be(false))
