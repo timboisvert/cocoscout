@@ -5,7 +5,8 @@
 # on the organization for its Books pages to show, and told to CocoScout's
 # superadmins as a notification when it is new or has changed since they
 # were last told (BooksNotices.books_disagree; until 2026-11-09 the log was
-# the only place it went). Nothing is changed automatically.
+# the only place it went). An account that disagrees is first restated from
+# its records (BooksHeal); only what still disagrees is a mismatch.
 class BooksReconciliationJob < ApplicationJob
   queue_as :default
 

@@ -41,6 +41,7 @@ class BooksReconciliation
     hub = FinancialSummaryService.summaries_by_production_in(productions, range)[:by_production]
     books = BooksReport.new(organization).overview(range: range).productions.index_by { |r| r.production&.id }
     waiting = waiting_on_shows_in(organization, range)
+    courses = course_money_in(organization, range)
     productions.filter_map do |production|
       h = hub[production.id]
       b = books[production.id]
@@ -48,11 +49,27 @@ class BooksReconciliation
 
       fin_in = ((h&.dig(:gross_revenue) || 0) * 100).round
       fin_out = ((h&.dig(:cost_of_shows) || 0) * 100).round
-      books_in = b&.in_cents.to_i + waiting[production.id].to_i
-      next if fin_in == books_in && fin_out == b&.out_cents.to_i
+      books_in = b&.in_cents.to_i + waiting[production.id].to_i - courses.dig(production.id, :in).to_i
+      books_out = b&.out_cents.to_i - courses.dig(production.id, :out).to_i
+      next if fin_in == books_in && fin_out == books_out
 
       Disagreement.new(production: production, financials_in_cents: fin_in, books_in_cents: books_in,
-                       financials_out_cents: fin_out, books_out_cents: b&.out_cents.to_i)
+                       financials_out_cents: fin_out, books_out_cents: books_out)
+    end
+  end
+
+  COURSE_ACCOUNTS = %i[course_income course_fees instructor_pay].freeze
+
+  # A course's registrations, fees, and instructor pay, by production.
+  # Financials are a show's money and have no line for a course's (its money
+  # is on the run's own Money page), so the books' course lines are left out
+  # of this comparison: a course with one registration was listed as
+  # disagreeing, $0.00 against $39.00 (Tim, 2026-12-28).
+  def self.course_money_in(organization, range)
+    accounts = organization.ledger_accounts.where(key: COURSE_ACCOUNTS.map(&:to_s)).index_by(&:id)
+    sums = BooksReport.new(organization).course_lines(range, accounts.keys)
+    sums.each_with_object(Hash.new { |h, k| h[k] = { in: 0, out: 0 } }) do |((production_id, account_id), signed), by|
+      accounts[account_id].account_type == "income" ? by[production_id][:in] -= signed : by[production_id][:out] += signed
     end
   end
 
@@ -77,11 +94,37 @@ class BooksReconciliation
   # they stand without running them (Tim, 2026-11-09: every Books page ran
   # all of them, sums over every sale ever, to draw one line). The nightly
   # job and the Checks page keep it fresh.
+  #
+  # An account that disagrees is restated from its records first
+  # (BooksHeal), and what was corrected is kept, with the day, for the
+  # Checks page to say. Only what still disagrees afterward is a mismatch.
   def self.record!(organization)
-    mismatches = check(organization)
-    organization.update_column(:books_check, { "at" => Time.current.iso8601, "mismatches" => mismatches.map { |m| m.to_h.stringify_keys } }
-                                               .merge(kept(organization).slice("alerted")))
+    found = check(organization)
+    mismatches = found
+    corrected = Array(kept(organization)["corrected"])
+    if found.any?
+      BooksHeal.heal!(organization, found)
+      mismatches = check(organization)
+      still = mismatches.map { |m| m.account.to_s }
+      fixed = found.reject { |m| still.include?(m.account.to_s) }
+      fixed.each do |m|
+        Rails.logger.error("[BooksReconciliation] org #{organization.id} #{m.account}: books #{m.books_cents}¢ restated to the records' #{m.expected_cents}¢")
+      end
+      corrected = (fixed.map { |m| m.to_h.stringify_keys.merge("on" => Date.current.iso8601) } + corrected).first(CORRECTIONS_KEPT)
+    end
+    organization.update_column(:books_check, { "at" => Time.current.iso8601, "mismatches" => mismatches.map { |m| m.to_h.stringify_keys },
+                                               "corrected" => corrected }.merge(kept(organization).slice("alerted")))
     mismatches
+  end
+
+  CORRECTIONS_KEPT = 10
+  Correction = Data.define(:account, :books_cents, :expected_cents, :on)
+
+  # The accounts the checks last restated from their records, newest first.
+  def self.corrections(organization)
+    Array(kept(organization)["corrected"]).map do |c|
+      Correction.new(account: c["account"], books_cents: c["books_cents"].to_i, expected_cents: c["expected_cents"].to_i, on: Date.iso8601(c["on"]))
+    end
   end
 
   # What's kept, read from the row: the organization in hand may have been
@@ -182,5 +225,5 @@ class BooksReconciliation
     Mismatch.new(account: "tax_to_remit", books_cents: books, expected_cents: expected) unless books == expected
   end
 
-  private_class_method :balance_check, :owed_check, :tax_check, :bills_check
+  private_class_method :balance_check, :owed_check, :tax_check, :bills_check, :course_money_in
 end

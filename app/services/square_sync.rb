@@ -54,6 +54,7 @@ class SquareSync
     refresh_catalog! if @integration.external_locations.empty? || @integration.external_categories.empty? || trigger == "manual"
     categories = catalog_categories
     orders_seen = 0
+    restate = Set.new
 
     @integration.external_locations.each do |loc|
       next if @integration.skipped_location?(loc["id"])
@@ -102,9 +103,19 @@ class SquareSync
                               sales_by_category: totals.sales.transform_values(&:to_i), gross_cents: totals.sales.values.sum,
                               tips_cents: totals.tips, tax_cents: totals.tax, refunds_cents: totals.refunds, fees_cents: totals.fees,
                               net_cents: totals.net, orders_count: totals.orders, pulled_at: Time.current, tips_by_time: totals.tips_by_time.to_h)
-        day.save! if day.any? || day.persisted?
+        next unless day.any? || day.persisted?
+
+        changed = day.changed & %w[sales_by_category gross_cents tips_cents tax_cents refunds_cents fees_cents]
+        day.save!
+        restate << date if changed.any?
       end
     end
+
+    # A settled day's books hold the register as it stood when the day was
+    # settled. A sale that reaches us afterward (a late order from the
+    # register) changes the day, so its books are posted again; until
+    # 2026-12-28 they kept the old numbers and the tax check disagreed.
+    SettlementDay.settled.where(organization_id: @organization.id, date: restate.to_a).find_each { |record| SettlementPoster.post!(record) } if restate.any?
 
     pull.update!(status: "done", orders_count: orders_seen, finished_at: Time.current)
     @integration.record_success!

@@ -349,13 +349,24 @@
       </div>
       <div class="rounded-xl border px-5 py-4 <%= @mismatches.empty? ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200' %>">
         <div class="text-sm font-semibold text-gray-900"><%= @mismatches.empty? ? "The books agree with the records behind them" : "#{pluralize(@mismatches.size, 'account')} disagree with the records behind them" %></div>
-        <p class="text-xs text-gray-600 mt-1">The CocoScout balance is checked against every row of the cash ledger; what's owed to performers and staff against every row of the payout ledger; tax to pay against the tax on every paid ticket, product, and course registration. This also runs every night.</p>
+        <p class="text-xs text-gray-600 mt-1">The CocoScout balance is checked against every row of the cash ledger; what's owed to performers and staff against every row of the payout ledger; tax to pay against the tax on every paid ticket, product, and course registration. This also runs every night. An account that disagrees is restated from its records, and what was corrected is listed here.</p>
         <% if @mismatches.any? %>
           <ul class="mt-3 space-y-1 text-sm text-gray-900">
             <% @mismatches.each do |m| %>
               <li><%= ChartOfAccounts::SYSTEM.dig(m.account.to_sym, :name) || m.account %>: books say <%= money.call(m.books_cents) %>, records say <%= money.call(m.expected_cents) %></li>
             <% end %>
           </ul>
+        <% end %>
+        <% corrections = BooksReconciliation.corrections(Current.organization) %>
+        <% if corrections.any? %>
+          <div class="mt-3 pt-3 border-t border-gray-200">
+            <div class="text-xs font-semibold text-gray-700">Corrected from the records</div>
+            <ul class="mt-1 space-y-1 text-xs text-gray-600">
+              <% corrections.each do |c| %>
+                <li><%= c.on.strftime("%B %-d, %Y") %>: <%= ChartOfAccounts::SYSTEM.dig(c.account.to_sym, :name) || c.account %> said <%= money.call(c.books_cents) %> in the books and <%= money.call(c.expected_cents) %> in the records. The books were restated to <%= money.call(c.expected_cents) %>.</li>
+              <% end %>
+            </ul>
+          </div>
         <% end %>
       </div>
       <div class="pt-2">

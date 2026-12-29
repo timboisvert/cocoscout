@@ -28,6 +28,14 @@ class RegisterSalesTax
     by_integration.slice(*bringing).values.sum
   end
 
+  # The same total a day at a time, { date => cents }, so a settled day
+  # whose register changed afterward can be found (BooksHeal).
+  def self.taxed_by_date(organization)
+    by_day = posted(organization).group(:integration_id, :business_date).sum(:tax_cents)
+    bringing = Integration.where(id: by_day.keys.map(&:first).uniq).select { |integration| integration.brings?("tax") }.map(&:id)
+    by_day.each_with_object(Hash.new(0)) { |((integration_id, date), cents), days| days[date] += cents if bringing.include?(integration_id) }
+  end
+
   def self.rows(organization, from:, to:)
     rows_from(taxed_days(organization, from: from, to: to))
   end

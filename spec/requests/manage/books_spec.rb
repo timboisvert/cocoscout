@@ -52,6 +52,16 @@ RSpec.describe "Manage books", type: :request do
     expect(response.body).to include("The books balance", "The books agree with the records behind them", "Financials and Books")
   end
 
+  it "restates an account from its records on the Checks page, and says what was corrected" do
+    sign_in(superadmin)
+    row = PayoutLedgerEntry.post!(organization: org, payee: create(:person), entry_type: "earning", amount_cents: 14_506, description: "Staff pay: Tips")
+    PayoutLedgerEntry.where(id: row.id).update_all(amount_cents: 3_998)
+
+    get manage_money_books_section_path(section: "checks")
+    expect(response.body).to include("The books agree with the records behind them", "Corrected from the records")
+    expect(response.body).to include("said $145.06 in the books and $39.98 in the records. The books were restated to $39.98.")
+  end
+
   it "says how the checks stand from the last time they ran, and runs them again on the Checks page and overnight" do
     sell(2)
     sign_in(superadmin)

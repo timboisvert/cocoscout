@@ -93,8 +93,11 @@ class PayoutLedgerEntry < ApplicationRecord
 
   private
 
+  # The row as it stands in the database, never an older copy of it held in
+  # memory: the books are restated from what was saved.
   def post_to_books
-    BooksPoster.post!(self)
+    row = self.class.find_by(id: id)
+    BooksPoster.post!(row) if row
   end
 
   def remove_from_books

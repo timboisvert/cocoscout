@@ -203,6 +203,12 @@ class BooksReport
                  weeks: weeks(lines, accounts, range), productions: by_production(lines, accounts))
   end
 
+  # The period's lines on some accounts, summed by production and account
+  # (BooksReconciliation leaves a course's money out of its comparison).
+  def course_lines(range, account_ids)
+    dated_lines(range).where(ledger_account_id: account_ids).group(:production_id, :ledger_account_id).sum(:amount_cents)
+  end
+
   # Money in and out by production for the Overview's period; lines with no
   # production (a bill for the organization, a sponsorship) are "Not tied to
   # a production".
