@@ -57,6 +57,20 @@ module Superadmin
       redirect_to finances_path, notice: "#{row.vendor} is back to what's expected from its last bill."
     end
 
+    # A withdrawal that is already in the balance entered, so it is no
+    # longer counted as on its way too. And back again.
+    def arrived
+      line = StripeBalanceTransaction.where(category: %w[payout_to_bank added_from_bank]).find(params[:id])
+      CompanyBank.arrived!(line.id)
+      redirect_to finances_path, notice: "#{helpers.usd(line.net_cents.abs)} is counted as already in the bank's balance.", status: :see_other
+    end
+
+    def not_arrived
+      line = StripeBalanceTransaction.find(params[:id])
+      CompanyBank.not_arrived!(line.id)
+      redirect_to finances_path, notice: "#{helpers.usd(line.net_cents.abs)} is counted as on its way again.", status: :see_other
+    end
+
     private
 
     def find_bill

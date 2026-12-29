@@ -73,17 +73,28 @@ class BankMustMove
   def counted_from = [ bank.entered_on, @today ].compact.min
 
   # Withdrawals that hadn't reached the bank when its balance was entered,
-  # less money sent back to Stripe since: [day, cents], soonest first.
-  def on_the_way
+  # less money sent back to Stripe since: [day, cents], soonest first. One
+  # marked as arrived (CompanyBank.arrived_ids) is in the balance already.
+  def on_the_way = on_the_way_lines.map { |day, cents, _| [ day, cents ] }
+
+  # The same with the Stripe line each one is: [day, cents, line].
+  def on_the_way_lines = moving.reject { |_, _, line| arrived_ids.include?(line.id) }
+
+  # The ones marked as arrived that would otherwise still count.
+  def arrived_lines = moving.select { |_, _, line| arrived_ids.include?(line.id) }
+
+  def moving
     return [] unless bank.entered_on
 
-    @on_the_way ||= StripeBalanceTransaction.where(category: %w[payout_to_bank added_from_bank], occurred_at: (bank.entered_on - 10.days).beginning_of_day..)
-                                            .order(:occurred_at).filter_map do |line|
+    @moving ||= StripeBalanceTransaction.where(category: %w[payout_to_bank added_from_bank], occurred_at: (bank.entered_on - 10.days).beginning_of_day..)
+                                        .order(:occurred_at).filter_map do |line|
       sent = line.occurred_at.in_time_zone.to_date
       day = line.category == "payout_to_bank" ? @money.business_days_after(sent, PAYOUT_BUSINESS_DAYS) : sent
-      [ day, -line.net_cents ] if day > bank.entered_on
+      [ day, -line.net_cents, line ] if day > bank.entered_on
     end
   end
+
+  def arrived_ids = @arrived_ids ||= CompanyBank.arrived_ids
 
   def on_the_way_cents = on_the_way.sum(&:last)
 

@@ -121,12 +121,22 @@
                 ({ text: "Go back to what's expected", path: finances_bank_bill_undo_path(bill.record), method: :delete } if bill.kind == :corrected),
                 { text: "Remove", path: "#", data: open.("#{bill.key}-remove") }
               ] %>
+        <% elsif row.line %>
+          <%= render "shared/action_menu", id: "moving-#{row.line.id}-actions", title: row.label, label: "Actions for #{usd(row.cents.abs)}, #{day.(row.on)}", items: [
+                { text: (row.cents.negative? ? "It has already left the bank" : "It has already arrived"), path: finances_bank_arrived_path(row.line), method: :post }
+              ] %>
         <% else %>
           <span class="w-11 sm:w-9 flex-shrink-0" aria-hidden="true"></span>
         <% end %>
       </li>
     <% end %>
   </ol>
+  <% must.arrived_lines.each do |on, cents, line| %>
+    <div class="px-4 py-2 border-t border-gray-100 flex items-center justify-between gap-4 text-xs text-gray-500">
+      <span><%= usd(cents.abs) %> <%= cents.negative? ? "sent back to Stripe" : "withdrawn" %> on <%= day.(line.occurred_at.to_date) %>: you said it is already in the bank's balance</span>
+      <%= button_to "Count it as on its way", finances_bank_arrived_path(line), method: :delete, class: "underline cursor-pointer hover:text-gray-700" %>
+    </div>
+  <% end %>
   <% must.upcoming.removed.each do |gone| %>
     <div class="px-4 py-2 border-t border-gray-100 flex items-center justify-between gap-4 text-xs text-gray-500">
       <span><%= gone.vendor %>, <%= day.(gone.expected_on) %>: you removed it</span>

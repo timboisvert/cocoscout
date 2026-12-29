@@ -286,6 +286,24 @@ RSpec.describe "Superadmin Finances - Org Payouts", type: :request do
 
       def number(name) = Nokogiri::HTML(response.body).at_css("[data-number='#{name}']").text
 
+      it "marks a withdrawal on its way as already in the bank's balance, and puts it back" do
+        patch finances_bank_path, params: { balance: "$40.00", least: "0", through: "2027-01-11" }
+        line = StripeBalanceTransaction.create!(stripe_id: "txn_a", txn_type: "payout", reporting_category: "payout", amount_cents: -3_000, net_cents: -3_000,
+                                                occurred_at: Time.current, status: "available", category: "payout_to_bank", match_status: "matched")
+        get finances_path
+        expect(response.body).to include("A withdrawal already made reaches the bank", "It has already arrived")
+
+        post finances_bank_arrived_path(line)
+        expect(flash[:notice]).to eq("$30.00 is counted as already in the bank's balance.")
+        get finances_path
+        expect(response.body).not_to include("A withdrawal already made reaches the bank")
+        expect(response.body).to include("you said it is already in the bank", "Count it as on its way")
+
+        delete finances_bank_arrived_path(line)
+        get finances_path
+        expect(response.body).to include("A withdrawal already made reaches the bank")
+      end
+
       it "shows both numbers, the recommendation, and the shortfall, from what's typed in" do
         patch finances_bank_path, params: { balance: "$40.00", least: "0", through: "2027-01-11" }
         get finances_path

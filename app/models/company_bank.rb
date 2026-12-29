@@ -31,6 +31,22 @@ class CompanyBank
     end
   end
 
+  ARRIVED_KEY = "company_bank_arrived_line_ids"
+  ARRIVED_KEPT = 50
+
+  # Withdrawals Tim said are already in the balance he entered (Tim,
+  # 2026-12-28): a withdrawal is expected two business days after it is
+  # made, and one that reaches the bank sooner would be counted twice, in
+  # the balance and as money on its way. The Stripe lines' ids, newest last.
+  def self.arrived_ids
+    JSON.parse(SystemSetting.get(ARRIVED_KEY).presence || "[]").map(&:to_i)
+  rescue JSON::ParserError
+    []
+  end
+
+  def self.arrived!(line_id) = SystemSetting.set(ARRIVED_KEY, (arrived_ids - [ line_id.to_i ] + [ line_id.to_i ]).last(ARRIVED_KEPT).to_json)
+  def self.not_arrived!(line_id) = SystemSetting.set(ARRIVED_KEY, (arrived_ids - [ line_id.to_i ]).to_json)
+
   def self.write(name, value)
     return SystemSetting.where(key: KEYS.fetch(name)).destroy_all if value.nil?
 

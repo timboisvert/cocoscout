@@ -31,7 +31,8 @@
         "/manage/productions/[^/]+/edit$",
         "/manage/shows/[^/]+/[^/]+/edit$",
         "/ticketing/shows/[0-9]+/edit/",
-        "/casting/tables/[0-9]+/edit/"
+        "/casting/tables/[0-9]+/edit/",
+        "^/superadmin/sales/.*/edit$"
       ],
       "properties": {
         "context": "default",

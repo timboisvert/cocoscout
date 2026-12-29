@@ -237,6 +237,22 @@ RSpec.describe StripeWithdrawalPlan do
       expect([ plan(nil).must.bank_on(Date.new(2026, 12, 21)), plan(nil).must.bank_on(Date.new(2026, 12, 22)) ]).to eq([ 7_000, 11_000 ])
     end
 
+    it "stops counting a withdrawal as on its way once it is marked as already in the balance" do
+      travel_to Time.zone.local(2026, 12, 18, 10)
+      bank(balance: 24_000)
+      line = StripeBalanceTransaction.create!(stripe_id: "txn_a", txn_type: "payout", reporting_category: "payout", amount_cents: -4_000, net_cents: -4_000,
+                                              occurred_at: Time.current, status: "available", category: "payout_to_bank", match_status: "matched")
+      expect(plan(nil).must).to have_attributes(on_the_way_cents: 4_000, in_bank_cents: 28_000)
+
+      CompanyBank.arrived!(line.id)
+      must = plan(nil).must
+      expect(must).to have_attributes(on_the_way_cents: 0, in_bank_cents: 24_000)
+      expect(must.arrived_lines.map { |_, cents, marked| [ cents, marked ] }).to eq([ [ 4_000, line ] ])
+
+      CompanyBank.not_arrived!(line.id)
+      expect(plan(nil).must.on_the_way_cents).to eq(4_000)
+    end
+
     it "looks ahead to when a withdrawal of the next usage bills could reach the bank" do
       money = CocoScoutMoneyNow.new(check: nil, give_back: [])
       must = BankMustMove.new(money: money)

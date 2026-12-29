@@ -17,7 +17,11 @@ class BankTimeline
   # kind: :today, :withdraw (the last day to), :arrives, :bill, :pay_back
   # (one that waits), :income (money landing in Stripe).
   # after_cents: what the bank holds once it's happened, when that's known.
-  Row = Data.define(:on, :kind, :label, :detail, :cents, :after_cents, :bill)
+  # line: the Stripe line of a withdrawal already made, which can be marked
+  # as arrived.
+  Row = Data.define(:on, :kind, :label, :detail, :cents, :after_cents, :bill, :line) do
+    def initialize(line: nil, **rest) = super
+  end
 
   def initialize(plan:, money:, now: Time.current)
     @plan = plan
@@ -138,29 +142,29 @@ class BankTimeline
       return [ 0, nil ] unless balance_known?
 
       short_by_day = bills.map(&:due_on).uniq.sort.map do |day|
-        [ day, bills.sum { |bill| bill.due_on <= day ? bill.cents : 0 } + least_cents - start_cents - on_the_way.sum { |on, cents| on < day ? cents : 0 } ]
+        [ day, bills.sum { |bill| bill.due_on <= day ? bill.cents : 0 } + least_cents - start_cents - on_the_way.sum { |on, cents, _| on < day ? cents : 0 } ]
       end
-      under_least = least_cents - start_cents - on_the_way.sum(&:last)
+      under_least = least_cents - start_cents - on_the_way.sum { |_, cents, _| cents }
       [ [ short_by_day.map(&:last).max.to_i, under_least, 0 ].max, short_by_day.find { |_, cents| cents.positive? }&.first ]
     end
   end
 
   # Withdrawals made before today that haven't reached the bank: [day, cents].
-  def on_the_way = @on_the_way ||= balance_known? ? @must.on_the_way.select { |day, _| day >= @today } : []
+  def on_the_way = @on_the_way ||= balance_known? ? @must.on_the_way_lines.select { |day, *| day >= @today } : []
 
   def walked
     @walked ||= begin
       known = balance_known?
       withdrawal = suggested_cents.to_i
       # On one day, a bill leaves before money arrives.
-      events = bills.map { |bill| [ bill.due_on, 0, :bill, bill ] } + on_the_way.map { |day, cents| [ day, 1, :on_the_way, cents ] }
+      events = bills.map { |bill| [ bill.due_on, 0, :bill, bill ] } + on_the_way.map { |day, cents, line| [ day, 1, :on_the_way, cents, line ] }
       events << [ arrives(withdraw_on), 1, :withdrawal, withdrawal ] if withdrawal.positive?
 
       balance = known ? start_cents : nil
       waiting = []
       rows = [ Row.new(on: @today, kind: :today, label: "In the bank", detail: start_detail, cents: nil, after_cents: balance, bill: nil) ]
       rows << Row.new(on: withdraw_on, kind: :withdraw, label: "Withdraw #{usd(withdrawal)} from Stripe", detail: withdraw_detail, cents: withdrawal, after_cents: nil, bill: nil) if withdrawal.positive?
-      events.sort_by { |on, order, *| [ on, order ] }.each do |on, _, kind, what|
+      events.sort_by { |on, order, *| [ on, order ] }.each do |on, _, kind, what, line|
         if kind == :bill
           next waiting << what if known && flexible?(what) && balance - what.cents < least_cents
 
@@ -169,7 +173,7 @@ class BankTimeline
         else
           balance += what
           label = kind == :withdrawal ? "The withdrawal reaches the bank" : (what.positive? ? "A withdrawal already made reaches the bank" : "Money sent back to Stripe leaves the bank")
-          rows << Row.new(on: on, kind: :arrives, label: label, detail: nil, cents: what, after_cents: balance, bill: nil)
+          rows << Row.new(on: on, kind: :arrives, label: label, detail: nil, cents: what, after_cents: balance, bill: nil, line: line)
         end
       end
       rows += income_rows

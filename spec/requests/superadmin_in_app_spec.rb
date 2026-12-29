@@ -50,6 +50,17 @@ RSpec.describe "Superadmin in the app", type: :request do
     expect(response.body).to include("The Holly Problem")
   end
 
+  # A page opened as a modal in the app has no way back out of it (Tim,
+  # 2026-12-28: the sales email texts could not be closed).
+  it "opens a sales text to change as a page, not a modal with no way to close it" do
+    rules = JSON.parse(Rails.public_path.join("hotwire-native/nav-2/path-configuration.json").read)["rules"]
+    context = ->(path) { rules.select { |rule| rule["patterns"].any? { |pattern| Regexp.new(pattern).match?(path) } }.filter_map { |rule| rule["properties"]["context"] }.last }
+
+    expect(context.call("/superadmin/sales/emails/texts/12/edit")).to eq("default")
+    expect(context.call("/superadmin/sales/leads/12/edit")).to eq("default")
+    expect(context.call("/my/profiles/new")).to eq("modal")
+  end
+
   it "keeps Superadmin's pages in generation-2 builds instead of sending them to the browser" do
     rules = JSON.parse(Rails.public_path.join("hotwire-native/nav-2/path-configuration.json").read)["rules"]
     safari = rules.select { |rule| rule["properties"]["open_in"] == "safari" }.flat_map { |rule| rule["patterns"] }

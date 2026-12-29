@@ -682,6 +682,8 @@ Rails.application.routes.draw do
     post   "/finances/bank/bills", to: "superadmin/company_bank#save_bill", as: "finances_bank_bills"
     delete "/finances/bank/bills", to: "superadmin/company_bank#remove_bill"
     delete "/finances/bank/bills/:id/correction", to: "superadmin/company_bank#undo", as: "finances_bank_bill_undo"
+    post   "/finances/bank/arrived/:id", to: "superadmin/company_bank#arrived", as: "finances_bank_arrived"
+    delete "/finances/bank/arrived/:id", to: "superadmin/company_bank#not_arrived"
     post   "/finances/bills/give_back_all", to: "superadmin/finances#give_back_all", as: "finances_give_back_all"
     post   "/finances/bills/:id/give_back", to: "superadmin/finances#give_back", as: "finances_give_back"
     post   "/finances/orgs/:org_id/statements", to: "superadmin/finances#make_statement", as: "finances_make_statement"
