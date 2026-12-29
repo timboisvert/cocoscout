@@ -11,5 +11,9 @@
 <details class="text-[15px] text-gray-900" <%= "open" if email.kind == "received" %>>
   <summary class="cursor-pointer"><strong><%= title %></strong> <%= email.subject %></summary>
   <% if email.status == "failed" %><p class="text-sm text-amber-800 mt-1"><%= email.held_because %></p><% end %>
-  <div class="mt-2 rounded-lg bg-slate-50 px-4 py-3 whitespace-pre-line break-words"><%= email.body %></div>
+  <% if Sales::Words.rich?(email.body) %>
+    <div class="mt-2 rounded-lg bg-slate-50 px-4 py-3"><%= sales_mail_words(email.body, classes: "") %></div>
+  <% else %>
+    <div class="mt-2 rounded-lg bg-slate-50 px-4 py-3 whitespace-pre-line break-words"><%= email.body %></div>
+  <% end %>
 </details>

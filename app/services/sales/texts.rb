@@ -49,10 +49,10 @@ module Sales
 
     def add_reply!(name:, body:, by:)
       raise Invalid, "Enter a name for the text." if name.blank?
-      raise Invalid, "Enter the text." if body.blank?
+      raise Invalid, "Enter the text." if Words.blank?(body)
 
       check_fill_ins!(body, FILL_INS)
-      template = add("#{REPLY_PREFIX}own_#{SecureRandom.hex(4)}", name.squish, "Same thread", body.strip)
+      template = add("#{REPLY_PREFIX}own_#{SecureRandom.hex(4)}", name.squish, "Same thread", Words.keep(body))
       SalesTextVersion.create!(content_template: template, subject: template.subject, body: template.body, user: by)
       template
     end
@@ -60,7 +60,8 @@ module Sales
     # Keeps how it read before, then changes it.
     def change!(template, subject: nil, body:, name: nil, by: nil)
       subject = first_email?(template) ? subject.to_s.squish : template.subject
-      body = body.to_s.gsub(/\r\n?/, "\n").strip
+      # The footer stays plain words: the law's two pieces are found in it.
+      body = footer?(template) ? Words.text(body).gsub(/\r\n?/, "\n").strip : Words.keep(body)
       check!(template, subject, body)
       return template if subject == template.subject && body == template.body && (name.blank? || name.squish == template.name)
 
@@ -88,7 +89,7 @@ module Sales
 
     def check!(template, subject, body)
       raise Invalid, "Enter a subject." if subject.blank?
-      raise Invalid, "Enter the text." if body.blank?
+      raise Invalid, "Enter the text." if Words.blank?(body)
 
       check_fill_ins!("#{subject} #{body}", footer?(template) ? FOOTER_FILL_INS : FILL_INS)
       if footer?(template)

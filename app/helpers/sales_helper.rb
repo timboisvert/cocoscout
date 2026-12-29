@@ -90,9 +90,21 @@ module SalesHelper
 
   # An email's words on the page, links working and nothing else.
   def sales_mail_words(text, classes: "mt-2.5")
+    # Rich text (Sales::Words): as it was written, in the editor's own styles.
+    if Sales::Words.rich?(text)
+      return tag.div(class: "sales-rich trix-content break-words #{classes}") { Sales::Words.html(text).gsub(/ style="[^"]*"/, "").gsub("<a ", '<a class="text-blue-700 underline" target="_blank" rel="noopener" ').html_safe }
+    end
+
     safe_join(text.to_s.split(/\n{2,}/).map do |paragraph|
       tag.p(class: "#{classes} break-words") { simple_lines(paragraph) }
     end)
+  end
+
+  # A first email with the place its sentence goes marked in pink, so the
+  # page can show the sentence there as it is written (sales-sentence).
+  def sales_words_with_sentence(body, mark, sentence)
+    pink = tag.mark(sentence.presence || "Your sentence goes here.", class: "bg-pink-100 text-inherit rounded px-0.5", data: { sales_sentence_target: "words" })
+    sales_mail_words(body).to_str.gsub(mark) { pink }.html_safe
   end
 
   # What the page says is next for a lead in a list.

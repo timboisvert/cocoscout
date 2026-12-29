@@ -18,8 +18,14 @@
         <% unless @in_thread %>
           <label for="subject" class="<%= sales_label %>">Subject</label><input type="text" id="subject" name="subject" value="<%= @subject %>" maxlength="150" required class="<%= sales_input %> mb-4">
         <% end %>
-        <label for="reply-body" class="<%= sales_label %>">Your reply</label>
-        <textarea id="reply-body" name="body" rows="14" required class="<%= sales_input %> leading-relaxed"><%= @body %></textarea>
+        <p class="<%= sales_label %>">Your reply</p>
+        <%# Rich text (Tim, 2026-12-29); a draft saved as plain words opens as paragraphs. %>
+        <input type="hidden" id="reply-body" name="body" value="<%= Sales::Words.for_editor(@body) %>">
+        <div data-controller="no-attachments">
+          <trix-toolbar id="reply-body-tools"></trix-toolbar>
+          <trix-editor input="reply-body" toolbar="reply-body-tools" aria-label="Your reply"
+                       class="trix-content sales-rich block w-full bg-white border border-gray-300 rounded-lg shadow-sm min-h-[280px] px-3 py-2 text-[15px] leading-6 text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"></trix-editor>
+        </div>
         <p class="mt-2 text-sm text-gray-600"><%= from_rep.inbox_connected? ? "It goes out now from #{from_rep.inbox_email}#{', in the same thread' if @in_thread}." : "Connect #{from_rep.first_name}'s inbox in Settings to send it. You can save it until then." %></p>
         <div class="mt-4 flex flex-wrap gap-2"><%= render "shared/button", text: "Send reply", size: "medium", name: "do", value: "send", disabled: !from_rep.inbox_connected? %><%= render "shared/button", text: "Save for later", variant: "secondary", size: "medium", name: "do", value: "save" %></div>
       <% end %>

@@ -22,14 +22,24 @@
           <p class="<%= sales_label %>">Subject</p><p class="text-[15px] text-gray-600"><%= @program ? "The same thread as email 1" : "The same thread as the email it answers" %></p>
         <% end %>
         <label for="body" class="<%= sales_label %> mt-4">Text</label>
-        <textarea id="body" name="body" rows="<%= footer ? 4 : 18 %>" required data-sales-text-target="field body" data-action="sales-text#changed focus->sales-text#use" class="<%= sales_input %> leading-relaxed"><%= @body %></textarea>
+        <% if footer %>
+          <textarea id="body" name="body" rows="4" required data-sales-text-target="field body" data-action="sales-text#changed focus->sales-text#use" class="<%= sales_input %> leading-relaxed"><%= @body %></textarea>
+        <% else %>
+          <%# Rich text (Tim, 2026-12-29). A text written before then is plain words: it opens as paragraphs. %>
+          <input type="hidden" id="body" name="body" value="<%= Sales::Words.for_editor(@body) %>" data-sales-text-target="field">
+          <div data-controller="no-attachments">
+            <trix-toolbar id="body-tools"></trix-toolbar>
+            <trix-editor input="body" toolbar="body-tools" aria-label="Text" data-sales-text-target="body" data-action="trix-change->sales-text#changed trix-focus->sales-text#use"
+                         class="trix-content sales-rich block w-full bg-white border border-gray-300 rounded-lg shadow-sm min-h-[340px] px-3 py-2 text-[15px] leading-6 text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"></trix-editor>
+          </div>
+        <% end %>
         <p class="<%= sales_label %> mt-4">Fill in for each lead</p>
         <div class="flex flex-wrap gap-2">
           <% fill_ins.each do |key, words| %><%= render "shared/button", text: words, variant: "secondary", size: "small", type: :button, data: { action: "sales-text#fillIn", fill_in: "{{#{key}}}" } %><% end %>
         </div>
         <p class="mt-3 text-sm text-gray-600">
           <% if footer %>The law requires the mailing address and the unsubscribe link, so both stay in it.
-          <% elsif @program %>Your name and the footer are added at the end. Leave an empty line between paragraphs.
+          <% elsif @program %>Your name and the footer are added at the end. A web address in the text becomes a link when it goes out.
           <% else %>Your first name is added at the end. Put anything to write by hand in [brackets]: the reply can't be sent until it's written.<% end %>
         </p>
         <div class="mt-5 flex flex-wrap gap-2">

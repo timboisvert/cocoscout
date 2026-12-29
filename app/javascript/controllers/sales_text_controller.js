@@ -24,9 +24,13 @@ export default class extends Controller {
     this.timer = setTimeout(() => this.look(), 300)
   }
 
+  // The text is a rich text editor (every text but the footer); the subject
+  // and the footer are plain fields.
   fillIn(event) {
     const field = this.last
-    field.setRangeText(event.currentTarget.dataset.fillIn, field.selectionStart, field.selectionEnd, "end")
+    const words = event.currentTarget.dataset.fillIn
+    if (field.editor) field.editor.insertString(words)
+    else field.setRangeText(words, field.selectionStart, field.selectionEnd, "end")
     field.focus()
     this.changed()
   }

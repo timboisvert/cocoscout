@@ -25,19 +25,21 @@ module Sales
 
     def program_email(step)
       template = Texts.for_step(lead.sales_program, step)
-      Written.new(subject: first_subject(step, template), body: "#{fill(template.body)}\n\n#{signature}", problems: problems(template, step))
+      Written.new(subject: first_subject(step, template), body: Words.join(fill(template.body), signature), problems: problems(template, step))
     end
 
     # A starting text for a reply. The person changes it before it goes.
-    def reply(template) = "#{fill(template.body)}\n\n#{rep.first_name}"
+    def reply(template) = Words.join(fill(template.body), rep.first_name)
 
     def signature = "#{rep.name}\nCocoScout"
     # Nothing goes out without our address; until it's entered, a preview
     # shows where it goes.
     def footer = fill(Texts.footer.body, "mailing_address" => Settings.mailing_address || "(our mailing address)")
 
+    # In rich text, what is filled in is words, never markup.
     def fill(text, also = {})
-      ContentTemplate.interpolate(text, values.merge(also).transform_values { |value| value || "" })
+      rich = Words.rich?(text)
+      ContentTemplate.interpolate(text, values.merge(also).transform_values { |value| rich ? ERB::Util.html_escape(value.to_s).to_str : value || "" })
     end
 
     def values

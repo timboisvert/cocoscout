@@ -100,7 +100,7 @@ module Superadmin
       @seen_subject = sample.fill(@subject)
       @seen_subject = "Re: #{sample.fill(::Sales::Texts.for_step(@program, 1).subject)}" if @program && @step > 1
       name = @program ? sample.signature : sample.rep.first_name
-      @seen_body = footer ? nil : "#{sample.fill(@body)}\n\n#{name}"
+      @seen_body = footer ? nil : ::Sales::Words.join(sample.fill(::Sales::Words.keep(@body)), name)
       @seen_footer = footer ? sample.fill(@body) : (sample.footer if @program)
     end
   end

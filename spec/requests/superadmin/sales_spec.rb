@@ -90,6 +90,29 @@ RSpec.describe "Superadmin sales", type: :request do
       expect(response).to redirect_to(edit_superadmin_sales_text_path(text))
     end
 
+    # Tim, 2026-12-29: the sales texts are rich text.
+    it "keeps a text as rich text, shows it formatted, and sends it formatted with a plain copy" do
+      text = Sales::Texts.for_step(SalesProgram.find_by(key: "comedy"), 1)
+      get edit_superadmin_sales_text_path(text)
+      page = Nokogiri::HTML(response.body)
+      expect(page.at_css("trix-editor[input='body']")).to be_present
+      expect(page.at_css("input#body")["value"]).to start_with("<div>")
+
+      rich = %(<div>Hi <strong>{{first_name}}</strong>,<br><br>{{sentence}}</div><ul><li>See <a href="https://cocoscout.com/ticketing">the pictures</a></li></ul><script>x()</script>)
+      post superadmin_sales_text_preview_path(text), params: { subject: "Hi", body: rich }
+      expect(response.body).to include("<strong>Priya</strong>", "the pictures</a>", "Your Friday open mic")
+      expect(response.body).not_to include("x()")
+      patch superadmin_sales_text_path(text), params: { subject: "Hi {{organization}}", body: rich }
+      expect(text.reload.body).to include("<strong>{{first_name}}</strong>")
+      expect(text.body).not_to include("script")
+
+      post superadmin_sales_text_test_path(text), params: { subject: "Hi", body: rich }
+      mail = gmail.sent.sole[:mail]
+      expect(mail.html_part.body.decoded).to include("<strong>Priya</strong>", %(<a href="https://cocoscout.com/ticketing">the pictures</a>))
+      expect(mail.text_part.body.decoded).to include("Hi Priya,", "- See the pictures (https://cocoscout.com/ticketing)")
+      expect(mail.text_part.body.decoded).not_to include("<strong>", "<div>")
+    end
+
     it "sends a test to the rep, and to no lead" do
       text = Sales::Texts.for_step(SalesProgram.find_by(key: "comedy"), 1)
       post superadmin_sales_text_test_path(text), params: { subject: "Hi {{organization}}", body: "{{sentence}}" }

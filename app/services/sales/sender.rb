@@ -50,7 +50,7 @@ module Sales
     # What a rep wrote from the lead's page. Goes now, in the same thread.
     def answer!(lead, body:, to:, new_thread: false, subject: nil, by: nil)
       raise NotReady, Settings.missing(@rep).last unless @rep.inbox_connected?
-      raise NotReady, "Enter what you want to say." if body.blank?
+      raise NotReady, "Enter what you want to say." if Words.blank?(body)
       raise NotReady, "Write what is still in [brackets] before it goes." if body.match?(/\[[^\]]+\]/)
       raise NotReady, "#{to} asked not to be emailed." if SalesStop.stopped?(to)
       raise NotReady, "Choose who it goes to." unless to.to_s.match?(URI::MailTo::EMAIL_REGEXP)
@@ -60,7 +60,7 @@ module Sales
       raise NotReady, full.full_because || "This week's limit of #{full.week_most} emails has been reached." if last.nil? && full.week_left.zero?
 
       subject = subject.presence || (last ? "Re: #{last.subject.to_s.sub(/\ARe:\s*/i, '')}" : raise(NotReady, "Enter a subject."))
-      email = lead.sales_emails.create!(kind: "answer", status: "sending", sales_rep: @rep, subject: subject, body: body.gsub(/\r\n?/, "\n").strip,
+      email = lead.sales_emails.create!(kind: "answer", status: "sending", sales_rep: @rep, subject: subject, body: Words.keep(body),
                                         to_email: to, from_email: @rep.inbox_email, from_name: @rep.sender_name, approved_by: by, sent_at: Time.current)
       hand_over!(email, Message.raw(email, @rep, after: last), thread: last&.gmail_thread_id)
       lead.sales_emails.to_answer.update_all(answered_at: Time.current)
