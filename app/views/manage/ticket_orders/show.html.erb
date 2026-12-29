@@ -283,6 +283,84 @@
       </div>
     <% end %>
 
+    <% @upgrades.each do |upgrade| %>
+      <% owed = number_to_currency(upgrade.amount_cents / 100.0) %>
+      <% remove_id = "cancel-upgrade-#{upgrade.id}" %>
+      <div class="rounded-xl border <%= upgrade.stuck? ? 'border-amber-200 bg-amber-50' : 'border-pink-200 bg-pink-50' %> px-6 py-4 flex flex-wrap items-center justify-between gap-3" data-upgrade="<%= upgrade.id %>">
+        <div class="min-w-0">
+          <% if upgrade.stuck? %>
+            <h2 class="text-sm font-semibold text-gray-900">The upgrade was paid for, and the tickets could not change</h2>
+            <p class="text-xs text-gray-700 mt-0.5"><%= upgrade.problem %> They paid <%= owed %><%= " on invoice #{upgrade.invoice.display_number}" if upgrade.invoice %>.</p>
+          <% else %>
+            <h2 class="text-sm font-semibold text-gray-900">An upgrade is waiting on <%= owed %></h2>
+            <p class="text-xs text-gray-700 mt-0.5"><%= @order.buyer_email %> was emailed a link to pay<%= " on #{upgrade.invoice.sent_at.strftime('%B %-d')}" if upgrade.invoice&.sent_at %>. Their tickets change when it is paid.</p>
+          <% end %>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <% if upgrade.invoice && module_access?(:bills_invoices) %><%= render "shared/button", text: "Invoice #{upgrade.invoice.display_number}", variant: "secondary", size: "small", path: manage_money_invoice_path(upgrade.invoice) %><% end %>
+          <% if upgrade.stuck? %>
+            <%= button_to manage_ticket_order_upgrade_retry_path(@order.id, upgrade.id), method: :post, form: { class: "inline" } do %><%= render "shared/button", text: "Try again", variant: "primary", size: "small", type: :submit %><% end %>
+          <% else %>
+            <%= render "shared/button", text: "Cancel the upgrade", variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: remove_id } %>
+          <% end %>
+        </div>
+      </div>
+      <% unless upgrade.stuck? %>
+        <%= render "shared/confirm_modal", id: remove_id, title: "Cancel this upgrade?", message: "The invoice for #{owed} stops asking for payment, and the tickets stay as they are.",
+              confirm_text: "Cancel the upgrade", url: manage_ticket_order_upgrade_path(@order.id, upgrade.id), method: :delete %>
+      <% end %>
+    <% end %>
+
+    <% if @comp_tiers.any? %>
+      <% own = @tickets.map(&:ticket_tier_id).tally.max_by(&:last)&.first %>
+      <div class="bg-white border border-gray-200 rounded-xl px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="min-w-0">
+          <h2 class="text-sm font-semibold text-gray-900">Add seats to this comp</h2>
+          <p class="text-xs text-gray-600 mt-0.5">More tickets for <%= @order.buyer_name.presence || "this guest" %> on the same order<%= @order.buyer_email.present? ? ", with one email of all their tickets." : "." %></p>
+        </div>
+        <%= render "shared/button", text: "Add seats", variant: "secondary", size: "small", type: :button,
+              data: { controller: "modal", action: "click->modal#open", modal_id: "add-comp-seats" } %>
+      </div>
+      <div id="add-comp-seats" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
+           data-controller="modal" data-action="click->modal#closeOnBackdrop">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-md mx-4 overflow-hidden" data-action="click->modal#stopPropagation">
+          <div class="flex items-center justify-between bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4">
+            <h3 class="text-lg font-semibold text-white">Add seats to this comp</h3>
+            <button type="button" data-action="click->modal#close" aria-label="Close"
+                    class="rounded-full p-1 text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+            </button>
+          </div>
+          <%= form_with url: manage_ticket_order_comp_seats_path(@order.id), method: :post do %>
+            <div class="px-6 py-5 space-y-4">
+              <div class="grid grid-cols-3 gap-3">
+                <div class="col-span-2">
+                  <label for="ticket_tier_id" class="block text-sm font-medium text-gray-700 mb-1.5">Ticket type</label>
+                  <%= select_tag :ticket_tier_id, options_for_select(@comp_tiers.map { |t| [ t.name, t.id ] }, own),
+                        class: "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition" %>
+                </div>
+                <div>
+                  <label for="count" class="block text-sm font-medium text-gray-700 mb-1.5">Seats to add</label>
+                  <%= number_field_tag :count, 1, min: 1, max: 20, required: true,
+                        class: "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition" %>
+                </div>
+              </div>
+              <% if @order.buyer_email.present? %>
+                <label class="flex items-start gap-3 cursor-pointer">
+                  <%= check_box_tag :email_them, "1", true, class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %>
+                  <span class="text-sm text-gray-700">Email <%= @order.buyer_email %> all their tickets, the earlier ones and the new</span>
+                </label>
+              <% end %>
+            </div>
+            <div class="px-6 py-4 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-2">
+              <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>
+              <%= render "shared/button", text: "Add seats", variant: "primary", size: "medium", type: :submit %>
+            </div>
+          <% end %>
+        </div>
+      </div>
+    <% end %>
+
     <% if @movable %>
       <div class="bg-white border border-gray-200 rounded-xl px-6 py-4 flex flex-wrap items-center justify-between gap-3">
         <div class="min-w-0">
@@ -291,7 +369,7 @@
             <% if @order.money_path == "none" %>
               Another date of <%= listing.production.name %>, or another ticket type on this one. They stay free and get new tickets.
             <% else %>
-              Another date of <%= listing.production.name %>, or another ticket type on this one, at the same price or less. They keep their payment and get new tickets.
+              Another date of <%= listing.production.name %>, or another ticket type on this one. They keep their payment and get new tickets, and an upgrade's difference can be paid by card, collected by you, or not charged.
             <% end %>
           </p>
         </div>

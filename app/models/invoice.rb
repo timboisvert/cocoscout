@@ -45,6 +45,8 @@ class Invoice < ApplicationRecord
   has_many :invoice_payments, dependent: :destroy
   # A group's block of seats this invoice pays for (advanced ticketing §3).
   has_one :ticket_group_booking, dependent: :nullify
+  # An upgrade to a pricier ticket type this invoice pays for (TicketUpgrades).
+  has_one :ticket_upgrade, dependent: :nullify
   accepts_nested_attributes_for :invoice_lines, allow_destroy: true, reject_if: ->(attrs) { attrs["description"].blank? && attrs["unit"].blank? && attrs["unit_cents"].blank? }
 
   validates :number, presence: true, uniqueness: { scope: :organization_id }
@@ -172,6 +174,7 @@ class Invoice < ApplicationRecord
       update!(paid_cents: new_paid, status: (new_paid >= total_cents ? "paid" : "open"), paid_on: (new_paid >= total_cents ? on : nil))
     end
     Ticketing::GroupSales.invoice_paid!(ticket_group_booking, payment) if paid? && ticket_group_booking
+    TicketUpgrades.invoice_paid!(ticket_upgrade) if paid? && ticket_upgrade
     payment
   end
 
@@ -183,6 +186,7 @@ class Invoice < ApplicationRecord
     update!(status: "void", voided_at: Time.current, void_reason: reason.presence, combined_into_payment: combined_into)
     # Cancelling a group's invoice gives its seats back.
     Ticketing::GroupSales.release!(ticket_group_booking, canceled: true) if ticket_group_booking&.booked?
+    TicketUpgrades.invoice_voided!(ticket_upgrade) if ticket_upgrade
   end
 
   def for_label

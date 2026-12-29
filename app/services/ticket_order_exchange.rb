@@ -21,8 +21,9 @@
 # cost nothing (a comp) stays free, whatever type it becomes.
 #
 # A pricier type is an upgrade (Tim, 2026-12-28), and the manager says how
-# its difference is settled (SETTLED): no charge, or collected by the
-# organization itself. Either way the card side of the ticket stays what
+# its difference is settled (SETTLED): no charge, collected by the
+# organization itself, or paid by the buyer by card on an invoice
+# (TicketUpgrades). Every way, the card side of the ticket stays what
 # was paid: the new ticket carries the new type's price with the rise as a
 # discount, so a later refund gives back only what the card paid. What the
 # organization collected is kept on the change (collected_cents) and counts
@@ -147,9 +148,10 @@ class TicketOrderExchange
     (order.org_net_cents * old_rows.sum(&:amount_cents)) / whole
   end
 
-  # How an upgrade's difference is settled: no charge, or collected by the
-  # organization (cash, or its own card reader).
-  SETTLED = %w[none collected].freeze
+  # How an upgrade's difference is settled: no charge, collected by the
+  # organization (cash, or its own card reader), or paid by card on an
+  # invoice (TicketUpgrades, which changes the tickets once it is paid).
+  SETTLED = %w[none collected invoice].freeze
 
   def self.exchange!(order, target:, ticket_ids: nil, chosen_tiers: {}, by: nil, email_them: true, outside_policy: false, settle: nil, collected_cents: nil)
     organization = order.organization

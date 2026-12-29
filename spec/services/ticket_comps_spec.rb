@@ -119,4 +119,31 @@ RSpec.describe TicketComps do
     ok = read("Dana").guests
     expect { described_class.give!(listing, ok, by: manager) }.to raise_error(described_class::Error, /canceled/)
   end
+
+  # Tim, 2026-12-28: "add another seat to an existing comp", then one email
+  # with all the codes for that order.
+  describe "adding seats to a comp" do
+    let(:order) { described_class.give!(listing, [ described_class::Guest.new(name: "Dana Scully", email: "dana@example.com", tier: general, quantity: 1) ], by: manager).sole }
+
+    it "adds tickets to the same order, free, and emails every code the order has" do
+      first = order.tickets.sole
+      clear_enqueued_jobs
+      added = nil
+      expect { added = described_class.add!(order, tier: vip, count: 2, by: manager) }
+        .to have_enqueued_job(TicketOrderConfirmationJob).with(order.id).exactly(:once)
+
+      expect(order.reload.tickets.pluck(:id)).to contain_exactly(first.id, *added.map(&:id))
+      expect(added.map { |t| [ t.ticket_tier, t.status, t.price_cents - t.discount_cents ] }).to all(eq([ vip, "valid", 0 ]))
+      expect([ order.total_cents, order.status, listing.inventory.sold ]).to eq([ 0, "paid", 3 ])
+    end
+
+    it "answers to the seats left and to what a comp is" do
+      expect { described_class.add!(order, tier: general, count: 5, by: manager) }.to raise_error(described_class::Error, /General has only 4 seats left/)
+      expect { described_class.add!(order, tier: general, count: 0, by: manager) }.to raise_error(described_class::Error, /how many seats/)
+      expect(order.reload.tickets.count).to eq(1)
+
+      sale = TicketCheckout.start!(listing: listing, quantities: { general.id.to_s => "1" })
+      expect { described_class.add!(sale, tier: general, count: 1, by: manager) }.to raise_error(described_class::Error, /only be added to a comp/)
+    end
+  end
 end

@@ -184,6 +184,40 @@ class TicketComps
     raise Error, sold_out_message(listing, requests)
   end
 
+  # More seats for a guest who already has a comp (Tim, 2026-12-28: "add
+  # another seat to an existing comp"): more tickets on the same order, by
+  # the comp rules a new comp answers to, and one email with every code the
+  # order has, the earlier ones and the new. For the organization's
+  # managers, from the order's page.
+  def self.add!(order, tier:, count:, by:, email_them: true)
+    listing = order.ticket_listing
+    count = count.to_i
+    raise Error, "Seats can only be added to a comp." unless order.channel == "comp"
+    raise Error, "This comp was canceled, so issue a new one instead." unless order.status == "paid"
+    raise Error, "Choose a ticket type." unless tier && tier.ticket_listing_id == listing.id && !tier.bundle?
+    raise Error, "Enter how many seats to add, from 1 to 20." unless count.between?(1, 20)
+    raise Error, "This show was canceled." if listing.status == "canceled" || listing.show.canceled
+    raise Error, "Comps are off for this show." unless listing.effective_comps_enabled
+    if (left = listing.comps_left) && left < count
+      raise Error, left.zero? ? "This date has no comps left to issue." : "This date has #{left} #{'comp'.pluralize(left)} left to issue."
+    end
+
+    requests = { tier => count }
+    added = []
+    Ticketing::Inventory.reserve!(listing, requests) do
+      count.times do
+        added << order.tickets.create!(ticket_tier: tier, ticket_listing: listing, status: "valid",
+                                       price_cents: tier.price_cents, discount_cents: tier.price_cents)
+      end
+      TicketCheckout.price!(order)
+    end
+    TicketSalesSync.sync!(listing.show)
+    TicketOrderConfirmationJob.perform_later(order.id) if email_them && order.buyer_email.present?
+    added
+  rescue Ticketing::Inventory::SoldOut
+    raise Error, sold_out_message(listing, requests)
+  end
+
   # ---- Changing a comp after it's issued (Tim, 2026-11-17) --------------
   # The side that issued a comp can change the guest's name or email, or
   # remove it, until the show starts: the people on a contract from the

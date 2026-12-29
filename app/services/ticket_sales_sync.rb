@@ -68,7 +68,9 @@ class TicketSalesSync
     face_cents = paid.sum("tickets.price_cents - tickets.discount_cents") - included_tax
     # An upgrade's difference the organization collected itself (cash, its
     # own card reader) is ticket money too (TicketOrderExchange).
-    face_cents += TicketExchange.where(to_order_id: listing.ticket_orders.where(status: %w[paid partially_refunded]).select(:id)).sum(:collected_cents)
+    # One paid by card on an invoice counts the same (TicketUpgrades).
+    upgraded = TicketExchange.where(to_order_id: listing.ticket_orders.where(status: %w[paid partially_refunded]).select(:id))
+    face_cents += upgraded.sum(:collected_cents) + upgraded.where(settled: "invoice").sum(:upgrade_cents)
 
     # The donation part of a benefit ticket is a donation, in Books and
     # here: in the show's net, never in a split (BenefitTickets).

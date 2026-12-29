@@ -44,6 +44,8 @@ module Manage
       @refunds_allowed = true
       @dispute = ChargeDispute.for(@order)
       @disputed = TicketDispute.open?(@order) || @dispute&.open_inquiry?
+      @comp_tiers = @order.channel == "comp" && @order.status == "paid" && !@order.ticket_listing.show.canceled ? @order.ticket_listing.ticket_tiers.active.reject(&:bundle?) : []
+      @upgrades = @order.ticket_upgrades.open.includes(:invoice, to_listing: :show).order(:id).to_a
       @exchanges_out = @order.exchanges_out.includes(to_order: { ticket_listing: :show }).order(:id).to_a
       @movable = @order.paid? && @order.money_path.in?(%w[cocoscout none]) && @order.gift_certificate_cents.zero? && TicketOrderExchange.movable(@order).exists?
       # Everything ticked, fees as the policy has them: how the refund choices start.
@@ -85,6 +87,7 @@ module Manage
       target = TicketOrderExchange.targets(@order).find_by(id: params[:to_listing_id])
       ticket_ids = Array(params[:ticket_ids]).compact_blank
       raise TicketOrderExchange::Error, "Choose the tickets to move." if ticket_ids.empty?
+      return request_upgrade(target, ticket_ids) if params[:settle] == "link"
 
       exchange = TicketOrderExchange.exchange!(@order, target: target, ticket_ids: ticket_ids, chosen_tiers: tier_params,
                                                        by: Current.user, email_them: params[:email_them] == "1",
@@ -104,6 +107,34 @@ module Manage
       redirect_to manage_ticket_order_path(exchange.to_order_id), notice: notice, alert: alert
     rescue TicketOrderExchange::Error => e
       redirect_to manage_ticket_order_exchange_path(@order.id, to_listing_id: params[:to_listing_id]), alert: e.message
+    end
+
+    # More seats on a comp this guest already has (TicketComps.add!).
+    def add_comp_seats
+      tier = @order.ticket_listing.ticket_tiers.find_by(id: params[:ticket_tier_id])
+      emailed = params[:email_them] == "1" && @order.buyer_email.present?
+      added = TicketComps.add!(@order, tier: tier, count: params[:count], by: Current.user, email_them: emailed)
+      notice = "Added #{helpers.pluralize(added.size, 'seat')} to this comp."
+      notice += " #{@order.buyer_email} was emailed all #{@order.tickets.where(status: Ticket::SOLD_STATUSES).count} tickets." if emailed
+      redirect_to manage_ticket_order_path(@order.id), notice: notice, status: :see_other
+    rescue TicketComps::Error => e
+      redirect_to manage_ticket_order_path(@order.id), alert: e.message, status: :see_other
+    end
+
+    # An upgrade waiting on its payment, taken back; or one that was paid
+    # but could not change the tickets, tried again.
+    def cancel_upgrade
+      TicketUpgrades.cancel!(@order.ticket_upgrades.find(params[:upgrade_id]))
+      redirect_to manage_ticket_order_path(@order.id), notice: "The upgrade was canceled, and its invoice no longer asks for payment.", status: :see_other
+    rescue TicketUpgrades::Error => e
+      redirect_to manage_ticket_order_path(@order.id), alert: e.message, status: :see_other
+    end
+
+    def retry_upgrade
+      upgrade = TicketUpgrades.retry!(@order.ticket_upgrades.find(params[:upgrade_id]))
+      redirect_to manage_ticket_order_path(upgrade.ticket_exchange.to_order_id), notice: "The tickets changed.", status: :see_other
+    rescue TicketUpgrades::Error => e
+      redirect_to manage_ticket_order_path(@order.id), alert: e.message, status: :see_other
     end
 
     # What a refund of the chosen tickets gives back, before it happens.
@@ -239,6 +270,17 @@ module Manage
       raise TicketOrderRefund::Error, "Say why you're refunding outside the policy." if params[:reason].blank?
 
       true
+    end
+
+    # The buyer pays the difference by card: an invoice goes to them, and
+    # the tickets change when it is paid (TicketUpgrades).
+    def request_upgrade(target, ticket_ids)
+      upgrade = TicketUpgrades.request!(@order, target: target, ticket_ids: ticket_ids, chosen_tiers: tier_params, by: Current.user,
+                                                email_them: params[:email_them] == "1", outside_policy: params[:outside_policy] == "1")
+      redirect_to manage_ticket_order_path(@order.id),
+                  notice: "Emailed #{@order.buyer_email} a link to pay #{helpers.number_to_currency(upgrade.amount_cents / 100.0)}. Their tickets change when it is paid."
+    rescue TicketUpgrades::Error => e
+      redirect_to manage_ticket_order_exchange_path(@order.id, to_listing_id: params[:to_listing_id]), alert: e.message
     end
 
     # What the manager typed as collected for an upgrade; nil means all of it.

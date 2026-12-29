@@ -132,8 +132,18 @@
           <% if p.upgrade? %>
             <fieldset class="rounded-lg border border-gray-200 divide-y divide-gray-100">
               <legend class="sr-only">How the difference is paid</legend>
+              <% by_link = @order.buyer_email.present? && @order.money_path == "cocoscout" && !(p.difference_cents.positive?) %>
+              <% if by_link %>
+                <label class="flex items-start gap-3 px-4 py-3 cursor-pointer has-[:checked]:bg-pink-50">
+                  <%= radio_button_tag :settle, "link", true, class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500" %>
+                  <span class="min-w-0 flex-1">
+                    <span class="block text-sm font-medium text-gray-900">Email them a link to pay by card</span>
+                    <span class="block text-xs text-gray-600 mt-0.5"><%= @order.buyer_email %> gets an invoice for <%= number_to_currency(p.upgrade_cents / 100.0) %>. Their tickets change when it is paid, if seats of that ticket type are still left then. No seat is held until it is paid.</span>
+                  </span>
+                </label>
+              <% end %>
               <label class="flex items-start gap-3 px-4 py-3 cursor-pointer has-[:checked]:bg-pink-50">
-                <%= radio_button_tag :settle, "collected", true, class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500" %>
+                <%= radio_button_tag :settle, "collected", !by_link, class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500" %>
                 <span class="min-w-0 flex-1">
                   <span class="block text-sm font-medium text-gray-900">You already collected it</span>
                   <span class="block text-xs text-gray-600 mt-0.5">In cash, or on your own card reader. It counts in this show's ticket sales, and nothing is charged to their card.</span>

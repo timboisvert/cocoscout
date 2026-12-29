@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_29_110000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_29_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -6719,6 +6719,30 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_110000) do
     t.index ["unchecked_by_id"], name: "index_ticket_unchecks_on_unchecked_by_id"
   end
 
+  create_table "ticket_upgrades", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "ticket_order_id", null: false
+    t.bigint "to_listing_id", null: false
+    t.bigint "invoice_id"
+    t.bigint "ticket_exchange_id"
+    t.bigint "created_by_id"
+    t.jsonb "ticket_ids", default: [], null: false
+    t.jsonb "chosen_tiers", default: {}, null: false
+    t.integer "amount_cents", default: 0, null: false
+    t.string "status", default: "waiting", null: false
+    t.boolean "email_them", default: true, null: false
+    t.boolean "outside_policy", default: false, null: false
+    t.string "problem"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["created_by_id"], name: "index_ticket_upgrades_on_created_by_id"
+    t.index ["invoice_id"], name: "index_ticket_upgrades_on_invoice_id"
+    t.index ["organization_id"], name: "index_ticket_upgrades_on_organization_id"
+    t.index ["ticket_exchange_id"], name: "index_ticket_upgrades_on_ticket_exchange_id"
+    t.index ["ticket_order_id"], name: "index_ticket_upgrades_on_ticket_order_id"
+    t.index ["to_listing_id"], name: "index_ticket_upgrades_on_to_listing_id"
+  end
+
   create_table "ticket_waitlist_entries", force: :cascade do |t|
     t.bigint "organization_id", null: false
     t.bigint "ticket_listing_id", null: false
@@ -8014,6 +8038,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_110000) do
   add_foreign_key "ticket_unchecks", "tickets", on_delete: :cascade
   add_foreign_key "ticket_unchecks", "users", column: "checked_in_by_id", on_delete: :nullify
   add_foreign_key "ticket_unchecks", "users", column: "unchecked_by_id", on_delete: :nullify
+  add_foreign_key "ticket_upgrades", "invoices"
+  add_foreign_key "ticket_upgrades", "organizations"
+  add_foreign_key "ticket_upgrades", "ticket_exchanges"
+  add_foreign_key "ticket_upgrades", "ticket_listings", column: "to_listing_id"
+  add_foreign_key "ticket_upgrades", "ticket_orders"
+  add_foreign_key "ticket_upgrades", "users", column: "created_by_id"
   add_foreign_key "ticket_waitlist_entries", "organizations"
   add_foreign_key "ticket_waitlist_entries", "ticket_listings"
   add_foreign_key "ticket_waitlist_entries", "ticket_orders", column: "offer_order_id"

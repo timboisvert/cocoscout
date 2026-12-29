@@ -84,12 +84,46 @@ RSpec.describe "Moving tickets to another date", type: :request do
     expect(order.reload.status).to eq("exchanged")
   end
 
+  it "emails a link to pay an upgrade by card, and shows it waiting on the order's page" do
+    order = sold(1)
+    saturday_general.update!(price_cents: 2_500)
+    get manage_ticket_order_exchange_path(order.id, to_listing_id: saturday.id)
+    expect(response.body).to include("Email them a link to pay by card", "No seat is held until it is paid")
+
+    post manage_ticket_order_exchange_path(order.id), params: { to_listing_id: saturday.id, ticket_ids: order.tickets.pluck(:id), settle: "link", email_them: "1" }
+    expect(flash[:notice]).to include("a link to pay $5.00. Their tickets change when it is paid.")
+    upgrade = order.ticket_upgrades.sole
+    expect(order.reload.status).to eq("paid")
+
+    get manage_ticket_order_path(order.id)
+    expect(response.body).to include("An upgrade is waiting on $5.00", "Cancel the upgrade")
+
+    delete manage_ticket_order_upgrade_path(order.id, upgrade.id)
+    expect(flash[:notice]).to include("The upgrade was canceled")
+    expect([ upgrade.reload.status, upgrade.invoice.status ]).to eq(%w[canceled void])
+  end
+
   it "offers only their own date, for another ticket type, when no other date is on sale" do
     order = sold(1)
     saturday.update!(status: "paused")
     get manage_ticket_order_exchange_path(order.id)
     expect(response.body).to include("Same date, another ticket type")
     expect(response.body).not_to include("Saturday, October 17")
+  end
+
+  it "adds seats to a comp from the order's page, and emails all its tickets" do
+    order = TicketComps.give!(friday, [ TicketComps::Guest.new(name: "Dana Scully", email: "dana@example.com", tier: general, quantity: 1) ], by: superadmin, email_them: false).first
+    get manage_ticket_order_path(order.id)
+    expect(response.body).to include("Add seats to this comp", "Email dana@example.com all their tickets")
+
+    expect { post manage_ticket_order_comp_seats_path(order.id), params: { ticket_tier_id: general.id, count: "2", email_them: "1" } }
+      .to have_enqueued_job(TicketOrderConfirmationJob).with(order.id)
+    expect(flash[:notice]).to eq("Added 2 seats to this comp. dana@example.com was emailed all 3 tickets.")
+    expect(order.reload.tickets.count).to eq(3)
+
+    # A sale has no such box.
+    get manage_ticket_order_path(sold(1).id)
+    expect(response.body).not_to include("Add seats to this comp")
   end
 
   # Tim, 2026-10-29: a Splatter Zone comp that should have been General
