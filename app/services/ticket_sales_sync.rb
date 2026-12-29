@@ -66,6 +66,9 @@ class TicketSalesSync
     count = paid.count
     included_tax = TaxLine.where(taxable_type: "Ticket", taxable_id: paid.select(:id), included: true).sum(:tax_cents)
     face_cents = paid.sum("tickets.price_cents - tickets.discount_cents") - included_tax
+    # An upgrade's difference the organization collected itself (cash, its
+    # own card reader) is ticket money too (TicketOrderExchange).
+    face_cents += TicketExchange.where(to_order_id: listing.ticket_orders.where(status: %w[paid partially_refunded]).select(:id)).sum(:collected_cents)
 
     # The donation part of a benefit ticket is a donation, in Books and
     # here: in the show's net, never in a split (BenefitTickets).

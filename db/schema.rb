@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_29_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_29_110000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -5917,6 +5917,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_100000) do
     t.integer "difference_cents", default: 0, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.integer "upgrade_cents", default: 0, null: false
+    t.string "settled"
+    t.integer "collected_cents", default: 0, null: false
     t.index ["exchanged_by_id"], name: "index_ticket_exchanges_on_exchanged_by_id"
     t.index ["from_order_id"], name: "index_ticket_exchanges_on_from_order_id"
     t.index ["organization_id"], name: "index_ticket_exchanges_on_organization_id"
@@ -6850,7 +6853,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_100000) do
   end
 
   create_table "tickets", force: :cascade do |t|
-    t.bigint "replaced_by_id"
     t.bigint "ticket_order_id", null: false
     t.bigint "ticket_tier_id", null: false
     t.bigint "ticket_listing_id", null: false
@@ -6873,6 +6875,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_100000) do
     t.bigint "seat_section_id"
     t.string "access_place"
     t.integer "benefit_value_cents"
+    t.bigint "replaced_by_id"
     t.index ["bundle_tier_id"], name: "index_tickets_on_bundle_tier_id"
     t.index ["checked_in_by_id"], name: "index_tickets_on_checked_in_by_id"
     t.index ["code"], name: "index_tickets_on_code", unique: true

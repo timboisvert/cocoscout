@@ -20,10 +20,10 @@
       <p class="text-sm text-gray-600 mt-1">
         From <%= listing.display_title %>, <%= when_text.call(listing) %>, to another date or another ticket type.
         <% if @movable.all? { |t| t.price_cents <= t.discount_cents } %>
-          These tickets were free, so they can become any ticket type and stay free. They get new tickets by email; the old ones stop working.
+          These tickets were free, so they can become any ticket type and stay free. They get new tickets by email, and the codes from an earlier email bring up the new tickets at check-in too.
         <% else %>
-          They keep their payment and get new tickets by email; the old ones stop working.
-          The same price or a cheaper ticket type can be moved; if it's cheaper, the difference goes back to their card.
+          They keep their payment and get new tickets by email, and the codes from an earlier email bring up the new tickets at check-in too.
+          A cheaper ticket type sends the difference back to their card. A ticket type that costs more is an upgrade, and you choose how its difference is paid.
         <% end %>
       </p>
     </div>
@@ -116,7 +116,9 @@
               <h2 class="text-lg font-semibold text-gray-900">Move <%= pluralize(p.rows.size, "ticket") %> to <%= when_text.call(@target) %></h2>
             <% end %>
             <p class="text-sm text-gray-600 mt-1">
-              <% if p.difference_cents.positive? && @order.money_path == "cocoscout" %>
+              <% if p.upgrade? %>
+                The new tickets cost <%= number_to_currency(p.upgrade_cents / 100.0) %> more, with any tax.
+              <% elsif p.difference_cents.positive? && @order.money_path == "cocoscout" %>
                 The new tickets cost <%= number_to_currency(p.difference_cents / 100.0) %> less, so that goes back to their card.
               <% elsif p.old_amount_cents.zero? %>
                 They didn't pay for these, so the new ones are free too. No money changes hands.
@@ -127,6 +129,30 @@
               <% end %>
             </p>
           </div>
+          <% if p.upgrade? %>
+            <fieldset class="rounded-lg border border-gray-200 divide-y divide-gray-100">
+              <legend class="sr-only">How the difference is paid</legend>
+              <label class="flex items-start gap-3 px-4 py-3 cursor-pointer has-[:checked]:bg-pink-50">
+                <%= radio_button_tag :settle, "collected", true, class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500" %>
+                <span class="min-w-0 flex-1">
+                  <span class="block text-sm font-medium text-gray-900">You already collected it</span>
+                  <span class="block text-xs text-gray-600 mt-0.5">In cash, or on your own card reader. It counts in this show's ticket sales, and nothing is charged to their card.</span>
+                  <span class="mt-2 flex items-center gap-2">
+                    <label for="collected" class="text-xs text-gray-700">What you collected</label>
+                    <input type="text" inputmode="decimal" name="collected" id="collected" value="<%= format('%.2f', p.upgrade_cents / 100.0) %>"
+                           class="w-28 px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500">
+                  </span>
+                </span>
+              </label>
+              <label class="flex items-start gap-3 px-4 py-3 cursor-pointer has-[:checked]:bg-pink-50">
+                <%= radio_button_tag :settle, "none", false, class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500" %>
+                <span class="min-w-0 flex-1">
+                  <span class="block text-sm font-medium text-gray-900">No charge</span>
+                  <span class="block text-xs text-gray-600 mt-0.5">They get the better tickets for what they already paid.</span>
+                </span>
+              </label>
+            </fieldset>
+          <% end %>
           <% if @order.buyer_email.present? %>
             <label class="flex items-center gap-2 text-sm text-gray-700">
               <%= check_box_tag :email_them, "1", true, class: "h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %>

@@ -101,13 +101,15 @@ RSpec.describe TicketOrderExchange do
     expect(LedgerPosting.trial_balance(org).values.sum).to eq(0)
   end
 
-  it "refunds the difference for a cheaper ticket type, and refuses a pricier one" do
+  it "refunds the difference for a cheaper ticket type, and needs a pricier one's difference settled" do
     student = saturday.ticket_tiers.create!(name: "Student", price_cents: 1_500)
     vip = saturday.ticket_tiers.create!(name: "VIP", price_cents: 3_000)
     order = sold(2)
 
-    expect { described_class.plan(order, target: saturday, chosen_tiers: { general.id => vip.id }) }
-      .to raise_error(described_class::Error, /VIP costs \$30\.00.*more than their \$20\.00 ticket/)
+    expect(described_class.plan(order, target: saturday, chosen_tiers: { general.id => vip.id }).upgrade_cents).to eq(2_000)
+    expect { described_class.exchange!(order, target: saturday, chosen_tiers: { general.id => vip.id }) }
+      .to raise_error(described_class::Error, /The new tickets cost \$20\.00 more\. Choose how that is paid/)
+    expect(order.reload.status).to eq("paid")
 
     exchange = described_class.exchange!(order, target: saturday, chosen_tiers: { general.id => student.id.to_s }, by: manager)
     expect(exchange.difference_cents).to eq(1_000)
@@ -265,10 +267,38 @@ RSpec.describe TicketOrderExchange do
       expect(friday.inventory.remaining).to eq(0)
     end
 
-    it "refunds the difference on a cheaper paid type and refuses a pricier one, as a new date would" do
+    # Tim, 2026-12-28: upgrade someone after they've purchased.
+    it "upgrades a paid ticket for money the organization collected, which counts in the show's ticket sales" do
       order = sold(1)
-      expect { described_class.plan(order, target: friday, chosen_tiers: { general.id => splatter.id }) }
-        .to raise_error(described_class::Error, /Splatter Zone costs \$40\.00 .*more than their \$20\.00 ticket/)
+      old = order.tickets.sole
+      exchange = described_class.exchange!(order, target: friday, chosen_tiers: { general.id => splatter.id }, by: manager, email_them: false, settle: "collected")
+
+      expect(exchange.attributes.slice("upgrade_cents", "settled", "collected_cents", "difference_cents"))
+        .to eq("upgrade_cents" => 2_000, "settled" => "collected", "collected_cents" => 2_000, "difference_cents" => 0)
+      now = exchange.to_order.tickets.sole
+      # The card side stays what was paid, so a refund gives back only that.
+      expect(now.attributes.slice("ticket_tier_id", "price_cents", "discount_cents", "status")).to eq("ticket_tier_id" => splatter.id, "price_cents" => 4_000, "discount_cents" => 2_000, "status" => "valid")
+      expect(exchange.to_order.total_cents).to eq(order.total_cents)
+      expect(Stripe::Refund).not_to have_received(:create)
+      expect(TicketDoor.new(friday, manager).check_in(old.code).ticket).to eq(now)
+      expect(friday.show.show_financials.ticket_sales_lines.sole.amount).to eq(40)
+      expect(LedgerPosting.trial_balance(org).values.sum).to eq(0)
+      expect(BooksReconciliation.check(org)).to eq([])
+    end
+
+    it "upgrades for no charge, or for the amount typed in" do
+      free = described_class.exchange!(sold(1), target: friday, chosen_tiers: { general.id => splatter.id }, email_them: false, settle: "none")
+      expect(free.attributes.slice("upgrade_cents", "settled", "collected_cents")).to eq("upgrade_cents" => 2_000, "settled" => "none", "collected_cents" => 0)
+      expect(friday.show.show_financials.ticket_sales_lines.sole.amount).to eq(20)
+
+      splatter.update!(quantity: 5)
+      part = described_class.exchange!(sold(1, intent: "pi_second"), target: friday, chosen_tiers: { general.id => splatter.id }, email_them: false, settle: "collected", collected_cents: 1_000)
+      expect(part.collected_cents).to eq(1_000)
+      expect(friday.reload.show.show_financials.ticket_sales_lines.sole.amount).to eq(50)
+    end
+
+    it "refunds the difference on a cheaper paid type" do
+      order = sold(1)
 
       exchange = described_class.exchange!(order, target: friday, chosen_tiers: { general.id => student.id }, by: manager, email_them: false)
       expect(exchange.difference_cents).to eq(500)

@@ -17,16 +17,24 @@
 # leave one show and join the other. Both shows' financials resync.
 #
 # Same price: nothing changes hands. A cheaper ticket type refunds the
-# difference to the card, through the normal refund path. A pricier one is
-# refused: refund them and let them buy again. A ticket that cost nothing (a
-# comp) stays free, whatever type it becomes.
+# difference to the card, through the normal refund path. A ticket that
+# cost nothing (a comp) stays free, whatever type it becomes.
+#
+# A pricier type is an upgrade (Tim, 2026-12-28), and the manager says how
+# its difference is settled (SETTLED): no charge, or collected by the
+# organization itself. Either way the card side of the ticket stays what
+# was paid: the new ticket carries the new type's price with the rise as a
+# discount, so a later refund gives back only what the card paid. What the
+# organization collected is kept on the change (collected_cents) and counts
+# in the show's ticket sales (TicketSalesSync).
 class TicketOrderExchange
   class Error < StandardError; end
 
   # One ticket and what it becomes. bundle_tier: the bundle it's in on the new
   # date ("4 × General for $70"), when it came from one.
-  Row = Data.define(:ticket, :tier, :price_cents, :discount_cents, :tax_lines, :bundle_tier) do
-    def initialize(bundle_tier: nil, **rest) = super(bundle_tier:, **rest)
+  # upgrade_cents: what a pricier type costs more than was paid, with tax.
+  Row = Data.define(:ticket, :tier, :price_cents, :discount_cents, :tax_lines, :bundle_tier, :upgrade_cents) do
+    def initialize(bundle_tier: nil, upgrade_cents: 0, **rest) = super(bundle_tier:, upgrade_cents:, **rest)
     def paid_cents = price_cents - discount_cents
     def tax_cents = tax_lines.sum(&:tax_cents)
     def added_tax_cents = tax_lines.reject(&:included).sum(&:tax_cents)
@@ -38,6 +46,9 @@ class TicketOrderExchange
   Plan = Data.define(:order, :target, :rows, :old_face_cents, :old_tax_cents, :new_face_cents, :new_tax_cents,
                      :old_amount_cents, :new_amount_cents, :fees_cents, :platform_fee_cents, :processing_cents, :moved_cents) do
     def difference_cents = old_amount_cents - new_amount_cents
+    # What the pricier types cost more, to be settled before they change.
+    def upgrade_cents = rows.sum(&:upgrade_cents)
+    def upgrade? = upgrade_cents.positive?
     def tickets = rows.map(&:ticket)
     def same_date? = target.id == order.ticket_listing_id
   end
@@ -136,7 +147,11 @@ class TicketOrderExchange
     (order.org_net_cents * old_rows.sum(&:amount_cents)) / whole
   end
 
-  def self.exchange!(order, target:, ticket_ids: nil, chosen_tiers: {}, by: nil, email_them: true, outside_policy: false)
+  # How an upgrade's difference is settled: no charge, or collected by the
+  # organization (cash, or its own card reader).
+  SETTLED = %w[none collected].freeze
+
+  def self.exchange!(order, target:, ticket_ids: nil, chosen_tiers: {}, by: nil, email_them: true, outside_policy: false, settle: nil, collected_cents: nil)
     organization = order.organization
     listing = order.ticket_listing
     exchange = nil
@@ -144,6 +159,11 @@ class TicketOrderExchange
     OrgCashEntry.with_org_lock(organization) do
       order.with_lock do
         plan = plan(order, target: target, ticket_ids: ticket_ids, chosen_tiers: chosen_tiers, outside_policy: outside_policy)
+        if plan.upgrade? && !SETTLED.include?(settle)
+          raise Error, "The new tickets cost #{money(plan.upgrade_cents)} more. Choose how that is paid."
+        end
+        collected = plan.upgrade? && settle == "collected" ? (collected_cents || plan.upgrade_cents).to_i : 0
+        raise Error, "Enter what you collected, $0.00 or more." if collected.negative?
         if listing.released_at.present? && !plan.same_date? &&
            plan.moved_cents > CocoScoutBalance.available_cents(organization) + SalesTaxSetAside.relief_cents(organization, ticket_ids: plan.tickets.map(&:id))
           raise Error, "This show's money was already spent or withdrawn, so its tickets can't move to a show still to come."
@@ -151,12 +171,16 @@ class TicketOrderExchange
 
         requests = plan.rows.group_by(&:tier).transform_values(&:size)
         Ticketing::Inventory.reserve!(target, requests, (plan.tickets.map(&:id) if plan.same_date?)) do
+          # On their own date the old tickets go first, so a new ticket can
+          # keep its seat, or take one of the seats these give up.
+          retire_old_tickets!(order, plan) if plan.same_date?
           new_order = create_order!(order, plan)
           exchange = TicketExchange.create!(organization: organization, from_order: order, to_order: new_order, exchanged_by: by,
                                             ticket_ids: plan.tickets.map(&:id), moved_cents: plan.moved_cents,
                                             face_cents: plan.old_face_cents, tax_cents: plan.old_tax_cents,
-                                            fees_cents: plan.fees_cents, difference_cents: plan.difference_cents)
-          retire_old_tickets!(order, plan)
+                                            fees_cents: plan.fees_cents, difference_cents: plan.difference_cents,
+                                            upgrade_cents: plan.upgrade_cents, settled: (settle if plan.upgrade?), collected_cents: collected)
+          retire_old_tickets!(order, plan) unless plan.same_date?
           moved_products = move_products!(order, new_order, plan)
           post_money!(exchange, order, new_order, plan, moved_products)
         end
@@ -220,7 +244,7 @@ class TicketOrderExchange
     plan.rows.each do |row|
       ticket = new_order.tickets.create!(ticket_tier: row.tier, bundle_tier: row.bundle_tier, ticket_listing: plan.target, status: "valid",
                                          holder_name: row.ticket.holder_name, price_cents: row.price_cents,
-                                         discount_cents: row.discount_cents, tax_cents: row.tax_cents)
+                                         discount_cents: row.discount_cents, tax_cents: row.tax_cents, **kept_seat(row, plan))
       # The old code scans as this ticket from now on (Ticket.scanned).
       Ticket.where(id: row.ticket.id).update_all(replaced_by_id: ticket.id)
       row.tax_lines.each do |line|
@@ -234,7 +258,18 @@ class TicketOrderExchange
     new_order
   end
 
-  # The old tickets stop working, and their tax leaves the old show's report.
+  # On their own date a ticket keeps its seat when its new type sells that
+  # seat too; otherwise the new ticket takes the best one its type has.
+  def self.kept_seat(row, plan)
+    old = row.ticket
+    return {} unless plan.same_date? && plan.target.seated?
+    return { seat_id: old.seat_id, seat_section_id: old.seat_section_id } if old.seat && row.tier.sells_seat?(old.seat)
+    return { seat_section_id: old.seat_section_id } if old.seat.nil? && old.seat_section && row.tier.zone_sections.include?(old.seat_section)
+
+    {}
+  end
+
+  # The old tickets are retired, and their tax leaves the old show's report.
   def self.retire_old_tickets!(order, plan)
     tickets = Ticket.where(id: plan.tickets.map(&:id))
     tickets.update_all(status: "exchanged", updated_at: Time.current)
@@ -338,15 +373,25 @@ class TicketOrderExchange
     if tier.bundle?
       raise Error, "#{tier.name} is a bundle. Choose a ticket type for #{ticket.ticket_tier.name} tickets."
     end
-    if tier.price_cents > ticket.price_cents
-      raise Error, "#{tier.name} costs #{money(tier.price_cents)} on #{target.show.date_and_time.strftime('%a %b %-d')}, " \
-                   "more than their #{money(ticket.price_cents)} ticket. Refund them instead and let them purchase again."
-    end
+    return upgrade_row(ticket, tier, target) if tier.price_cents > ticket.price_cents
     return Row.new(ticket: ticket, tier: tier, price_cents: ticket.price_cents, discount_cents: ticket.discount_cents, tax_lines: original_tax(ticket)) if tier.price_cents == ticket.price_cents
 
     discount = [ ticket.discount_cents, tier.price_cents ].min
     tax = TaxCalculator.for_ticket(target, tier, tier.price_cents - discount)
     Row.new(ticket: ticket, tier: tier, price_cents: tier.price_cents, discount_cents: discount, tax_lines: tax.lines)
+  end
+
+  # A pricier type: the new type's price, with the rise as a discount, so
+  # what the card paid (and its tax) stays as it was. What the rise comes to
+  # with the tax the new date would add is the upgrade, settled by the
+  # manager's choice before anything changes.
+  def self.upgrade_row(ticket, tier, target)
+    rise = tier.price_cents - ticket.price_cents
+    kept = original_tax(ticket)
+    taxed = TaxCalculator.for_ticket(target, tier, tier.price_cents - ticket.discount_cents).lines.reject(&:included).sum(&:tax_cents)
+    more_tax = [ taxed - kept.reject(&:included).sum(&:tax_cents), 0 ].max
+    Row.new(ticket: ticket, tier: tier, price_cents: tier.price_cents, discount_cents: ticket.discount_cents + rise, tax_lines: kept,
+            upgrade_cents: rise + more_tax)
   end
 
   # A ticket that cost nothing (a comp, a free ticket) stays free: the new
@@ -412,5 +457,5 @@ class TicketOrderExchange
   end
 
   private_class_method :moved_cents, :create_order!, :retire_old_tickets!, :move_products!, :post_money!, :refund_difference!,
-                       :row_for, :free_row, :bundle_for, :bundle_row, :original_tax, :share, :money, :check_seats!, :inventory_for
+                       :row_for, :upgrade_row, :kept_seat, :free_row, :bundle_for, :bundle_row, :original_tax, :share, :money, :check_seats!, :inventory_for
 end

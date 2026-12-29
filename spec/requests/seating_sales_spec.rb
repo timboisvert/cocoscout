@@ -251,4 +251,20 @@ RSpec.describe "Seating sales", type: :request do
 
     expect(BooksReconciliation.check(org)).to eq([])
   end
+
+  # Tim, 2026-12-28: an upgrade after the purchase. From the standing floor
+  # to a seat on the same date, with every seat of its type still free to
+  # take (the old ticket's place is given up first).
+  it "upgrades a standing ticket to a seat on the same date, and the old code scans as the seat" do
+    order = pay!(TicketCheckout.start!(listing: listing, quantities: { date_general.id.to_s => "1" }))
+    old = order.tickets.sole
+    expect(old.seat_label).to eq("Floor")
+
+    exchange = TicketOrderExchange.exchange!(order, target: listing, chosen_tiers: { date_general.id => date_premium.id }, email_them: false, settle: "none")
+    now = exchange.to_order.tickets.sole
+    expect([ exchange.upgrade_cents.positive?, now.ticket_tier, now.seat.present?, now.seat_section ]).to eq([ true, date_premium, true, orchestra ])
+    expect(Ticketing::Seating.new(listing).standing_taken([ floor.id ])).to eq(0)
+    expect(TicketDoor.new(listing, owner).check_in(old.code).ticket).to eq(now)
+    expect(BooksReconciliation.check(org)).to eq([])
+  end
 end

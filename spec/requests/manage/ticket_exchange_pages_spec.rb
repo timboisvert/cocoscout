@@ -69,15 +69,19 @@ RSpec.describe "Moving tickets to another date", type: :request do
     expect(response.body).to include("Your tickets moved", "See the new tickets", tickets_order_path(token: moved.token))
   end
 
-  it "explains why it can't move" do
+  it "asks how a pricier ticket's difference is paid, and upgrades when it is chosen" do
     order = sold(1)
     saturday_general.update!(price_cents: 2_500)
     get manage_ticket_order_exchange_path(order.id, to_listing_id: saturday.id)
-    expect(response.body).to include("Can&#39;t move these", "more than their $20.00 ticket")
+    expect(response.body).to include("The new tickets cost $5.00 more", "You already collected it", "No charge", 'value="5.00"')
 
     post manage_ticket_order_exchange_path(order.id), params: { to_listing_id: saturday.id, ticket_ids: order.tickets.pluck(:id) }
-    expect(flash[:alert]).to include("more than their $20.00 ticket")
+    expect(flash[:alert]).to include("The new tickets cost $5.00 more. Choose how that is paid.")
     expect(order.reload.status).to eq("paid")
+
+    post manage_ticket_order_exchange_path(order.id), params: { to_listing_id: saturday.id, ticket_ids: order.tickets.pluck(:id), settle: "collected", collected: "5.00" }
+    expect(flash[:notice]).to include("You collected $5.00 for the difference.")
+    expect(order.reload.status).to eq("exchanged")
   end
 
   it "offers only their own date, for another ticket type, when no other date is on sale" do

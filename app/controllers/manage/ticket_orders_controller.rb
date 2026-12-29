@@ -88,7 +88,8 @@ module Manage
 
       exchange = TicketOrderExchange.exchange!(@order, target: target, ticket_ids: ticket_ids, chosen_tiers: tier_params,
                                                        by: Current.user, email_them: params[:email_them] == "1",
-                                                       outside_policy: params[:outside_policy] == "1")
+                                                       outside_policy: params[:outside_policy] == "1",
+                                                       settle: params[:settle].presence, collected_cents: collected_cents)
       moved = helpers.pluralize(exchange.ticket_ids.size, "ticket")
       notice = if target.id == @order.ticket_listing_id
         "Changed #{moved} to #{exchange.to_order.tickets.includes(:ticket_tier).map { |t| t.ticket_tier.name }.uniq.to_sentence}."
@@ -96,6 +97,9 @@ module Manage
         "Moved #{moved} to #{target.show.date_and_time.strftime('%A, %B %-d')}."
       end
       notice += " Refunded the #{helpers.number_to_currency(exchange.difference_cents / 100.0)} difference." if exchange.ticket_refund
+      if exchange.upgrade_cents.positive?
+        notice += exchange.settled == "collected" ? " You collected #{helpers.number_to_currency(exchange.collected_cents / 100.0)} for the difference." : " The #{helpers.number_to_currency(exchange.upgrade_cents / 100.0)} difference was not charged."
+      end
       alert = "The #{helpers.number_to_currency(exchange.difference_cents / 100.0)} refund didn't go through: #{exchange.refund_error}" if exchange.refund_error
       redirect_to manage_ticket_order_path(exchange.to_order_id), notice: notice, alert: alert
     rescue TicketOrderExchange::Error => e
@@ -235,6 +239,15 @@ module Manage
       raise TicketOrderRefund::Error, "Say why you're refunding outside the policy." if params[:reason].blank?
 
       true
+    end
+
+    # What the manager typed as collected for an upgrade; nil means all of it.
+    def collected_cents
+      text = params[:collected].to_s.delete("$, ")
+      return nil if text.empty?
+      raise TicketOrderExchange::Error, "Enter what you collected as an amount, like 20.00." unless text.match?(/\A\d+(\.\d{1,2})?\z/)
+
+      (text.to_d * 100).to_i
     end
 
     # { old ticket type id => chosen new one } from the move form.
