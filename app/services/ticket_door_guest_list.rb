@@ -8,7 +8,9 @@
 # that time, and the ids of those that left the list.
 #
 # The codes of tickets no longer good (refunded, moved, never paid for) come
-# along every time, so the phone can say so when one is scanned.
+# along every time, so the phone can say so when one is scanned. A ticket
+# that replaced another carries the replaced one's code too (codes), so the
+# first email's code lets its holder in.
 class TicketDoorGuestList
   # Changes are read from a little before the phone's time, so a change
   # saved while the last answer was being put together is never missed.
@@ -40,7 +42,7 @@ class TicketDoorGuestList
       counts: TicketDoor.new(@listing, @user).counts,
       comps: comps,
       selling: selling,
-      orders: listed.map { |order| party(order) },
+      orders: with_earlier_codes(listed).map { |order| party(order) },
       removed_order_ids: changed ? changed.where.not(id: listed.map(&:id)).pluck(:id) : [],
       gone: gone
     }
@@ -57,6 +59,14 @@ class TicketDoorGuestList
           .or(orders.where(id: @listing.ticket_order_items.where("ticket_order_items.updated_at > ?", from).select(:ticket_order_id)))
   end
 
+  # The codes of the tickets each live ticket replaced: a code from the first
+  # email scans as the ticket it became, with no connection too.
+  def with_earlier_codes(orders)
+    live = orders.flat_map { |order| order.tickets.select { |ticket| Ticket::SOLD_STATUSES.include?(ticket.status) }.map(&:id) }
+    @earlier_codes = Ticket.earlier_codes(live)
+    orders
+  end
+
   def party(order)
     tickets = order.tickets.select { |ticket| Ticket::SOLD_STATUSES.include?(ticket.status) }
     {
@@ -67,7 +77,7 @@ class TicketDoorGuestList
       access: (order.access_request.words if order.access_request && !order.access_request.empty?),
       table: @helpers.party_table_words(@listing, tickets),
       tickets: tickets.sort_by { |ticket| [ -ticket.price_cents, ticket.id ] }.map do |ticket|
-        { id: ticket.id, code: ticket.code, barcode: ticket.external_barcode.presence, holder: ticket.holder_name.presence,
+        { id: ticket.id, code: ticket.code, codes: @earlier_codes[ticket.id].presence, barcode: ticket.external_barcode.presence, holder: ticket.holder_name.presence,
           type: ticket.type_label, seat: ticket.seat_label, in: ticket.checked_in?,
           in_at: ticket.checked_in_at&.iso8601, in_by: ticket.checked_in_by&.person&.name.presence }
       end,
@@ -97,8 +107,13 @@ class TicketDoorGuestList
     { allowed: true, pay_key: DoorPay.key(@listing), pay_url: @helpers.door_pay_url(@listing) }
   end
 
+  # Not the tickets a live ticket on this date replaced: their codes scan as
+  # that ticket (with_earlier_codes). One replaced on another date is still
+  # gone from this one.
   def gone
+    here = Ticket.where(ticket_listing_id: @listing.id, status: Ticket::SOLD_STATUSES).select(:id)
     Ticket.where(ticket_listing_id: @listing.id).where.not(status: Ticket::SOLD_STATUSES)
+          .where("tickets.replaced_by_id IS NULL OR tickets.replaced_by_id NOT IN (?)", here)
           .pluck(:code, :external_barcode, :status).map do |code, barcode, status|
       { code: code, barcode: barcode.presence, words: GONE_WORDS.fetch(status, "This ticket was refunded") }
     end

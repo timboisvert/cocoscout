@@ -38,8 +38,9 @@
   <% elsif @order.status == "refunded" %>
     <h1 class="page-heading text-2xl sm:text-3xl coustard-regular text-gray-900"><%= @order.money_path == "none" ? "These tickets were canceled" : "This order was refunded" %></h1>
   <% elsif @order.status == "exchanged" %>
-    <h1 class="page-heading text-2xl sm:text-3xl coustard-regular text-gray-900">Your tickets moved</h1>
-    <p class="page-text mt-2 text-gray-600"><%= @listing.organization.name %> moved these tickets to another date. The ones below are the old date; your new tickets are here:</p>
+    <% same_date = moved.any? && moved.all? { |exchange| exchange.to_order.ticket_listing_id == @order.ticket_listing_id } %>
+    <h1 class="page-heading text-2xl sm:text-3xl coustard-regular text-gray-900"><%= same_date ? "Your tickets changed" : "Your tickets moved" %></h1>
+    <p class="page-text mt-2 text-gray-600"><% if same_date %><%= @listing.organization.name %> changed these tickets to another ticket type. The ones below are as they were; your new tickets are here:<% else %><%= @listing.organization.name %> moved these tickets to another date. The ones below are the old date; your new tickets are here:<% end %></p>
   <% else %>
     <h1 class="page-heading text-2xl sm:text-3xl coustard-regular text-gray-900">This order wasn't completed</h1>
     <div class="mt-4">
@@ -52,7 +53,11 @@
     <% new_order = exchange.to_order %>
     <div class="mt-4 rounded-xl border border-pink-200 bg-pink-50 px-5 py-4 flex flex-wrap items-center justify-between gap-3">
       <div class="text-sm text-gray-900">
-        <%= pluralize(exchange.ticket_ids.size, "ticket") %> moved to <strong><%= new_order.ticket_listing.show.date_and_time.strftime("%A, %B %-d · %-l:%M %p") %></strong>
+        <% if new_order.ticket_listing_id == @order.ticket_listing_id %>
+          <%= pluralize(exchange.ticket_ids.size, "ticket") %> changed to <strong><%= new_order.tickets.map { |ticket| ticket.ticket_tier.name }.uniq.to_sentence %></strong>
+        <% else %>
+          <%= pluralize(exchange.ticket_ids.size, "ticket") %> moved to <strong><%= new_order.ticket_listing.show.date_and_time.strftime("%A, %B %-d · %-l:%M %p") %></strong>
+        <% end %>
       </div>
       <%= render "shared/button", text: "See the new tickets", variant: "primary", size: "small",
             path: tickets_order_path(token: new_order.token, **embed_params) %>

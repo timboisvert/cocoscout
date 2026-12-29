@@ -297,12 +297,14 @@ class TicketDoorActions
   # By id (a tap on the saved list), else by what was scanned or typed, read
   # the way TicketDoor#check_in reads it.
   def find_ticket(row)
-    return @listing.tickets.find_by(id: row[:ticket_id]) if row[:ticket_id].present?
+    # A ticket changed since the phone saved its list is the one that
+    # replaced it.
+    return @listing.tickets.find_by(id: row[:ticket_id])&.current if row[:ticket_id].present?
 
     code = scanned_code(row[:code])
     return nil if code.empty?
 
-    Ticket.find_by(code: code) || Ticket.find_by(ticket_listing_id: @listing.id, external_barcode: code)
+    Ticket.scanned(code, listing: @listing)
   end
 
   def scanned_code(value)

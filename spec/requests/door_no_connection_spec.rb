@@ -47,6 +47,22 @@ RSpec.describe "Working the door with no connection", type: :request do
   end
 
   describe "the guest list" do
+    it "gives a ticket the codes of the tickets it replaced, so the first email's code lets its holder in" do
+      balcony = listing.ticket_tiers.create!(name: "Balcony", price_cents: 1_500)
+      order = sold_order(1)
+      old = order.tickets.sole
+      now = TicketOrderExchange.exchange!(order, target: listing, chosen_tiers: { general.id => balcony.id }, email_them: false, outside_policy: true).to_order.tickets.sole
+      sign_in(owner)
+
+      list = guest_list
+      expect(list["orders"].sole["tickets"].sole).to include("id" => now.id, "code" => now.code, "codes" => [ old.code ], "type" => "Balcony")
+      expect(list["gone"]).to eq([])
+
+      # A phone that saved the list before the change taps the old ticket.
+      sent = send_actions([ { id: "a1", kind: "check_in", ticket_id: old.id, at: Time.current.iso8601 } ])
+      expect(now.reload.status).to eq("checked_in"), sent.inspect
+    end
+
     it "carries what the page needs to work with no connection" do
       order = sold_order(2, products: { bottle.id.to_s => "1" })
       in_ticket, out_ticket = order.tickets.order(:id).to_a

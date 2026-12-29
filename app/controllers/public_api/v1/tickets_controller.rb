@@ -40,7 +40,8 @@ module PublicApi
       private
 
       def find_ticket
-        Ticket.where(ticket_listing_id: current_organization.ticket_listings.select(:id)).find_by!(code: params[:code].to_s)
+        # A replaced ticket's code is the ticket that replaced it.
+        Ticket.where(ticket_listing_id: current_organization.ticket_listings.select(:id)).find_by!(code: params[:code].to_s).current
       end
     end
   end

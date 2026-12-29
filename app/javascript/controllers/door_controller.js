@@ -1155,7 +1155,9 @@ export default class extends Controller {
         if (this.aheadNow()) return this.notOpenYet()
         const key = this.codeIn(code)
         for (const order of this.guests.orders) {
-            const ticket = order.tickets.find((held) => held.code === key || (held.barcode && held.barcode === key))
+            // codes: the tickets this one replaced (moved or changed to
+            // another type), whose first email still lets its holder in.
+            const ticket = order.tickets.find((held) => held.code === key || (held.barcode && held.barcode === key) || (held.codes || []).includes(key))
             if (ticket) return this.rememberScan(this.savedAdmit(order, ticket))
         }
         const gone = (this.guests.gone || []).find((ticket) => ticket.code === key || (ticket.barcode && ticket.barcode === key))

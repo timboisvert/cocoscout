@@ -38,7 +38,7 @@ class TicketDoor
     code = code.split("/v/").last.to_s.split(/[?#]/).first.to_s if code.include?("/v/")
     return result(:not_found, nil, "No ticket with that code") if code.empty?
 
-    ticket = Ticket.find_by(code: code) || Ticket.find_by(ticket_listing_id: @listing.id, external_barcode: code)
+    ticket = Ticket.scanned(code, listing: @listing)
     return result(:not_found, nil, "No ticket with that code") unless ticket
 
     admit(ticket)

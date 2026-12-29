@@ -4,7 +4,8 @@
 # another site later carries that site's barcode too, so the same door finds
 # it. "reserved" while its order is waiting to be paid; "valid" once paid.
 class Ticket < ApplicationRecord
-  # "exchanged": moved to another date, where a new ticket took its place.
+  # "exchanged": moved to another date or changed to another ticket type,
+  # where a new ticket took its place (replaced_by).
   STATUSES = %w[reserved valid checked_in refunded void exchanged].freeze
   # Seats these take for good (reserved ones count only while their order's
   # hold lasts — see Ticketing::Inventory).
@@ -23,6 +24,11 @@ class Ticket < ApplicationRecord
   # On a seated date: the seat, or the standing area, this ticket is for.
   belongs_to :seat, optional: true
   belongs_to :seat_section, optional: true
+
+  # The ticket that took this one's place when it was moved or changed. This
+  # one's code still scans, as that ticket (Ticket.scanned).
+  belongs_to :replaced_by, class_name: "Ticket", optional: true
+  has_many :replaced, class_name: "Ticket", foreign_key: :replaced_by_id, inverse_of: :replaced_by, dependent: :nullify
 
   has_many :tax_lines, as: :taxable, dependent: :delete_all
   # Check-ins taken back at the door, newest last.
@@ -45,6 +51,47 @@ class Ticket < ApplicationRecord
   def benefit_donation_cents = benefit_value_cents ? [ price_cents - discount_cents - benefit_value_cents, 0 ].max : 0
 
   scope :sold, -> { where(status: SOLD_STATUSES) }
+
+  # A ticket by the code in a QR, or by another site's barcode on this date:
+  # the ticket as it is now, so a code from the first email finds the ticket
+  # that replaced it (Tim, 2026-12-28: nobody holding the first email is
+  # turned away).
+  def self.scanned(code, listing: nil)
+    ticket = find_by(code: code)
+    ticket ||= find_by(ticket_listing_id: listing.id, external_barcode: code) if listing
+    ticket&.current
+  end
+
+  # This ticket, or the one that stands in its place today. A ticket can be
+  # replaced more than once (changed to another type, then moved).
+  def current
+    ticket = self
+    10.times do
+      break unless ticket.status == "exchanged" && ticket.replaced_by
+
+      ticket = ticket.replaced_by
+    end
+    ticket
+  end
+
+  # The codes of the tickets these replaced, however many times over:
+  # { ticket id => [codes] }, for the tickets given.
+  def self.earlier_codes(ticket_ids)
+    codes = Hash.new { |hash, key| hash[key] = [] }
+    stands_for = ticket_ids.index_with { |id| id }
+    wave = ticket_ids
+    10.times do
+      rows = where(replaced_by_id: wave, status: "exchanged").pluck(:id, :code, :replaced_by_id)
+      break if rows.empty?
+
+      rows.each do |id, code, replaced_by_id|
+        stands_for[id] = stands_for[replaced_by_id]
+        codes[stands_for[id]] << code
+      end
+      wave = rows.map(&:first)
+    end
+    codes
+  end
 
   # What a guest list or the door calls it: "General", or "General (Twilight
   # Double Feature pass)" when it came with a pass.

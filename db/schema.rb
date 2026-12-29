@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_28_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_29_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -6850,6 +6850,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_120000) do
   end
 
   create_table "tickets", force: :cascade do |t|
+    t.bigint "replaced_by_id"
     t.bigint "ticket_order_id", null: false
     t.bigint "ticket_tier_id", null: false
     t.bigint "ticket_listing_id", null: false
@@ -6875,6 +6876,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_120000) do
     t.index ["bundle_tier_id"], name: "index_tickets_on_bundle_tier_id"
     t.index ["checked_in_by_id"], name: "index_tickets_on_checked_in_by_id"
     t.index ["code"], name: "index_tickets_on_code", unique: true
+    t.index ["replaced_by_id"], name: "index_tickets_on_replaced_by_id", where: "(replaced_by_id IS NOT NULL)"
     t.index ["seat_id"], name: "index_tickets_on_seat_id"
     t.index ["seat_section_id"], name: "index_tickets_on_seat_section_id"
     t.index ["ticket_listing_id", "external_barcode"], name: "index_tickets_on_ticket_listing_id_and_external_barcode", unique: true, where: "(external_barcode IS NOT NULL)"

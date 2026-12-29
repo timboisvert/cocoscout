@@ -8,7 +8,9 @@
 # The buyer keeps their payment. A new order on the new date holds new
 # tickets with new codes, linked back by exchanged_from_id (refunds go back
 # through the original payment: TicketOrder#payment_intent_id), and its email
-# brings the new tickets. The old tickets stop working (status "exchanged").
+# brings the new tickets. The old tickets are retired (status "exchanged"),
+# and each names the ticket that replaced it, so its code still scans, as
+# the new ticket (Ticket.scanned).
 # The theater's money moves with them: out of the old show's money, into the
 # new show's (the ticket_exchange_out / ticket_exchange_in cash entries, which
 # TicketBalance places by show). So do the books: the face value and tax
@@ -219,6 +221,8 @@ class TicketOrderExchange
       ticket = new_order.tickets.create!(ticket_tier: row.tier, bundle_tier: row.bundle_tier, ticket_listing: plan.target, status: "valid",
                                          holder_name: row.ticket.holder_name, price_cents: row.price_cents,
                                          discount_cents: row.discount_cents, tax_cents: row.tax_cents)
+      # The old code scans as this ticket from now on (Ticket.scanned).
+      Ticket.where(id: row.ticket.id).update_all(replaced_by_id: ticket.id)
       row.tax_lines.each do |line|
         TaxLine.create!(organization_id: order.organization_id, taxable: ticket, tax_rate_id: line.tax_rate_id,
                         name: line.name, rate_bps: line.rate_bps, jurisdiction: line.jurisdiction, remitter: line.remitter,

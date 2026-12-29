@@ -143,4 +143,18 @@ RSpec.describe "Moving tickets to another date", type: :request do
     expect(flash[:alert]).to include("Choose another date")
     expect(order.reload.status).to eq("paid")
   end
+
+  it "opens the ticket that replaced it from an old ticket's link" do
+    order = TicketCheckout.start!(listing: friday, quantities: { general.id.to_s => "1" })
+    order.update!(buyer_name: "Avery Buyer", buyer_email: "avery@example.com")
+    TicketOrderSettlement.settle!(order, payment_intent_id: "pi_old_link")
+    old = order.reload.tickets.sole
+    now = TicketOrderExchange.exchange!(order, target: saturday, email_them: false).to_order.tickets.sole
+
+    get tickets_ticket_path(code: old.code)
+    expect(response).to redirect_to(tickets_ticket_path(code: now.code))
+    follow_redirect!
+    expect(response.body).to include("General")
+    expect(response.body).not_to include("was replaced")
+  end
 end

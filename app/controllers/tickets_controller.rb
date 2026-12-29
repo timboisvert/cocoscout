@@ -113,6 +113,10 @@ class TicketsController < ApplicationController
   # What a phone camera opens from a ticket's QR code: the ticket itself.
   def ticket
     @ticket = Ticket.includes(ticket_order: { ticket_listing: [ :organization, { show: :location } ] }).find_by!(code: params[:code])
+    # A code from an earlier email opens the ticket that replaced it.
+    now = @ticket.current
+    return redirect_to(tickets_ticket_path(code: now.code), status: :see_other) unless now == @ticket
+
     @listing = @ticket.ticket_listing
     @ticketing_profile = TicketingProfile.for(@listing.organization)
   end

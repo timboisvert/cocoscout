@@ -150,11 +150,40 @@ RSpec.describe TicketOrderExchange do
     expect { described_class.plan(order.reload, target: saturday) }.to raise_error(described_class::Error, /Choose the tickets/)
   end
 
-  it "tells the door an old ticket moved" do
+  # Tim, 2026-12-28: the first email's QR code still works, as the ticket
+  # that replaced it, so nobody holding it is turned away.
+  it "scans a moved ticket's old code as the ticket that replaced it" do
+    order = sold(1)
+    old = order.tickets.sole
+    moved = described_class.exchange!(order, target: saturday, email_them: false).to_order.tickets.sole
+    expect([ old.reload.replaced_by, old.current, Ticket.scanned(old.code) ]).to eq([ moved, moved, moved ])
+
+    # On the old date it names the date the ticket is for now.
+    expect(TicketDoor.new(friday, manager).check_in(old.code).message).to start_with("This ticket is for #{saturday.display_title}")
+    result = TicketDoor.new(saturday, manager).check_in(old.code)
+    expect([ result.kind, result.ticket, moved.reload.status ]).to eq([ :admitted, moved, "checked_in" ])
+    expect(TicketDoor.new(saturday, manager).check_in(moved.code).kind).to eq(:already)
+  end
+
+  it "still says an old ticket moved when nothing names its replacement" do
     order = sold(1)
     described_class.exchange!(order, target: saturday, email_them: false)
+    order.tickets.update_all(replaced_by_id: nil)
     result = TicketDoor.new(friday, manager).check_in(order.tickets.sole.code)
     expect(result.message).to eq("This ticket moved to another date")
+  end
+
+  it "follows a ticket replaced twice, and lists every earlier code for the saved guest list" do
+    upgraded = friday.ticket_tiers.create!(name: "Student", price_cents: 1_500)
+    order = sold(1)
+    first = order.tickets.sole
+    second = described_class.exchange!(order, target: friday, chosen_tiers: { general.id => upgraded.id }, email_them: false).to_order.tickets.sole
+    saturday.ticket_tiers.create!(name: "Student", price_cents: 1_500)
+    third = described_class.exchange!(second.ticket_order, target: saturday, email_them: false).to_order.tickets.sole
+
+    expect([ first.reload.current, second.reload.current ]).to eq([ third, third ])
+    expect(Ticket.earlier_codes([ third.id ])).to eq({ third.id => [ second.code, first.code ] })
+    expect(TicketDoor.new(saturday, manager).check_in(first.code).kind).to eq(:admitted)
   end
   # Tim, 2026-10-29: he comped a Splatter Zone ticket for Mystery Machine
   # Bloody Bodies when he meant General Admission, and had to cancel and comp
@@ -196,7 +225,7 @@ RSpec.describe TicketOrderExchange do
 
       mail = ActionMailer::Base.deliveries.last
       expect([ mail.to, mail.subject ]).to eq([ [ "dana@example.com" ], "Your new tickets for #{friday.display_title}" ])
-      expect(mail.html_part.body.decoded).to include("from Splatter Zone to General", "Same show, same time", "The old ones no longer work")
+      expect(mail.html_part.body.decoded).to include("from Splatter Zone to General", "Same show, same time", "the codes from an earlier email")
 
       # The pricier way round is free for a comp too.
       back = described_class.exchange!(moved, target: friday, chosen_tiers: { general.id => splatter.id }, email_them: false)
