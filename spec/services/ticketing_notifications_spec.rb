@@ -79,7 +79,7 @@ RSpec.describe "Ticketing notifications" do
     it "turns down what doesn't belong" do
       expect { settings.save_plan!("new", plan: "usual", email: "not an email") }.to raise_error(ArgumentError, /isn't an email/)
       expect { settings.save_plan!("new", plan: "usual", email: "manager@sg.example") }.to raise_error(ArgumentError, /one of your managers/)
-      expect { settings.save_plan!("user:999", plan: "usual") }.to raise_error(ArgumentError, /managers/)
+      expect { settings.save_plan!("user:0", plan: "usual") }.to raise_error(ArgumentError, /managers/)
       expect { settings.save_plan!("user:#{manager.id}", plan: "sometimes") }.to raise_error(ArgumentError, /Pick a plan/)
       expect { settings.remove_address!("user:#{manager.id}") }.to raise_error(ArgumentError, /Managers stay/)
       expect(settings.save_plan!("user:#{manager.id}", plan: "custom", kinds: [])).to have_attributes(plan: "nothing", kinds: [])
