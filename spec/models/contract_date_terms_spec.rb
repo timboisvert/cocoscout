@@ -128,6 +128,24 @@ RSpec.describe "Contract date terms", type: :model do
     expect(contract.flat_fee_for_shows(2)).to eq(600.0)
   end
 
+  # Tim, 2026-12-29: two New Year's Eve acts' $100 pointed at no show.
+  it "points a flat fee per show's payments at their shows, and leaves a deposit alone" do
+    deposit_on = show_times.first.to_date - 14
+    contract = create(:contract, organization: org, contractor_name: "What a Year", draft_data: {
+      "bookings" => show_times.map { |t| booking(t, "show") },
+      "payment_structure" => "flat_fee",
+      "payment_config" => { "settlement_basis" => "flat", "flat_fee_amount" => "100", "flat_fee_basis" => "per_show" },
+      "payments" => [ { "description" => "Deposit", "amount" => 50, "direction" => "outgoing", "due_date" => deposit_on.to_s } ] +
+                    show_times.map { |t| { "description" => "Contract payment", "amount" => 100, "direction" => "outgoing", "source" => "Flat fee", "due_date" => t.to_date.to_s } }
+    })
+    contract.activate!
+
+    shows = contract.reload.contract_shows.order(:date_and_time).to_a
+    fees = contract.contract_payments.where(description: "Contract payment").order(:due_date).to_a
+    expect(fees.map(&:show_id)).to eq(shows.map(&:id))
+    expect(contract.contract_payments.find_by(description: "Deposit").show_id).to be_nil
+  end
+
   it "has nothing to change per date on a whole-contract flat fee" do
     contract = create(:contract, organization: org, draft_data: { "payment_structure" => "flat_fee",
                                                                   "payment_config" => { "settlement_basis" => "flat", "flat_fee_amount" => 2_000 } })

@@ -3369,7 +3369,11 @@ class Contract < ApplicationRecord
     per_event_structures = %w[per_event]
     per_event_settlements = %w[per_event same_day next_day]
 
-    should_link = per_event_structures.include?(structure) ||
+    # A flat fee per show is one payment for each show, due on its date,
+    # and each is for that show (Tim, 2026-12-29: two New Year's Eve acts'
+    # fees pointed at no show, so Payouts called them due before the night).
+    flat_per_show = structure == "flat_fee" && flat_fee_basis == "per_show"
+    should_link = per_event_structures.include?(structure) || flat_per_show ||
                   (structure == "revenue_share" && per_event_settlements.include?(settlement))
     return unless should_link
 
@@ -3384,8 +3388,8 @@ class Contract < ApplicationRecord
     return if sorted_shows.empty?
     # Per-event payments are named for their event date now (e.g. "Jul 1 event"),
     # so match the word case-insensitively; revenue-share ones are amount_tbd.
-    sorted_payments = payments.select { |p| p.amount_tbd? || p.description&.downcase&.include?("event") || p.description&.downcase&.include?("revenue share") }
-                              .sort_by(&:due_date)
+    sorted_payments = payments.select { |p| flat_per_show || p.amount_tbd? || p.description&.downcase&.include?("event") || p.description&.downcase&.include?("revenue share") }
+                              .select(&:due_date).sort_by(&:due_date)
 
     # Pair each payment with the show on its due date — a per-event payment is
     # due on its event's date. Pairing by position corrupted amended contracts:
@@ -3408,7 +3412,8 @@ class Contract < ApplicationRecord
 
     # A deal whose due dates don't sit on event dates still pairs 1:1 when the
     # lists line up exactly (the create path always passes complete lists).
-    if matched.empty? && linked_show_ids.empty? && sorted_payments.size == sorted_shows.size
+    # Never a flat fee per show: its payments pair by date alone, so a deposit is left as it is.
+    if !flat_per_show && matched.empty? && linked_show_ids.empty? && sorted_payments.size == sorted_shows.size
       matched = sorted_payments.zip(sorted_shows)
     end
 

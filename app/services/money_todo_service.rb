@@ -610,7 +610,10 @@ class MoneyTodoService
   def before_its_show?(contract, payment)
     return false if payment.payout_contribution
 
-    shows_paid_for(contract, payment).any? { |show| self.class.upcoming_show?(show) }
+    # One due before its show's day (a deposit) is to pay on its date.
+    shows_paid_for(contract, payment).any? do |show|
+      self.class.upcoming_show?(show) && (payment.due_date.nil? || payment.due_date >= SettlementDay.day_for(organization, show.date_and_time))
+    end
   end
 
   # The shows a payment is for: its own, the ones its week or month covers,

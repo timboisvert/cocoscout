@@ -408,6 +408,16 @@ RSpec.describe MoneyTodoService do
       end
     end
 
+    it "leaves a payment due before its show's day, a deposit, in To pay" do
+      act = create(:production, organization: org, name: "NYE Event")
+      night = create(:show, production: act, event_type: :show, date_and_time: 5.days.from_now.change(hour: 20))
+      contract = create(:contract, :active, organization: org, production: act, contractor_name: "What a Year")
+      contract.contract_payments.create!(description: "Deposit", amount: 50, direction: "outgoing", show: night, due_date: Date.current)
+
+      item = service.payouts.items.find { |i| i[:name] == "What a Year" }
+      expect(item[:amounts][:to_pay]).to eq(50.0)
+    end
+
     # Tim, 2026-12-29: a run starting January 17, its payout worked out
     # early, sat in To pay. Nothing is to pay until its sessions have passed.
     it "puts a course run's instructor payout in Upcoming until the run's payout timing says it is ready" do
