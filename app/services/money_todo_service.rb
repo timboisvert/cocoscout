@@ -396,8 +396,14 @@ class MoneyTodoService
       payout = offering.course_offering_payout
       next unless payout
 
+      # Nothing is to pay until the run's payout timing says so
+      # (CoursePayoutTiming): its sessions have passed, or, paid after each
+      # session, it has earned more than its payouts covered. Until then
+      # the line is upcoming (Tim, 2026-12-29: a run starting January 17
+      # sat in To pay).
+      waiting = !CoursePayoutTiming.ready?(offering)
       by_col = payout.line_items.group_by do |li|
-        self.class.payout_bucket(li.payout_contribution&.payout_batch, paid: li.paid?)
+        self.class.payout_bucket(li.payout_contribution&.payout_batch, paid: li.paid?, upcoming: waiting)
       end
       amounts = by_col.transform_values { |lis| lis.sum(&:amount_cents) / 100.0 }
       amount = amounts.except(:paid).values.sum
@@ -406,6 +412,8 @@ class MoneyTodoService
       parts = []
       to_pay = by_col[:to_pay]&.size.to_i
       parts << "#{to_pay} instructor #{'payout'.pluralize(to_pay)} to pay" if to_pay.positive?
+      later = by_col[:upcoming]&.size.to_i
+      parts << [ "#{later} upcoming", ("from #{first_sessions[offering.id].strftime('%b %-d')}" if first_sessions[offering.id]&.future?) ].compact.join(" ") if later.positive?
       parts << "#{by_col[:in_draft].size} in a draft run" if by_col[:in_draft].present?
       parts << "#{by_col[:in_flight].size} in flight" if by_col[:in_flight].present?
       parts << "#{by_col[:paid].size} already paid" if by_col[:paid].present?
@@ -454,7 +462,7 @@ class MoneyTodoService
       # day puts it on the run, as it does the show's own payees. Until then
       # it is upcoming, whatever its date says.
       by_col = pending.group_by do |p|
-        upcoming = p.settles_after_show? || !due_soon?(p.due_date) || waits_on_settle_up?(contract, p)
+        upcoming = p.settles_after_show? || !due_soon?(p.due_date) || before_its_show?(contract, p) || waits_on_settle_up?(contract, p)
         self.class.payout_bucket(p.payout_contribution&.payout_batch, paid: false, upcoming: upcoming)
       end
       paid_payments = outgoing.select(&:status_paid?)
@@ -592,12 +600,28 @@ class MoneyTodoService
   def waits_on_settle_up?(contract, payment)
     return false if payment.payout_contribution
 
-    shows = if contract.period_settlement?(payment)
-      contract.settlement_shows_for(payment)
-    else
-      [ payment.show ].compact
-    end
+    shows = shows_paid_for(contract, payment)
     shows.any? && SettleUp.awaiting_settlement(organization, shows).any?
+  end
+
+  # A payment for a show that hasn't happened isn't to pay, though its date
+  # is this week (Tim, 2026-12-29: two New Year's Eve acts' $100 sat in To
+  # pay two days before the show).
+  def before_its_show?(contract, payment)
+    return false if payment.payout_contribution
+
+    shows_paid_for(contract, payment).any? { |show| self.class.upcoming_show?(show) }
+  end
+
+  # The shows a payment is for: its own, the ones its week or month covers,
+  # or, for a payment with no show of its own (a flat fee), the contract's
+  # shows on the day it is due.
+  def shows_paid_for(contract, payment)
+    return contract.settlement_shows_for(payment) if contract.period_settlement?(payment)
+    return [ payment.show ] if payment.show
+    return [] unless payment.due_date
+
+    contract.money_shows.select { |show| show.date_and_time && SettlementDay.day_for(organization, show.date_and_time) == payment.due_date }
   end
 
   # A dateless payment is due now — better to headline it than to hide it.

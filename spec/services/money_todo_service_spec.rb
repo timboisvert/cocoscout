@@ -388,6 +388,49 @@ RSpec.describe MoneyTodoService do
       expect(service.payouts.amounts[:to_pay]).to eq(80.0)
     end
 
+    # Tim, 2026-12-29: two New Year's Eve acts' flat $100, due the day of
+    # the show with no show of their own, sat in To pay two days before it.
+    it "puts a flat fee due on the day of a show that hasn't happened in Upcoming" do
+      act = create(:production, organization: org, name: "NYE Event")
+      night = create(:show, production: act, event_type: :show, date_and_time: 2.days.from_now.change(hour: 20))
+      contract = create(:contract, :active, organization: org, production: act, contractor_name: "What a Year")
+      contract.contract_payments.create!(description: "Contract payment", amount: 100, direction: "outgoing", due_date: night.date_and_time.to_date)
+
+      item = service.payouts.items.find { |i| i[:name] == "What a Year" }
+      expect(item[:amounts][:upcoming]).to eq(100.0)
+      expect(item[:amounts][:to_pay]).to be_nil
+      expect(item[:subtitle]).to include("1 upcoming")
+      expect(service.payouts.amounts[:to_pay]).to eq(80.0)
+
+      travel_to(night.date_and_time + 4.hours) do
+        later = described_class.new(user: owner.reload, organization: org).payouts.items.find { |i| i[:name] == "What a Year" }
+        expect(later[:amounts][:to_pay]).to eq(100.0)
+      end
+    end
+
+    # Tim, 2026-12-29: a run starting January 17, its payout worked out
+    # early, sat in To pay. Nothing is to pay until its sessions have passed.
+    it "puts a course run's instructor payout in Upcoming until the run's payout timing says it is ready" do
+      course = create(:production, organization: org, name: "Card Magic", production_type: "course")
+      run = create(:course_offering, production: course, title: "Card Magic for Beginners")
+      session = create(:show, production: course, course_offering: run, event_type: :class, date_and_time: 19.days.from_now)
+      run_payout = CourseOfferingPayout.create!(course_offering: run, status: "calculated", payout_mode: "lump_sum")
+      run_payout.line_items.create!(payee: create(:person), amount_cents: 1_950, label: "Instructor")
+
+      item = service.payouts.items.find { |i| i[:kind] == :course }
+      expect(item[:amounts][:upcoming]).to eq(19.5)
+      expect(item[:amounts][:to_pay]).to be_nil
+      expect(item[:due_soon]).to eq(0.0)
+      expect(item[:subtitle]).to include("1 upcoming from #{session.date_and_time.strftime('%b %-d')}")
+      expect(service.payouts.amounts[:to_pay]).to eq(80.0)
+
+      travel_to(session.date_and_time + 1.day) do
+        later = described_class.new(user: owner.reload, organization: org).payouts.items.find { |i| i[:kind] == :course }
+        expect(later[:amounts][:to_pay]).to eq(19.5)
+        expect(later[:subtitle]).to include("1 instructor payout to pay")
+      end
+    end
+
     it "puts a payout worked out before its show in Upcoming" do
       early = create(:show, production: production, event_type: :show, date_and_time: 2.days.from_now)
       early_payout = ShowPayout.create!(show: early, status: "awaiting_payout",
