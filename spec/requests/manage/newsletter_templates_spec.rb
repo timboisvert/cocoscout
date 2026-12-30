@@ -271,7 +271,8 @@ RSpec.describe "Newsletter templates", type: :request do
       expect(page.at_css("iframe[data-email-editor-target='frame']")["src"]).to eq(manage_newsletter_template_canvas_path(template))
       expect(page.at_css("#email_subject")["value"]).to eq("{{month}} at Stars & Garters")
       bar = page.at_css("[data-editor-bar]").text.squish
-      expect(bar).to include("Templates", "Monthly lineup", "Template", "Saved", "Preview", "Start an email from it")
+      expect(bar).to include("Monthly lineup", "Template", "Saved", "Preview", "Start an email from it")
+      expect(page.at_css("[data-editor-bar][data-full-screen-bar] a[href='#{manage_newsletter_templates_path}']")["title"]).to eq("Back to Templates")
       expect(page.at_css("[data-editor-bar] a[data-start-email]")["href"]).to eq(manage_use_newsletter_template_path(template))
       expect(response.body).to include("This template", "What a template can do", "Put in a name or the month", "The month&#39;s name")
       expect(response.body).not_to include("Delete this draft", "Send a test")

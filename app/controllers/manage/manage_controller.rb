@@ -538,6 +538,20 @@ module Manage
 
     private
 
+    # A builder that is the whole window (the newsletter's three steps and a
+    # template's builder): layouts/full_screen with no bar of its own, since
+    # the page draws its bar inside its own script's reach. In the app, the
+    # app's bar is the way back and the page keeps the app's frame. The
+    # action calls full_screen_editor!, and the controller names
+    # full_screen_editor_layout as that action's layout.
+    def full_screen_editor!
+      @hide_sidebar = !turbo_native_app?
+    end
+
+    def full_screen_editor_layout
+      @hide_sidebar ? "full_screen" : resolve_layout
+    end
+
     # Where someone goes when a page isn't theirs: Home, with the reason. A
     # page's JSON fetch gets a 403 instead, so it doesn't follow the
     # redirect and ask for Home as JSON, and the reason doesn't wait as a

@@ -10,8 +10,37 @@
 # The Scouting Report, CocoScout's own newsletter, is built from the same
 # list with its own kinds (SCOUTING).
 module EmailBlocks
-  NEWSLETTER = %w[heading text image button show shows course discount quote divider social follow].freeze
+  NEWSLETTER = %w[heading text quote image button divider show shows course discount social follow].freeze
   SCOUTING = %w[masthead feature also_new heading text image button divider].freeze
+
+  # The kinds as the builder offers them: by what a block is for, each
+  # group under its own name, in the order of the lists above.
+  GROUPS = [
+    [ "The Scouting Report", %w[masthead feature also_new] ],
+    [ "Words", %w[heading text quote] ],
+    [ "Pictures and links", %w[image button divider] ],
+    [ "From your box office", %w[show shows course discount] ],
+    [ "Staying in touch", %w[social follow] ]
+  ].freeze
+
+  # Each kind's small picture: the inside of a 24 by 24 outline drawing.
+  ICONS = {
+    "heading" => '<path d="M6 5v14M18 5v14M6 12h12"/>',
+    "text" => '<path d="M4 6h16M4 10h16M4 14h16M4 18h10"/>',
+    "quote" => '<path d="M5 17v-4a4 4 0 0 1 4-4M5 13h4v4H5zM14 17v-4a4 4 0 0 1 4-4M14 13h4v4h-4z"/>',
+    "image" => '<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M4 17l5-4 4 3 3-2.5 4.5 3.5"/>',
+    "button" => '<rect x="3" y="7" width="18" height="10" rx="5"/><path d="M8.5 12h7"/>',
+    "divider" => '<path d="M3 12h18"/><path d="M7 7h10M7 17h10" opacity=".35"/>',
+    "show" => '<path d="M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4V8z"/><path d="M14 6.5v11" stroke-dasharray="2 2"/>',
+    "shows" => '<rect x="4" y="5.5" width="16" height="14" rx="2"/><path d="M4 10h16M8 3.5v4M16 3.5v4M8 14h3M13 14h3"/>',
+    "course" => '<path d="M3 9.5 12 5l9 4.5-9 4.5-9-4.5z"/><path d="M7 11.8V16c1.5 1.3 3.2 2 5 2s3.5-.7 5-2v-4.2M21 9.5V15"/>',
+    "discount" => '<path d="M4 4.5h7l9 9-7 7-9-9v-7z"/><circle cx="8" cy="8.5" r="1.2"/>',
+    "social" => '<circle cx="6" cy="12" r="2.2"/><circle cx="17" cy="6" r="2.2"/><circle cx="17" cy="18" r="2.2"/><path d="M8 11l7-4M8 13l7 4"/>',
+    "follow" => '<circle cx="10" cy="8" r="3.5"/><path d="M3.5 19.5c.6-3.3 3.2-5.5 6.5-5.5 1.6 0 3 .5 4.2 1.4M18 13v6M15 16h6"/>',
+    "masthead" => '<rect x="3.5" y="4.5" width="17" height="6" rx="1.5"/><path d="M5 14h14M5 18h9"/>',
+    "feature" => '<rect x="3.5" y="4.5" width="17" height="8" rx="1.5"/><path d="M5 16h10M5 19.5h6"/>',
+    "also_new" => '<path d="M9 7h11M9 12h11M9 17h11"/><circle cx="5" cy="7" r="1"/><circle cx="5" cy="12" r="1"/><circle cx="5" cy="17" r="1"/>'
+  }.freeze
 
   # What the composer calls each, and the line under it in "Add a block".
   LABELS = {
@@ -50,6 +79,17 @@ module EmailBlocks
   PLANS = %w[producer pro].freeze
 
   module_function
+
+  # The groups an email's builder offers, each with only the kinds it may hold.
+  def groups_for(email)
+    allowed = kinds_for(email)
+    GROUPS.filter_map { |name, kinds| [ name, kinds & allowed ] if (kinds & allowed).any? }
+  end
+
+  # A kind's picture as an svg tag.
+  def icon(kind, css = "w-5 h-5")
+    %(<svg class="#{css}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">#{ICONS.fetch(kind, '')}</svg>).html_safe
+  end
 
   def kinds_for(email)
     email.scouting_report? ? SCOUTING : NEWSLETTER

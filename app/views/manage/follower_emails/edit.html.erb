@@ -25,7 +25,7 @@
         url: manage_follower_email_take_back_path(@email), method: :post %>
 <% elsif @step == "design" %>
   <% blocks = @email.content_blocks.map { |block| block.except("legacy") } %>
-  <div class="w-full xl:w-auto xl:-mx-5 xl:-mt-6 xl:-mb-8 xl:flex xl:flex-col max-xl:pb-10"
+  <div class="w-full <%= 'xl:w-auto xl:-mx-5 xl:-mt-6 xl:-mb-8' unless @hide_sidebar %> xl:flex xl:flex-col max-xl:pb-10"
        data-controller="email-editor" data-editor-step="design"
        data-action="click->email-editor#away focusin->email-editor#focused"
        data-email-editor-save-url-value="<%= manage_follower_email_path(@email) %>"
@@ -40,11 +40,14 @@
   <div class="w-full pb-10" data-editor-step="<%= @step %>"
        <% if @step == "to" %>data-controller="email-audience" data-email-audience-people-url-value="<%= manage_follower_email_people_path(@email) %>" data-email-audience-why-url-value="<%= manage_follower_email_why_path(@email) %>"<% end %>>
     <%= render "manage/follower_emails/bar", email: @email, step: @step %>
-    <% if @step == "to" %>
-      <%= render "manage/follower_emails/step_to", email: @email, audience: @audience, allowance: @allowance %>
-    <% else %>
-      <%= render "manage/follower_emails/step_review", email: @email, audience: @audience, allowance: @allowance %>
-    <% end %>
+    <%# Full screen, the step sits in the middle of the window under the bar. %>
+    <div class="<%= 'mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8 pt-5 sm:pt-6' if @hide_sidebar %>">
+      <% if @step == "to" %>
+        <%= render "manage/follower_emails/step_to", email: @email, audience: @audience, allowance: @allowance %>
+      <% else %>
+        <%= render "manage/follower_emails/step_review", email: @email, audience: @audience, allowance: @allowance %>
+      <% end %>
+    </div>
   </div>
 <% end %>
 

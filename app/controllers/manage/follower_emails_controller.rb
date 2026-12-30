@@ -18,6 +18,8 @@ module Manage
     PER_PAGE = 50
 
     before_action :set_email, except: %i[index start create compare]
+    # Writing is the whole window (Tim, 2026-12-30).
+    layout :full_screen_editor_layout, only: :edit
 
     # Every email: sent, scheduled, and drafts, in one table, newest first
     # by the time that matters for each (sent, set to send, last edited).
@@ -106,6 +108,8 @@ module Manage
       return redirect_to(manage_follower_email_path(@email)) unless @email.draft?
 
       @waiting = NewsletterGuards.waiting?(@email)
+      # Waiting for a look is an ordinary page: nothing is written there.
+      full_screen_editor! unless @waiting
       @step = params[:review].present? ? "review" : params[:step].to_s.presence_in(STEPS.map(&:first)) || "design"
       @step = "design" if @waiting
       # A second send keeps its own audience: there is nothing to choose.

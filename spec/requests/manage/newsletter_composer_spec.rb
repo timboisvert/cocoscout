@@ -169,16 +169,21 @@ RSpec.describe "The newsletter composer", type: :request do
       bar = doc.at_css("[data-editor-bar]")
       expect(bar.at_css("[data-editor-name]").text).to eq("November")
       expect(bar.css("[data-wizard-steps] nav li").map { |step| step.text.squish }).to eq([ "1 Design", "2 Send to", "3 Review and send" ])
-      expect(bar.text.squish).to include("Newsletters", "Saved", "Preview", "Send a test", "Next: Send to")
+      expect(bar.text.squish).to include("Saved", "Preview", "Send a test", "Next: Send to")
       expect(bar.at_css("a[href='#{manage_edit_follower_email_path(email, step: 'to')}']")).to be_present
       # The rail of blocks, the subject and preview line, and the email in a frame the mailer draws.
       expect(doc.css("[data-rail] [data-rail-kind]").map { |button| button["data-rail-kind"] }).to eq(EmailBlocks::NEWSLETTER)
       expect(doc.at_css("[data-rail]").text).to include("Drag one onto the email, or click a pink line on it.")
+      # The rail's tiles sit in groups by what a block is for, and the page is the whole window.
+      expect(doc.css("[data-rail] [data-rail-group]").map { |group| group.text.squish }).to eq([ "Words", "Pictures and links", "From your box office", "Staying in touch" ])
+      expect(doc.css("[data-rail] [data-rail-kind] svg").size).to eq(EmailBlocks::NEWSLETTER.size)
+      expect(doc.at_css("[data-editor-bar][data-full-screen-bar] a[href='#{manage_mailing_lists_path}']")["title"]).to eq("Back to Newsletters")
+      expect(doc.at_css("[data-nav-panel], nav[aria-label='Main']")).to be_nil
       expect(doc.at_css("input[data-email-editor-target='subject']")["value"]).to eq("November")
       expect(doc.at_css("input[data-email-editor-target='preheader']")).to be_present
       expect(doc.at_css("iframe[data-email-editor-target='frame']")["src"]).to eq(manage_follower_email_canvas_path(email))
       # A panel of settings for every kind, and the show block's own.
-      expect(doc.css("template[data-email-editor-target='panel']").map { |template| template["data-kind"] }).to eq(EmailBlocks::NEWSLETTER)
+      expect(doc.css("template[data-email-editor-target='panel']").map { |template| template["data-kind"] }).to match_array(EmailBlocks::NEWSLETTER)
       panel = Nokogiri::HTML.fragment(doc.at_css("template[data-kind='show']").inner_html)
       expect(panel.at_css("select[data-field='show_id'] option[value='#{show.id}']")["data-production"]).to eq(production.id.to_s)
       expect(panel.css("[data-choice='layout'] [data-value]").map(&:text)).to eq([ "Poster beside", "Poster on top", "No poster" ])

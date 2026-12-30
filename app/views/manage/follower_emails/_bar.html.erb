@@ -3,6 +3,14 @@
   redesign's pages 16, 18, and 20): the way back to Newsletters, the email's
   name, the steps, whether it is saved, the preview, a test, and the way on.
 
+  On the web the three steps are full screen (Tim, 2026-12-30: "a good full
+  screener, just like with the seat map generator"; layouts/full_screen with
+  no bar of its own), so this is the one bar: an arrow back to Newsletters,
+  the email's name, the steps in the middle, and the buttons at the right.
+  On a phone the steps drop to a line of their own, and Preview and Send a
+  test go behind one dot menu. In the app, the app's own bar is the way
+  back, and this keeps its older shape inside the page.
+
   Locals: email, step ("design", "to", or "review").
   NOTE: keep ERB tags out of this comment.
 %>
@@ -15,26 +23,63 @@
   back = index.positive? ? keys[index - 1] : nil
   ahead = keys[index + 1]
 %>
+<% steps = capture do %>
+  <%= render "shared/wizard_steps", compact: true, current_index: index, steps: keys.map { |key, name| { name: name, path: path_to.(key) } } %>
+<% end %>
+<% saved = capture do %>
+  <% if step == "design" %>
+    <span class="text-xs text-gray-500 mr-1" data-email-editor-target="status" aria-live="polite">Saved</span>
+  <% elsif step == "to" %>
+    <span class="text-xs text-gray-500 mr-1" data-email-audience-target="status" aria-live="polite">Saved</span>
+  <% end %>
+<% end %>
+<% test_action = "#{'click->email-editor#saveNow ' if step == 'design'}click->modal#open" %>
+<% if @hide_sidebar %>
+  <header class="sticky top-0 z-30 flex flex-wrap items-center gap-x-3 gap-y-1 min-h-14 px-2 sm:px-3 py-1.5 bg-white border-b border-gray-200 shrink-0" data-editor-bar data-full-screen-bar>
+    <%= render "shared/button", text: "Newsletters", title: "Back to Newsletters", path: manage_mailing_lists_path, variant: "ghost", size: "small", icon: "chevron-left", icon_only: true, classes: "min-h-11 min-w-11" %>
+    <h1 class="min-w-0 flex-1 lg:flex-none lg:max-w-[26%] truncate text-base font-semibold text-gray-900" data-email-editor-target="name" data-editor-name><%= email.subject.presence || "New email" %></h1>
+    <div class="order-last w-full px-2 pb-1 lg:order-none lg:w-auto lg:flex-1 lg:flex lg:justify-center lg:p-0"><%= steps %></div>
+    <div class="flex items-center gap-2 shrink-0">
+      <%= saved %>
+      <div class="hidden sm:flex items-center gap-2">
+        <%= render "shared/button", text: "Preview", variant: "secondary", size: "small", type: :button,
+              data: { controller: "modal", action: "click->modal#open", modal_id: "preview-modal" } %>
+        <% unless step == "review" %>
+          <%= render "shared/button", text: "Send a test", variant: "secondary", size: "small", type: :button,
+                data: { controller: "modal", action: test_action, modal_id: "test-modal" } %>
+        <% end %>
+        <% if back %>
+          <%= render "shared/button", text: "Back", variant: "secondary", size: "small", path: path_to.(back.first), type: :link %>
+        <% end %>
+      </div>
+      <div class="sm:hidden" data-editor-bar-menu>
+        <%= render "shared/action_menu", id: "editor-bar-actions", title: email.subject.presence || "New email", label: "Preview or send a test", items: [
+              { text: "Preview", path: "#", data: { controller: "modal", action: "click->modal#open click->dropdown#close", modal_id: "preview-modal" } },
+              ({ text: "Send a test", path: "#", data: { controller: "modal", action: "#{test_action} click->dropdown#close", modal_id: "test-modal" } } unless step == "review")
+            ].compact %>
+      </div>
+      <% if ahead %>
+        <%# On a phone the line of steps under the bar already says what is next. %>
+        <span class="hidden sm:inline-flex"><%= render "shared/button", text: "Next: #{ahead.last}", variant: "primary", size: "small", path: path_to.(ahead.first), type: :link %></span>
+        <span class="sm:hidden"><%= render "shared/button", text: "Next", variant: "primary", size: "small", path: path_to.(ahead.first), type: :link %></span>
+      <% end %>
+    </div>
+  </header>
+<% else %>
 <div class="flex flex-wrap xl:flex-nowrap items-center gap-x-5 gap-y-2 border-b border-gray-200 pb-2.5 mb-4 <%= 'bg-white xl:mb-0 xl:px-5 xl:py-2.5' if step == 'design' %>" data-editor-bar>
   <div class="flex items-baseline gap-2 min-w-0 max-w-full xl:flex-1 coustard-regular">
     <%= link_to "Newsletters", manage_mailing_lists_path, class: "text-xl text-pink-600 underline hover:text-pink-700" %>
     <span class="text-xl text-gray-400">/</span>
     <span class="text-xl text-gray-900 truncate" data-email-editor-target="name" data-editor-name><%= email.subject.presence || "New email" %></span>
   </div>
-  <div class="shrink-0">
-    <%= render "shared/wizard_steps", compact: true, current_index: index, steps: keys.map { |key, name| { name: name, path: path_to.(key) } } %>
-  </div>
+  <div class="shrink-0"><%= steps %></div>
   <div class="flex flex-wrap xl:flex-nowrap items-center gap-2 ml-auto xl:ml-0 xl:shrink-0 xl:justify-end">
-    <% if step == "design" %>
-      <span class="text-xs text-gray-500 mr-1" data-email-editor-target="status" aria-live="polite">Saved</span>
-    <% elsif step == "to" %>
-      <span class="text-xs text-gray-500 mr-1" data-email-audience-target="status" aria-live="polite">Saved</span>
-    <% end %>
+    <%= saved %>
     <%= render "shared/button", text: "Preview", variant: "secondary", size: "small", type: :button,
           data: { controller: "modal", action: "click->modal#open", modal_id: "preview-modal" } %>
     <% unless step == "review" %>
       <%= render "shared/button", text: "Send a test", variant: "secondary", size: "small", type: :button,
-            data: { controller: "modal", action: "#{'click->email-editor#saveNow ' if step == 'design'}click->modal#open", modal_id: "test-modal" } %>
+            data: { controller: "modal", action: test_action, modal_id: "test-modal" } %>
     <% end %>
     <% if back %>
       <%= render "shared/button", text: "Back", variant: "secondary", size: "small", path: path_to.(back.first), type: :link %>
@@ -44,3 +89,4 @@
     <% end %>
   </div>
 </div>
+<% end %>

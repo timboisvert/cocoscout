@@ -15,7 +15,7 @@
   use_id = "use-template-#{@template.id}"
 %>
 <%= render "shared/notice", notice: notice, alert: alert %>
-<div class="w-full xl:w-auto xl:-mx-5 xl:-mt-6 xl:-mb-8 xl:flex xl:flex-col max-xl:pb-10"
+<div class="w-full <%= 'xl:w-auto xl:-mx-5 xl:-mt-6 xl:-mb-8' unless @hide_sidebar %> xl:flex xl:flex-col max-xl:pb-10"
      data-controller="email-editor" data-editor-step="design" data-template-builder="<%= @template.id %>"
      data-action="click->email-editor#away focusin->email-editor#focused"
      data-email-editor-save-url-value="<%= manage_newsletter_template_path(@template) %>"
@@ -25,6 +25,15 @@
      data-email-editor-images-value="<%= @images.transform_values { |attachment| url_for(attachment.variant(resize_to_limit: [ 600, 600 ])) }.to_json %>"
      data-email-editor-nothing-value="This template"
      data-email-editor-defaults-value="<%= NewsletterTemplateBuilder.defaults.to_json %>">
+  <%# Full screen on the web, like the email's own builder (manage/follower_emails/_bar). %>
+  <% if @hide_sidebar %>
+  <header class="sticky top-0 z-30 flex flex-wrap items-center gap-x-3 gap-y-1 min-h-14 px-2 sm:px-3 py-1.5 bg-white border-b border-gray-200 shrink-0" data-editor-bar data-full-screen-bar>
+    <%= render "shared/button", text: "Templates", title: "Back to Templates", path: manage_newsletter_templates_path, variant: "ghost", size: "small", icon: "chevron-left", icon_only: true, classes: "min-h-11 min-w-11" %>
+    <div class="flex min-w-0 flex-1 items-center gap-2">
+      <%= link_to @template.name, manage_newsletter_template_path(@template), class: "truncate text-base font-semibold text-gray-900 hover:text-pink-600" %>
+      <span class="inline-flex shrink-0 items-center rounded-full bg-pink-50 border border-pink-200 px-2 py-0.5 text-[11px] font-medium text-pink-700">Template</span>
+    </div>
+  <% else %>
   <div class="flex flex-wrap xl:flex-nowrap items-center gap-x-5 gap-y-2 border-b border-gray-200 pb-2.5 mb-4 bg-white xl:mb-0 xl:px-5 xl:py-2.5" data-editor-bar>
     <div class="flex items-baseline gap-2 min-w-0 max-w-full xl:flex-1 coustard-regular">
       <%= link_to "Templates", manage_newsletter_templates_path, class: "text-xl text-pink-600 underline hover:text-pink-700" %>
@@ -32,6 +41,7 @@
       <%= link_to @template.name, manage_newsletter_template_path(@template), class: "text-xl text-gray-900 truncate hover:text-pink-600" %>
       <span class="inline-flex items-center self-center rounded-full bg-pink-50 border border-pink-200 px-2 py-0.5 text-[11px] font-medium text-pink-700" style="font-family: inherit">Template</span>
     </div>
+  <% end %>
     <div class="flex flex-wrap xl:flex-nowrap items-center gap-2 ml-auto xl:ml-0 xl:shrink-0 xl:justify-end">
       <span class="text-xs text-gray-500 mr-1" data-email-editor-target="status" aria-live="polite">Saved</span>
       <%= render "shared/button", text: "Preview", variant: "secondary", size: "small", path: manage_newsletter_template_path(@template), type: :link %>
@@ -45,7 +55,7 @@
         <% end %>
       <% end %>
     </div>
-  </div>
+  <%= (@hide_sidebar ? "</header>" : "</div>").html_safe %>
   <%= render "manage/follower_emails/design", email: @email, template: @template, canvas_path: manage_newsletter_template_canvas_path(@template),
         choices: { shows: [], courses: @courses, lists: @lists, images: @images, contractors: @contractors } %>
 </div>

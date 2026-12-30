@@ -14,6 +14,8 @@ module Manage
     EMAILS_OFFERED = 30
 
     before_action :set_template, only: %i[show edit canvas image update destroy preview use copy]
+    # Writing is the whole window (Tim, 2026-12-30).
+    layout :full_screen_editor_layout, only: :edit
 
     # The look on top, then the templates as cards: the organization's own,
     # then the starters it hasn't made its own.
@@ -76,6 +78,7 @@ module Manage
     # page 24): its blocks to add, move, and change, with the parts only a
     # template has (NewsletterTemplateBuilder).
     def edit
+      full_screen_editor!
       @organization = Current.organization
       # The builder's partials read an email: this one is never kept.
       @email = @organization.follower_emails.new(status: "draft", subject: @template.subject, preheader: @template.preheader)
