@@ -158,11 +158,6 @@ class HomeWeek
 
   def staffing_draft? = staffing_on? && shifts.any? && !week_finalized
 
-  # Shows whose cast has someone not yet told their spot.
-  def unnotified_shows
-    rows.select { |r| r.cast && r.cast.unnotified.positive? && !r.show.canceled }.map(&:show)
-  end
-
   def vacancies
     @vacancies_by_show.values.flatten
   end
@@ -375,7 +370,7 @@ class HomeWeek
     ids = shows.map(&:id)
     @roles_by_show = {}
     @assignments_by_show = {}
-    @notified = Set.new
+    @notified_people = {}
     @vacancies_by_show = Hash.new { |h, k| h[k] = [] }
     return if ids.empty?
 
@@ -386,8 +381,8 @@ class HomeWeek
       @roles_by_show[show.id] = show.use_custom_roles? ? custom_roles.fetch(show.id, []) : production_roles.fetch(show.production_id, [])
     end
     @assignments_by_show = ShowPersonRoleAssignment.where(show_id: ids).to_a.group_by(&:show_id)
-    @notified = ShowCastNotification.cast_notifications.where(show_id: ids)
-                                    .pluck(:show_id, :assignable_type, :assignable_id, :role_id).to_set
+    @notified_people = ShowCastNotification.cast_notifications.where(show_id: ids, assignable_type: "Person")
+                                           .pluck(:show_id, :assignable_id).group_by(&:first).transform_values { |all| all.map(&:last) }
     RoleVacancy.active.where(show_id: ids).includes(:role).order(:created_at).each { |v| @vacancies_by_show[v.show_id] << v }
   end
 
@@ -401,7 +396,11 @@ class HomeWeek
     assignments = @assignments_by_show.fetch(show.id, [])
     return nil if roles.empty? && assignments.empty? && @vacancies_by_show[show.id].empty?
 
-    unnotified = assignments.count { |a| !@notified.include?([ show.id, a.assignable_type, a.assignable_id, a.role_id ]) }
+    # People, as the date's own cast page and Casting count them
+    # (CastingFrontPage): someone notified is notified whatever they hold
+    # now, and a finalized cast has nobody left to notify.
+    heard = @notified_people.fetch(show.id, [])
+    unnotified = show.casting_finalized? ? 0 : (assignments.select { |a| a.assignable_type == "Person" }.map(&:assignable_id).uniq - heard).size
     Cast.new(roles_count: roles.sum { |r| r.quantity || 1 }, assigned: assignments.size,
              vacancies: @vacancies_by_show[show.id], unnotified: unnotified, people: @show_cast.fetch(show.id, []))
   end

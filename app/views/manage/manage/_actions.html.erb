@@ -11,26 +11,3 @@
   <% if examples %><span class="text-xs font-normal text-gray-500">every kind, as examples · <%= link_to "back to the real ones", manage_path, class: "text-pink-600" %></span><% end %>
 <% end %>
 <%= render "shared/actions_box", items: @home_status, id: "home-actions-title", classes: "mb-4", note: note, data: { home_actions: true } %>
-
-<%# The vacancies, when there's more than one to review. %>
-<% if @all_open_vacancies.size > 1 %>
-  <%= render layout: "shared/sheet", locals: { id: "home-vacancies", title: "Open vacancies" } do %>
-    <div class="-mx-4 sm:-mx-6 -my-5 divide-y divide-gray-100">
-      <% @all_open_vacancies.each do |v| %>
-        <% vacated = v[:vacancy].vacated_by %>
-        <div class="flex items-start gap-3 px-4 sm:px-6 py-3" data-vacancy-row>
-          <% if vacated.respond_to?(:safe_headshot_variant) %>
-            <%= render "shared/faces", people: [ vacated ], size: "w-9 h-9", ring: ->(_p) { "ring-2 ring-red-300" } %>
-          <% end %>
-          <span class="flex-1 min-w-0 text-sm">
-            <span class="block font-semibold text-gray-900"><%= v[:role]&.name %> · <%= v[:production].name %></span>
-            <span class="block text-gray-600"><%= v[:show].date_and_time.strftime("%a, %b %-d · %-l:%M %p") %><%= " · +#{v[:affected_shows].size - 1} more" if v[:is_linked] && v[:affected_shows].size > 1 %></span>
-            <span class="block text-red-700 mt-0.5"><%= vacated ? "#{vacated.name} can't make it" : "Open" %> · <%= v[:invitations_count].zero? ? "nobody invited yet" : "#{v[:invitations_count]} invited, #{v[:invitations_count] - v[:pending_invitations_count]} answered" %></span>
-          </span>
-          <%= render "shared/button", text: "Review", variant: "primary", size: "xs", type: :link, path: manage_casting_vacancy_path(v[:production], v[:vacancy]) %>
-        </div>
-      <% end %>
-      <div class="px-4 sm:px-6 py-3 text-sm"><%= link_to "All vacancies on the casting board", manage_casting_path, class: "text-pink-600 hover:text-pink-700" %></div>
-    </div>
-  <% end %>
-<% end %>

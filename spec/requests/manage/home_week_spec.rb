@@ -80,7 +80,12 @@ RSpec.describe "Production Home, show by show", type: :request do
       sat_chip = doc.at_css("[data-home-show='#{sat_show.id}'] [data-chip='cast']")
       expect(sat_chip["data-tone"]).to eq("bad")
       expect(sat_chip.text).to include("1 open")
-      expect(doc.at_css("[data-home-actions] [data-status='vacancies']").text).to include("1 open vacancy")
+      # Home's Casting lines are the ones Casting's own page shows, and open the same things.
+      vacancy = RoleVacancy.where(show: sat_show).sole
+      line = doc.at_css("[data-home-actions] [data-status='replace-#{sat_show.id}']")
+      expect(line.text).to include("can’t make it", sat_show.date_and_time.strftime("%A, %B %-d"))
+      expect(doc.at_css("[data-home-actions]").to_html).to include(manage_casting_vacancy_path(production, vacancy))
+      expect(doc.at_css("[data-home-actions]").text).not_to include("open vacancy")
     end
 
     it "say where staffing stands once the organization has per-show roles, and nothing on the Producer plan" do

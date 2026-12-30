@@ -69,14 +69,12 @@ module Manage
       @production_dashboards = DashboardService.generate_all(@productions)
 
       # What the dashboards say across every production: the open audition
-      # calls, the live sign-up forms (soonest next event first) and the open
-      # vacancies, for the status bar.
-      @all_open_calls, @all_sign_up_forms, @all_open_vacancies = [], [], []
+      # calls, the live sign-up forms (soonest next event first), for the status bar.
+      @all_open_calls, @all_sign_up_forms = [], []
       @productions.each do |production|
         dashboard = @production_dashboards[production.id] or next
         dashboard[:open_calls][:with_auditionees].each { |c| @all_open_calls << c.merge(production: production) }
         dashboard[:sign_up_forms].each { |f| @all_sign_up_forms << f.merge(production: production) }
-        dashboard[:open_vacancies].each { |v| @all_open_vacancies << v.merge(production: production) }
       end
       # Sign-ups this user hasn't voted on, the number the Sign-ups page's
       # To review box shows (AuditionsToReview, Tim 2026-11-20).
@@ -150,12 +148,28 @@ module Manage
       @nonprofit_home = NonprofitHome.new(Current.organization)
       items.concat(@nonprofit_home.actions(donations: OrganizationAccess.allows?(Current.user, Current.organization, :donations, :view),
                                            certificate: Current.user.superadmin? || Current.organization.manageable_by?(Current.user)))
-      v = @all_open_vacancies.size
-      if v.positive?
-        items << { key: "vacancies", topic: "Casting", tone: :red, text: "#{v} open #{'vacancy'.pluralize(v)}",
-                   detail: @all_open_vacancies.first(2).map { |x| "#{x[:role]&.name}, #{x[:show].date_and_time.strftime('%a %b %-d')}" }.join(" · "),
-                   action: v == 1 ? { path: manage_casting_vacancy_path(@all_open_vacancies.first[:production], @all_open_vacancies.first[:vacancy]) }
-                                  : { modal: "home-vacancies" } }
+      # Casting's lines are the ones Casting's own page shows, date by
+      # date and by the same rule (CastingFrontPage): someone to replace,
+      # a cast to notify. Each opens what its line on Casting opens (Tim,
+      # 2026-12-29: Home said a notified cast hadn't been, sent him to
+      # Casting, and left out a replacement Casting listed).
+      urgent = CastingFrontPage.new(Current.user.accessible_productions.castable).rows.select { |row| row.state.in?(%i[replace notify]) }
+                               .sort_by { |row| [ row.state == :replace ? 0 : 1, row.show.date_and_time ] }
+      urgent.first(3).each do |row|
+        its = row.show.production
+        where = "#{its.name}, #{row.show.date_and_time.strftime('%A, %B %-d')}"
+        if row.state == :replace
+          who = row.outs.map { |person, _part| person.name }.uniq
+          items << { key: "replace-#{row.show.id}", topic: "Casting", tone: :red, text: who.any? ? "#{who.to_sentence} can’t make it" : "Someone is needed",
+                     detail: where, action: { path: manage_casting_vacancy_path(its, row.vacancy) } }
+        else
+          items << { key: "notify-#{row.show.id}", topic: "Casting", tone: :amber,
+                     text: row.waiting.positive? ? "#{helpers.pluralize(row.waiting, 'person')} cast and not notified" : "The cast has not been notified",
+                     detail: where, action: { path: manage_casting_show_cast_path(its, row.show) } }
+        end
+      end
+      if (more = urgent.size - 3).positive?
+        items << { key: "casting-more", topic: "Casting", tone: :amber, text: "#{helpers.pluralize(more, 'more date')} to replace someone on or notify", action: { path: manage_casting_path } }
       end
       # A date change with something CocoScout couldn't finish (a refund that
       # failed, someone to tell directly), or one still going: its page has
@@ -171,11 +185,6 @@ module Manage
         items << { key: "date-change-#{change.id}", topic: "Shows", tone: :amber,
                    text: left.zero? ? "#{did} #{change.production.name}'s dates is still going" : "#{change.production.name}'s dates were #{done}: #{left} #{left == 1 ? 'thing' : 'things'} left to sort out",
                    action: { path: manage_date_change_path(change) } }
-      end
-      if (n = @home.unnotified_shows.size).positive?
-        items << { key: "notify", topic: "Casting", tone: :amber,
-                   text: n == 1 ? "#{@home.unnotified_shows.first.production&.name}'s cast hasn't been notified" : "#{n} shows' cast not notified yet",
-                   action: { path: manage_casting_path } }
       end
       if @total_audition_signups.positive?
         items << { key: "signups", topic: "Sign-ups", tone: :pink, text: "#{@total_audition_signups} #{'audition request'.pluralize(@total_audition_signups)} to review",
