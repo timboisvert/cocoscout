@@ -254,7 +254,7 @@ module Manage
       attrs[:email_font] = posted[:email_font].to_s.presence_in(EmailLook::EMAIL_FONTS.keys) if posted.key?(:email_font)
       attrs[:email_heading_font] = posted[:email_heading_font].to_s.presence_in(EmailLook::EMAIL_FONTS.keys) if posted.key?(:email_heading_font)
       attrs[:email_button_shape] = posted[:email_button_shape].to_s.presence_in(EmailLook::EMAIL_BUTTON_SHAPES.keys) if posted.key?(:email_button_shape)
-      attrs[:email_footer_line] = posted[:email_footer_line].to_s.squish.first(200).presence if posted.key?(:email_footer_line)
+      attrs[:email_footer_line] = posted[:email_footer_line].to_s.squish.first(400).presence if posted.key?(:email_footer_line)
       attrs[:email_footer_links] = posted[:email_footer_links] == "1" if posted.key?(:email_footer_links)
       attrs[:email_footer_tickets] = posted[:email_footer_tickets] == "1" if posted.key?(:email_footer_tickets)
       attrs[:email_website_url] = EmailBlocks.link(posted[:email_website_url]).presence if posted.key?(:email_website_url)

@@ -1,3 +1,5 @@
-<div style="padding:10px 28px;text-align:center;font-size:14px">
-  <%= safe_join(block[:links].map { |label, url| link_to(label, url, style: "color:#{@accent};font-weight:600") }, raw(" &nbsp;·&nbsp; ")) %>
+<%# Each link is its own piece with room either side, so a line that wraps
+    on a phone never starts or ends with a dot. %>
+<div style="padding:10px 28px;text-align:center;font-size:14px;line-height:2">
+  <% block[:links].each do |label, url| %><%= link_to(label, url, style: "display:inline-block;margin:0 9px;white-space:nowrap;color:#{@accent};font-weight:600") %> <% end %>
 </div>

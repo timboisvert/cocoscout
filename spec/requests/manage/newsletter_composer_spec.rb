@@ -541,8 +541,9 @@ RSpec.describe "The newsletter composer", type: :request do
       }
       answer = response.parsed_body
       expect(answer["saved"]).to be(true)
-      expect(email.reload.targets).to eq("list_ids" => [ vips.id ], "segment_ids" => [ buyers.id ], "follower_ids" => [ cara.id, zed.id ],
-                                         "exclude_follower_ids" => [ ben.id ], "exclude_emailed_days" => 7)
+      # The single people are kept in no promised order.
+      expect(email.reload.targets).to match("list_ids" => [ vips.id ], "segment_ids" => [ buyers.id ], "follower_ids" => match_array([ cara.id, zed.id ]),
+                                            "exclude_follower_ids" => [ ben.id ], "exclude_emailed_days" => 7)
       sum = Nokogiri::HTML.fragment(answer["summary"])
       expect(sum.css("[data-sum-line]").map { |line| line.text.squish })
         .to eq([ "VIPs list 2", "Ticket buyers 1", "Added by name 2", "Got an email in the last 7 days 0", "Left out by name −1", "Unsubscribed or bounced −1", "Will get it 3" ])

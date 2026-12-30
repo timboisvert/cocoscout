@@ -14,8 +14,9 @@
     body { font-family: <%= raw @font_stack %>; line-height: 1.6; color: #111827; margin: 0; padding: 0; background-color: <%= page_color %>; }
     .wrap { max-width: 600px; margin: 0 auto; }
     .card { background-color: #ffffff; margin: 24px 16px; border-radius: 10px; overflow: hidden; }
-    .words { padding: 8px 28px 4px; font-size: 15px; }
+    .words { padding: 8px 28px 4px; font-size: 15px; overflow-wrap: anywhere; word-wrap: break-word; }
     .words a { color: <%= @accent %>; }
+    .words a { word-break: break-word; }
     .words img { max-width: 100%; height: auto; }
     .words h2 { font-size: 20px; line-height: 1.3; margin: 14px 0 6px; }
     .words h3 { font-size: 17px; line-height: 1.3; margin: 12px 0 4px; }
@@ -25,16 +26,29 @@
     @media only screen and (max-width: 600px) {
       .card { margin: 12px 8px !important; }
       .words { padding: 6px 18px 2px !important; }
+      /* Every block starts the same distance in, so the words, the headings,
+         and the boxes line up down the left (Tim, 2026-12-30). A lineup's
+         cells carry 8px of their own. */
+      <% if @canvas %>
+        /* The editor's canvas wraps each block (follower_mailer/_canvas_block). */
+        .card > div:not([data-canvas-blocks]), .card [data-block] > div { padding-left: 18px !important; padding-right: 18px !important; }
+        .card [data-block] > div.lineup { padding-left: 10px !important; padding-right: 10px !important; }
+      <% else %>
+        .card > div { padding-left: 18px !important; padding-right: 18px !important; }
+        .card > div.lineup { padding-left: 10px !important; padding-right: 10px !important; }
+      <% end %>
+      .card > div.top-line { margin: 0 18px !important; padding: 0 !important; }
     }
     <% if heading_font %>
       h1, h2, h3, .top-name { font-family: <%= raw heading_font %>; }
     <% end %>
-    <% if @blocks.respond_to?(:any?) && @blocks.any? { |block| block[:layout].present? } %>
-      /* A lineup drawn two or three across stacks on a phone. */
-      @media only screen and (max-width: 480px) {
-        .lineup-cell { display: block !important; width: 100% !important; box-sizing: border-box; }
-      }
-    <% end %>
+    /* A lineup drawn two or three across is two across on a phone, each
+       poster filling its half (stacked one to a row, the posters sat small
+       at the left of a long column). */
+    @media only screen and (max-width: 480px) {
+      .lineup-cell { width: 50% !important; }
+      .lineup-cell img { max-width: 100% !important; }
+    }
     @media only screen and (max-width: 480px) {
       /* A show's poster beside its words: on a phone, above them. */
       td.beside-poster, td.beside-words { display: block !important; width: auto !important; }
@@ -78,7 +92,7 @@
         <div style="padding:26px 28px 12px;text-align:<%= top_align %>">
           <div class="top-name" style="font-size:26px;line-height:1.2;font-weight:800;color:<%= @accent %>"><%= @organization.name %></div>
         </div>
-        <div style="height:3px;background-color:<%= @accent %>;margin:0 28px"></div>
+        <div class="top-line" style="height:3px;background-color:<%= @accent %>;margin:0 28px"></div>
       <% else %>
         <%# The organization's logo, else its two letters, on its color. %>
         <div style="padding:24px 28px 12px;text-align:<%= top_align %>">
@@ -90,9 +104,11 @@
             </tr></table>
           <% end %>
         </div>
-        <div style="height:3px;background-color:<%= @accent %>;margin:0 28px"></div>
+        <div class="top-line" style="height:3px;background-color:<%= @accent %>;margin:0 28px"></div>
       <% end %>
       <%= yield %>
+      <%# Room under the last block, whatever it is. %>
+      <div style="height:14px;line-height:14px;font-size:1px">&nbsp;</div>
       <div class="foot">
         <% if @organization %>
           <% if @organization.email_footer_line.present? %><div><%= @organization.email_footer_line %></div><% end %>

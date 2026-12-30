@@ -200,7 +200,8 @@ RSpec.describe NewsletterTemplateFill do
       html = nil
       expect { html = described_class.preview_html(org, template, first_name: "Sam") }.not_to(change { [ FollowerEmail.count, template.reload.uses_count ] })
       expect(html).to include("December at Stars &amp; Garters", described_class::SPOT_WORDS, "Boylesque", "Pavlov Improv", "lineup-cell", "Unsubscribe")
-      expect(Nokogiri::HTML(html).css("td.lineup-cell").size).to eq(3)
+      # Two dates are two boxes: nothing fills out the row.
+      expect(Nokogiri::HTML(html).css("div.lineup-cell").size).to eq(2)
     end
 
     # A poster has a small and a large size and no other: a show block
@@ -218,11 +219,13 @@ RSpec.describe NewsletterTemplateFill do
       date(burlesque, 3)
       date(improv, 4)
       two = Nokogiri::HTML(described_class.preview_html(org, lineup({}, layout: "two")))
-      expect(two.css("td.lineup-cell").size).to eq(2)
-      expect(two.css("td.lineup-cell").first["width"]).to eq("50%")
+      expect(two.css("div.lineup-cell").size).to eq(2)
+      expect(two.css("div.lineup-cell").first["style"]).to include("display:inline-block;width:50%")
       list = described_class.preview_html(org, lineup({}, layout: "list"))
       expect(list).to include("Boylesque")
-      expect(list).not_to include("lineup-cell")
+      # The phone rule for a lineup's boxes is in every email's styles; a
+      # list draws none of the boxes.
+      expect(Nokogiri::HTML(list).css("div.lineup-cell")).to be_empty
     end
   end
 end

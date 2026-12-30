@@ -15,7 +15,7 @@ module EmailBlockViews
   FILL_IN = EmailFillIns::PATTERN
 
   included do
-    helper_method :email_button
+    helper_method :email_button, :email_show_button
   end
 
   private
@@ -29,6 +29,17 @@ module EmailBlockViews
 
     helpers.link_to(label, url, class: "button", style: EmailButton.style(background: @accent, shape: @button_shape),
                                 data: { button_color: @accent, button_shape: @button_shape })
+  end
+
+  # A date's button: its tickets button, or, once it has sold out, the same
+  # link drawn quietly (an outline, gray words), so it never looks like
+  # there is something to purchase.
+  def email_show_button(row)
+    return email_button(row[:button], row[:url]) unless row[:sold_out]
+    return "".html_safe if row[:url].blank?
+
+    helpers.link_to(row[:button], row[:url], class: "button-quiet",
+                                             style: "display:inline-block;padding:8px 16px;border:1px solid #d1d5db;border-radius:8px;background-color:#ffffff;color:#6b7280;font-weight:600;font-size:14px;text-decoration:none")
   end
 
   # `@canvas` is the editor's own drawing of the email (FollowerMailer#canvas):
@@ -70,7 +81,7 @@ module EmailBlockViews
 
   def image_view(block)
     url = image_url_for(block["image_id"])
-    url ? { url: url, alt: block["alt"].to_s, link: tagged(block["url"]) } : nil
+    url ? { url: url, alt: block["alt"].to_s, link: tagged(block["url"]), width: image_width_for(block["image_id"]) } : nil
   end
 
   def button_view(block)
@@ -95,7 +106,7 @@ module EmailBlockViews
     others = production.shows.where(canceled: false).where("date_and_time > ?", Time.current).where.not(id: show.id).order(:date_and_time).limit(5).to_a
     # The description is the show's own, unless it was changed for this email.
     own_words = block["description"].to_s.strip
-    description = own_words.present? ? fill_text(own_words) : helpers.truncate(helpers.strip_tags(show.effective_description.to_s).squish, length: 420, separator: " ")
+    description = own_words.present? ? fill_text(own_words) : helpers.truncate(plain_words(show.effective_description), length: 420, separator: " ")
     facts = row[:facts]
     button = block["button"].to_s.strip
     row.merge(
@@ -132,7 +143,9 @@ module EmailBlockViews
     end
     poster = offering.production.safe_poster_variant(:small)
     {
-      title: offering.title, subtitle: offering.subtitle.to_s, dates: dates, price: offering.formatted_current_price,
+      # Pay what you can is named, never its minimum (Tim, 2026-12-24).
+      title: offering.title, subtitle: offering.subtitle.to_s, dates: dates,
+      price: offering.pay_what_you_can? ? TicketTier::PWYC_NAME : offering.formatted_current_price,
       poster_url: poster ? Rails.application.routes.url_helpers.rails_representation_url(poster, **default_url_options) : nil,
       url: offering.accepting_registrations? ? with_campaign(course_shortlink_url(code: offering.short_code, **default_url_options)) : nil
     }
@@ -225,6 +238,20 @@ module EmailBlockViews
     Rails.application.routes.url_helpers.rails_representation_url(attachment.variant(resize_to_limit: [ 1200, 1800 ]), **default_url_options)
   rescue ActiveStorage::InvariableError
     nil
+  end
+
+  # How wide the picture itself is, when that is known, so a small one is
+  # drawn at its own size.
+  def image_width_for(image_id)
+    attachment = @follower_email.images.attachments.find { |image| image.blob_id == image_id.to_i }
+    attachment&.blob&.metadata&.dig("width").to_i.then { |width| width.positive? ? width : nil }
+  end
+
+  # Formatted words as plain ones: a space where a paragraph or line ended,
+  # and "&" as itself (the template escapes it once, as it draws).
+  def plain_words(html)
+    spaced = html.to_s.gsub(%r{</(p|div|li|h[1-6]|blockquote)>|<br\s*/?>}i, " ")
+    CGI.unescapeHTML(helpers.strip_tags(spaced)).squish
   end
 
   # Fill-ins in plain words (escaped as they are drawn) and in a text

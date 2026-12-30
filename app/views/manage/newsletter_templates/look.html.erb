@@ -161,7 +161,7 @@
         <div class="p-6 space-y-4">
           <div>
             <label for="look_footer_line" class="<%= label %>">A line of your own</label>
-            <%= text_field_tag "organization[email_footer_line]", organization.email_footer_line, id: "look_footer_line", maxlength: 200, class: follower_input_class, placeholder: "Chicago's home for weird, wonderful comedy" %>
+            <%= text_field_tag "organization[email_footer_line]", organization.email_footer_line, id: "look_footer_line", maxlength: 400, class: follower_input_class, placeholder: "Chicago's home for weird, wonderful comedy" %>
           </div>
           <div>
             <%= hidden_field_tag "organization[email_footer_links]", "0", id: nil %>
