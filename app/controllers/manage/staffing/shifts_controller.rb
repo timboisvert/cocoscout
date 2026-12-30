@@ -6,7 +6,7 @@ module Manage
       include Manage::SchedulingReturn
 
       before_action :ensure_org_owner_or_manager
-      before_action :set_shift, only: %i[ update destroy assign unassign split merge ]
+      before_action :set_shift, only: %i[ update destroy assign unassign split merge pay ]
 
       def create
         @shift = Current.organization.shifts.new(shift_params)
@@ -28,10 +28,19 @@ module Manage
 
       def update
         was_week = @shift.week_start
+        choice_missing = false
         saved = ActiveRecord::Base.transaction do
-          @shift.update(shift_params) && (apply_additional_roles || true)
+          done = @shift.update(shift_params) && (apply_additional_roles || true) && (apply_pay_choice || true)
+          # "Ask every time": a shift of two roles is not saved until
+          # someone chooses what it pays.
+          choice_missing = done && params[:shift].key?(:additional_role_ids) && ShiftPay.for(@shift).needs_choice?
+          raise ActiveRecord::Rollback if choice_missing
+
+          done
         end
-        if saved
+        if choice_missing
+          redirect_to_scheduling alert: "Choose what this shift pays before saving: it covers more than one role."
+        elsif saved
           record_week_move(was_week) if @shift.week_start != was_week
           redirect_to_scheduling notice: "Shift updated."
         else
@@ -41,6 +50,22 @@ module Manage
         redirect_to_scheduling alert: "There's already a shift for this role at that time."
       rescue ActiveRecord::RecordInvalid => e
         redirect_to_scheduling alert: "Couldn't update shift: #{e.record.errors.full_messages.to_sentence}"
+      end
+
+      # What a shift of more than one role pays, for the edit window: worked
+      # out for the roles ticked there (before anything is saved) and the
+      # choice made so far. One line per person on the shift.
+      def pay
+        role_ids = ([ @shift.house_role_id ] + Array(params[:role_ids]).map(&:to_i)).uniq
+        roles = Current.organization.house_roles.where(id: role_ids).index_by(&:id).values_at(*role_ids).compact
+        choice = params[:pay_way].present? ? ShiftPay.choice_from(params, Current.organization) : @shift.pay_choice
+        people = @shift.shift_assignments.includes(:person).select(&:active?).map(&:person)
+        chosen = people.select { |person| person.id == params[:person_id].to_i }
+        people = chosen if chosen.any?
+        members = Current.organization.organization_staff_members.where(person_id: people.map(&:id)).includes(:staff_role_qualifications).index_by(&:person_id)
+        pays = people.map { |person| [ person, ShiftPay.new(organization: Current.organization, roles: roles, member: members[person.id], choice: choice) ] }
+        pays = [ [ nil, ShiftPay.new(organization: Current.organization, roles: roles, choice: choice) ] ] if pays.empty?
+        render partial: "manage/staffing/shift_pay", locals: { pays: pays, open: params[:open] == "1" }
       end
 
       def destroy
@@ -347,6 +372,18 @@ module Manage
         end
 
         @shift.assign_additional_roles!(role_ids, show_ids_by_role)
+      end
+
+      # The shift's own pay choice, from the edit window (ShiftPay). Kept
+      # only while the shift covers more than one role, and only when it is
+      # not the organization's rule.
+      def apply_pay_choice
+        raw = params[:shift]
+        if !@shift.reload.doubled?
+          @shift.update!(pay_choice: nil) if @shift.pay_choice.present?
+        elsif raw.key?(:pay_way)
+          @shift.update!(pay_choice: ShiftPay.choice_from(raw, Current.organization))
+        end
       end
 
       # The extra roles a merge should end up with: every source shift's roles,

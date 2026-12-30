@@ -82,7 +82,7 @@ class StaffHoursApprovedNotice
   end
 
   def amount_for(member, entry)
-    member.amount_cents_for(entry.effective_house_role, hours: entry.hours).to_i
+    entry.amount_cents_for(member).to_i
   end
 
   def hours_words(hours)

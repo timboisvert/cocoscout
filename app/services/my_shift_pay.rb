@@ -184,7 +184,7 @@ class MyShiftPay
   # the fallback for role-less time).
   def price(entry)
     member = members[[ entry.organization_id, entry.person_id ]]
-    member ? member.amount_cents_for(entry.effective_house_role, hours: entry.hours) : 0
+    member ? entry.amount_cents_for(member) : 0
   end
 
   def members

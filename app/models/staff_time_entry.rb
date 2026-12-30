@@ -131,8 +131,45 @@ class StaffTimeEntry < ApplicationRecord
 
   # The role that prices these hours: the entry's own role, else the shift's
   # (covers rows that predate the house_role column).
+  #
+  # Hours from a shift that covers more than one role are priced by the
+  # shift's pay (ShiftPay): the role its rule or the scheduler's choice
+  # names, whichever role the shift lists first. Hours someone logged as
+  # another role keep that role.
   def effective_house_role
-    house_role || shift&.house_role
+    shift_pay&.result&.rate_role || house_role || shift&.house_role
+  end
+
+  # The shift's pay, when these hours go by it; nil otherwise.
+  def shift_pay(member = nil)
+    doubled = shift
+    return nil unless doubled&.doubled? && (house_role_id.nil? || house_role_id == doubled.house_role_id)
+
+    @shift_pay ||= ShiftPay.for(doubled, member: member || organization.organization_staff_members.find_by(person_id: person_id))
+  end
+
+  # THE price of these hours for this person: the role's rate, or the rate
+  # the scheduler entered for a shift of two roles.
+  def amount_cents_for(member)
+    custom = shift_pay(member)&.then { |pay| pay.result.rate_cents if pay.custom? }
+    return (hours.to_d * custom).round if custom
+
+    member.amount_cents_for(effective_house_role, hours: hours)
+  end
+
+  # "$20.00/hr" for these hours, as the pay pages show it.
+  def rate_label_for(member)
+    pay = shift_pay(member)
+    return pay.result.rate_words if pay&.custom?
+
+    member.rate_label_for(effective_house_role)
+  end
+
+  def rate_cents_for(member)
+    pay = shift_pay(member)
+    return pay.result.rate_cents if pay&.custom?
+
+    member.rate_cents_for(effective_house_role)
   end
 
   private

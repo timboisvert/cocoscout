@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_29_140000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_30_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -3123,6 +3123,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_140000) do
     t.jsonb "payout_notification_user_ids", default: [], null: false
     t.boolean "alert_uncovered_show_roles", default: false, null: false
     t.jsonb "staffing_notification_user_ids", default: [], null: false
+    t.string "two_roles_pay", default: "higher_tips", null: false
     t.integer "signature_expiry_days", default: 14, null: false
     t.string "referral_source"
     t.jsonb "staffing_day_parts", default: [], null: false
@@ -4689,6 +4690,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_140000) do
     t.text "notes"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.jsonb "pay_choice"
     t.index ["house_role_id", "source_type", "source_id", "starts_at", "ends_at"], name: "idx_shifts_no_dupe", unique: true
     t.index ["house_role_id"], name: "index_shifts_on_house_role_id"
     t.index ["organization_id", "starts_at"], name: "index_shifts_on_organization_id_and_starts_at"

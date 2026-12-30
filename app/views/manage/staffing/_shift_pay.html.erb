@@ -1,0 +1,70 @@
+<%# What a shift of more than one role pays (ShiftPay), inside the shift
+    window: fetched by shift-edit for the roles ticked there, before
+    anything is saved.
+
+    pays   [[person or nil, ShiftPay], ...]: one per person on the shift
+    open   the other choices are showing %>
+<% lead = pays.first.last %>
+<% if lead.doubled? && !lead.mixed? %>
+  <% asking = lead.needs_choice? %>
+  <% showing = open || asking %>
+  <% chosen = lead.result %>
+  <div class="mt-4 rounded-lg border border-gray-200 bg-gray-50 px-3 py-3" data-shift-pay>
+    <div class="flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <% if asking %>
+          <p class="text-sm font-medium text-gray-900">Choose what this shift pays.</p>
+          <p class="text-xs text-gray-600 mt-0.5">It covers more than one role, and your organization chooses each time.</p>
+        <% else %>
+          <% pays.each do |person, pay| %>
+            <p class="text-sm font-medium text-gray-900"><%= person ? person.name.split.first : "Whoever works this shift" %> will get <%= pay.result.words %></p>
+          <% end %>
+          <p class="text-xs text-gray-600 mt-0.5"><%= chosen.why %>.</p>
+          <% if lead.overridden? %>
+            <span class="inline-block mt-1.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-medium px-2 py-0.5">Changed for this shift</span>
+          <% end %>
+        <% end %>
+      </div>
+      <% unless showing %>
+        <%= render "shared/button", text: "Change", variant: "secondary", size: "small", type: :button,
+              data: { action: "click->shift-edit#changePay" } %>
+      <% end %>
+    </div>
+
+    <div class="<%= 'hidden' unless showing %> mt-3 space-y-1.5" data-pay-options>
+      <% lead.options.each do |option| %>
+        <% picked = !asking && !lead.custom? && option.rate_role == chosen.rate_role && option.tips_role == chosen.tips_role %>
+        <label class="flex items-start gap-2 text-sm text-gray-800 cursor-pointer">
+          <input type="radio" name="shift[pay_way]" value="<%= option.key %>" <%= "checked" if picked %> <%= "required" if asking %>
+                 data-action="change->shift-edit#payChosen"
+                 class="mt-0.5 h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500">
+          <span><span class="font-medium"><%= option.words %></span> <span class="text-xs text-gray-500"><%= option.why %></span></span>
+        </label>
+      <% end %>
+      <label class="flex items-start gap-2 text-sm text-gray-800 cursor-pointer">
+        <input type="radio" name="shift[pay_way]" value="custom" <%= "checked" if lead.custom? %> <%= "required" if asking %>
+               data-action="change->shift-edit#payChosen"
+               class="mt-0.5 h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500">
+        <span class="font-medium">Another rate</span>
+      </label>
+      <% if lead.custom? || params[:pay_way] == "custom" %>
+        <div class="pl-6 flex flex-wrap items-center gap-3">
+          <div class="flex items-center gap-1.5">
+            <span class="text-sm text-gray-600">$</span>
+            <input type="text" inputmode="decimal" name="shift[pay_rate]" required
+                   value="<%= lead.custom? ? format('%.2f', chosen.rate_cents / 100.0) : params[:pay_rate] %>"
+                   data-action="change->shift-edit#payChosen"
+                   class="w-24 text-sm shadow-sm rounded border border-gray-300 px-2 py-1.5 focus:ring-pink-500 focus:border-pink-500">
+            <span class="text-sm text-gray-600">per hour</span>
+          </div>
+          <label class="flex items-center gap-2 text-sm text-gray-800 cursor-pointer">
+            <input type="checkbox" name="shift[pay_tips]" value="1" <%= "checked" if lead.custom? ? chosen.tips? : params[:pay_tips] == "1" %>
+                   data-action="change->shift-edit#payChosen"
+                   class="h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500">
+            <span>With tips</span>
+          </label>
+        </div>
+      <% end %>
+    </div>
+  </div>
+<% end %>

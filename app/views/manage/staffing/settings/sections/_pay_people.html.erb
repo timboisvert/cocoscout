@@ -51,3 +51,26 @@
     </div>
   </div>
 </div>
+
+<%# What a shift pays when it covers more than one role (ShiftPay). The
+    scheduling window shows the result and lets one shift be changed. %>
+<div class="bg-white border border-gray-200 rounded-xl overflow-hidden mt-6">
+  <%= render "shared/section_heading", title: "When someone works two roles on one shift",
+        intro: "One person can cover two roles that pay differently, like front of house and bartender. This is what that shift pays, whichever role it was scheduled as first. The scheduling window shows the result, and one shift can be changed there." %>
+  <%= form_with url: manage_staffing_settings_path, method: :patch, data: { turbo_action: "replace" } do %>
+    <%= hidden_field_tag :updating_two_roles_pay, "1" %>
+    <div class="px-6 py-5 space-y-2">
+      <% current = ShiftPay::WAYS.key?(Current.organization.two_roles_pay) ? Current.organization.two_roles_pay : ShiftPay::DEFAULT %>
+      <% ShiftPay::WAYS.each do |key, words| %>
+        <label class="flex items-start gap-3 cursor-pointer">
+          <%= radio_button_tag :two_roles_pay, key, current == key,
+                class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500" %>
+          <span class="text-sm text-gray-900"><%= words %></span>
+        </label>
+      <% end %>
+      <div class="pt-3">
+        <%= render "shared/button", text: "Save", variant: "primary", size: "medium", type: :submit %>
+      </div>
+    </div>
+  <% end %>
+</div>

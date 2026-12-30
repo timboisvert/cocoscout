@@ -43,8 +43,8 @@ class StaffPayRunService
     # is one, and otherwise by the date, so two separate days still pay twice.
     flat, hourly = entries.partition { |e| e.effective_house_role&.flat? }
     flat_cents = flat.uniq { |e| [ e.effective_house_role&.id, e.shift_assignment_id || e.started_at.to_date ] }
-                     .sum { |e| member.amount_cents_for(e.effective_house_role, hours: e.hours) }
-    hourly_cents = hourly.sum { |e| member.amount_cents_for(e.effective_house_role, hours: e.hours) }
+                     .sum { |e| e.amount_cents_for(member) }
+    hourly_cents = hourly.sum { |e| e.amount_cents_for(member) }
 
     flat_cents + hourly_cents + adhoc_cents
   end

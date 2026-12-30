@@ -15,11 +15,12 @@ export default class extends Controller {
     static targets = [
         "modal", "form", "title", "dayLabel",
         "startTimeInput", "endTimeInput", "startInput", "endInput",
-        "additionalRoleCheckbox", "roleShows", "roleShowsHint",
+        "additionalRoleCheckbox", "roleShows", "roleShowsHint", "pay",
         "removeSection", "removeButton", "removePersonName"
     ]
     static values = {
         updateUrlTemplate: String,
+        payUrlTemplate: String,      // what a shift of two roles pays, as HTML
         unassignUrlTemplate: String  // e.g. "/manage/staffing/shifts/SHIFT_ID/unassign/PERSON_ID"
     }
 
@@ -73,6 +74,8 @@ export default class extends Controller {
         try { this.coveredShows = JSON.parse(btn.dataset.shiftCoveredShows || "[]") } catch (e) { this.coveredShows = [] }
         try { this.roleScopes = JSON.parse(btn.dataset.shiftAdditionalRoleScopes || "{}") } catch (e) { this.roleScopes = {} }
         this.buildRoleShows()
+        if (this.hasPayTarget) this.payTarget.innerHTML = ""
+        this.refreshPay({ fresh: true })
 
         this.syncHiddenFields()
 
@@ -141,6 +144,49 @@ export default class extends Controller {
 
     toggleRoleShows(event) {
         this.syncRoleShows(event.target.dataset.roleId)
+        this.refreshPay()
+    }
+
+    // --- What a shift of two roles pays ---------------------------------------
+    // The server works it out (ShiftPay) for the roles ticked now and whatever
+    // was chosen under Change, so the window always shows what the person will
+    // be paid before Save. `fresh` reads the shift's saved choice; after that
+    // the window's own choice is sent along so a refresh never loses it.
+    async refreshPay({ fresh = false, open = false } = {}) {
+        if (!this.hasPayTarget || !this.hasPayUrlTemplateValue || !this.currentShiftId) return
+
+        const query = new URLSearchParams()
+        this.additionalRoleCheckboxTargets
+            .filter(cb => cb.checked && !cb.disabled)
+            .forEach(cb => query.append("role_ids[]", cb.value))
+        if (query.getAll("role_ids[]").length === 0) { this.payTarget.innerHTML = ""; return }
+        if (this.currentPersonId) query.set("person_id", this.currentPersonId)
+
+        const way = this.payTarget.querySelector("input[name='shift[pay_way]']:checked")
+        if (!fresh && way) {
+            query.set("pay_way", way.value)
+            const rate = this.payTarget.querySelector("input[name='shift[pay_rate]']")
+            const tips = this.payTarget.querySelector("input[name='shift[pay_tips]'][type='checkbox']")
+            if (rate) query.set("pay_rate", rate.value)
+            if (tips && tips.checked) query.set("pay_tips", "1")
+        }
+        const options = this.payTarget.querySelector("[data-pay-options]")
+        if (open || (options && !options.classList.contains("hidden"))) query.set("open", "1")
+
+        const asked = (this.payAsked = (this.payAsked || 0) + 1)
+        const url = `${this.payUrlTemplateValue.replace(":id", this.currentShiftId)}?${query}`
+        const response = await fetch(url, { headers: { Accept: "text/html" }, credentials: "same-origin" })
+        if (!response.ok || asked !== this.payAsked) return
+        this.payTarget.innerHTML = await response.text()
+    }
+
+    changePay(event) {
+        if (event) event.preventDefault()
+        this.refreshPay({ open: true })
+    }
+
+    payChosen() {
+        this.refreshPay({ open: true })
     }
 
     // A role's chips show, and submit, only while the role itself is checked.

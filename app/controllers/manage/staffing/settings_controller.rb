@@ -73,6 +73,8 @@ module Manage
           update_tax_setting
         elsif params[:updating_ticketing].present?
           update_ticket_counts
+        elsif params[:updating_two_roles_pay].present?
+          update_two_roles_pay
         elsif params[:updating_stipends].present?
           update_stipend_rules
         else
@@ -116,6 +118,13 @@ module Manage
                                                   times_days: params[:times_days], weekday: params[:weekday])
         redirect_to section_path("stipends"),
                     notice: enabled ? "Stipend settings saved. New stipends follow them." : "Stipends are off."
+      end
+
+      # What a shift of more than one role pays (ShiftPay).
+      def update_two_roles_pay
+        way = params[:two_roles_pay].to_s
+        Current.organization.update!(two_roles_pay: way) if ShiftPay::WAYS.key?(way)
+        redirect_to section_path("pay_people"), notice: "Saved. A shift whose pay you changed yourself keeps what you chose."
       end
 
       # Declare whether staff must sign an agreement — and which one. Blank clears

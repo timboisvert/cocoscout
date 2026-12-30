@@ -2182,6 +2182,7 @@ Rails.application.routes.draw do
     post   "staffing/shifts",                     to: "staffing/shifts#create",          as: "create_staffing_shift"
     patch  "staffing/shifts/:id",                 to: "staffing/shifts#update",          as: "update_staffing_shift"
     delete "staffing/shifts/:id",                 to: "staffing/shifts#destroy",         as: "destroy_staffing_shift"
+    get    "staffing/shifts/:id/pay",             to: "staffing/shifts#pay",             as: "staffing_shift_pay"
     post   "staffing/shifts/:id/assign",          to: "staffing/shifts#assign",          as: "assign_staffing_shift"
     delete "staffing/shifts/:id/unassign/:person_id",
                                                   to: "staffing/shifts#unassign",        as: "unassign_staffing_shift"

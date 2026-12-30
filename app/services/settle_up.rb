@@ -495,8 +495,18 @@ class SettleUp
 
   # The role a shift counts in for tips: its own when that role shares,
   # else the first role it also covers that does, else its own.
+  # A shift whose pay was chosen (ShiftPay: the higher rate only, or a
+  # rate entered with no tips) counts where that choice says, which can be
+  # a role that shares nothing.
   def self.tip_role_id(rule, role_id, shift)
-    return role_id if rule.nil? || rule.shares?(role_id)
+    return role_id if rule.nil?
+
+    if shift.pay_choice.present? && shift.shift_additional_roles.any?
+      member = shift.organization.organization_staff_members.find_by(person_id: shift.shift_assignments.map(&:person_id).first)
+      pay = ShiftPay.for(shift, member: member).result
+      return pay.tips_role&.id || ([ shift.house_role_id ] + shift.shift_additional_roles.map(&:house_role_id)).find { |id| !rule.shares?(id) } || 0
+    end
+    return role_id if rule.shares?(role_id)
 
     shift.shift_additional_roles.map(&:house_role_id).uniq.find { |id| rule.shares?(id) } || role_id
   end

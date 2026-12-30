@@ -58,7 +58,7 @@ module My
         # Total received; when a reimbursement rode along, the receipt breaks
         # out wages vs reimbursement from the two components.
         @entry_wage_cents = @entry.offline_amount_cents ||
-                            (member ? member.amount_cents_for(@entry.effective_house_role, hours: @entry.hours) : 0)
+                            (member ? @entry.amount_cents_for(member) : 0)
         @entry_reimbursement_cents = @entry.offline_reimbursement_cents.to_i
         @entry_amount_cents = @entry_wage_cents + @entry_reimbursement_cents
       else

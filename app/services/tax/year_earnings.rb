@@ -220,7 +220,7 @@ module Tax
           entry.offline_amount_cents.to_i
         else
           member = members_by_person[entry.person_id]
-          member ? member.amount_cents_for(entry.effective_house_role, hours: entry.hours) : 0
+          member ? entry.amount_cents_for(member) : 0
         end
         next if wages.zero? && reimbursement.zero?
 

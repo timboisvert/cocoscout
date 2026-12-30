@@ -266,7 +266,7 @@ class MyPaymentsSummary
       StaffTimeEntry.where(person_id: person.id).pending
                     .includes(:organization, shift_assignment: { shift: :house_role }).chronological.map do |e|
         member = members[e.organization_id]
-        cents = member ? member.amount_cents_for(e.effective_house_role, hours: e.hours) : 0
+        cents = member ? e.amount_cents_for(member) : 0
         Line.new(label: hours_label(e), detail: [ e.organization&.name, e.started_at&.strftime("%B %-d, %Y") ].compact.join(" · "),
                  cents: cents, tag: "Waiting for approval")
       end
@@ -334,7 +334,7 @@ class MyPaymentsSummary
     return entry.offline_total_cents if entry.offline_total_cents
 
     member = staff_members[entry.organization_id]
-    member ? member.amount_cents_for(entry.effective_house_role, hours: entry.hours) : 0
+    member ? entry.amount_cents_for(member) : 0
   end
 
   def staff_members

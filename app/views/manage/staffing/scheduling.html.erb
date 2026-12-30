@@ -19,6 +19,7 @@
      data-shift-assign-day-windows-value="<%= @staff_day_windows_payload.to_json %>"
      data-shift-assign-cast-by-day-value="<%= @cast_by_day_payload.to_json %>"
      data-shift-edit-update-url-template-value="<%= manage_update_staffing_shift_path(":id") %>"
+     data-shift-edit-pay-url-template-value="<%= manage_staffing_shift_pay_path(":id") %>"
      data-shift-edit-unassign-url-template-value="<%= manage_unassign_staffing_shift_path(id: "SHIFT_ID", person_id: "PERSON_ID") %>"
      data-shift-split-split-url-template-value="<%= manage_split_staffing_shift_path(":id") %>"
      data-shift-add-create-url-value="<%= manage_create_staffing_shift_path %>"
@@ -208,6 +209,10 @@
               </p>
             </div>
 
+            <%# What the shift pays once it covers a second role (ShiftPay):
+                fetched for the roles ticked above, before anything is saved. %>
+            <div data-shift-edit-target="pay"></div>
+
             <%# Hidden full-datetime fields submitted to the server; JS keeps them in sync with the time inputs above. %>
             <%= f.hidden_field :starts_at, data: { "shift-edit-target": "startInput" } %>
             <%= f.hidden_field :ends_at,   data: { "shift-edit-target": "endInput" } %>
@@ -227,7 +232,7 @@
           </div>
           <div class="flex items-center justify-end gap-2 px-5 py-3 border-t border-gray-200">
             <button type="button" data-action="click->shift-edit#close" class="px-4 py-2 text-sm text-gray-700 hover:text-gray-900 cursor-pointer">Cancel</button>
-            <%= render "shared/button", text: "Save time", variant: "primary", size: "small", type: :submit %>
+            <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
           </div>
         <% end %>
       </div>
