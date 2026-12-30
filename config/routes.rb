@@ -2016,7 +2016,9 @@ Rails.application.routes.draw do
     patch  "ticketing/orders/:id/email",          to: "ticket_orders#update_email",      as: "ticket_order_email"
     get    "ticketing/orders/:id/move",           to: "ticket_orders#exchange_review",   as: "ticket_order_exchange"
     post   "ticketing/orders/:id/move",           to: "ticket_orders#exchange"
-    post   "ticketing/orders/:id/comp-seats",     to: "ticket_orders#add_comp_seats",    as: "ticket_order_comp_seats"
+    # Change this comp, and remove it: a manager's, from the guest list and the order (TicketComps).
+    patch  "ticketing/orders/:id/comp",           to: "ticket_orders#change_comp",       as: "ticket_order_comp"
+    delete "ticketing/orders/:id/comp",           to: "ticket_orders#remove_comp"
     delete "ticketing/orders/:id/upgrades/:upgrade_id", to: "ticket_orders#cancel_upgrade",  as: "ticket_order_upgrade"
     post   "ticketing/orders/:id/upgrades/:upgrade_id/retry", to: "ticket_orders#retry_upgrade", as: "ticket_order_upgrade_retry"
     # The CocoScout balance is part of Books (Money → Books → Balance).

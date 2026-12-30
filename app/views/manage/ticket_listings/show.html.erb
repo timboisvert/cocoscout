@@ -135,7 +135,8 @@
         </div>
       <% end %>
 
-      <div id="guests" class="bg-white border border-gray-200 rounded-lg overflow-hidden">
+      <%# Not overflow-hidden: a row's dot menu opens past the card's edge. %>
+      <div id="guests" class="bg-white border border-gray-200 rounded-lg">
         <div class="px-5 py-3 border-b border-gray-200 flex flex-wrap items-center justify-between gap-3">
           <h2 class="text-sm font-semibold text-gray-900">Guest list <span class="font-normal text-gray-500">· <%= pluralize(@stats.sold, "ticket") %></span></h2>
           <div class="flex flex-wrap gap-2">
@@ -151,8 +152,12 @@
             { label: "Show", filters: filters.map { |key, label| { text: label, path: filter_path.call(key), active: @guest_filter == key } } }
           ] %>
         <% end %>
-        <%= render "shared/ticketing/guest_list", orders: @guest_orders %>
+        <%# Every comp on the date is a manager's to change or remove, from its row's dot menu. %>
+        <% comps = show.canceled ? [] : @guest_orders.select { |order| order.channel == "comp" && order.paid? && order.tickets.any? { |t| Ticket::SOLD_STATUSES.include?(t.status) } } %>
+        <%= render "shared/ticketing/guest_list", orders: @guest_orders, changeable_ids: comps.map(&:id) %>
       </div>
+      <%= render "shared/ticketing/own_comp_modals", orders: comps, listing: @listing, manager: true, from: "listing",
+            comp_address: ->(order) { manage_ticket_order_comp_path(order.id) } %>
     </div>
 
     <aside class="space-y-6">

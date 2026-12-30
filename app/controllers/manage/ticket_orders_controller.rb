@@ -44,7 +44,9 @@ module Manage
       @refunds_allowed = true
       @dispute = ChargeDispute.for(@order)
       @disputed = TicketDispute.open?(@order) || @dispute&.open_inquiry?
-      @comp_tiers = @order.channel == "comp" && @order.status == "paid" && !@order.ticket_listing.show.canceled ? @order.ticket_listing.ticket_tiers.active.reject(&:bundle?) : []
+      # Change this comp: a comp that still holds tickets, on a show that is on.
+      @comp_window = TicketComps.window(@order.ticket_listing) if @order.channel == "comp" && @order.paid? && !@order.ticket_listing.show.canceled &&
+                                                                 @tickets.any? { |t| Ticket::SOLD_STATUSES.include?(t.status) }
       @upgrades = @order.ticket_upgrades.open.includes(:invoice, to_listing: :show).order(:id).to_a
       @exchanges_out = @order.exchanges_out.includes(to_order: { ticket_listing: :show }).order(:id).to_a
       @movable = @order.paid? && @order.money_path.in?(%w[cocoscout none]) && @order.gift_certificate_cents.zero? && TicketOrderExchange.movable(@order).exists?
@@ -109,16 +111,29 @@ module Manage
       redirect_to manage_ticket_order_exchange_path(@order.id, to_listing_id: params[:to_listing_id]), alert: e.message
     end
 
-    # More seats on a comp this guest already has (TicketComps.add!).
-    def add_comp_seats
-      tier = @order.ticket_listing.ticket_tiers.find_by(id: params[:ticket_tier_id])
-      emailed = params[:email_them] == "1" && @order.buyer_email.present?
-      added = TicketComps.add!(@order, tier: tier, count: params[:count], by: Current.user, email_them: emailed)
-      notice = "Added #{helpers.pluralize(added.size, 'seat')} to this comp."
-      notice += " #{@order.buyer_email} was emailed all #{@order.tickets.where(status: Ticket::SOLD_STATUSES).count} tickets." if emailed
-      redirect_to manage_ticket_order_path(@order.id), notice: notice, status: :see_other
+    # Change this comp (TicketComps.change!): the name, the email, and the
+    # tickets by type in one move, with seats added to a full type when the
+    # manager switched that on.
+    def change_comp
+      changed = TicketComps.change!(@order, by: Current.user, name: params[:name], email: params[:email], counts: comp_counts,
+                                            email_them: params[:email_them] == "1", add_seats: params[:add_seats] == "1", manager: true)
+      redirect_to comp_back, notice: TicketComps.changed_words(changed), status: :see_other
     rescue TicketComps::Error => e
-      redirect_to manage_ticket_order_path(@order.id), alert: e.message, status: :see_other
+      redirect_to comp_back, alert: e.message, status: :see_other
+    end
+
+    # The comp taken back from the guest list (TicketComps.remove!). Seats
+    # that were added for it go with it, unless the manager keeps them.
+    def remove_comp
+      name = @order.buyer_name.presence || "the guest"
+      emailed = @order.buyer_email.present?
+      refund, back = TicketComps.remove!(@order, by: Current.user, manager: true, keep_added: params[:take_added] == "0")
+      count = refund.ticket_ids.size
+      notice = "Removed #{helpers.pluralize(count, 'ticket')} for #{name}#{emailed ? ', and they have been notified by email' : ''}."
+      notice += back.any? ? " #{back.map { |tier, _| "#{tier.name} is back to #{helpers.pluralize(tier.quantity, 'seat')}" }.to_sentence}." : " #{count == 1 ? 'The seat is' : 'The seats are'} free again."
+      redirect_to comp_back, notice: notice, status: :see_other
+    rescue TicketComps::Error => e
+      redirect_to comp_back, alert: e.message, status: :see_other
     end
 
     # An upgrade waiting on its payment, taken back; or one that was paid
@@ -300,6 +315,16 @@ module Manage
 
     def set_order
       @order = Current.organization.ticket_orders.includes(ticket_listing: %i[show production]).find(params[:id])
+    end
+
+    # { ticket type id => how many } from the Change this comp window.
+    def comp_counts
+      params[:counts].respond_to?(:to_unsafe_h) ? params[:counts].to_unsafe_h : {}
+    end
+
+    # Back to the guest list when the window was opened there.
+    def comp_back
+      params[:from] == "listing" ? manage_ticket_listing_path(@order.ticket_listing_id, anchor: "guests") : manage_ticket_order_path(@order.id)
     end
 
     # The tickets and product lines ticked on the order page: nil when the

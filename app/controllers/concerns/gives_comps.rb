@@ -35,13 +35,16 @@ module GivesComps
     redirect_to back, alert: e.message
   end
 
-  # A comp the signed-in person's side issued, changed: the guest's name and email
-  # (TicketComps.change!).
+  # A comp the signed-in person's side issued, changed: the guest's name
+  # and email, and its tickets by type, within what the side may still
+  # issue (TicketComps.change!). Only the organization's managers add seats.
   def change_comp_given(listing, back:)
     order = comp_given(listing)
-    sent = TicketComps.change!(order, name: params[:name], email: params[:email], by: Current.user, email_them: params[:email_them] == "1")
-    sent = " Their tickets are on the way to #{order.buyer_email}." if sent
-    redirect_to back, notice: "Saved. The comp is for #{order.buyer_name} now.#{sent.presence}"
+    allowance = TicketSalesAccess.comp_allowance(Current.user, listing)
+    counts = params[:counts].respond_to?(:to_unsafe_h) ? params[:counts].to_unsafe_h : {}
+    changed = TicketComps.change!(order, by: Current.user, name: params[:name], email: params[:email], counts: counts,
+                                         email_them: params[:email_them] == "1", allowance_left: allowance ? allowance[:left] : 0)
+    redirect_to back, notice: TicketComps.changed_words(changed)
   rescue TicketComps::Error => e
     redirect_to back, alert: e.message
   end
@@ -51,7 +54,7 @@ module GivesComps
     order = comp_given(listing)
     name = order.buyer_name.presence || "the guest"
     emailed = order.buyer_email.present?
-    refund = TicketComps.remove!(order, by: Current.user)
+    refund, = TicketComps.remove!(order, by: Current.user)
     count = refund.ticket_ids.size
     redirect_to back, notice: "Removed #{helpers.pluralize(count, 'ticket')} for #{name}. #{count == 1 ? 'The seat is' : 'The seats are'} free again#{emailed ? ', and they have been notified by email' : ''}."
   rescue TicketComps::Error => e

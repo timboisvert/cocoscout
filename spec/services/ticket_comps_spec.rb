@@ -120,30 +120,94 @@ RSpec.describe TicketComps do
     expect { described_class.give!(listing, ok, by: manager) }.to raise_error(described_class::Error, /canceled/)
   end
 
-  # Tim, 2026-12-28: "add another seat to an existing comp", then one email
-  # with all the codes for that order.
-  describe "adding seats to a comp" do
+  # Tim, 2026-12-30: Change this comp. "There's one person who has a comp and
+  # her comp is in general admission and what I want to do is raise that to
+  # two and switch it to VIP ... in one move."
+  describe "changing a comp" do
     let(:order) { described_class.give!(listing, [ described_class::Guest.new(name: "Dana Scully", email: "dana@example.com", tier: general, quantity: 1) ], by: manager).sole }
 
-    it "adds tickets to the same order, free, and emails every code the order has" do
-      first = order.tickets.sole
-      clear_enqueued_jobs
-      added = nil
-      expect { added = described_class.add!(order, tier: vip, count: 2, by: manager) }
-        .to have_enqueued_job(TicketOrderConfirmationJob).with(order.id).exactly(:once)
-
-      expect(order.reload.tickets.pluck(:id)).to contain_exactly(first.id, *added.map(&:id))
-      expect(added.map { |t| [ t.ticket_tier, t.status, t.price_cents - t.discount_cents ] }).to all(eq([ vip, "valid", 0 ]))
-      expect([ order.total_cents, order.status, listing.inventory.sold ]).to eq([ 0, "paid", 3 ])
+    def change(counts, **options)
+      described_class.change!(order, by: manager, name: order.buyer_name, email: order.buyer_email, counts: counts.transform_keys { |tier| tier.id.to_s }, manager: true, **options)
     end
 
-    it "answers to the seats left and to what a comp is" do
-      expect { described_class.add!(order, tier: general, count: 5, by: manager) }.to raise_error(described_class::Error, /General has only 4 seats left/)
-      expect { described_class.add!(order, tier: general, count: 0, by: manager) }.to raise_error(described_class::Error, /how many seats/)
-      expect(order.reload.tickets.count).to eq(1)
+    it "turns 1 General into 2 VIP in one move: the first ticket keeps its code, and one email carries them all" do
+      first = order.tickets.sole
+      clear_enqueued_jobs
+      changed = nil
+      expect { changed = change({ general => 0, vip => 2 }, email_them: true) }.to have_enqueued_job(TicketOrderConfirmationJob).with(order.id).exactly(:once)
 
+      held = order.reload.tickets.where(status: "valid").order(:id).to_a
+      expect(held.map { |t| [ t.ticket_tier, t.price_cents - t.discount_cents ] }).to eq([ [ vip, 0 ], [ vip, 0 ] ])
+      expect(held.first).to have_attributes(id: first.id, code: first.code, price_cents: 3_500)
+      expect([ order.total_cents, order.status, order.tickets.count ]).to eq([ 0, "paid", 2 ])
+      expect([ listing.inventory.sold(tier: general), listing.inventory.sold(tier: vip) ]).to eq([ 0, 2 ])
+      expect(changed.freed).to eq(general => 1)
+      expect(described_class.changed_words(changed)).to eq("Dana Scully's comp is now 2 × VIP. 1 General seat is back on sale. dana@example.com was emailed both tickets.")
+    end
+
+    it "adds seats to a full ticket type only on a manager's word, and they are the guest's at once" do
+      described_class.give!(listing, [ described_class::Guest.new(name: "Fox Mulder", email: nil, tier: general, quantity: 4) ], by: manager)
+      order
+      expect(listing.inventory.remaining(tier: general)).to eq(0)
+
+      expect { change({ general => 3 }) }.to raise_error(described_class::Error, /General has no seats left\. Switch on adding seats/)
+      expect { described_class.change!(order, by: manager, name: "Dana Scully", email: "dana@example.com", counts: { general.id.to_s => 3 }, manager: false, add_seats: true) }
+        .to raise_error(described_class::Error, /can't be changed any more/)
+      expect([ general.reload.quantity, order.reload.tickets.count ]).to eq([ 5, 1 ])
+
+      changed = change({ general => 3 }, add_seats: true)
+      expect(changed.added).to eq(general => 2)
+      expect([ general.reload.quantity, listing.inventory.remaining(tier: general), order.reload.comp_added_seats ]).to eq([ 7, 0, { general.id.to_s => 2 } ])
+
+      # Given up again, the added seats go away and are never on sale.
+      changed = change({ general => 1 })
+      expect(changed.taken_back).to eq(general => 2)
+      expect([ general.reload.quantity, listing.inventory.remaining(tier: general), order.reload.comp_added_seats, order.status ]).to eq([ 5, 0, {}, "partially_refunded" ])
+    end
+
+    it "lets one date hold more than its room, when it is the room that is full" do
+      general.update!(quantity: nil)
+      location = listing.show.location || create(:location, organization: org)
+      room = location.location_spaces.create!(name: "Main Stage", capacity: 2)
+      listing.show.update!(location: location, location_space: room)
+      described_class.give!(listing, [ described_class::Guest.new(name: "Fox Mulder", email: nil, tier: vip, quantity: 1) ], by: manager)
+      order
+
+      expect(described_class.window(listing)).to have_attributes(room_holds: 2, room_left: 0)
+      expect { change({ general => 2 }) }.to raise_error(described_class::Error, /The room is full\./)
+      changed = change({ general => 2 }, add_seats: true)
+      expect([ changed.room_added, listing.reload.extra_places, listing.inventory.capacity, listing.inventory.remaining ]).to eq([ 1, 1, 3, 0 ])
+      expect(room.reload.capacity).to eq(2)
+
+      # Removed: the place goes away with the comp, unless the manager keeps it.
+      _, back = described_class.remove!(order, by: manager, manager: true)
+      expect([ back, listing.reload.extra_places, listing.inventory.remaining ]).to eq([ {}, 0, 1 ])
+    end
+
+    it "holds to checked-in tickets, the date's comp limit, and at least one ticket" do
+      change({ general => 2 })
+      order.reload.tickets.first.update!(status: "checked_in", checked_in_at: Time.current)
+      expect { change({ general => 0, vip => 2 }) }.to raise_error(described_class::Error, /1 of the General ticket is checked in, so General can't go below 1/)
+      expect { change({ general => 0, vip => 0 }) }.to raise_error(described_class::Error, /needs at least one ticket/)
+
+      TicketingProfile.for(org).update!(comps_limit: "fixed", comps_per_show: 3)
+      expect { change({ general => 2, vip => 2 }) }.to raise_error(described_class::Error, /This date has 1 comp left to issue, and this adds 2/)
+      # A change of type alone issues no more comps.
+      expect { change({ general => 1, vip => 1 }) }.not_to raise_error
+      expect(order.reload.tickets.where(status: Ticket::SOLD_STATUSES).map { |t| t.ticket_tier.name }.sort).to eq(%w[General VIP])
+    end
+
+    it "is only for comps, and a sale is left alone" do
       sale = TicketCheckout.start!(listing: listing, quantities: { general.id.to_s => "1" })
-      expect { described_class.add!(sale, tier: general, count: 1, by: manager) }.to raise_error(described_class::Error, /only be added to a comp/)
+      expect { described_class.change!(sale, by: manager, name: "A", email: nil, counts: { general.id.to_s => 2 }, manager: true) }
+        .to raise_error(described_class::Error, /Only a comp can be changed here/)
+    end
+
+    it "takes away the seats added for a comp when it is removed, or keeps them on sale" do
+      described_class.give!(listing, [ described_class::Guest.new(name: "Fox Mulder", email: nil, tier: general, quantity: 4) ], by: manager)
+      change({ general => 2 }, add_seats: true)
+      _, back = described_class.remove!(order, by: manager, manager: true, keep_added: true)
+      expect([ back, general.reload.quantity, listing.inventory.remaining(tier: general) ]).to eq([ {}, 6, 2 ])
     end
   end
 end

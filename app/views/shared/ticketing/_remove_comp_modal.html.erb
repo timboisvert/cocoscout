@@ -1,0 +1,46 @@
+<%# Remove this comp: its tickets stop working and its seats are free. A
+    comp that had seats added for it (TicketOrder#comp_added_seats) takes
+    them away again, unless a manager switches that off, and then they go
+    on sale. Locals: order, window (TicketComps.window), url (its DELETE
+    address), manager, from (optional). %>
+<%
+  name = order.buyer_name.presence || "this guest"
+  count = order.tickets.count { |t| Ticket::SOLD_STATUSES.include?(t.status) }
+  message = "#{name.upcase_first} will lose this comp. #{count == 1 ? 'The ticket stops' : 'The tickets stop'} working, and #{count == 1 ? 'the seat is' : 'the seats are'} free again.#{' They will be notified by email.' if order.buyer_email.present?} This can't be undone, but you can issue them a new comp."
+  added = order.comp_added_seats.sum { |_, n| n.to_i }
+  remove_url = local_assigns[:from] ? "#{url}?#{{ from: local_assigns[:from] }.to_query}" : url
+%>
+<% if added.positive? && local_assigns[:manager] %>
+  <% types = window.rows.select { |row| order.comp_added_seats[row.tier.id.to_s].to_i.positive? }.map { |row| row.tier.name } %>
+  <% where = types.any? ? types.to_sentence : "this date" %>
+  <div id="remove-comp-<%= order.id %>" class="hidden fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center sm:p-4"
+       data-controller="modal" data-action="click->modal#closeOnBackdrop">
+    <div class="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full sm:max-w-md sm:mx-4 overflow-hidden pb-[env(safe-area-inset-bottom)] sm:pb-0" data-action="click->modal#stopPropagation">
+      <div class="flex items-center justify-between bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4">
+        <h3 class="text-lg font-semibold text-white">Remove this comp?</h3>
+        <button type="button" data-action="click->modal#close" class="rounded-full p-1 text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer" aria-label="Close">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <%= form_with url: remove_url, method: :delete, data: { turbo: false } do %>
+        <div class="p-6 space-y-5">
+          <p class="text-sm text-gray-600"><%= message.sub(", and #{count == 1 ? 'the seat is' : 'the seats are'} free again", "") %></p>
+          <div class="flex items-start justify-between gap-4 pt-5 border-t border-gray-200">
+            <div class="min-w-0">
+              <div class="text-sm font-medium text-gray-900">Take away the <%= pluralize(added, "seat") %> added for this comp</div>
+              <div class="text-xs text-gray-600 mt-0.5"><%= added == 1 ? "It was" : "They were" %> added to <%= where %> for <%= name %>. Turn this off to keep <%= added == 1 ? "it" : "them" %>, and <%= added == 1 ? "it goes" : "they go" %> on sale.</div>
+            </div>
+            <%= render "shared/toggle_switch", name: "take_added", checked: true, hidden_false: true, id: "remove_comp_take_added_#{order.id}", aria_label: "Take away the seats added for this comp" %>
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 px-6 py-4 border-t border-gray-200 bg-gray-50">
+          <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>
+          <%= render "shared/button", text: "Remove", variant: "primary", size: "medium", type: :submit %>
+        </div>
+      <% end %>
+    </div>
+  </div>
+<% else %>
+  <%= render "shared/confirm_modal", id: "remove-comp-#{order.id}", title: "Remove this comp?", message: message,
+        confirm_text: "Remove", url: remove_url, method: :delete %>
+<% end %>

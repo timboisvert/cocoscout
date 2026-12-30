@@ -209,33 +209,31 @@ RSpec.describe "Contract people", type: :request, landing: false do
 
     get my_show_tickets_path(listing.show)
     html = response.body
-    expect(html).to include("Edit or remove this comp", "edit-comp-#{mine.id}", "remove-comp-#{mine.id}", my_show_ticket_comp_path(listing.show, mine.id),
-                            "edit-comp-#{dans.id}")
-    expect(html).not_to include("edit-comp-#{houses.id}", "edit-comp-#{bought.id}", "You issued this")
+    expect(html).to include("Change or remove this comp", "change-comp-#{mine.id}", "remove-comp-#{mine.id}", my_show_ticket_comp_path(listing.show, mine.id),
+                            "change-comp-#{dans.id}")
+    expect(html).not_to include("change-comp-#{houses.id}", "change-comp-#{bought.id}", "You issued this")
 
-    # Issued without an email: the Email them their tickets switch is there, off, as when a comp is issued.
-    expect(html).to include("edit_comp_email_them_#{mine.id}", "They haven't been emailed their tickets yet.")
-    expect(html).not_to match(/id="edit_comp_email_them_#{mine.id}"[^>]*checked/)
+    # Issued without an email: the window says so, with a way to add one. Nobody on a contract adds seats.
+    expect(html).to include("Abe Comp has no email on this comp.", "Add an email")
+    expect(html).not_to include("for this comp</p>", "boxSwitch")
 
-    # Switch left off: the name changes and no email is kept or sent, whatever was typed.
-    expect { patch my_show_ticket_comp_path(listing.show, mine.id), params: { name: "Abe Corrected", email_them: "0" } }
+    # No email given: the name changes and nothing is sent.
+    expect { patch my_show_ticket_comp_path(listing.show, mine.id), params: { name: "Abe Corrected", email: "" } }
       .not_to have_enqueued_job(TicketOrderConfirmationJob)
     expect(response).to redirect_to(my_show_tickets_path(listing.show, anchor: "guests"))
     expect(mine.reload).to have_attributes(buyer_name: "Abe Corrected", buyer_email: nil)
     expect(flash[:notice]).to eq("Saved. The comp is for Abe Corrected now.")
 
-    # Switched on, their email is needed, and the tickets go to it.
-    patch my_show_ticket_comp_path(listing.show, mine.id), params: { name: "Abe Corrected", email_them: "1", email: "" }
-    expect(flash[:alert]).to eq("Add their email to send their tickets, or switch off Email them their tickets.")
-    expect { patch my_show_ticket_comp_path(listing.show, mine.id), params: { name: "Abe Corrected", email_them: "1", email: "abe@example.com" } }
+    # An email added: the tickets go to it.
+    expect { patch my_show_ticket_comp_path(listing.show, mine.id), params: { name: "Abe Corrected", email: "abe@example.com" } }
       .to have_enqueued_job(TicketOrderConfirmationJob).with(mine.id)
     expect(mine.reload.buyer_email).to eq("abe@example.com")
     expect(flash[:notice]).to eq("Saved. The comp is for Abe Corrected now. Their tickets are on the way to abe@example.com.")
 
-    # Now the comp has an email: no switch, the email is required, and only a new address gets the tickets again.
+    # Now the comp has an email: it is required, and only a new address gets the tickets again.
     get my_show_tickets_path(listing.show)
-    expect(response.body).to include("Their tickets were emailed to this address.")
-    expect(response.body).not_to include("edit_comp_email_them_#{mine.id}")
+    expect(response.body).to include("change_comp_email_them_#{mine.id}")
+    expect(response.body).not_to include("Abe Corrected has no email on this comp")
     patch my_show_ticket_comp_path(listing.show, mine.id), params: { name: "Abe Corrected", email: "" }
     expect(flash[:alert]).to eq("Add their email. Their tickets were sent to abe@example.com, so this comp needs an address.")
     expect { patch my_show_ticket_comp_path(listing.show, mine.id), params: { name: "Abe C.", email: "abe@example.com" } }
@@ -249,7 +247,7 @@ RSpec.describe "Contract people", type: :request, landing: false do
     expect(mine.reload.buyer_name).to eq("Abe Corrected")
 
     # The contractor's comp is the contract's too. The organization's own comp and a sale are not.
-    patch my_show_ticket_comp_path(listing.show, dans.id), params: { name: "Dan's Plus-One", email_them: "0" }
+    patch my_show_ticket_comp_path(listing.show, dans.id), params: { name: "Dan's Plus-One" }
     expect(dans.reload.buyer_name).to eq("Dan's Plus-One")
     patch my_show_ticket_comp_path(listing.show, houses.id), params: { name: "Mine Now" }
     expect(response).to have_http_status(:not_found)
@@ -263,7 +261,7 @@ RSpec.describe "Contract people", type: :request, landing: false do
     expect(flash[:notice]).to eq("Removed 2 tickets for Abe Corrected. The seats are free again, and they have been notified by email.")
     expect(TicketSalesAccess.comp_allowance(priya, TicketListing.find(listing.id))).to include(left: 2)
     get my_show_tickets_path(listing.show)
-    expect(response.body).not_to include("edit-comp-#{mine.id}")
+    expect(response.body).not_to include("change-comp-#{mine.id}")
 
     # Once the show has started, a comp stays as it is.
     post my_show_ticket_comps_path(listing.show), params: { name: "Late Guest", quantity: "1", tier_id: tier.id }

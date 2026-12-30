@@ -111,19 +111,49 @@ RSpec.describe "Moving tickets to another date", type: :request do
     expect(response.body).not_to include("Saturday, October 17")
   end
 
-  it "adds seats to a comp from the order's page, and emails all its tickets" do
+  # Tim, 2026-12-30: one window, from the order's page and from the guest list.
+  it "changes a comp from the order's page and from the guest list, in one move" do
+    vip = friday.ticket_tiers.create!(name: "VIP", price_cents: 6_000, quantity: 1)
+    sold_out = TicketComps.give!(friday, [ TicketComps::Guest.new(name: "First In", email: nil, tier: vip, quantity: 1) ], by: superadmin, email_them: false).first
     order = TicketComps.give!(friday, [ TicketComps::Guest.new(name: "Dana Scully", email: "dana@example.com", tier: general, quantity: 1) ], by: superadmin, email_them: false).first
+    code = order.tickets.sole.code
+
     get manage_ticket_order_path(order.id)
-    expect(response.body).to include("Add seats to this comp", "Email dana@example.com all their tickets")
-
-    expect { post manage_ticket_order_comp_seats_path(order.id), params: { ticket_tier_id: general.id, count: "2", email_them: "1" } }
-      .to have_enqueued_job(TicketOrderConfirmationJob).with(order.id)
-    expect(flash[:notice]).to eq("Added 2 seats to this comp. dana@example.com was emailed all 3 tickets.")
-    expect(order.reload.tickets.count).to eq(3)
-
-    # A sale has no such box.
-    get manage_ticket_order_path(sold(1).id)
+    expect(response.body).to include("Change this comp", "change-comp-#{order.id}", manage_ticket_order_comp_path(order.id))
     expect(response.body).not_to include("Add seats to this comp")
+
+    # VIP is full: without the switch nothing changes; with it VIP grows by what the comp needs.
+    patch manage_ticket_order_comp_path(order.id), params: { name: "Dana Scully", email: "dana@example.com", counts: { general.id => "0", vip.id => "2" } }
+    expect(flash[:alert]).to start_with("VIP has no seats left.")
+    expect(order.reload.tickets.sole.ticket_tier).to eq(general)
+
+    expect { patch manage_ticket_order_comp_path(order.id), params: { name: "Dana Scully", email: "dana@example.com", email_them: "1", add_seats: "1", counts: { general.id => "0", vip.id => "2" } } }
+      .to have_enqueued_job(TicketOrderConfirmationJob).with(order.id)
+    expect(response).to redirect_to(manage_ticket_order_path(order.id))
+    expect(flash[:notice]).to eq("Dana Scully's comp is now 2 × VIP. VIP went from 1 seat to 3, and 1 General seat is back on sale. dana@example.com was emailed both tickets.")
+    expect(order.reload.tickets.where(status: "valid").map(&:ticket_tier)).to eq([ vip, vip ])
+    expect(order.tickets.pluck(:code)).to include(code)
+    expect(vip.reload.quantity).to eq(3)
+
+    # The guest list has the same window on every comp's row, and sends the reply back there.
+    get manage_ticket_listing_path(friday)
+    expect(response.body).to include("Change or remove this comp", "change-comp-#{order.id}", "change-comp-#{sold_out.id}", "Take away the 2 seats added for this comp")
+    patch manage_ticket_order_comp_path(order.id), params: { from: "listing", name: "Dana K. Scully", email: "dana@example.com", counts: { vip.id => "2" } }
+    expect(response).to redirect_to(manage_ticket_listing_path(friday, anchor: "guests"))
+    expect(flash[:notice]).to eq("Saved. The comp is for Dana K. Scully now.")
+
+    # Removed from the guest list: the seats added for it go with it.
+    delete manage_ticket_order_comp_path(order.id), params: { from: "listing", take_added: "1" }
+    expect(response).to redirect_to(manage_ticket_listing_path(friday, anchor: "guests"))
+    expect(flash[:notice]).to eq("Removed 2 tickets for Dana K. Scully, and they have been notified by email. VIP is back to 1 seat.")
+    expect(vip.reload.quantity).to eq(1)
+
+    # A sale has no such window.
+    sale = sold(1)
+    get manage_ticket_order_path(sale.id)
+    expect(response.body).not_to include("change-comp-#{sale.id}")
+    patch manage_ticket_order_comp_path(sale.id), params: { name: "Avery", counts: { general.id => "2" } }
+    expect(flash[:alert]).to eq("Only a comp can be changed here.")
   end
 
   # Tim, 2026-10-29: a Splatter Zone comp that should have been General

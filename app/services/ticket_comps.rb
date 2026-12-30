@@ -184,48 +184,14 @@ class TicketComps
     raise Error, sold_out_message(listing, requests)
   end
 
-  # More seats for a guest who already has a comp (Tim, 2026-12-28: "add
-  # another seat to an existing comp"): more tickets on the same order, by
-  # the comp rules a new comp answers to, and one email with every code the
-  # order has, the earlier ones and the new. For the organization's
-  # managers, from the order's page.
-  def self.add!(order, tier:, count:, by:, email_them: true)
-    listing = order.ticket_listing
-    count = count.to_i
-    raise Error, "Seats can only be added to a comp." unless order.channel == "comp"
-    raise Error, "This comp was canceled, so issue a new one instead." unless order.status == "paid"
-    raise Error, "Choose a ticket type." unless tier && tier.ticket_listing_id == listing.id && !tier.bundle?
-    raise Error, "Enter how many seats to add, from 1 to 20." unless count.between?(1, 20)
-    raise Error, "This show was canceled." if listing.status == "canceled" || listing.show.canceled
-    raise Error, "Comps are off for this show." unless listing.effective_comps_enabled
-    if (left = listing.comps_left) && left < count
-      raise Error, left.zero? ? "This date has no comps left to issue." : "This date has #{left} #{'comp'.pluralize(left)} left to issue."
-    end
-
-    requests = { tier => count }
-    added = []
-    Ticketing::Inventory.reserve!(listing, requests) do
-      count.times do
-        added << order.tickets.create!(ticket_tier: tier, ticket_listing: listing, status: "valid",
-                                       price_cents: tier.price_cents, discount_cents: tier.price_cents)
-      end
-      TicketCheckout.price!(order)
-    end
-    TicketSalesSync.sync!(listing.show)
-    TicketOrderConfirmationJob.perform_later(order.id) if email_them && order.buyer_email.present?
-    added
-  rescue Ticketing::Inventory::SoldOut
-    raise Error, sold_out_message(listing, requests)
-  end
-
   # ---- Changing a comp after it's issued (Tim, 2026-11-17) --------------
-  # The side that issued a comp can change the guest's name or email, or
-  # remove it, until the show starts: the people on a contract from the
-  # date's ticket sales page on My, and the people who run a connected
-  # organization or a production team manager from their sales page
-  # (GivesComps). Any of them, for any comp their side issued: it doesn't
-  # matter who on it did (TicketSalesAccess.comp_side). The organization's
-  # own managers do the same from the order's page.
+  # The side that issued a comp can change it, or remove it, until the show
+  # starts: the people on a contract from the date's ticket sales page on
+  # My, and the people who run a connected organization or a production
+  # team manager from their sales page (GivesComps). Any of them, for any
+  # comp their side issued: it doesn't matter who on it did
+  # (TicketSalesAccess.comp_side). The organization's own managers do the
+  # same from the guest list and the order's page, at any time.
 
   # The comps on a date this person's side issued: order ids.
   def self.side_ids(listing, user)
@@ -244,46 +210,286 @@ class TicketComps
     changeable_ids(order.ticket_listing, user).include?(order.id) && order.tickets.any? { |ticket| Ticket::SOLD_STATUSES.include?(ticket.status) }
   end
 
-  # The guest's name and email, corrected. The email works as it does when
-  # a comp is issued (Tim, 2026-11-17). A comp that has an email had its
-  # tickets sent there: the email stays required, and a changed address
-  # gets the tickets. A comp without one keeps none unless email_them is
-  # on, which needs the email and sends the tickets. Returns whether the
-  # tickets were sent.
-  def self.change!(order, name:, email:, by:, email_them: false)
-    raise Error, "This comp can't be changed any more." unless changeable_by?(order, by)
+  # ---- Change this comp (Tim, 2026-12-30) --------------------------------
+  # One window, one move: the name, the email, and how many tickets of each
+  # type the comp has ("1 General Admission becomes 2 VIP"). A ticket that
+  # changes type keeps its code, so a comp that was handed over still
+  # scans. A type that is full can be given more seats by a manager, for
+  # this comp alone: its count goes up and the new seats are the guest's in
+  # the same breath, so they are never on sale. The same for a room that is
+  # full, when the ticket types have no counts of their own: the date holds
+  # more people than its room (TicketListing#extra_places). The comp
+  # remembers what was added for it (TicketOrder#comp_added_seats), and
+  # those seats go away again when the comp gives them up.
 
+  # A ticket type as the window shows it. left: seats nobody has (nil: no
+  # count of its own). taken: by anyone, this comp's included.
+  TierRow = Data.define(:tier, :quantity, :taken, :left)
+
+  # What every comp's window on a date needs, read once: its ticket types,
+  # and the room when it is the room that limits the date.
+  Window = Data.define(:listing, :rows, :seated, :room_name, :room_holds, :room_left, :comps_left) do
+    def row(tier_id) = rows.find { |row| row.tier.id == tier_id }
+  end
+
+  def self.window(listing)
+    tiers = listing.ticket_tiers.active.reject(&:bundle?).sort_by { |t| [ t.position, t.id ] }
+    inventory = listing.inventory
+    seated = listing.seated?
+    rows = tiers.map do |tier|
+      taken = inventory.taken(tier: tier)
+      left = seated ? inventory.remaining(tier: tier) : (tier.quantity && [ tier.quantity - taken, 0 ].max)
+      TierRow.new(tier: tier, quantity: (tier.quantity unless seated), taken: taken, left: left)
+    end
+    by_room = room_limits?(listing, tiers)
+    Window.new(listing: listing, rows: rows, seated: seated,
+               room_name: (listing.show.location_space&.name.presence || "The room" if by_room),
+               room_holds: (inventory.capacity if by_room), room_left: (inventory.remaining if by_room),
+               comps_left: (listing.comps_left if listing.effective_comps_enabled))
+  end
+
+  # The room is what stops this date: sold by count, and not every ticket
+  # type has a count of its own (Ticketing::Inventory#capacity).
+  def self.room_limits?(listing, tiers)
+    !listing.seated? && !(tiers.any? && tiers.all?(&:quantity)) && listing.show.location_space&.capacity.to_i.positive?
+  end
+
+  # What a change did, for the notice.
+  Changed = Data.define(:order, :moved, :holds, :added, :room_added, :freed, :taken_back, :emailed)
+
+  # counts: { ticket type id => how many }, for the types on the window; a
+  # type left out keeps what it has. email_them: send every ticket again
+  # when the tickets changed. add_seats: a manager's word that a full type
+  # (or room) gets the seats this needs. manager: one of the organization's
+  # own, who answers to no side's allowance and no start time.
+  def self.change!(order, by:, name:, email:, counts: nil, email_them: false, add_seats: false, manager: false, allowance_left: nil)
+    listing = order.ticket_listing
+    raise Error, "Only a comp can be changed here." unless order.channel == "comp"
+    raise Error, "This show was canceled." if listing.status == "canceled" || listing.show.canceled
+    raise Error, "This comp can't be changed any more." unless manager || changeable_by?(order, by)
+
+    result = nil
+    address_changed = false
+    TicketOrder.transaction do
+      listing.lock!
+      held = order.tickets.where(status: Ticket::SOLD_STATUSES).order(:id).to_a
+      raise Error, "This comp was canceled, so issue a new one instead." if held.empty?
+
+      address_changed = set_guest!(order, name: name, email: email)
+      result = set_tickets!(order, listing, held, counts.to_h, by: by, add_seats: add_seats, manager: manager, allowance_left: allowance_left)
+    end
+
+    moved = result[:moved]
+    TicketSalesSync.sync!(listing.show) if moved
+    emailed = order.buyer_email.present? && (address_changed || (moved && email_them))
+    TicketOrderConfirmationJob.perform_later(order.id) if emailed
+    Changed.new(order: order, moved: moved, holds: result[:holds], added: result[:added], room_added: result[:room_added], freed: result[:freed],
+                taken_back: result[:taken_back], emailed: emailed)
+  rescue Ticketing::Inventory::SoldOut
+    raise Error, "Those seats were taken while you were choosing. Nothing was changed."
+  rescue ActiveRecord::RecordInvalid => e
+    raise Error, e.record.errors.full_messages.to_sentence
+  rescue TicketOrderRefund::Error => e
+    raise Error, e.message
+  end
+
+  # The guest's name and email. A comp that has an email had its tickets
+  # sent there, so the email stays required, and a changed address gets the
+  # tickets. A comp without one may gain one, which gets them too. Returns
+  # whether the tickets go to a new address.
+  def self.set_guest!(order, name:, email:)
     name = name.to_s.squish
     email = email.to_s.strip.downcase.presence
     had = order.buyer_email.presence
     raise Error, "Add the guest's name." if name.blank?
-    if had
-      raise Error, "Add their email. Their tickets were sent to #{had}, so this comp needs an address." if email.blank?
-    elsif email_them
-      raise Error, "Add their email to send their tickets, or switch off Email them their tickets." if email.blank?
-    else
-      email = nil
-    end
+    raise Error, "Add their email. Their tickets were sent to #{had}, so this comp needs an address." if had && email.blank?
     raise Error, "\"#{email}\" isn't an email address. Nothing was changed." if email && !email.match?(URI::MailTo::EMAIL_REGEXP)
 
-    send_tickets = email.present? && email != had&.downcase
     order.update!(buyer_name: name, buyer_email: email)
-    TicketOrderConfirmationJob.perform_later(order.id) if send_tickets
-    send_tickets
-  rescue ActiveRecord::RecordInvalid => e
-    raise Error, e.record.errors.full_messages.to_sentence
+    email.present? && email != had&.downcase
+  end
+
+  # The tickets brought to the counts asked for, under the date's lock.
+  def self.set_tickets!(order, listing, held, counts, by:, add_seats:, manager:, allowance_left:)
+    tiers = listing.ticket_tiers.active.reject(&:bundle?).index_by(&:id)
+    current = held.group_by(&:ticket_tier_id)
+    targets = tiers.to_h { |id, _| [ id, (counts.key?(id.to_s) ? counts[id.to_s] : (counts[id] || current[id]&.size)).to_i ] }
+    raise Error, "A ticket count can't be less than 0." if targets.values.any?(&:negative?)
+
+    other = held.count { |ticket| !tiers.key?(ticket.ticket_tier_id) }
+    total = targets.values.sum + other
+    raise Error, "A comp needs at least one ticket. To take them all back, remove this comp." if total.zero?
+    raise Error, "A comp holds up to 20 tickets." if total > 20
+
+    gains = targets.select { |id, n| n > current[id].to_a.size }.to_h { |id, n| [ tiers[id], n - current[id].to_a.size ] }
+    losses = targets.select { |id, n| n < current[id].to_a.size }.to_h { |id, n| [ tiers[id], current[id].size - n ] }
+    nothing = { moved: false, holds: holds_words(held), added: {}, room_added: 0, freed: {}, taken_back: {} }
+    return nothing if gains.empty? && losses.empty?
+
+    losses.each do |tier, _|
+      inside = current[tier.id].count(&:checked_in?)
+      next if targets[tier.id] >= inside
+
+      raise Error, "#{inside} of the #{tier.name} #{'ticket'.pluralize(inside)} #{inside == 1 ? 'is' : 'are'} checked in, so #{tier.name} can't go below #{inside}."
+    end
+
+    net = gains.values.sum - losses.values.sum
+    if net.positive?
+      raise Error, "Comps are off for this show." unless listing.effective_comps_enabled
+      if (left = listing.comps_left) && left < net
+        raise Error, left.zero? ? "This date has no comps left to issue, and this adds #{net}." : "This date has #{left} #{'comp'.pluralize(left)} left to issue, and this adds #{net}."
+      end
+      if !manager && allowance_left && net > allowance_left
+        raise Error, allowance_left.zero? ? "You have no comps left to issue for this date." : "You can issue #{allowance_left} more #{'comp'.pluralize(allowance_left)} for this date."
+      end
+    end
+
+    added, room_added = make_room!(order, listing, tiers.values, held, targets, gains, add_seats: add_seats, manager: manager)
+
+    # A ticket leaving one type becomes one a fuller type needs, and keeps
+    # its code; on a date sold by the seat it can't, since its seat is the
+    # old type's. Tickets not checked in go first.
+    leaving = losses.flat_map { |tier, n| current[tier.id].sort_by { |t| t.checked_in? ? 1 : 0 }.first(n) }
+    wanted = gains.flat_map { |tier, n| [ tier ] * n }
+    requests = targets.select { |_, n| n.positive? }.transform_keys { |id| tiers[id] }
+    Ticketing::Inventory.reserve!(listing, requests, held.map(&:id)) do
+      unless listing.seated?
+        while leaving.any? && wanted.any?
+          ticket = leaving.shift
+          tier = wanted.shift
+          ticket.update!(ticket_tier: tier, bundle_tier: nil, price_cents: tier.price_cents, discount_cents: tier.price_cents,
+                         benefit_value_cents: BenefitTickets.value_for(tier))
+        end
+      end
+      wanted.each do |tier|
+        order.tickets.create!(ticket_tier: tier, ticket_listing: listing, status: "valid", price_cents: tier.price_cents, discount_cents: tier.price_cents)
+      end
+    end
+    if leaving.any?
+      TicketOrderRefund.issue!(order, ticket_ids: leaving.map(&:id), by: by, reason: "Comp changed", notify: false, outside_policy: true)
+    end
+
+    taken_back = take_back!(order, listing, losses, room: [ -net, 0 ].max)
+    freed = losses.to_h { |tier, n| [ tier, n - taken_back[tier].to_i ] }.select { |_, n| n.positive? }
+    TicketCheckout.price!(order.reload)
+    { moved: true, holds: holds_words(order.tickets.where(status: Ticket::SOLD_STATUSES).includes(:ticket_tier).to_a),
+      added: added, room_added: room_added, freed: freed, taken_back: taken_back }
+  end
+
+  # Seats for what the comp is growing into. A type with a count of its own
+  # that is short gets the difference, and so does the room, when a manager
+  # said so; anyone else, or a manager who didn't, hears what is short.
+  def self.make_room!(order, listing, tiers, held, targets, gains, add_seats:, manager:)
+    inventory = Ticketing::Inventory.new(listing, excluding: held.map(&:id))
+    if listing.seated?
+      gains.each_key do |tier|
+        free = inventory.remaining(tier: tier).to_i
+        next if targets[tier.id] <= free
+
+        raise Error, "#{tier.name} has #{free.zero? ? 'no seats' : "only #{free} #{'seat'.pluralize(free)}"} free. On a date sold by the seat, seats can't be added here."
+      end
+      return [ {}, 0 ]
+    end
+
+    short = gains.keys.select(&:quantity).to_h { |tier| [ tier, targets[tier.id] - [ tier.quantity - inventory.taken(tier: tier), 0 ].max ] }.select { |_, n| n.positive? }
+    room_short = 0
+    if room_limits?(listing, tiers) && (left = inventory.remaining)
+      room_short = [ targets.values.sum - left, 0 ].max
+    end
+    return [ {}, 0 ] if short.empty? && room_short.zero?
+
+    unless manager && add_seats
+      tier, need = short.first
+      words = if tier
+        own = [ tier.quantity - inventory.taken(tier: tier), 0 ].max - held.count { |t| t.ticket_tier_id == tier.id }
+        own = [ own, 0 ].max
+        "#{tier.name} has #{own.zero? ? 'no seats' : "only #{own} #{'seat'.pluralize(own)}"} left."
+      else
+        "The room is full."
+      end
+      words += " Switch on adding #{'seat'.pluralize(need || room_short)} for this comp to go past that." if manager
+      raise Error, words
+    end
+
+    short.each { |tier, n| tier.update!(quantity: tier.quantity + n) }
+    listing.update!(extra_places: listing.extra_places + room_short) if room_short.positive?
+    record = order.comp_added_seats.dup
+    short.each { |tier, n| record[tier.id.to_s] = record[tier.id.to_s].to_i + n }
+    record["room"] = record["room"].to_i + room_short if room_short.positive?
+    order.update!(comp_added_seats: record)
+    [ short, room_short ]
+  end
+
+  # Seats that were added for this comp, taken away again as it gives them
+  # up: never more than were added, and never a seat someone else has.
+  # given_up: { tier => seats it let go }; room: places the comp shrank by.
+  def self.take_back!(order, listing, given_up, room: 0)
+    record = order.reload.comp_added_seats.dup
+    return {} if record.empty?
+
+    inventory = Ticketing::Inventory.new(listing)
+    back = {}
+    given_up.each do |tier, n|
+      tier.reload
+      next unless tier.quantity
+
+      n = [ n, record[tier.id.to_s].to_i, tier.quantity - inventory.taken(tier: tier), tier.quantity - 1 ].min
+      next unless n.positive?
+
+      tier.update!(quantity: tier.quantity - n)
+      record[tier.id.to_s] -= n
+      back[tier] = n
+    end
+    places = [ room, record["room"].to_i, listing.extra_places ].min
+    if places.positive?
+      listing.update!(extra_places: listing.extra_places - places)
+      record["room"] -= places
+    end
+    order.update!(comp_added_seats: record.select { |_, n| n.to_i.positive? })
+    back
+  end
+
+  # "2 × VIP", "1 × General Admission, 2 × VIP".
+  def self.holds_words(tickets)
+    tickets.group_by(&:type_label).map { |label, ts| "#{ts.size} × #{label}" }.join(", ")
+  end
+
+  # What the change did, as the notice says it.
+  def self.changed_words(changed)
+    order = changed.order
+    name = order.buyer_name.presence || "This guest"
+    count = order.tickets.count { |t| Ticket::SOLD_STATUSES.include?(t.status) }
+    return "Saved. The comp is for #{name} now.#{" Their tickets are on the way to #{order.buyer_email}." if changed.emailed}" unless changed.moved
+
+    parts = [ "#{name}'s comp is now #{changed.holds}." ]
+    seats = changed.added.map { |tier, n| "#{tier.name} went from #{tier.quantity - n} #{'seat'.pluralize(tier.quantity - n)} to #{tier.quantity}" }
+    seats << "this date holds #{changed.room_added} more #{changed.room_added == 1 ? 'person' : 'people'} than its room" if changed.room_added.positive?
+    seats += changed.taken_back.map { |tier, n| "#{tier.name} is back to #{tier.quantity} #{'seat'.pluralize(tier.quantity)}" }
+    seats += changed.freed.map { |tier, n| "#{n} #{tier.name} #{n == 1 ? 'seat is' : 'seats are'} back on sale" }
+    parts << "#{seats.to_sentence(two_words_connector: ', and ').upcase_first}." if seats.any?
+    parts << "#{order.buyer_email} was emailed #{count == 1 ? 'the ticket' : (count == 2 ? 'both tickets' : "all #{count} tickets")}." if changed.emailed
+    parts.join(" ")
   end
 
   # The comp taken back: its tickets stop working, its seats are free and
   # it no longer counts against the giver's number. The guest is emailed if
   # the comp has their address. Not once any of them has checked in.
-  def self.remove!(order, by:)
-    raise Error, "This comp can't be removed any more." unless changeable_by?(order, by)
+  # Seats that were added for it go away with it, unless a manager keeps
+  # them (keep_added), and then they are on sale. Returns the refund and
+  # the seats taken away, by ticket type.
+  def self.remove!(order, by:, manager: false, keep_added: false)
+    raise Error, "Only a comp can be removed here." unless order.channel == "comp"
+    raise Error, "This comp can't be removed any more." unless manager ? order.tickets.any? { |t| Ticket::SOLD_STATUSES.include?(t.status) } : changeable_by?(order, by)
     if order.tickets.any?(&:checked_in?)
       raise Error, "#{order.buyer_name.presence || 'This guest'} has already checked in, so this comp can't be removed."
     end
 
-    TicketOrderRefund.issue!(order, by: by, reason: "Comp removed from the guest list", notify: true)
+    listing = order.ticket_listing
+    given_up = order.tickets.select { |t| Ticket::SOLD_STATUSES.include?(t.status) }.group_by(&:ticket_tier).transform_values(&:size)
+    refund = TicketOrderRefund.issue!(order, by: by, reason: "Comp removed from the guest list", notify: true, outside_policy: manager)
+    back = keep_added ? {} : listing.with_lock { take_back!(order, listing, given_up, room: given_up.values.sum) }
+    TicketSalesSync.sync!(listing.show) if back.any?
+    [ refund, back ]
   rescue TicketOrderRefund::Error => e
     raise Error, e.message
   end

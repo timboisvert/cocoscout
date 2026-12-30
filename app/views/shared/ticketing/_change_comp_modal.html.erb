@@ -1,0 +1,151 @@
+<%# Change this comp (Tim, 2026-12-30): one window for a comp that was
+    issued. The name, the email, and how many tickets of each type it has,
+    changed in one move (TicketComps.change!). A manager can add seats to
+    a full ticket type, or let the date hold more than its room, with the
+    switch the window shows when the change needs them; anyone else stops
+    at the seats left. The script (change_comp_controller) works out what
+    the change would do and says so before it happens; the server checks
+    it all again.
+    Locals: order (a comp, tickets loaded), window (TicketComps.window of
+    its date), url (where it PATCHes), manager (one of the organization's
+    own: may add seats), allowance_left (optional: the most a side may
+    still issue), from (optional: sent back, so the reply returns to the
+    page it came from). %>
+<%
+  manager = local_assigns.fetch(:manager, false)
+  held = order.tickets.select { |t| Ticket::SOLD_STATUSES.include?(t.status) }
+  by_tier = held.group_by(&:ticket_tier_id)
+  name = order.buyer_name.presence || "This guest"
+  listing = window.listing
+  show = listing.show
+  comps_left = [ window.comps_left, local_assigns[:allowance_left] ].compact.min
+  room = show.location_space
+  input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
+  label_class = "block text-sm font-medium text-gray-700 mb-1.5"
+  step_class = "w-11 h-11 sm:w-10 sm:h-10 flex items-center justify-center rounded-lg border border-gray-300 bg-white text-xl leading-none text-gray-700 hover:bg-gray-50 disabled:bg-gray-50 disabled:text-gray-300 disabled:cursor-not-allowed cursor-pointer"
+  form_id = "change-comp-form-#{order.id}"
+%>
+<div id="change-comp-<%= order.id %>" class="hidden fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center sm:p-4"
+     data-controller="modal" data-action="click->modal#closeOnBackdrop">
+  <div class="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full sm:max-w-lg sm:mx-4 overflow-hidden max-h-[92dvh] sm:max-h-[90dvh] flex flex-col pb-[env(safe-area-inset-bottom)] sm:pb-0" data-action="click->modal#stopPropagation">
+    <div class="flex items-center justify-between bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4 shrink-0">
+      <h3 class="text-lg font-semibold text-white">Change this comp</h3>
+      <button type="button" data-action="click->modal#close" class="rounded-full p-1 text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer" aria-label="Close">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <%= form_with url: url, method: :patch, id: form_id, class: "flex flex-col min-h-0",
+          data: { turbo: false, controller: "change-comp", action: "input->change-comp#refresh change->change-comp#refresh",
+                  change_comp_guest_value: name, change_comp_manager_value: manager, change_comp_seated_value: window.seated,
+                  change_comp_room_name_value: window.room_name.to_s, change_comp_room_holds_value: window.room_holds.to_s,
+                  change_comp_room_own_value: (room&.capacity if window.room_name).to_s, change_comp_room_left_value: window.room_left.to_s,
+                  change_comp_comps_left_value: comps_left.to_s, change_comp_own_limit_value: !local_assigns[:allowance_left].nil? } do %>
+      <%= hidden_field_tag :from, local_assigns[:from], id: nil if local_assigns[:from] %>
+      <%= hidden_field_tag :add_seats, "0", id: nil, data: { change_comp_target: "addSeats" } %>
+      <div class="p-6 space-y-5 overflow-y-auto">
+        <p class="text-sm text-gray-600"><%= name %>'s comp for <%= listing.display_title %> on <%= show.date_and_time.strftime("%A, %B %-d at %-l:%M %p") %>. Set how many tickets of each type this comp has.</p>
+
+        <div class="grid grid-cols-1 <%= 'sm:grid-cols-2' if order.buyer_email.present? %> gap-4">
+          <div>
+            <label for="change_comp_name_<%= order.id %>" class="<%= label_class %>">Name</label>
+            <%= text_field_tag :name, order.buyer_name, id: "change_comp_name_#{order.id}", required: true, autocomplete: "off", class: input_class %>
+          </div>
+          <% if order.buyer_email.present? %>
+            <div>
+              <label for="change_comp_email_<%= order.id %>" class="<%= label_class %>">Email</label>
+              <%= email_field_tag :email, order.buyer_email, id: "change_comp_email_#{order.id}", required: true, autocomplete: "off", class: input_class %>
+            </div>
+          <% end %>
+        </div>
+
+        <div>
+          <p class="<%= label_class %>">Tickets</p>
+          <div class="border-b border-gray-100">
+            <% window.rows.each do |row| %>
+              <% tier = row.tier %>
+              <% mine = by_tier[tier.id].to_a %>
+              <% inside = mine.count(&:checked_in?) %>
+              <div class="py-3 border-t border-gray-100" data-change-comp-target="row" data-tier-id="<%= tier.id %>" data-name="<%= tier.name %>"
+                   data-current="<%= mine.size %>" data-inside="<%= inside %>" data-left="<%= row.left %>" data-quantity="<%= row.quantity %>"
+                   data-added="<%= order.comp_added_seats[tier.id.to_s].to_i %>">
+                <div class="flex items-center gap-3">
+                  <div class="min-w-0 flex-1">
+                    <div class="text-sm font-medium text-gray-900"><%= tier.name %><% unless tier.pay_what_you_can? %> <span class="font-normal text-gray-500"><%= ticket_price(tier.price_cents) %></span><% end %></div>
+                    <div class="text-xs text-gray-500 mt-0.5" data-role="left"></div>
+                  </div>
+                  <div class="shrink-0">
+                    <div class="flex items-center gap-1.5">
+                      <button type="button" class="<%= step_class %>" aria-label="One fewer <%= tier.name %>" data-role="minus" data-action="change-comp#fewer">−</button>
+                      <div class="w-9 text-center text-base font-semibold text-gray-900 tabular-nums" data-role="count" aria-live="polite"><%= mine.size %></div>
+                      <button type="button" class="<%= step_class %>" aria-label="One more <%= tier.name %>" data-role="plus" data-action="change-comp#more">+</button>
+                    </div>
+                    <div class="hidden text-xs text-gray-500 text-center mt-0.5" data-role="was">was <%= mine.size %></div>
+                  </div>
+                  <%= hidden_field_tag "counts[#{tier.id}]", mine.size, id: nil, data: { role: "input" } %>
+                </div>
+                <% if inside.positive? %>
+                  <p class="text-xs text-gray-500 mt-1.5"><%= inside %> of these <%= inside == 1 ? "is" : "are" %> checked in, so <%= tier.name %> can't go below <%= inside %>.</p>
+                <% end %>
+                <% if window.seated %>
+                  <p class="hidden text-[13px] text-gray-600 mt-2" data-role="seats">The best seats free in <%= tier.name %>. You can move them on the seat chart afterward.</p>
+                <% elsif manager && row.quantity %>
+                  <%# This type is full: a manager's switch adds what the comp needs. %>
+                  <div class="hidden mt-3 bg-amber-50 border border-amber-300 rounded-lg px-3.5 py-3" data-role="box">
+                    <p class="text-sm font-semibold text-amber-900" data-role="boxHead"></p>
+                    <div class="flex items-start justify-between gap-4 mt-2.5">
+                      <div class="min-w-0">
+                        <p class="text-sm font-medium text-gray-900" data-role="boxLabel"></p>
+                        <p class="text-[13px] text-amber-900 mt-1" data-role="boxSub"></p>
+                      </div>
+                      <%= render "shared/toggle_switch", checked: false, aria_label: "Add seats to #{tier.name} for this comp", data: { role: "boxSwitch" } %>
+                    </div>
+                  </div>
+                <% end %>
+              </div>
+            <% end %>
+          </div>
+          <% if manager && window.room_name %>
+            <%# The room is full, and the ticket types have no counts of their own. %>
+            <div class="hidden mt-3 bg-amber-50 border border-amber-300 rounded-lg px-3.5 py-3" data-change-comp-target="roomBox">
+              <p class="text-sm font-semibold text-amber-900" data-role="boxHead"></p>
+              <div class="flex items-start justify-between gap-4 mt-2.5">
+                <div class="min-w-0">
+                  <p class="text-sm font-medium text-gray-900" data-role="boxLabel"></p>
+                  <p class="text-[13px] text-amber-900 mt-1" data-role="boxSub"></p>
+                </div>
+                <%= render "shared/toggle_switch", checked: false, aria_label: "Let this date hold more people than its room, for this comp", data: { role: "boxSwitch" } %>
+              </div>
+            </div>
+          <% end %>
+          <p class="hidden text-[13px] text-red-700 mt-2.5" data-change-comp-target="problem" role="alert"></p>
+        </div>
+
+        <div class="hidden bg-gray-50 border border-gray-200 rounded-lg px-3.5 py-3" data-change-comp-target="summary">
+          <p class="text-xs font-semibold text-gray-600 mb-1.5">What changes when you confirm</p>
+          <ul class="list-disc pl-4 text-[13px] text-gray-700 space-y-1" data-change-comp-target="lines"></ul>
+        </div>
+
+        <% if order.buyer_email.present? %>
+          <label class="flex items-start gap-3 cursor-pointer">
+            <%= check_box_tag :email_them, "1", true, id: "change_comp_email_them_#{order.id}", class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %>
+            <span class="text-sm text-gray-700">Email every ticket on this comp to that address when the tickets change</span>
+          </label>
+        <% else %>
+          <div>
+            <p class="text-[13px] text-gray-500" data-change-comp-target="noEmail"><%= name %> has no email on this comp.
+              <button type="button" class="underline hover:text-gray-700 cursor-pointer" data-action="change-comp#addEmail">Add an email</button></p>
+            <div class="hidden" data-change-comp-target="emailField">
+              <label for="change_comp_email_<%= order.id %>" class="<%= label_class %>">Email</label>
+              <%= email_field_tag :email, nil, id: "change_comp_email_#{order.id}", placeholder: "their@email.com", autocomplete: "off", class: input_class %>
+              <p class="text-xs text-gray-600 mt-1.5">Every ticket on this comp is emailed there when you confirm.</p>
+            </div>
+          </div>
+        <% end %>
+      </div>
+      <div class="flex justify-end gap-2 px-6 py-4 border-t border-gray-200 bg-gray-50 shrink-0">
+        <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>
+        <%= render "shared/button", text: "Change this comp", variant: "primary", size: "medium", type: :submit, disabled: true, data: { change_comp_target: "submit" } %>
+      </div>
+    <% end %>
+  </div>
+</div>

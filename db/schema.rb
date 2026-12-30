@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_30_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_30_110000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -6079,6 +6079,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_30_100000) do
     t.boolean "pwyc_another_amount"
     t.jsonb "waitlist_rules"
     t.datetime "waitlist_told_at"
+    t.integer "extra_places", default: 0, null: false
     t.index ["contract_id"], name: "index_ticket_listings_on_contract_id"
     t.index ["organization_id", "slug"], name: "index_ticket_listings_on_organization_id_and_slug", unique: true
     t.index ["organization_id", "status"], name: "index_ticket_listings_on_organization_id_and_status"
@@ -6257,6 +6258,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_30_100000) do
     t.bigint "ticket_membership_id"
     t.integer "pwyc_amount_cents"
     t.boolean "pwyc_cover_fees"
+    t.jsonb "comp_added_seats", default: {}, null: false
     t.index ["api_key_id"], name: "index_ticket_orders_on_api_key_id"
     t.index ["buyer_email"], name: "index_ticket_orders_on_buyer_email"
     t.index ["code"], name: "index_ticket_orders_on_code", unique: true

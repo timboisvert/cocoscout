@@ -488,7 +488,7 @@ RSpec.describe "Contract connections", type: :request, landing: false do
       comp = listing.ticket_orders.find_by!(buyer_name: "A Friend")
       contractors = TicketComps.give!(listing, [ TicketComps::Guest.new(name: "Thea's Guest", email: nil, tier: tier, quantity: 1) ], by: user, email_them: false).sole
       get manage_production_sale_path(their_production, listing)
-      expect(response.body).to include("Edit or remove this comp", manage_production_sale_comp_path(their_production, listing, comp.id),
+      expect(response.body).to include("Change or remove this comp", manage_production_sale_comp_path(their_production, listing, comp.id),
                                        manage_production_sale_comp_path(their_production, listing, contractors.id))
       patch manage_production_sale_comp_path(their_production, listing, comp.id), params: { name: "A Better Friend", email_them: "0" }
       expect(comp.reload.buyer_name).to eq("A Better Friend")

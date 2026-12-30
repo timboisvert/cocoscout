@@ -80,7 +80,8 @@ module Ticketing
     # The seats on sale: the ticket types' seats added up, when every type
     # has a count; else the room's "most people allowed" (advanced ticketing
     # plan §0: the production's own counts win over the room's); else no
-    # limit.
+    # limit. A date can hold more people than its room, for comps a manager
+    # issued past it (TicketListing#extra_places, TicketComps.change!).
     def capacity
       return seating.capacity if seated?
 
@@ -89,7 +90,7 @@ module Ticketing
       return tiers.sum(&:quantity) if tiers.any? && tiers.all?(&:quantity)
 
       room = @listing.show.location_space
-      room.capacity if room&.capacity.to_i.positive?
+      room.capacity + @listing.extra_places.to_i if room&.capacity.to_i.positive?
     end
 
     def sold(tier: nil)
