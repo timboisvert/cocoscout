@@ -50,20 +50,25 @@ class MailgunWebhooksController < ApplicationController
 
   def handle(data)
     delivery = find_delivery(data)
+    # Ordinary mail's own record (EmailLog), which sent its id along.
+    log = find_email_log(data)
     recipient = data["recipient"].to_s.strip.downcase
     case data["event"]
     when "delivered"
       delivery&.update!(status: "delivered", delivered_at: Time.current)
+      log&.update!(delivery_status: "delivered", delivered_at: Time.current)
     when "failed"
       # Mailgun keeps trying a temporary failure; only a permanent one counts.
       return unless data["severity"] == "permanent"
 
+      log&.update!(delivery_status: "failed", error_message: data.dig("delivery-status", "message").to_s.first(500).presence)
       delivery&.update!(status: "bounced", failed_at: Time.current, error: data.dig("delivery-status", "message").to_s.first(500).presence)
       EmailSuppression.suppress!(recipient, reason: "bounced", source: "mailgun") if recipient.present?
       Follower.where(email: recipient, status: "subscribed").update_all(status: "bounced", updated_at: Time.current)
       NewsletterGuards.check_rates!(delivery.follower_email) if organizations_copy?(delivery)
     when "complained"
       delivery&.update!(status: "complained")
+      log&.update!(delivery_status: "complained")
       EmailSuppression.suppress!(recipient, reason: "complained", source: "mailgun") if recipient.present?
       Follower.where(email: recipient, status: "subscribed").update_all(status: "complained", updated_at: Time.current)
       stop_scouting_report(delivery)
@@ -92,6 +97,11 @@ class MailgunWebhooksController < ApplicationController
     return unless delivery&.user_id && delivery.follower_id.nil?
 
     User.where(id: delivery.user_id, scouting_report_stopped_at: nil).update_all(scouting_report_stopped_at: Time.current)
+  end
+
+  def find_email_log(data)
+    id = data.dig("user-variables", "email_log_id").presence
+    id ? EmailLog.find_by(id: id) : nil
   end
 
   def find_delivery(data)

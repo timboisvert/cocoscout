@@ -25,6 +25,26 @@ RSpec.describe "Mailgun webhooks", type: :request do
     expect(response).to have_http_status(:not_acceptable)
   end
 
+  # Ordinary mail (EmailLog) carries its log's id to Mailgun, so the log
+  # says what became of it.
+  it "marks a logged email delivered, failed, or marked as spam" do
+    log = lambda do
+      EmailLog.create!(user: create(:user), recipient: "pat@example.com", subject: "Your shift moved", delivery_status: "queued", sent_at: Time.current)
+    end
+    delivered, failed, spam = log.call, log.call, log.call
+
+    post mailgun_webhook_path, params: signed({ id: "l1", event: "delivered", recipient: "pat@example.com", "user-variables": { email_log_id: delivered.id.to_s } }), as: :json
+    post mailgun_webhook_path, params: signed({ id: "l2", event: "failed", severity: "permanent", recipient: "pat@example.com",
+                                                "delivery-status": { message: "No such mailbox" }, "user-variables": { email_log_id: failed.id.to_s } }), as: :json
+    post mailgun_webhook_path, params: signed({ id: "l3", event: "complained", recipient: "pat@example.com", "user-variables": { email_log_id: spam.id.to_s } }), as: :json
+
+    expect(delivered.reload.delivery_status).to eq("delivered")
+    expect(delivered.delivered_at).to be_present
+    expect([ failed.reload.delivery_status, failed.error_message ]).to eq([ "failed", "No such mailbox" ])
+    expect(spam.reload.delivery_status).to eq("complained")
+    expect(EmailSuppression.suppressed?("pat@example.com")).to be(true)
+  end
+
   it "marks a delivery delivered, once" do
     payload = signed({ id: "e2", event: "delivered", recipient: "maria@example.com", "user-variables": { delivery_id: delivery.id.to_s } })
     post mailgun_webhook_path, params: payload, as: :json

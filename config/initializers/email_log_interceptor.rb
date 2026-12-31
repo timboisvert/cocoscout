@@ -3,6 +3,9 @@
 # Register the email log interceptor (only once)
 # Using after_initialize instead of to_prepare to avoid multiple registrations on code reload
 Rails.application.config.after_initialize do
+  # First, so the log knows an email that wasn't sent: nothing ordinary goes
+  # to an address that bounced or marked an email as spam.
+  ActionMailer::Base.register_interceptor(EmailSuppressionInterceptor)
   ActionMailer::Base.register_interceptor(EmailLogInterceptor)
   # Every email's buttons are the one standard button (EmailButton), in the
   # development previews too.

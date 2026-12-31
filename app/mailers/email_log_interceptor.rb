@@ -64,6 +64,9 @@ class EmailLogInterceptor
     production_id = header_value(message, "X-Production-ID")
     production = Production.find_by(id: production_id) if production_id.present?
 
+    # An email EmailSuppressionInterceptor stopped is logged as not sent.
+    not_sent = header_value(message, EmailSuppressionInterceptor::NOT_SENT)
+
     # Create the email log
     email_log = EmailLog.create!(
       user: user,
@@ -73,12 +76,20 @@ class EmailLogInterceptor
       mailer_action: header_value(message, "X-Mailer-Action"),
       message_id: message.message_id,
       sent_at: Time.current,
-      delivery_status: "queued",
+      delivery_status: not_sent ? "not_sent" : "queued",
+      error_message: (EmailSuppressionInterceptor::REASONS[not_sent] if not_sent),
       recipient_entity: recipient_entity,
       email_batch: email_batch,
       organization: organization,
       production: production
     )
+
+    # The log's id goes to Mailgun with the email and comes back on each
+    # event (MailgunWebhooksController), which is how the log learns that it
+    # was delivered, failed, or marked as spam.
+    if message.respond_to?(:mailgun_variables=)
+      message.mailgun_variables = (message.mailgun_variables || {}).merge("email_log_id" => email_log.id.to_s)
+    end
 
     # Attach body as Active Storage file (stored in S3 in production)
     body_html = extract_body_with_inline_images(message)

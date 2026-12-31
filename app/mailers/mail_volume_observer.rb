@@ -4,6 +4,9 @@
 # (MailVolume). A count that fails never stops the email.
 class MailVolumeObserver
   def self.delivered_email(message)
+    # An email that was stopped (EmailSuppressionInterceptor) never reached Mailgun.
+    return if message.perform_deliveries == false
+
     recipients = [ message.to, message.cc, message.bcc ].flatten.compact.size
     MailVolume.count!(recipients)
   rescue StandardError => e
