@@ -20,6 +20,10 @@ module Manage
 
     def vote
       return head(:forbidden) unless @audition.voting_enabled
+      # A vote is changed until the person's decision is sent (Notify).
+      if @row.decision&.notified?
+        return back_to_person(notice: "#{@person.first_name.presence || @person.name}'s decision has been sent, so votes on them can't be changed.")
+      end
 
       vote = AuditionRequestVote.find_or_initialize_by(audition_request: @row.request, user: Current.user)
       comment = params[:comment].to_s.strip.presence

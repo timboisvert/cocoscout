@@ -199,6 +199,19 @@ RSpec.describe "An audition's People", type: :request do
       expect(AuditionRequestVote.find_by(audition_request: request_for_dana, user: owner)&.vote).to eq("yes")
     end
 
+    it "can't be changed once the person's decision has been sent" do
+      post manage_audition_person_vote_path(cycle, person), params: { vote: "maybe", comment: "Strong read." }
+      AuditionDecision.create!(audition_cycle: cycle, person: person, outcome: "not_this_time", notified_at: Time.current)
+
+      post manage_audition_person_vote_path(cycle, person), params: { vote: "no", comment: "Changed my mind." }
+      vote = AuditionRequestVote.find_by!(audition_request: request_for_dana, user: owner)
+      expect([ vote.vote, vote.comment ]).to eq([ "maybe", "Strong read." ])
+
+      open_request
+      expect(vote_box.css("button[name='vote']")).to be_empty
+      expect(vote_box.text.squish).to include("You voted maybe.", "decision has been sent, so votes on them can't be changed.", "Strong read.")
+    end
+
     it "is not there when voting is not enabled" do
       cycle.update!(voting_enabled: false)
 

@@ -4,7 +4,8 @@
 # within the organization, and who may look at it and who may change it.
 #
 # Anyone who can open its production (or, for the organization's own
-# audition, its Sign-ups) reads it and votes. Changing it is for those who
+# audition, its Sign-ups) reads it and votes, and so does anyone who reviews
+# it (Settings, Who reviews), who opens nothing else of the production's. Changing it is for those who
 # manage the production, or the organization's Sign-ups for its own audition.
 module AuditionPage
   extend ActiveSupport::Concern
@@ -21,12 +22,14 @@ module AuditionPage
 
     @audition = Current.organization.audition_cycles.find(params[:id])
     @production = @audition.production
-    if @production
+    if @production && Current.user.can_access_production?(@production)
       sync_current_production(@production)
-      return if Current.user.can_access_production?(@production)
-    elsif OrganizationAccess.allows?(Current.user, Current.organization, "signups", :view) || Current.user.manager?
       return
-    elsif Current.user.chosen_reviewer_of?(@audition)
+    elsif @production.nil? && (OrganizationAccess.allows?(Current.user, Current.organization, "signups", :view) || Current.user.manager?)
+      return
+    elsif Current.user.reviews_audition?(@audition)
+      # A reviewer with no place on the team: this audition and nothing
+      # else of its production's.
       return
     end
 

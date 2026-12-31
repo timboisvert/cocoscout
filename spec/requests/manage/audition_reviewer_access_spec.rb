@@ -84,5 +84,28 @@ RSpec.describe "A chosen reviewer's way into an audition", type: :request do
       sign_in
       opens_and_votes(cycle)
     end
+
+    it "lists the audition in Sign-ups for them, and opens nothing else in the production" do
+      sign_in
+
+      get manage_signups_path
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include(manage_audition_path(cycle))
+
+      get manage_production_path(production)
+      expect(response).to have_http_status(:redirect)
+      get manage_casting_path
+      expect(response.body).not_to include("Comic-Tease!")
+      expect(reviewer.reload.accessible_productions).to be_empty
+    end
+
+    it "lets in someone from the talent pool when everyone in it reviews" do
+      cycle.update!(reviewer_access_type: "all")
+      cycle.audition_reviewers.destroy_all
+      pool = TalentPool.find_by(production: production) || create(:talent_pool, production: production)
+      pool.people << reviewer_person
+      sign_in
+      opens_and_votes(cycle)
+    end
   end
 end

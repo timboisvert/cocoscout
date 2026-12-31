@@ -55,14 +55,10 @@ module Manage
 
       ids = Current.organization.audition_cycles.where(production_id: @productions.map(&:id)).pluck(:id)
       own = Current.organization.audition_cycles.where(production_id: nil)
-      ids += if OrganizationAccess.allows?(Current.user, Current.organization, "signups", :view) || Current.user.manager?
-               own.pluck(:id)
-      elsif Current.user.person
-               own.where(active: true).joins(:audition_reviewers).where(audition_reviewers: { person_id: Current.user.person.id }).pluck(:id)
-      else
-               []
-      end
-      AuditionCycle.where(id: ids)
+      ids += own.pluck(:id) if OrganizationAccess.allows?(Current.user, Current.organization, "signups", :view) || Current.user.manager?
+      # The auditions they review, whoever's they are.
+      ids += Current.user.reviewable_auditions.pluck(:id)
+      AuditionCycle.where(id: ids.uniq)
     end
 
     def can_create_organizations_audition?

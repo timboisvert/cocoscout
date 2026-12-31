@@ -409,15 +409,15 @@ module Manage
       team_role == "manager" || (team_role == "viewer" && (request.get? || request.head?))
     end
 
-    # True on an audition's own pages for someone chosen by name to review
-    # it: they read it and cast their vote whatever their role gives
+    # True on an audition's own pages for someone who reviews it
+    # (User#reviews_audition?): they read it and cast their vote whatever their role gives
     # Sign-ups. Nothing else is opened here, and the page's own checks
     # (AuditionPage) still decide what they see and keep changes from them.
     def chosen_reviewer_reaches_here?
       return false unless controller_path.start_with?("manage/audition") && params[:id].to_s.match?(/\A\d+\z/)
       return false unless request.get? || request.head? || (controller_path == "manage/audition_people" && action_name == "vote")
 
-      Current.user.chosen_reviewer_of?(Current.organization.audition_cycles.find_by(id: params[:id]))
+      Current.user.reviews_audition?(Current.organization.audition_cycles.find_by(id: params[:id]))
     end
 
     # Canonical billing location: the org's "Billing & Plan" tab (index 4).

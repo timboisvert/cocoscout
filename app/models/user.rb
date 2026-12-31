@@ -216,8 +216,9 @@ class User < ApplicationRecord
                                      .where(audition_cycles: { active: true })
                                      .where(audition_reviewers: { person_id: person.id })
                                      .pluck(:id)
-      # An audition can be the organization's own, with no production.
-      org_ids = (org_ids + reviewer_org_ids + chosen_reviewer_auditions.pluck(:organization_id)).uniq
+      # An audition can be the organization's own, with no production, and
+      # a production's can be reviewed by everyone in its talent pool.
+      org_ids = (org_ids + reviewer_org_ids + reviewable_auditions(nil).pluck(:organization_id)).uniq
     end
 
     Organization.where(id: org_ids)
@@ -259,21 +260,28 @@ class User < ApplicationRecord
     # Check if user is a reviewer for any active audition cycle in the org
     return true if reviewer_for_any_active_audition_cycle?
     # The organization's own audition has no production to be found through.
-    return true if chosen_reviewer_auditions.exists?(organization_id: Current.organization.id)
+    return true if reviewable_auditions.exists?
 
     false
   end
 
-  # The active auditions this person was chosen by name to review (Settings,
-  # Who reviews), in every organization, a production's or the organization's own.
-  def chosen_reviewer_auditions
+  # The active auditions this person reviews without a place on the team
+  # (Settings, Who reviews): chosen by name, or in the production's talent
+  # pool when everyone in it reviews. In one organization, or in all of them
+  # with nil. Reviewing opens the audition's own pages and nothing else in
+  # its production (Tim, 2026-12-31).
+  def reviewable_auditions(organization = Current.organization)
     return AuditionCycle.none unless person
 
-    AuditionCycle.where(active: true, id: AuditionReviewer.where(person_id: person.id).select(:audition_cycle_id))
+    chosen = AuditionReviewer.where(person_id: person.id).select(:audition_cycle_id)
+    pooled = AuditionCycle.where(reviewer_access_type: "all", production_id: person.talent_pool_productions.select(:id)).select(:id)
+    scope = AuditionCycle.where(active: true)
+    scope = scope.where(organization_id: organization.id) if organization
+    scope.where(id: chosen).or(scope.where(id: pooled))
   end
 
-  def chosen_reviewer_of?(audition)
-    audition.present? && chosen_reviewer_auditions.exists?(id: audition.id)
+  def reviews_audition?(audition)
+    audition.present? && reviewable_auditions(audition.organization).exists?(id: audition.id)
   end
 
   # Returns the effective role for a specific production
@@ -321,15 +329,13 @@ class User < ApplicationRecord
     if %w[manager viewer].include?(role)
       base_scope.includes(posters: { image_attachment: :blob })
     else
-      # Combine production permissions and reviewer access
+      # Only the productions they hold a permission on. Reviewing an
+      # audition doesn't open its production.
       permission_production_ids = production_permissions.where(
         production_id: base_scope.pluck(:id)
       ).pluck(:production_id)
 
-      reviewer_production_ids = productions_with_reviewer_access.pluck(:id)
-
-      all_production_ids = (permission_production_ids + reviewer_production_ids).uniq
-      base_scope.where(id: all_production_ids).includes(posters: { image_attachment: :blob })
+      base_scope.where(id: permission_production_ids).includes(posters: { image_attachment: :blob })
     end
   end
 
@@ -358,10 +364,10 @@ class User < ApplicationRecord
     # Managers and viewers can open any production in the org, archived or not.
     return true if %w[manager viewer].include?(default_role)
 
-    # Otherwise, explicit production permission or reviewer access grants entry.
-    return true if production_permissions.where(production_id: production.id).exists?
-
-    productions_with_reviewer_access.where(id: production.id).exists?
+    # Otherwise, only an explicit production permission grants entry.
+    # Reviewing its audition opens that audition (reviews_audition?), not
+    # the production.
+    production_permissions.where(production_id: production.id).exists?
   end
 
   # Returns productions where user is a reviewer for an active audition cycle
