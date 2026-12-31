@@ -41,9 +41,9 @@ class TicketMembershipLevel < ApplicationRecord
     words = []
     words << "#{percent}% off tickets" if percent.positive?
     words << "Tickets #{days} #{'day'.pluralize(days)} before everyone else" if days.positive?
-    words << "Free date exchanges" if perks[:free_exchanges]
+    words << "Date exchanges at no charge" if perks[:free_exchanges]
     words << "Better seats: a block held for members" if perks[:better_seats]
-    words << "A free section upgrade when seats are free" if perks[:section_upgrade]
+    words << "A section upgrade at no charge when seats are open" if perks[:section_upgrade]
     words + perks[:extras].to_s.lines.map(&:strip).reject(&:blank?)
   end
 

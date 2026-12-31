@@ -409,9 +409,9 @@ RSpec.describe "Production ticketing", type: :request do
     it "keeps each tab's form to itself" do
       get manage_edit_ticket_listing_path(listing, section: "sales")
       expect(response.body).to include("When sales open and close", "Most tickets in one order")
-      expect(response.body).not_to include("Who pays our 50¢")
+      expect(response.body).not_to include("Who pays our 50 cents")
       get manage_edit_ticket_listing_path(listing, section: "fees")
-      expect(response.body).to include("Fees, prices, and cash", "Who pays our 50¢", "How prices are shown", "Cash at the door", "Tax on tickets")
+      expect(response.body).to include("Fees, prices, and cash", "Who pays our 50 cents", "How prices are shown", "Cash at the door", "Tax on tickets")
       get manage_edit_ticket_listing_path(listing, section: "codes")
       expect(response.body).to include("This date's own codes", "Rising Stars&#39; discount codes</a>")
     end

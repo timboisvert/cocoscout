@@ -57,7 +57,7 @@ RSpec.describe "A contractor's ticket page", type: :request, landing: false do
       card = doc.at_css("[data-contract-card='#{contract.id}']")
       expect(card.text.squish).to include("The Holly Problem", "Six people, one cabin.", "At Main room · Tickets from Stars and Garters")
       row = card.at_css("[data-date-row]")
-      expect(row.text.squish).to include(night.strftime("%A, %B %-d"), "at 8:00 PM", "from $", "Buy tickets")
+      expect(row.text.squish).to include(night.strftime("%A, %B %-d"), "at 8:00 PM", "from $", "Purchase tickets")
       link = row.at_css("a")["href"]
       expect(link).to start_with("/tickets/#{TicketingProfile.for(venue).slug}/#{listing.slug}")
       expect(link).to include("utm_campaign=tp-#{theirs.id}")
@@ -79,7 +79,7 @@ RSpec.describe "A contractor's ticket page", type: :request, landing: false do
       get page
       row = doc.at_css("[data-date-row]").text.squish
       expect(row).to include("Sold out", "See the date")
-      expect(row).not_to include("Buy tickets")
+      expect(row).not_to include("Purchase tickets")
       allow_any_instance_of(TicketListing).to receive(:inventory).and_call_original
 
       listing.update!(status: "draft")

@@ -13,7 +13,7 @@
 %>
 <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="course-fees">
   <%= render "shared/section_heading", title: "Fees",
-        intro: "Each paid registration carries our #{CoursePricing.fee_words(@organization)} and card processing (2.9% + 30¢)#{', the same as a ticket' if @organization.on_paid_plan?}. A course at $0 carries no fees, and neither does a student you add by hand." %>
+        intro: "Each paid registration carries our #{CoursePricing.fee_words(@organization)} and card processing (2.9% + 30 cents)#{', the same as a ticket' if @organization.on_paid_plan?}. A course at $0 carries no fees, and neither does a student you add by hand." %>
   <%= form_with url: manage_course_settings_fees_path, method: :patch do %>
     <div class="px-6 py-5">
       <fieldset>

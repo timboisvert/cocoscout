@@ -24,10 +24,13 @@ class CoursePricing
     organization&.on_paid_plan? ? PRO_FEE_CENTS : PRODUCER_FEE_CENTS
   end
 
-  # The fee in words, after "our": "50¢" or "$1.00".
+  # The fee in words, after "our", as a sentence says it (docs/copy_rules.md):
+  # "50 cents" or "$1".
   def self.fee_words(organization)
     cents = fee_cents(organization)
-    cents < 100 ? "#{cents}¢" : format("$%.2f", cents / 100.0)
+    return "#{cents} cents" if cents < 100
+
+    (cents % 100).zero? ? "$#{cents / 100}" : format("$%.2f", cents / 100.0)
   end
 
   Quote = Data.define(:tax, :fee_mode, :base_cents, :tax_cents, :platform_fee_cents, :processing_cents,

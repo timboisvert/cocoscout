@@ -91,9 +91,9 @@
                   <% end %>
                 </tr>
               <% end %>
-              <% [ [ :free_exchanges, "Free date exchanges", "A member moves to another date at no charge" ],
+              <% [ [ :free_exchanges, "Date exchanges at no charge", "A member moves to another date at no charge" ],
                    [ :better_seats, "Members-only seats", "A block held for them on a seated date" ],
-                   [ :section_upgrade, "Free section upgrade", "One zone up when seats are open there" ] ].each do |field, title, hint| %>
+                   [ :section_upgrade, "Section upgrade at no charge", "One zone up when seats are open there" ] ].each do |field, title, hint| %>
                 <tr>
                   <td class="<%= perk_row %>"><div class="font-medium text-gray-900"><%= title %></div><div class="text-xs text-gray-600"><%= hint %></div></td>
                   <% @levels.each do |level| %>

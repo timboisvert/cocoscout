@@ -39,8 +39,8 @@ RSpec.describe CoursePricing do
   it "charges $1.00 on the Producer plan and 50 cents on Pro, and nothing on a free course" do
     producer = create(:organization)
     run = create(:course_offering, production: create(:production, organization: producer, production_type: "course"), price_cents: 4_500)
-    expect([ described_class.fee_cents(producer), described_class.fee_words(producer) ]).to eq([ 100, "$1.00" ])
-    expect([ described_class.fee_cents(org), described_class.fee_words(org) ]).to eq([ 50, "50¢" ])
+    expect([ described_class.fee_cents(producer), described_class.fee_words(producer) ]).to eq([ 100, "$1" ])
+    expect([ described_class.fee_cents(org), described_class.fee_words(org) ]).to eq([ 50, "50 cents" ])
 
     quote = described_class.quote(run)
     expect(quote.platform_fee_cents).to eq(100)

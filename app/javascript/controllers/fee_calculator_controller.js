@@ -13,8 +13,8 @@ export default class extends Controller {
         taxBps: { type: Number, default: 0 },
         taxMode: { type: String, default: "added" },
         platformCents: { type: Number, default: 50 },
-        // "50¢", or "$1.00" on the Producer plan (CoursePricing.fee_words)
-        platformWords: { type: String, default: "50¢" },
+        // "50 cents", or "$1" on the Producer plan (CoursePricing.fee_words)
+        platformWords: { type: String, default: "50 cents" },
         perMille: { type: Number, default: 29 },
         fixedCents: { type: Number, default: 30 }
     }

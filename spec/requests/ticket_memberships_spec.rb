@@ -125,7 +125,7 @@ RSpec.describe "Ticket memberships", type: :request do
                                                                             discount_percent: 10, presale_days: 7, free_exchanges: "1", extras: "A free drink at every show" } }
     level = org.ticket_membership_levels.last
     expect(level).to have_attributes(name: "Friend", price_cents: 6_000, discount_percent: 10, presale_days: 7, free_exchanges: true)
-    expect(level.perk_words).to eq([ "10% off tickets", "Tickets 7 days before everyone else", "Free date exchanges", "A free drink at every show" ])
+    expect(level.perk_words).to eq([ "10% off tickets", "Tickets 7 days before everyone else", "Date exchanges at no charge", "A free drink at every show" ])
     get manage_ticket_memberships_path
     expect(response.body).to include("Friend", "0 members", "/tickets/starsandgarters/members")
     delete session_path rescue nil
