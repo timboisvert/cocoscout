@@ -1689,6 +1689,7 @@ Rails.application.routes.draw do
     post "/billing/checkout", to: "billing#checkout", as: "billing_checkout"
     get  "/billing/success",  to: "billing#success",  as: "billing_success"
     post "/billing/portal",   to: "billing#portal",   as: "billing_portal"
+    get  "/billing/portal_return", to: "billing#portal_return", as: "billing_portal_return"
     post "/billing/cancel_pro", to: "billing#cancel_pro", as: "billing_cancel_pro"
     post "/billing/keep_pro", to: "billing#keep_pro", as: "billing_keep_pro"
     get  "/billing/statements/:id", to: "billing#statement", as: "billing_statement"

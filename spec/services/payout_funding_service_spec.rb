@@ -39,7 +39,7 @@ RSpec.describe PayoutFundingService do
     it "passes the ACH configuration when one exists" do
       allow(described_class).to receive(:ach_configuration_id).and_return("pmc_ach")
       expect(Stripe::Checkout::Session).to receive(:create).with(
-        hash_including(mode: "setup", customer: "cus_1", payment_method_configuration: "pmc_ach")
+        hash_including(mode: "setup", currency: "usd", customer: "cus_1", payment_method_configuration: "pmc_ach")
       ).and_return(double(url: "https://checkout.stripe.com/x"))
 
       described_class.new(org).setup_session_url(success_url: "http://s", cancel_url: "http://c")
@@ -65,10 +65,13 @@ RSpec.describe PayoutFundingService do
   end
 
   describe "#save_from_session!" do
-    it "stores the bank as the funding source + customer default" do
+    before do
       allow(Stripe::Checkout::Session).to receive(:retrieve).and_return(double(setup_intent: double(payment_method: "pm_9")))
       allow(Stripe::PaymentMethod).to receive(:retrieve).with("pm_9")
         .and_return(double(type: "us_bank_account", us_bank_account: double(bank_name: "Chase", last4: "6789")))
+    end
+
+    it "stores the bank as the funding source and as what bills are paid from" do
       expect(Stripe::Customer).to receive(:update).with("cus_1", invoice_settings: { default_payment_method: "pm_9" })
 
       described_class.new(org).save_from_session!("cs_1")

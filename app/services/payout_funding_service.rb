@@ -45,8 +45,11 @@ class PayoutFundingService
     # ACH configuration does that under Dashboard-managed payment methods;
     # without one, ask for the type outright.
     only_bank = self.class.ach_configuration_params.presence || { allowed_payment_method_types: %w[us_bank_account] }
+    # Stripe needs the currency on a setup session that names no payment
+    # method types ("Missing required param: currency" without it).
     Stripe::Checkout::Session.create(
       mode: "setup",
+      currency: "usd",
       customer: @organization.stripe_customer_id,
       **only_bank,
       success_url: success_url,
@@ -57,14 +60,16 @@ class PayoutFundingService
     raise Error, e.message
   end
 
-  # After the org returns from Checkout, read the set-up payment method, make it
-  # the customer's default, and store it for funding runs.
+  # After the org returns from Checkout, read the set-up payment method and
+  # store it for funding runs.
   def save_from_session!(session_id)
     session = Stripe::Checkout::Session.retrieve(id: session_id, expand: [ "setup_intent" ])
     pm_id = session.setup_intent&.payment_method
     raise Error, "No payment method was set up." if pm_id.blank?
 
     payment_method = Stripe::PaymentMethod.retrieve(pm_id)
+    # One account (Tim, 2026-12-30): the bank that funds payout runs is also
+    # what the organization's bills are paid from.
     Stripe::Customer.update(@organization.stripe_customer_id, invoice_settings: { default_payment_method: pm_id })
 
     @organization.update!(
@@ -72,6 +77,37 @@ class PayoutFundingService
       funding_payment_method_type: payment_method.type,
       funding_payment_method_label: label_for(payment_method)
     )
+  rescue Stripe::StripeError => e
+    raise Error, e.message
+  end
+
+  # What the organization's bills are paid from right now (a payment method
+  # id), or nil.
+  def billing_payment_method_id
+    return if @organization.stripe_customer_id.blank?
+
+    default = Stripe::Customer.retrieve(@organization.stripe_customer_id).invoice_settings&.default_payment_method
+    default.respond_to?(:id) ? default.id : default.presence
+  rescue Stripe::StripeError
+    nil
+  end
+
+  # One account, the other way: the bank someone just chose for the
+  # organization's bills (the Payment method button) funds its payout runs
+  # too. Only a bank account can fund a run, so a card chosen for bills
+  # leaves the funding bank as it is. True when the funding bank changed.
+  def follow_billing!(pm_id)
+    return false if pm_id.blank? || pm_id == @organization.funding_payment_method_id
+
+    payment_method = Stripe::PaymentMethod.retrieve(pm_id)
+    return false unless payment_method.type == "us_bank_account"
+
+    @organization.update!(
+      funding_payment_method_id: pm_id,
+      funding_payment_method_type: payment_method.type,
+      funding_payment_method_label: label_for(payment_method)
+    )
+    true
   rescue Stripe::StripeError => e
     raise Error, e.message
   end

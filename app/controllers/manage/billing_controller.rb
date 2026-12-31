@@ -141,15 +141,43 @@ module Manage
         redirect_to org_billing_tab_path, alert: "There's no billing account for this organization yet." and return
       end
 
-      session = Stripe::BillingPortal::Session.create(
+      # Remembered so the way back can tell a bank chosen on this visit from
+      # one that was already there (existing organizations are left alone).
+      session[:billing_method_before_portal] = { "org" => @organization.id,
+                                                 "method" => PayoutFundingService.new(@organization).billing_payment_method_id }
+
+      portal_session = Stripe::BillingPortal::Session.create(
         customer: @organization.stripe_customer_id,
-        return_url: org_billing_tab_url
+        return_url: manage_billing_portal_return_url
       )
 
-      redirect_to session.url, allow_other_host: true
+      redirect_to portal_session.url, allow_other_host: true
     rescue Stripe::StripeError => e
       Rails.logger.error "Stripe billing portal failed for org #{@organization.id}: #{e.message}"
       redirect_to org_billing_tab_path, alert: "Unable to open the billing portal. Please try again."
+    end
+
+    # GET /manage/billing/portal_return — back from the billing portal. A bank
+    # account chosen there for bills becomes the payout funding source too
+    # (one account, Tim 2026-12-30). Nothing changes when the visit chose
+    # nothing new, or chose a card.
+    def portal_return
+      @organization = Current.organization
+      before = session.delete(:billing_method_before_portal)
+      notice = nil
+
+      if before && before["org"] == @organization.id
+        funding = PayoutFundingService.new(@organization)
+        now = funding.billing_payment_method_id
+        if now.present? && now != before["method"] && funding.follow_billing!(now)
+          notice = "Your payment method is updated. Payout runs are funded from #{@organization.funding_payment_method_label} too."
+        end
+      end
+
+      redirect_to org_billing_tab_path, notice: notice
+    rescue PayoutFundingService::Error => e
+      Rails.logger.error "Funding source didn't follow billing for org #{@organization.id}: #{e.message}"
+      redirect_to org_billing_tab_path
     end
 
     private
