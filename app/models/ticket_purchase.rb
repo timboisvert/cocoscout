@@ -72,7 +72,8 @@ class TicketPurchase < ApplicationRecord
     own = parts.map { |items| TicketPricing.quote(items: items, fee_mode: fee_mode, in_person: in_person) }
     bases = own.map { |q| q.subtotal_cents - q.discount_cents + q.tax_cents }
     processing = TicketPricing.share(quote.processing_cents, bases)
-    buyer_fees = Array.new(orders.size, 0)
+    # One per order, pass, and membership: with the fees absorbed each is 0.
+    buyer_fees = Array.new(parts.size, 0)
     if quote.buyer_fee_cents.positive?
       buyer_fees = own.each_with_index.map { |q, index| q.platform_fee_cents + processing[index] }
       # Rounding Stripe's fee can leave a cent over; it lands on the first show.
