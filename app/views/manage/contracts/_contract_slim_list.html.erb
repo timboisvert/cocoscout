@@ -132,6 +132,9 @@
           case contract.signing_state
           when "awaiting_send" then { text: "Ready to send", color: "blue" }
           when "out_for_signature" then { text: "Out for signature", color: "amber" }
+          # Both sides signed and it still isn't active: its dates could not
+          # be put on the calendar.
+          when "executed" then { text: "Signed, dates not on the calendar", color: "red" }
           else { text: "Draft", color: "gray" }
           end
         else

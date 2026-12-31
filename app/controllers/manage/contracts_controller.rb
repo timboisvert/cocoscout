@@ -667,6 +667,11 @@ module Manage
       # Generate new bookings from rules
       new_bookings = generate_bookings_from_rules(booking_rules)
 
+      if (problem = @contract.show_outside_hold_words(new_bookings))
+        @contract.update_amend_data(@contract.amend_data.merge("booking_rules" => booking_rules))
+        return redirect_to(amend_bookings_manage_contract_path(@contract), alert: problem)
+      end
+
       Rails.logger.info "[AMEND] generated new_bookings: #{new_bookings.count} bookings"
       Rails.logger.info "[AMEND] new_bookings sample: #{new_bookings.first(3)}"
 
@@ -1112,6 +1117,9 @@ module Manage
       finished_amending = @contracts.status_completed.includes(:contract_versions).select(&:amendment_pending?)
       Contract.preload_money_data(actives + drafts + finished_amending)
 
+      # Signed by both sides and still not active (its dates could not be put
+      # on the calendar) comes first: nothing else tells anyone.
+      stuck_drafts, drafts = drafts.partition(&:signed_but_not_active?)
       waiting_drafts, other_drafts = drafts.partition { |c| c.signing_mode_esign? && (c.signing_out_for_signature? || c.signing_awaiting_send?) }
       waiting_drafts.sort_by! { |c| c.signing_out_for_signature? ? 0 : 1 }
       other_drafts.sort_by! { |c| -c.created_at.to_i }
@@ -1164,7 +1172,7 @@ module Manage
         @to_do_badges[c.id] = { text: text, color: "amber" }
       end
 
-      @to_do = payment_contracts + waiting_drafts + asking + amending + other_drafts
+      @to_do = stuck_drafts + payment_contracts + waiting_drafts + asking + amending + other_drafts
     end
 
     # Current contracts by their next date; then the ones whose dates are all

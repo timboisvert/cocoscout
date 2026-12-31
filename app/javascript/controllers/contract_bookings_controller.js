@@ -589,7 +589,14 @@ export default class extends Controller {
         Object.entries(fields).forEach(([field, value]) => {
             if (value) {
                 const el = clone.querySelector(`[data-field="${field}"]`)
-                if (el) el.value = value
+                if (!el) return
+                // The length is a hidden field behind an hours and a minutes
+                // picker. Set only the hidden field and the pickers write
+                // their own 2 hours back over it the moment the row lands on
+                // the page: a 3-hour hold came back as 2, and saving the step
+                // again kept the 2 (Arachne/Athena, 2026-12-30).
+                if (field === "duration") this.setDurationField(el, value)
+                else el.value = value
             }
         })
 

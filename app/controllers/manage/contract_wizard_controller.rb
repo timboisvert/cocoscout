@@ -233,7 +233,12 @@ module Manage
       @contract.update_draft_step(:booking_rules, rules)
       # The dates themselves, straight from the rules: Financials' Review the
       # dates shows them (the old "Review your schedule" step is gone).
-      @contract.update_draft_step(:bookings, generate_bookings_from_rules(rules))
+      bookings = generate_bookings_from_rules(rules)
+      # What was entered is kept, so the step comes back filled in.
+      if (problem = @contract.show_outside_hold_words(bookings))
+        return redirect_to(manage_bookings_contract_wizard_path(@contract), alert: problem)
+      end
+      @contract.update_draft_step(:bookings, bookings)
       @contract.update_column(:wizard_step, [ TICKETS_STEP, @contract.wizard_step ].max)
       redirect_to manage_tickets_contract_wizard_path(@contract)
     end

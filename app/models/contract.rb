@@ -555,6 +555,38 @@ class Contract < ApplicationRecord
     { starts_at: show_start, ends_at: show_end }
   end
 
+  # What is wrong with the first date whose show starts before its space is
+  # held or ends after it, in words, or nil when every show fits. A date like
+  # that can't be put on the calendar, so the steps that take dates refuse it
+  # (Arachne/Athena, 2026-12-30: held 6:00 to 8:00 PM, the show until 9:00 PM,
+  # and the signed contract never became active).
+  def show_outside_hold_words(bookings = draft_bookings)
+    Array(bookings).each do |booking|
+      starts = parse_booking_time(booking["starts_at"])
+      ends = starts && booking_end(booking, starts)
+      next unless starts && ends
+
+      show_start = parse_booking_time(booking["event_starts_at"])
+      show_end = parse_booking_time(booking["event_ends_at"])
+      day = starts.strftime("%A, %B %-d, %Y")
+      clock = ->(time) { time.strftime("%-l:%M %p") }
+      if show_start && show_start < starts
+        return "The show on #{day} starts at #{clock.(show_start)}, but the space is held from #{clock.(starts)}. " \
+               "Hold the space from an earlier time, or start the show later."
+      elsif (late = [ show_start, show_end ].compact.select { |time| time > ends }.max)
+        word = late == show_end ? "ends" : "starts"
+        return "The show on #{day} #{word} at #{clock.(late)}, but the space is held only until #{clock.(ends)}. " \
+               "Hold the space for longer, or end the show sooner."
+      end
+    end
+    nil
+  end
+
+  # Both sides signed, and the dates still could not be put on the calendar.
+  def signed_but_not_active?
+    status_draft? && signing_executed?
+  end
+
   # "Show starts 12:30 PM and ends 2:00 PM", or nil when the show fills the booking.
   def booking_show_time_words(booking)
     times = booking_show_times(booking)
