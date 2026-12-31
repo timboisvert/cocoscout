@@ -77,7 +77,7 @@ RSpec.describe CourseCancellationJob, type: :job do
     perform_enqueued_jobs { described_class.perform_later(offering.id) }
     expect(bad.reload).to be_refunded
     # The good one wasn't refunded twice.
-    expect(Stripe::Refund).to have_received(:create).with(hash_including(payment_intent: "pi_good")).once
+    expect(Stripe::Refund).to have_received(:create).with(hash_including(payment_intent: "pi_good"), anything).once
   end
 
   it "does nothing for a course that isn't cancelled" do
