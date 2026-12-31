@@ -15,8 +15,9 @@
 #
 # The charge can be for a ticket order, or for something bought with no
 # order: a pass (a "They choose" season is one), a membership, a donation
-# given by itself, or a course registration (disputed). Each is handled the
-# same way, with the record as the source.
+# given by itself, a course registration, an invoice paid on its page, or a
+# contract payment paid by card (disputed). Each is handled the same way,
+# with the record as the source.
 class TicketDispute
   STRIPE_FEE_CENTS = 1_500
 
@@ -87,7 +88,7 @@ class TicketDispute
 
     intent = case record
     when TicketOrder then record.payment_intent_id
-    when CourseRegistration then record.stripe_payment_intent_id
+    when CourseRegistration, Invoice, ContractPayment then record.stripe_payment_intent_id
     else record.try(:ticket_purchase)&.stripe_payment_intent_id
     end
     intent.present? ? Stripe::Dispute.list(payment_intent: intent, limit: 1).data.first : nil
@@ -107,7 +108,10 @@ class TicketDispute
 
     purchase = find.call(TicketPurchase)
     record = purchase && (purchase.ticket_pass_holdings.first || purchase.ticket_memberships.first || purchase.ticket_donations.first)
-    record || find.call(CourseRegistration)
+    record ||= find.call(CourseRegistration)
+    # An invoice and a contract payment keep the payment, not the charge.
+    record || (payment_intent && (ContractPayment.where(stripe_payment_intent_id: payment_intent).order(:id).first ||
+                                  Invoice.where(stripe_payment_intent_id: payment_intent).order(:id).first))
   end
 
   # `respond: false` is a dispute first heard of after the time to respond.
@@ -172,6 +176,8 @@ class TicketDispute
     when TicketMembership then "Disputed charge for a #{record.level.name} membership"
     when TicketDonation then "Disputed donation"
     when CourseRegistration then "Disputed charge for #{record.course_offering.title}"
+    when Invoice then "Disputed payment of invoice #{record.display_number}"
+    when ContractPayment then "Disputed contract payment from #{record.contract.contractor_name}"
     end
   end
 
@@ -181,6 +187,8 @@ class TicketDispute
     when TicketOrder then { show: record.ticket_listing.show, production: record.ticket_listing.production }
     when TicketDonation then { show: record.ticket_listing&.show, production: record.production }.compact
     when CourseRegistration then { production: record.course_offering&.production }.compact
+    when Invoice then { show: record.show, production: record.production }.compact
+    when ContractPayment then { show: record.show, production: record.contract.production }.compact
     else {}
     end
   end

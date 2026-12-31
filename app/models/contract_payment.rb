@@ -571,6 +571,9 @@ class ContractPayment < ApplicationRecord
     true
   end
 
+  # Whose money this is: the organization that wrote the contract.
+  def organization = contract&.organization
+
   # What CocoScout owes the organization for this payment: what the contractor
   # paid, less what Stripe took to process it. CocoScout keeps no margin here.
   def remittable_cents

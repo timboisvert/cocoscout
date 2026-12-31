@@ -246,6 +246,15 @@ class TicketingNotificationContent
       url = routes.manage_course_offering_url(offering.id, **url_options)
       { disputed_line: "A seat in <strong>#{h(offering.title)}</strong>, paid on #{(record.paid_at || record.registered_at)&.strftime('%B %-d, %Y')}",
         buyer_name: h(record.person&.name.presence || "A student"), view_text: "View the course", record_url: url, show_url: url }
+    when Invoice
+      url = routes.manage_money_invoice_url(record.id, **url_options)
+      { disputed_line: "Invoice #{h(record.display_number)} to <strong>#{h(record.bill_to_name)}</strong>",
+        buyer_name: h(record.bill_to_name.presence || "A customer"), view_text: "View the invoice", record_url: url, show_url: url }
+    when ContractPayment
+      contract = record.contract
+      url = routes.manage_contract_url(contract.id, **url_options)
+      { disputed_line: "A payment on the contract for <strong>#{h(contract.display_name)}</strong>, paid on #{record.paid_date&.strftime('%B %-d, %Y')}",
+        buyer_name: h(contract.contractor_name.presence || "A contractor"), view_text: "View the contract", record_url: url, show_url: url }
     end
   end
 

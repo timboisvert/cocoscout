@@ -85,6 +85,31 @@ RSpec.describe TicketDispute do
     expect(LedgerPosting.trial_balance(org).values.sum).to eq(0)
   end
 
+  it "finds the charge that paid an invoice" do
+    invoice = org.invoices.new(bill_to_name: "Lincoln Park High School", issued_on: Date.current, due_on: Date.current + 15, category_key: "sponsorship")
+    invoice.invoice_lines.build(description: "Program ad", quantity: 1, unit_cents: 10_000)
+    invoice.save!
+    InvoiceCollection.settle!(invoice, double("session", id: "cs_invoice", payment_intent: "pi_invoice", amount_total: 10_000))
+    OrgCashEntry.where(organization: org).update_all(occurred_at: 3.days.ago)
+    tickets = CocoScoutBalance.sources(org)[:tickets]
+
+    mail = disputes_won_and_lost(invoice.reload, "pi_invoice")
+    expect(mail.html_part&.body&.to_s || mail.body.to_s).to include("Invoice #{invoice.display_number}", "Lincoln Park High School", "View the invoice")
+    expect(CocoScoutBalance.sources(org)[:tickets]).to eq(tickets)
+  end
+
+  it "finds the charge that paid a contract payment, and counts it as the contracts' money" do
+    contract = create(:contract, :active, organization: org, contractor_name: "Gigi Noble Wolf", production_name: "Funhouse")
+    payment = create(:contract_payment, contract: contract, direction: "incoming", amount: 100, amount_tbd: false, description: "Rent")
+    ContractPaymentCollection.settle!(payment, double("session", id: "cs_contract", payment_intent: "pi_contract", amount_total: 10_000))
+    OrgCashEntry.where(organization: org).update_all(occurred_at: 3.days.ago)
+    before = CocoScoutBalance.sources(org).slice(:tickets, :contracts)
+
+    mail = disputes_won_and_lost(payment.reload, "pi_contract")
+    expect(mail.html_part&.body&.to_s || mail.body.to_s).to include("Funhouse", "Gigi Noble Wolf", "View the contract")
+    expect(CocoScoutBalance.sources(org).slice(:tickets, :contracts)).to eq(tickets: before[:tickets], contracts: before[:contracts] - 1_500)
+  end
+
   it "leaves a charge it can't place alone" do
     expect { described_class.handle(dispute("pi_nobody", 6_000)) }.not_to change(OrgCashEntry, :count)
   end

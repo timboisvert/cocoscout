@@ -145,13 +145,18 @@ class CocoScoutBalance
   # Where the money came from and where it went, for the Balance page.
   def self.sources(organization)
     sums = OrgCashEntry.where(organization: organization).group(:entry_type).sum(:amount_cents)
-    # A disputed course charge is the courses' (TicketDispute).
-    course_disputes = OrgCashEntry.where(organization: organization, entry_type: "ticket_dispute", source_type: "CourseRegistration").sum(:amount_cents)
+    # A disputed charge is counted with the money it paid for
+    # (TicketDispute): a course's with the courses, a contract payment's
+    # with the contracts. An invoice's money is in none of these, so its
+    # dispute isn't either.
+    disputes = OrgCashEntry.where(organization: organization, entry_type: "ticket_dispute",
+                                  source_type: %w[CourseRegistration ContractPayment Invoice]).group(:source_type).sum(:amount_cents)
+    course_disputes = disputes.fetch("CourseRegistration", 0)
     {
-      tickets: TicketBalance::ENTRY_TYPES.sum { |t| sums.fetch(t, 0) } - course_disputes,
+      tickets: TicketBalance::ENTRY_TYPES.sum { |t| sums.fetch(t, 0) } - disputes.values.sum,
       donations: sums.fetch("donation", 0) + sums.fetch("donation_refund", 0),
       courses: sums.fetch("course_registration", 0) + sums.fetch("refund", 0) + course_disputes,
-      contracts: sums.fetch("contract_payment", 0) + sums.fetch("partner_payment_in", 0),
+      contracts: sums.fetch("contract_payment", 0) + sums.fetch("partner_payment_in", 0) + disputes.fetch("ContractPayment", 0),
       added: sums.fetch("top_up", 0) + sums.fetch("funding", 0),
       paid_out: -(sums.fetch("transfer", 0) + sums.fetch("transfer_reversal", 0)) - BalanceWithdrawal.where(organization_id: organization.id).not_failed.sum(:amount_cents),
       withdrawn: BalanceWithdrawal.where(organization_id: organization.id).not_failed.sum(:amount_cents)
