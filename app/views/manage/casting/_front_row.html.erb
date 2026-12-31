@@ -36,7 +36,7 @@
   <div class="min-w-0 max-md:hidden"><%= render "manage/casting/face_stack", row: row %></div>
   <div class="flex max-md:col-start-2 max-md:row-start-2 md:justify-end"><span class="inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-[13px] font-medium <%= tone %>"><%= pill %></span></div>
   <div class="relative max-md:col-start-3 max-md:row-start-1 max-md:row-span-2">
-    <%= render "shared/action_menu", id: "front-row-#{show.id}", title: "#{production.name}, #{show.date_and_time.strftime('%B %-d')}", label: "Actions for #{production.name}, #{show.date_and_time.strftime('%B %-d')}", fixed: true, alert: urgent, items: [
+    <%= render "shared/action_menu", id: "front-row-#{show.id}", title: "#{production.name}, #{show.date_and_time.strftime('%B %-d')}", label: "More for #{production.name}, #{show.date_and_time.strftime('%B %-d')}", fixed: true, alert: urgent, items: [
           first,
           ({ text: "View cast", path: cast_path } unless first && first[:path] == cast_path),
           { text: front_view_words(show), path: manage_show_path(production, show) },

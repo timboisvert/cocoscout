@@ -98,7 +98,7 @@
             </div>
             <span class="flex-none text-[13px] text-gray-600"><%= entry.waiting? ? "Waiting" : entry.status_label %></span>
             <% if items.any? %>
-              <%= render "shared/action_menu", id: "waitlist-#{entry.id}", title: entry.name, label: "Actions for #{entry.name}", fixed: true, items: items %>
+              <%= render "shared/action_menu", id: "waitlist-#{entry.id}", title: entry.name, label: "More for #{entry.name}", fixed: true, items: items %>
             <% else %>
               <span class="w-9 flex-none" aria-hidden="true"></span>
             <% end %>

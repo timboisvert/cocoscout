@@ -61,7 +61,7 @@ RSpec.describe "My Profile's headshots, résumés, and windows", type: :request 
       expect(items("headshot-#{other.id}-actions")).to eq([ "Move it in its frame", "Make this the main headshot", "Remove headshot" ])
       tiles.each do |tile|
         button = tile.at_css("[data-row-actions] button[aria-haspopup='menu']")
-        expect(button["aria-label"]).to start_with("Actions for ")
+        expect(button["aria-label"]).to start_with("More for ")
         expect(([ button ] + button.ancestors.to_a).flat_map { |node| node["class"].to_s.split }.grep(/opacity-0|\Ahidden\z/)).to be_empty
       end
       expect(page.at_css("#headshots").text).not_to match(/Set as Primary|Primary/)

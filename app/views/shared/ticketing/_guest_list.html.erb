@@ -109,7 +109,7 @@
             (Tim, 2026-11-17: it doesn't matter). %>
         <div class="flex h-8 w-8 flex-none items-center justify-center" <%= "data-changeable-comp=#{order.id}" if changeable %>>
           <% if menu.any? %>
-            <%= render "shared/action_menu", id: "guest-#{order.id}-actions", title: order.buyer_name.presence || "This order", label: (changeable ? "Change or remove this comp" : "Actions for #{order.buyer_name.presence || 'this order'}"), fixed: true, items: menu %>
+            <%= render "shared/action_menu", id: "guest-#{order.id}-actions", title: order.buyer_name.presence || "This order", label: (changeable ? "Change or remove this comp" : "More for #{order.buyer_name.presence || 'this order'}"), fixed: true, items: menu %>
           <% end %>
         </div>
       </li>

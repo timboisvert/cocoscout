@@ -182,14 +182,14 @@
                 </span>
               </div>
               <% items = together.call(guest ? [ { text: "View #{front_kind(guest)}", path: manage_show_path(guest.production, guest) } ] : [], mine) %>
-              <div class="flex-none <%= 'w-11 lg:w-9' if items.empty? %>"><%= render "shared/action_menu", id: "guest-#{role.id}", title: role.spot_title, label: "Actions for #{role.spot_title}", fixed: true, items: items if items.any? %></div>
+              <div class="flex-none <%= 'w-11 lg:w-9' if items.empty? %>"><%= render "shared/action_menu", id: "guest-#{role.id}", title: role.spot_title, label: "More for #{role.spot_title}", fixed: true, items: items if items.any? %></div>
             </div>
           <% elsif role.break? %>
             <div class="flex items-center gap-3 bg-gray-50 py-1.5 <%= inset %> pr-3 text-sm font-medium text-gray-600 <%= fades %>" data-role-break>
               <%= grip %>
               <% if acts %><span class="w-6 flex-none" aria-hidden="true"></span><% end %>
               <span class="min-w-0 flex-1 py-1"><%= small_time.call(role) %><%= role.name %></span>
-              <% if mine.any? %><div class="flex-none"><%= render "shared/action_menu", id: "break-#{role.id}", title: role.name, label: "Actions for #{role.name}", fixed: true, items: mine %></div><% end %>
+              <% if mine.any? %><div class="flex-none"><%= render "shared/action_menu", id: "break-#{role.id}", title: role.name, label: "More for #{role.name}", fixed: true, items: mine %></div><% end %>
             </div>
           <% else %>
           <%
@@ -282,7 +282,7 @@
                 <%# What letting go here does, said while someone is dragged over it %>
                 <% if casting %><span class="hidden group-data-[drop]/spot:inline-flex flex-none whitespace-nowrap rounded-full bg-pink-500 px-2.5 py-0.5 text-[13px] font-medium text-white" data-drop-words></span><% end %>
               </div>
-              <div class="flex-none <%= 'w-11 lg:w-9' if items.empty? && !viewing %>"><%= render "shared/action_menu", id: "spot-#{role.id}-#{cast ? "cast-#{cast.id}" : spot}", title: [ spot_label, name ].compact.join(": "), label: "Actions for #{spot_label}", fixed: true, items: items if items.any? %></div>
+              <div class="flex-none <%= 'w-11 lg:w-9' if items.empty? && !viewing %>"><%= render "shared/action_menu", id: "spot-#{role.id}-#{cast ? "cast-#{cast.id}" : spot}", title: [ spot_label, name ].compact.join(": "), label: "More for #{spot_label}", fixed: true, items: items if items.any? %></div>
             </div>
           <% end %>
           <% end %>

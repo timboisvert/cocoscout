@@ -190,7 +190,9 @@ module Manage
         @dates = @production.shows.where(canceled: false).where("date_and_time > ?", Time.current).order(:date_and_time).limit(120).to_a
         @kinds = (@dates.map(&:event_type) | Array(@sign_up_form.event_type_filter)).compact.uniq
       when "questions"
-        @question = Question.new
+        # The window offers the kinds of question this form's answers keep
+        # (a file upload among them), so the new question knows its form.
+        @question = Question.new(questionable: @sign_up_form)
         @questions = @sign_up_form.questions.order(:position)
       end
     end

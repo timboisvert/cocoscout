@@ -124,7 +124,7 @@
                 <% if row.state %><span class="hidden 2xl:inline-flex flex-none rounded-full px-2.5 py-0.5 text-xs font-semibold <%= money.state_tone(row.state) %>" data-row-state="<%= row.state %>"><%= money.state_words(row.state) %></span><% end %>
                 <span class="flex-none text-right text-[15px] font-semibold tabular-nums text-gray-900"><%= row.amount_cents.nil? ? "" : cash.call(row.amount_cents) %></span>
                 <% if items.any? %>
-                  <%= render "shared/action_menu", id: "paid-row-#{i}", title: row.name, label: "Actions for #{row.name}", fixed: true, items: items %>
+                  <%= render "shared/action_menu", id: "paid-row-#{i}", title: row.name, label: "More for #{row.name}", fixed: true, items: items %>
                 <% else %>
                   <span class="w-9 flex-none" aria-hidden="true"></span>
                 <% end %>

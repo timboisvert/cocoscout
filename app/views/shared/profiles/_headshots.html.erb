@@ -41,7 +41,7 @@
             <span class="absolute top-2 left-2 px-2 py-1 rounded bg-pink-500 text-xs font-semibold text-white pointer-events-none" data-main-badge>Main</span>
           <% end %>
           <div class="absolute top-2 right-2" data-row-actions>
-            <%= render "shared/action_menu", id: "headshot-#{headshot.id}-actions", title: is_main ? "Your main headshot" : "Headshot #{index + 1}", label: "Actions for #{name}", fixed: true, items: [
+            <%= render "shared/action_menu", id: "headshot-#{headshot.id}-actions", title: is_main ? "Your main headshot" : "Headshot #{index + 1}", label: "More for #{name}", fixed: true, items: [
                   { text: "Move it in its frame", data: { action: "click->profile-modals#openFrame", frame_url: frame_headshot_path(headshot),
                                                          picture: url_for(headshot.image.variant(resize_to_limit: [ 1400, 1400 ], format: :jpeg, saver: { quality: 85 })),
                                                          frame_left: frame[:left], frame_top: frame[:top], frame_width: frame[:width] } },

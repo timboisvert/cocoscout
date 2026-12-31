@@ -11,7 +11,7 @@
             <%= text_field_tag "names[#{label.id}]", label.name, id: "label_#{label.id}", maxlength: 60, required: true, aria: { label: "#{title}: #{label.name}" },
                   class: "block w-full flex-1 px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" %>
             <span class="w-20 flex-none text-right text-sm text-gray-600"><%= pluralize(count, "person") %></span>
-            <%= render "shared/action_menu", id: "label-menu-#{label.id}", title: label.name, label: "Actions for #{label.name}", fixed: true,
+            <%= render "shared/action_menu", id: "label-menu-#{label.id}", title: label.name, label: "More for #{label.name}", fixed: true,
                   items: [ { text: "Remove from the list", data: { action: "click->list-editor#remove", label_id: label.id } } ] %>
           </div>
         <% end %>

@@ -32,7 +32,7 @@ RSpec.describe "The rows of the profile editor's lists", type: :request do
     actions = row.at_css("[data-row-actions]")
     # (Its second child is the same menu as a sheet, which a phone opens.)
     expect(actions.element_children.map { |child| child["data-controller"] }).to eq([ "action-menu dropdown", "modal" ])
-    expect(actions.at_css("button[aria-haspopup='menu']")["aria-label"]).to start_with("Actions for ")
+    expect(actions.at_css("button[aria-haspopup='menu']")["aria-label"]).to start_with("More for ")
     expect(([ actions ] + actions.ancestors.to_a).flat_map { |node| node["class"].to_s.split }.grep(/\A(max-)?(sm|md|lg|xl):.*hidden\z|\Ahidden\z/)).to be_empty
     expect(row.css("[data-row-pencil]")).to be_empty
     line = row.matches?("[data-row-line]") || row.at_css("[data-row-line]").nil? ? row : row.at_css("[data-row-line]")

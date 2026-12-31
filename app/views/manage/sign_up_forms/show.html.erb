@@ -154,7 +154,7 @@
                     items << { text: "Cast in a show", data: { action: "signup-page#load", signup_page_url_param: manage_cast_signups_person_path(@production, @sign_up_form, registration) } }
                     items << { text: "Cancel this spot", data: who.merge(action: "signup-page#cancel", signup_page_url_param: manage_cancel_registration_signups_form_path(@production, @sign_up_form, registration)) }
                   %>
-                  <%= render "shared/action_menu", id: "spot-#{registration.id}", title: name, label: "Actions for #{name}", fixed: true, items: items %>
+                  <%= render "shared/action_menu", id: "spot-#{registration.id}", title: name, label: "More for #{name}", fixed: true, items: items %>
                 <% end %>
               <% else %>
                 <% room = page.list? && page.room_left %>

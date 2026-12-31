@@ -73,7 +73,7 @@
               </p>
             </div>
             <div class="flex-none flex items-center" data-row-actions>
-              <%= render "shared/action_menu", id: "resume-#{resume.id}-actions", title: resume.name, label: "Actions for #{resume.name}", fixed: true, items: [
+              <%= render "shared/action_menu", id: "resume-#{resume.id}-actions", title: resume.name, label: "More for #{resume.name}", fixed: true, items: [
                     (index.zero? ? nil : { text: "Move to the top", data: { action: "click->profile-resumes#send", form_id: top_form } }),
                     { text: "Rename", data: { action: "click->profile-resumes#openRename", resume_id: resume.id, resume_name: resume.name } },
                     { text: "Remove résumé", data: { action: "click->profile-resumes#remove", form_id: remove_form, resume_name: resume.name } }

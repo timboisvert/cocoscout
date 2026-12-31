@@ -194,7 +194,7 @@
                 items << { text: role.standing? ? "Make it an act" : "Make it a show role", data: { action: "click->role-editor#changeKind", role_editor_kind_param: role.standing? ? "performing" : "show_role" } } if acts && !role.break?
                 items << { text: "Delete", data: { controller: "modal", action: "click->modal#open", modal_id: "delete-role-#{role.id}" } }
               %>
-              <div class="ml-auto flex-none" data-row-actions><%= render "shared/action_menu", id: "role-#{role.id}", title: label, label: "Actions for #{label}", fixed: true, items: items %></div>
+              <div class="ml-auto flex-none" data-row-actions><%= render "shared/action_menu", id: "role-#{role.id}", title: label, label: "More for #{label}", fixed: true, items: items %></div>
             <% end %>
           </div>
         <% end %>

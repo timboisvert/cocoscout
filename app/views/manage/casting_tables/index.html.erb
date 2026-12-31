@@ -26,7 +26,7 @@
               rows after it, or their layers would cover its menu. %>
           <div class="relative z-10 has-[[role=menu]:not(.hidden)]:z-30 flex-none <%= 'w-11 lg:w-9' unless can && table.draft? %>">
             <% if can && table.draft? %>
-              <%= render "shared/action_menu", id: "table-#{table.id}", title: table.name, label: "Actions for #{table.name}", fixed: true,
+              <%= render "shared/action_menu", id: "table-#{table.id}", title: table.name, label: "More for #{table.name}", fixed: true,
                     items: [ { text: "Delete", data: { controller: "modal", action: "click->modal#open", modal_id: "delete-table-#{table.id}" } } ] %>
             <% end %>
           </div>

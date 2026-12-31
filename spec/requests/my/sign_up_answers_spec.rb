@@ -115,6 +115,16 @@ RSpec.describe "Sign-up question answers", type: :request do
       expect(Nokogiri::HTML(response.body).css("[data-section-list] a").map { |line| line.text.squish }).to include("Questions")
     end
 
+    it "offers a file upload as a kind of question, and shows the file they sent on the roster" do
+      get manage_settings_section_signups_form_path(production, form, section: "questions")
+      expect(Nokogiri::HTML(response.body).css("select option").map { |option| option["value"] }).to include("file_upload")
+
+      registration.answers.create!(question: track, value: "track.mp3").file.attach(track_file)
+      get manage_signups_form_path(production, form)
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include("Backing track", "<audio")
+    end
+
     it "folds each person's answers under their name on the roster" do
       get manage_signups_form_path(production, form)
       expect(response).to have_http_status(:ok)

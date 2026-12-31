@@ -44,7 +44,7 @@ RSpec.describe "Phase 2 pages on a phone", type: :request do
       expect(doc.at_css("nav[aria-label='Talent pools']")["class"]).to include("hidden lg:block")
       row = doc.css("[data-controller='talent-pool'] [data-talent-pool-target='row']").first
       expect(row.text).to include("Pool Pia")
-      expect(row.css("[aria-label='Actions for Pool Pia']").size).to eq(1)
+      expect(row.css("[aria-label='More for Pool Pia']").size).to eq(1)
       expect(doc.at_css("[data-people-picker='pool-picker']")).to be_present # Add is the shared People Picker
     end
   end

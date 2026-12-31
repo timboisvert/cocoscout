@@ -104,7 +104,7 @@
               <p class="truncate sm:min-w-0 text-[13px] text-gray-600">Registered <%= registration.registered_at.strftime("%B %-d") %><% if paid %> · <%= paid %><% end %><% if came %> · Attended<% end %></p>
             </div>
             <% if pill %><span class="flex-none rounded-full px-2.5 py-0.5 text-xs font-semibold <%= pill.last %>"><%= pill.first %></span><% end %>
-            <%= render "shared/action_menu", id: "student-#{registration.id}", title: name, label: "Actions for #{name}", fixed: true, items: items %>
+            <%= render "shared/action_menu", id: "student-#{registration.id}", title: name, label: "More for #{name}", fixed: true, items: items %>
           </div>
         <% end %>
       </div>

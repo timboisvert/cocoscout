@@ -195,7 +195,7 @@
             <span class="min-w-0 flex-1 truncate text-[15px] font-medium text-gray-900"><%= person.name %></span>
             <%= board_pill(status, good: claimed.any?) %>
             <div class="flex-none <%= 'w-11 lg:w-9' unless again %>">
-              <%= render "shared/action_menu", id: "invitation-#{invitation.id}", title: person.name, label: "Actions for #{person.name}", fixed: true,
+              <%= render "shared/action_menu", id: "invitation-#{invitation.id}", title: person.name, label: "More for #{person.name}", fixed: true,
                     items: [ { text: "Send the invitation again", path: manage_resend_casting_vacancy_invitation_path(@production, invitation.role_vacancy, invitation), method: :post } ] if again %>
             </div>
           </li>

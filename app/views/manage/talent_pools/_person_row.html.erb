@@ -9,5 +9,5 @@
     <%= link_to person.name, manage_person_path(person), class: "block truncate text-[15px] font-medium text-gray-900 hover:text-pink-600" %>
     <% if local_assigns[:words].present? %><span class="block truncate text-sm text-gray-600"><%= words %></span><% end %>
   </span>
-  <%= render "shared/action_menu", id: "person-row-#{person.id}", title: person.name, label: "Actions for #{person.name}", items: items, fixed: true if items.any? %>
+  <%= render "shared/action_menu", id: "person-row-#{person.id}", title: person.name, label: "More for #{person.name}", items: items, fixed: true if items.any? %>
 </div>

@@ -55,7 +55,7 @@
         </div>
         <div class="max-md:col-start-2 max-md:row-start-1 max-md:row-span-4 max-md:self-start">
           <% if can_manage %>
-            <%= render "shared/action_menu", id: "run-role-menu-#{row.role.id}", title: row.role.name, label: "Actions for #{row.role.name}", fixed: true, items: [
+            <%= render "shared/action_menu", id: "run-role-menu-#{row.role.id}", title: row.role.name, label: "More for #{row.role.name}", fixed: true, items: [
                   { text: "Change the cast and cover", data: { action: "click->modal#open", modal_id: "run-role-#{row.role.id}" } },
                   ({ text: "A cover steps in on a date", data: { action: "click->modal#open", modal_id: "run-step-#{row.role.id}" } } if row.cast.any? && row.covers.any? && run.dates.any?),
                   *row.stepping.map { |one| { text: "Back to the cast on #{one.show.date_and_time.strftime('%B %-d')}", path: manage_casting_run_step_out_path(run.production, row.role, show_id: one.show.id, cover_id: one.person.id), method: :post } }

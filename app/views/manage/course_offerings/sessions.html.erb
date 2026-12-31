@@ -35,7 +35,7 @@
               <%= [ (session.canceled ? "Canceled" : nil), session.location&.name, ("#{came_to.call(session)} of #{@students.size} came" if @students.any? && session.date_and_time <= Time.current.end_of_day && !session.canceled) ].compact.join(" · ") %>
             </p>
           </div>
-          <%= render "shared/action_menu", id: "session-row-#{session.id}", title: session.date_and_time.strftime("%A, %B %-d"), label: "Actions for #{session.date_and_time.strftime('%B %-d')}", fixed: true, items: menu_for.call(session, true) %>
+          <%= render "shared/action_menu", id: "session-row-#{session.id}", title: session.date_and_time.strftime("%A, %B %-d"), label: "More for #{session.date_and_time.strftime('%B %-d')}", fixed: true, items: menu_for.call(session, true) %>
         </div>
       <% end %>
     </div>
@@ -56,7 +56,7 @@
                           <div class="text-gray-900 <%= 'line-through' if session.canceled %>"><%= session.date_and_time.strftime("%a, %b %-d") %></div>
                           <div class="text-xs font-normal text-gray-600"><%= session.canceled ? "Canceled" : session.date_and_time.strftime("%-l:%M %p") %></div>
                         </div>
-                        <%= render "shared/action_menu", id: "session-#{session.id}", title: session.date_and_time.strftime("%A, %B %-d"), label: "Actions for #{session.date_and_time.strftime('%B %-d')}", fixed: true, items: menu_for.call(session, false) %>
+                        <%= render "shared/action_menu", id: "session-#{session.id}", title: session.date_and_time.strftime("%A, %B %-d"), label: "More for #{session.date_and_time.strftime('%B %-d')}", fixed: true, items: menu_for.call(session, false) %>
                       </div>
                     </th>
                   <% end %>

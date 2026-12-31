@@ -40,7 +40,7 @@
               <p class="truncate text-[15px] font-semibold text-gray-900"><%= name %></p>
               <p class="truncate text-[13px] text-gray-600">Requested <%= asked %> · <%= registration.pay_what_you_can? ? "Pay what you can, #{amount}" : (registration.total_cents.positive? ? amount : "No charge") %></p>
             </div>
-            <%= render "shared/action_menu", id: "request-#{registration.id}", title: name, label: "Actions for #{name}", fixed: true, items: items %>
+            <%= render "shared/action_menu", id: "request-#{registration.id}", title: name, label: "More for #{name}", fixed: true, items: items %>
           </div>
         <% end %>
       </div>

@@ -84,7 +84,7 @@
                   data: { file_upload_target: "input", action: "change->file-upload#fileSelected" } %>
             <%= render "shared/button", text: (status.irs_letter ? "Replace" : "Add"), variant: "secondary", size: "small", type: :button, data: { action: "click->file-upload#triggerFileSelect" } %>
             <% if status.irs_letter %>
-              <%= render "shared/action_menu", id: "irs-letter-actions", title: "IRS determination letter", label: "Actions for the IRS determination letter", fixed: true, items: [
+              <%= render "shared/action_menu", id: "irs-letter-actions", title: "IRS determination letter", label: "More for the IRS determination letter", fixed: true, items: [
                     { text: "Open it", path: rails_blob_path(status.irs_letter, disposition: "inline"), target: "_blank" },
                     { text: "Remove", data: { controller: "modal", action: "click->modal#open", modal_id: "remove-irs-letter" } } ] %>
             <% end %>
@@ -97,7 +97,7 @@
             <%= render "shared/button", text: (certificate ? "Change" : "Add"), variant: "secondary", size: "small", type: :button,
                   data: { controller: "modal", action: "click->modal#open", modal_id: "nonprofit-certificate" } %>
             <% if certificate %>
-              <%= render "shared/action_menu", id: "certificate-actions", title: "Sales tax exemption certificate", label: "Actions for the sales tax exemption certificate", fixed: true, items: [
+              <%= render "shared/action_menu", id: "certificate-actions", title: "Sales tax exemption certificate", label: "More for the sales tax exemption certificate", fixed: true, items: [
                     ({ text: "Open it", path: rails_blob_path(certificate.file, disposition: "inline"), target: "_blank" } if certificate.file),
                     { text: "Remove", data: { controller: "modal", action: "click->modal#open", modal_id: "remove-certificate" } } ].compact %>
             <% end %>

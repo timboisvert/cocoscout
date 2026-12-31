@@ -66,7 +66,11 @@ class CourseRegistrationRefundService
     refund = Stripe::Refund.create(
       { payment_intent: @registration.stripe_payment_intent_id,
         metadata: { organization_id: @registration.organization&.id, course_registration_id: @registration.id } }
-        .merge(@keep_fees ? { amount: back } : {})
+        .merge(@keep_fees ? { amount: back } : {}),
+      # A second click, or a job that runs twice, must not send the money
+      # back twice. The amount is in the key so a try that failed can be made
+      # again with the fees kept or returned.
+      { idempotency_key: "course-registration-refund-#{@registration.id}-#{back}" }
     )
     # The webhook will also call refund! when charge.refunded fires; marking it
     # here gives immediate feedback and captures the exact Stripe refund id.

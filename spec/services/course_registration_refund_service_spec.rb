@@ -17,7 +17,10 @@ RSpec.describe CourseRegistrationRefundService do
     result = described_class.call(registration)
 
     expect(result).to be_ok
-    expect(Stripe::Refund).to have_received(:create).with(hash_including(payment_intent: "pi_1"))
+    expect(Stripe::Refund).to have_received(:create).with(
+      hash_including(payment_intent: "pi_1"),
+      { idempotency_key: "course-registration-refund-#{registration.id}-#{registration.refund_amount_cents(keep_fees: false)}" }
+    )
     expect(registration.reload).to have_attributes(status: "refunded", stripe_refund_id: "re_1")
     expect(registration.refunded_at).to be_present
   end
