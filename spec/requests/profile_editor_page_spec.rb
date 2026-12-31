@@ -431,7 +431,7 @@ RSpec.describe "The profile editor, My Profile", type: :request do
     it "offers the résumé the profile makes once there is something to put on it, above the performer's own files" do
       get profile_section_path("resumes")
       card = page.at_css("#resumes [data-made-resume]")
-      expect(card.text.squish).to include("The résumé your profile makes", "It is here once you have added one of them.")
+      expect(card.text.squish).to include("The résumé your profile makes", "It's here once you've added one of them.")
       expect(card.css("a")).to be_empty
 
       person.profile_skills.create!(category: "comedy_styles", skill_name: "Crowd Work")

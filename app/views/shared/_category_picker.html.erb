@@ -22,7 +22,7 @@
   organization = local_assigns[:organization]
   value = local_assigns[:value].to_s
   prompt = local_assigns.fetch(:prompt, "Choose one")
-  title = local_assigns[:title] || (kind == :income ? "What kind of money is it?" : "What is it for?")
+  title = local_assigns[:title] || (kind == :income ? "What kind of money is it?" : "What's it for?")
   disabled = local_assigns.fetch(:disabled, false)
   choices = kind == :income ? MoneyCategories.income_choices(organization) : MoneyCategories.spending_choices(organization)
   chosen = choices.find { |c| c.key == value }

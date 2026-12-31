@@ -55,7 +55,7 @@
      data-people-picker-params-value="<%= params.to_json %>"
      data-people-picker-multi-value="<%= local_assigns[:multi] ? true : false %>"
      data-action="people-picker:open@window->people-picker#open <%= local_assigns[:pick_action] %>">
-  <%= render layout: "shared/sheet", locals: { id: id, title: local_assigns[:title] || "Pick a person" } do %>
+  <%= render layout: "shared/sheet", locals: { id: id, title: local_assigns[:title] || "Choose a person" } do %>
     <div class="relative">
       <input type="search" autocomplete="off" autocapitalize="none" spellcheck="false"
              placeholder="<%= local_assigns[:placeholder] || "Search by name or email" %>"

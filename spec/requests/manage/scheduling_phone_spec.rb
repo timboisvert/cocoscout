@@ -73,7 +73,7 @@ RSpec.describe "Scheduling on a phone", type: :request do
     expect(day["data-day-swipe-prev-url-value"]).to eq(manage_staffing_scheduling_path(day: (friday - 1).iso8601))
     expect(doc.at_css("[data-phone-day-title]")["data-modal-id"]).to eq("scheduling-jump")
     jump = doc.at_css("#scheduling-jump")
-    expect(jump.text).to include("Pick a day", "Today")
+    expect(jump.text).to include("Choose a day", "Today")
     expect(jump.at_css("a[data-jump-day='#{tuesday.iso8601}'] .bg-pink-500")).to be_present
   end
 

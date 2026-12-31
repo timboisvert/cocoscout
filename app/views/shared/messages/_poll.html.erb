@@ -37,7 +37,7 @@
         <% if !poll.accepting_votes? %>
           <span class="text-xs font-medium text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">Closed</span>
         <% elsif poll.max_votes > 1 %>
-          <span class="text-xs text-gray-500">Select up to <%= poll.max_votes %></span>
+          <span class="text-xs text-gray-500">Choose up to <%= poll.max_votes %></span>
         <% end %>
       </div>
     </div>
@@ -197,9 +197,9 @@
           </button>
           <%= render "shared/confirm_modal",
                 id: close_poll_confirm_id,
-                title: "Close poll?",
-                message: "Close this poll? No more votes will be accepted.",
-                confirm_text: "Close Poll",
+                title: "Close this poll?",
+                message: "No more votes come in. The results stay for everyone to see, and a closed poll can't be reopened.",
+                confirm_text: "Close poll",
                 url: close_path,
                 method: :post,
                 form_data: { turbo_frame: "_top" } %>

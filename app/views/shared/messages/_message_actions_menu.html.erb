@@ -114,8 +114,8 @@
   <% if can_delete %>
     <%= render "shared/confirm_modal",
           id: "confirm-delete-message-#{message.id}",
-          title: "Delete message?",
-          message: "Are you sure you want to delete this message?",
+          title: "Delete this message?",
+          message: "It's deleted for everyone who got it. Replies to it stay, under a line that says the message was deleted. It can't be undone.",
           confirm_text: "Delete",
           url: message_path,
           method: :delete %>

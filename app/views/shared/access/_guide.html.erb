@@ -15,7 +15,7 @@
   <div class="text-sm text-gray-700 space-y-2" data-access-guide-intro><%= simple_format(profile.guide_intro, {}, wrapper_tag: "p") %></div>
 <% end %>
 <% unless profile.answered? || spaces.positive? %>
-  <div class="rounded-2xl border border-gray-200 bg-white px-5 py-6 text-center text-gray-700">Accessibility details for this room aren't listed yet.<% if profile.contact_email || profile.contact_phone %> Ask us and we'll help.<% end %></div>
+  <div class="rounded-2xl border border-gray-200 bg-white px-5 py-6 text-center text-gray-700">Accessibility details for this room aren't listed yet.<% if profile.contact_email || profile.contact_phone %> Contact us and we'll help.<% end %></div>
 <% end %>
 
 <% AccessFeatures::GROUPS.reject { |g| g[:key] == "backstage" }.each do |group| %>
@@ -40,7 +40,7 @@
 
 <% if profile.contact_email || profile.contact_phone %>
   <div class="rounded-2xl border border-pink-200 bg-pink-50 px-5 py-4 text-sm text-gray-800">
-    <span class="font-semibold">Ask us.</span> Questions about your visit, or something not listed here:
+    <span class="font-semibold">Contact us.</span> Questions about your visit, or something not listed here:
     <% if profile.contact_email %><%= mail_to profile.contact_email, profile.contact_email, class: "text-pink-700 hover:text-pink-800 font-medium" %><% end %><% if profile.contact_email && profile.contact_phone %> · <% end %><% if profile.contact_phone %><%= link_to profile.contact_phone, "tel:#{profile.contact_phone.gsub(/[^+\d]/, '')}", class: "text-pink-700 hover:text-pink-800 font-medium" %><% end %>
   </div>
 <% end %>

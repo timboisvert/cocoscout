@@ -63,7 +63,7 @@
       </div>
       </div>
 
-      <p class="text-sm text-gray-600">Works with YouTube, Vimeo, Instagram, TikTok, and Google Drive. The video stays where you posted it, so there is nothing to upload. Add as many as you like.</p>
+      <p class="text-sm text-gray-600">Works with YouTube, Vimeo, Instagram, TikTok, and Google Drive. The video stays where you posted it, so there's nothing to upload. Add as many as you like.</p>
     </div>
 
     <% if entity.profile_videos.any? %>
@@ -112,7 +112,7 @@
                   <% end %>
                 </p>
                 <% unless video.playable? %>
-                  <p class="text-sm text-gray-700">This one can’t play in your profile. There it is a button that opens it on <%= video.site_name %>.</p>
+                  <p class="text-sm text-gray-700">This one can't play in your profile. There it's a button that opens it on <%= video.site_name %>.</p>
                 <% end %>
               </div>
               <div class="hidden" data-name-edit>
@@ -148,8 +148,8 @@
     <% end %>
 
     <div class="<%= profile_card_class("p-5") %> flex flex-col gap-2" data-cant-play-here>
-      <h3 class="text-[17px] font-semibold text-gray-900">When a link can’t play here</h3>
-      <p class="text-sm text-gray-700">If a video is private, or its site doesn’t allow playing elsewhere, we say so here when you paste it. On your public profile it is a button that opens the site.</p>
+      <h3 class="text-[17px] font-semibold text-gray-900">When a link can't play here</h3>
+      <p class="text-sm text-gray-700">If a video is private, or its site doesn't allow playing elsewhere, we say so here when you paste it. On your public profile it's a button that opens the site.</p>
     </div>
     </div>
 

@@ -87,7 +87,7 @@
                   <p class="text-xs text-gray-500 mt-1.5"><%= inside %> of these <%= inside == 1 ? "is" : "are" %> checked in, so <%= tier.name %> can't go below <%= inside %>.</p>
                 <% end %>
                 <% if window.seated %>
-                  <p class="hidden text-[13px] text-gray-600 mt-2" data-role="seats">The best seats free in <%= tier.name %>. You can move them on the seat chart afterward.</p>
+                  <p class="hidden text-[13px] text-gray-600 mt-2" data-role="seats">The best open seats in <%= tier.name %>. You can move them on the seat chart afterward.</p>
                 <% elsif manager && row.quantity %>
                   <%# This type is full: a manager's switch adds what the comp needs. %>
                   <div class="hidden mt-3 bg-amber-50 border border-amber-300 rounded-lg px-3.5 py-3" data-role="box">

@@ -36,7 +36,7 @@
     <%= render "shared/section_header",
       entity: entity,
       title: "Credits",
-      description: "The shows and productions you have been in. Your profile lists them in the order they are in here.",
+      description: "The shows and productions you've been in. Your profile lists them in the order they're in here.",
       visibility_toggle: true,
       visibility_field: "performance_credits_visible",
       visibility_checked: entity.performance_credits_visible? %>
@@ -46,9 +46,9 @@
       <%# Shows they were in on CocoScout: asked about once. One they untick is left off and listed at the foot instead. %>
       <% if shows_offered.any? %>
         <div class="xl:col-start-2 xl:row-start-1 rounded-lg border border-pink-300 bg-white p-5" data-shows-you-were-in>
-          <h3 class="text-[17px] font-semibold text-gray-900"><%= shows_offered.one? ? "1 show you were in is not in your credits" : "#{shows_offered.size} shows you were in are not in your credits" %></h3>
+          <h3 class="text-[17px] font-semibold text-gray-900"><%= shows_offered.one? ? "1 show you were in isn't in your credits" : "#{shows_offered.size} shows you were in aren't in your credits" %></h3>
           <p class="mt-1 mb-2 text-sm text-gray-600">
-            <%= shows_offered.one? ? "It arrives confirmed, because the organization cast you. If you skip it, we won't suggest it again." : "These arrive confirmed, because the organization cast you. Untick any you don't want. We won't suggest them again." %>
+            <%= shows_offered.one? ? "It arrives confirmed, because the organization cast you. If you skip it, we won't suggest it again." : "These arrive confirmed, because the organization cast you. Uncheck any you don't want. We won't suggest them again." %>
           </p>
           <%= render "shared/profiles/shows_you_were_in", entries: shows_offered, form_id: "shows-offered-form", ticked: true, sections: sections, narrow: true %>
         </div>
@@ -221,7 +221,7 @@
             <svg class="w-4 h-4 text-gray-500 flex-shrink-0 transition-transform [details[open]_&]:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
             Shows you left off (<%= shows_left_off.size %>)
           </summary>
-          <p class="mt-1 mb-2 text-sm text-gray-600">You were in <%= shows_left_off.one? ? "this show" : "these shows" %> and left <%= shows_left_off.one? ? "it" : "them" %> off your credits. Tick <%= shows_left_off.one? ? "it" : "one" %> to add it, confirmed by the organization.</p>
+          <p class="mt-1 mb-2 text-sm text-gray-600">You were in <%= shows_left_off.one? ? "this show" : "these shows" %> and left <%= shows_left_off.one? ? "it" : "them" %> off your credits. Check <%= shows_left_off.one? ? "it" : "one" %> to add it, confirmed by the organization.</p>
           <%= render "shared/profiles/shows_you_were_in", entries: shows_left_off, form_id: "shows-left-off-form", ticked: false, sections: sections %>
         </details>
       <% end %>

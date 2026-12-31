@@ -58,7 +58,7 @@
             <div class="text-sm font-medium text-gray-900">Keep sales tax set aside</div>
             <div class="text-xs text-gray-600 mt-0.5">
               The tax you collect stays in your CocoScout balance, apart from what payout runs and withdrawals can spend, until you mark the period paid on the Sales tax page.
-              <% if org.sales_tax_set_aside_since %>Set aside since <%= org.sales_tax_set_aside_since.strftime("%B %-d, %Y") %>.<% else %>Turning it on sets aside tax collected from today on.<% end %>
+              <% if org.sales_tax_set_aside_since %>Set aside since <%= org.sales_tax_set_aside_since.strftime("%B %-d, %Y") %>.<% else %>Enabling it sets aside tax collected from today on.<% end %>
             </div>
           </div>
           <%= render "shared/toggle_switch", name: "tax[set_aside]", checked: org.sales_tax_set_aside_since.present?, hidden_false: true, id: "tax_set_aside", aria_label: "Keep sales tax set aside" %>

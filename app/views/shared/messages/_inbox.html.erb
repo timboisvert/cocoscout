@@ -119,7 +119,7 @@
     <div class="mt-6">
       <%
         empty_title, empty_message = case @filter
-        when "unread" then [ "All caught up!", "You have no unread messages." ]
+        when "unread" then [ "You're all caught up", "You have no unread messages." ]
         when "sent_by_me" then [ "No messages sent", "You haven't sent any messages yet." ]
         when "archived" then [ "No archived messages", "You haven't archived any messages yet." ]
         else

@@ -91,7 +91,7 @@ RSpec.describe "Editing a profile's videos", type: :request do
       expect(rows[0].at_css("img")["src"]).to eq("https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg")
       expect(rows[1].text).to include("Hosting", "Vimeo · 1:15")
       expect(rows[1].text).not_to include("Your reel")
-      expect(rows[2].text).to include("can’t play in your profile", "opens it on facebook.com")
+      expect(rows[2].text).to include("can't play in your profile", "opens it on facebook.com")
       expect(section["data-profile-videos-details-url-value"]).to eq(profile_video_details_path)
       # As the screen drew it: what the first video leads, what happens to a
       # link that can't play, and the reel as a visitor sees it, its other
@@ -104,7 +104,7 @@ RSpec.describe "Editing a profile's videos", type: :request do
       expect(order.previous_element.text).to eq("Drag to change the order.")
       expect(order.previous_element["class"]).to eq("hidden sm:pointer-fine:inline")
       expect(section.at_css("h1, h2").text.squish).to eq("Reel and clips")
-      expect(section.at_css("[data-cant-play-here]").text).to include("When a link can’t play here", "On your public profile it is a button that opens the site.")
+      expect(section.at_css("[data-cant-play-here]").text).to include("When a link can't play here", "On your public profile it's a button that opens the site.")
       preview = section.at_css("[data-reel-preview]")
       expect(preview.text).to include("On your public profile, as a visitor sees it", "Reel")
       expect(preview.at_css("[data-controller='profile-reel']")["data-clips"]).to eq("under")

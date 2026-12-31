@@ -29,7 +29,7 @@
 <div id="<%= id %>-strip" data-day-strip-keep>
   <button type="button" data-controller="modal" data-action="click->modal#open" data-modal-id="<%= id %>"
           class="w-full flex items-center justify-center gap-1.5 text-[17px] font-semibold text-gray-900 py-1 cursor-pointer bg-transparent border-0"
-          aria-label="<%= day.strftime("%A, %B %-d") %>: pick another day" data-phone-day-title>
+          aria-label="<%= day.strftime("%A, %B %-d") %>: choose another day" data-phone-day-title>
     <span data-day-title><%= day.strftime("%A, %b %-d") %></span>
     <svg class="w-4 h-4 text-gray-500" fill="none" viewBox="0 0 24 24" stroke-width="2.4" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5"/></svg>
   </button>
@@ -63,7 +63,7 @@
 
 <%# Tap the day's name: any date, a month at a time. %>
 <div class="sm:hidden">
-  <%= render layout: "shared/sheet", locals: { id: id, title: "Pick a day", footer: jump_footer } do %>
+  <%= render layout: "shared/sheet", locals: { id: id, title: "Choose a day", footer: jump_footer } do %>
     <div data-controller="month-pager" data-month-pager-index-value="<%= jump_index %>" data-month-pager-per-page-value="1">
       <div class="relative z-10 flex items-center justify-between -mt-1 mb-1">
         <button type="button" data-month-pager-target="prev" data-action="month-pager#prev" aria-label="Previous month"

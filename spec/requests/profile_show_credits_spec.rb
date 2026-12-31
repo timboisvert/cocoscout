@@ -81,7 +81,7 @@ RSpec.describe "Credits for the shows a performer was in", type: :request do
       get profile_section_path("credits")
 
       box = page.at_css("#performance-history [data-shows-you-were-in]")
-      expect(box.at_css("h3").text).to eq("1 show you were in is not in your credits")
+      expect(box.at_css("h3").text).to eq("1 show you were in isn't in your credits")
       expect(box.text.squish).to include("It arrives confirmed, because the organization cast you. If you skip it, we won't suggest it again.")
       row = box.at_css("[data-show-you-were-in='#{showcase.id}']")
       expect(row.text.squish).to eq("The Friday Showcase Host and Performer · Blue Room Theater · 2024 to 2026 · 3 dates")

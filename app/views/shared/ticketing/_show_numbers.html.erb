@@ -286,7 +286,7 @@
         <% end %>
       </div>
       <% if stats.products_sold.zero? %>
-        <p class="px-5 py-4 text-sm text-gray-500">No products sold for this show yet. When someone buys one on another site, like a bottle with their Ticket Tailor tickets, add it here so it's on the door's To deliver list.</p>
+        <p class="px-5 py-4 text-sm text-gray-500">No products sold for this show yet. When someone purchases one on another site, like a bottle with their Ticket Tailor tickets, add it here so it's on the To deliver list when you work the door.</p>
       <% else %>
         <% grid = "grid grid-cols-[minmax(0,1fr)_2.5rem_4.5rem_5.5rem] gap-x-3 items-center" %>
         <div class="<%= grid %> pl-4 sm:pl-5 pr-9 py-2 bg-gray-50 text-xs font-medium text-gray-500">
@@ -328,7 +328,7 @@
                         <%= render "shared/button", text: "Remove", variant: "secondary", size: "xs", type: :button,
                               data: { controller: "modal", action: "click->modal#open", modal_id: remove_id } %>
                         <%= render "shared/confirm_modal", id: remove_id, title: "Remove this product?",
-                              message: "#{item.label} for #{order.buyer_name.presence || 'this order'} comes off the door's To deliver list and out of the show's financials.",
+                              message: "#{item.label} for #{order.buyer_name.presence || 'this order'} comes off the To deliver list and out of the show's financials. Nothing is refunded, because it was paid for outside CocoScout.",
                               confirm_text: "Remove", url: manage_ticket_listing_product_path(listing, item_id: item.id), method: :delete %>
                       <% end %>
                     </li>
