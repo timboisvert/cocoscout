@@ -54,6 +54,14 @@ class AuditionNotify
       body: "<p>Hi {{recipient_name}},</p><p>You are invited to audition on {{session_date}} at {{session_time}}, at {{session_location}}.</p>" \
             "<p>Please let us know whether you can come: <a href=\"{{audition_url}}\">accept or decline</a>.</p><p>{{organization_name}}</p>",
       push_body: "You are invited to audition on {{session_date}} at {{session_time}}."
+    },
+    # Not Notify's: the one message a performer gets with nobody sending it,
+    # when their audition request arrives (AuditionRequestNotificationJob).
+    "audition_request_received" => {
+      name: "Audition request received (to the performer)", subject: "[{{audition_name}}] Your audition request arrived",
+      body: "<p>Hi {{recipient_name}},</p><p>Your audition request for {{audition_name}} arrived. {{organization_name}} will be in touch when there's news.</p>" \
+            "<p><a href=\"{{audition_url}}\">See your auditions</a></p>",
+      push_body: "Your audition request for {{audition_name}} arrived."
     }
   }.freeze
 

@@ -84,6 +84,7 @@ module NotificationGroups
     "sign_up_confirmation" => "signups", "sign_up_queued" => "signups", "sign_up_slot_assigned" => "signups",
     "sign_up_slot_changed" => "signups", "sign_up_cancelled" => "signups",
     "sign_up_registration_notification" => "signups", "audition_request_submitted" => "signups",
+    "audition_request_received" => "signups",
     # Courses
     "course_registration_confirmed" => "courses", "course_registration_producer_notification" => "courses",
     "course_cancelled_registrant" => "courses", "course_waitlist_team" => "courses", "course_request_team" => "courses",
