@@ -543,6 +543,9 @@ Rails.application.routes.draw do
     post "/change_email",       to: "superadmin#change_email",        as: "change_email_user"
     get  "/email_logs",         to: "superadmin#email_logs",          as: "email_logs"
     get  "/email_logs/:id",     to: "superadmin#email_log",           as: "email_log"
+    # The addresses nothing ordinary is sent to, and taking one off the list.
+    get    "/do-not-email",     to: "superadmin/email_suppressions#index",   as: "superadmin_do_not_email"
+    delete "/do-not-email/:id", to: "superadmin/email_suppressions#destroy", as: "superadmin_do_not_email_address", constraints: { id: /\d+/ }
     get  "/queue",              to: "superadmin#queue",               as: "queue_monitor"
     get  "/queue/failed",       to: "superadmin#queue_failed",        as: "queue_failed"
     post "/queue/retry/:id",    to: "superadmin#queue_retry",         as: "queue_retry"

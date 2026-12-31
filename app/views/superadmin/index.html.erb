@@ -76,6 +76,9 @@
     <%= render "superadmin/tool_card", title: "Email Logs", subtitle: "Sent emails & status", path: email_logs_path,
       icon_bg: "bg-pink-100", icon_color: "text-pink-600",
       icon_path: "M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" %>
+    <%= render "superadmin/tool_card", title: "Do not email", subtitle: "Bounced and marked as spam", path: superadmin_do_not_email_path,
+      icon_bg: "bg-pink-100", icon_color: "text-pink-600",
+      icon_path: "M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" %>
     <%
       # What waits for one of us in Newsletters: emails held for a look, and
       # organizations whose sending is paused.
