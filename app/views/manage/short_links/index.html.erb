@@ -112,7 +112,7 @@
 
 <% @links.each do |link| %>
   <%= render "shared/confirm_modal", id: "confirm-archive-link-#{link.id}", title: "Archive #{link.label}?",
-        message: "cocoscout.com#{link.short_path} stops working. Anything printed with it goes nowhere. Its clicks and sales stay on this page.",
+        message: "cocoscout.com#{link.short_path} stops working. Anything printed with it goes nowhere, and it leaves this page. Orders that came through it stay. This can't be undone.",
         confirm_text: "Archive", url: manage_production_ticketing_link_path(@production, link), method: :delete %>
 <% end %>
 <%= yield :new_code_modals %>

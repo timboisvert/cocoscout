@@ -23,7 +23,9 @@ module Manage
       back(alert: e.message)
     rescue Stripe::StripeError => e
       Rails.logger.error("[CourseApprovals] registration #{@registration.id}: #{e.message}")
-      back(alert: "We couldn't reach our payment processor, so nothing was charged. Please try again.")
+      # A charge that went through before the error stands, so never say nothing
+      # was charged: trying again uses the same charge and never makes a second.
+      back(alert: "We couldn't reach our payment provider, so #{@registration.person&.name || 'the student'} isn't registered yet. Try again in a moment. Their card is never charged twice.")
     end
 
     def decline

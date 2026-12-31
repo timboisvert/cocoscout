@@ -121,7 +121,7 @@
                             <%= render "shared/confirm_modal",
                                   id: delete_question_cid,
                                   title: "Delete question?",
-                                  message: "Are you sure you want to delete this question?",
+                                  message: "Every answer people have given to this question is deleted with it. This can't be undone.",
                                   confirm_text: "Delete",
                                   url: manage_destroy_question_contacts_questionnaire_path(@questionnaire, question_id: question.id),
                                   method: :delete %>

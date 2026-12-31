@@ -39,9 +39,12 @@ module Manage
       if @agreement_template.productions.any?
         redirect_to manage_agreement_templates_path,
                     alert: "Cannot delete template that is in use by productions."
-      else
-        @agreement_template.destroy
+      elsif @agreement_template.destroy
         redirect_to manage_agreement_templates_path, notice: "Agreement template deleted."
+      else
+        # Signed agreements name their template, so a signed template stays.
+        redirect_to manage_agreement_templates_path,
+                    alert: "People have signed this agreement, so its template can't be deleted."
       end
     end
 

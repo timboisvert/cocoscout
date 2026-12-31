@@ -4,6 +4,9 @@ class Question < ApplicationRecord
   belongs_to :questionable, polymorphic: true
   has_many :question_options, dependent: :destroy
   has_many :answers, dependent: :destroy
+  # A Contacts questionnaire's answers are in a table of their own, and they go
+  # with their question the way an audition form's do.
+  has_many :questionnaire_answers, dependent: :destroy
   accepts_nested_attributes_for :question_options, reject_if: :all_blank, allow_destroy: true
 
   validates :text, presence: true

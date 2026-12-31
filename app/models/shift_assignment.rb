@@ -11,6 +11,10 @@ class ShiftAssignment < ApplicationRecord
 
   belongs_to :shift
   belongs_to :person
+  # Hours a manager signed off on, or that were paid, are a record of work
+  # done: they stay when the assignment goes, standing without it. Only hours
+  # still waiting for review go with the assignment.
+  before_destroy :keep_signed_off_hours, prepend: true
   has_one :staff_time_entry, dependent: :destroy
 
   validates :person_id, uniqueness: { scope: :shift_id, message: "is already assigned to this shift" }
@@ -62,5 +66,15 @@ class ShiftAssignment < ApplicationRecord
     return :accepted if accepted_at.present?
     return :declined if declined_at.present?
     :pending
+  end
+
+  private
+
+  def keep_signed_off_hours
+    entry = staff_time_entry
+    return unless entry && (entry.approved? || entry.paid?)
+
+    entry.update_columns(shift_assignment_id: nil, updated_at: Time.current)
+    association(:staff_time_entry).reset
   end
 end

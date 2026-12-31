@@ -208,6 +208,9 @@ RSpec.describe "Contracts — what removing dates leaves to do", type: :request 
       expect(order.reload.status).to eq("paid")
       expect(order.tickets.map(&:status).uniq).to eq([ "valid" ])
       expect(ShiftAssignment.exists?(assignment.id)).to be(true)
+      # The date people hold tickets for stays, and it stops selling.
+      expect(listing.reload.status).to eq("paused")
+      expect(flash[:notice]).to include("1 date has tickets sold, so it stays with sales paused")
 
       get manage_contract_path(contract)
       expect(response.body).to include("Still to do from removed dates")

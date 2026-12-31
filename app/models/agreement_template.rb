@@ -13,6 +13,8 @@ class AgreementTemplate < ApplicationRecord
   belongs_to :organization
   has_many :productions, dependent: :nullify
   has_many :agreement_signatures, dependent: :restrict_with_error
+  # A request names the template it was sent from, and stands without it.
+  has_many :agreement_requests, dependent: :nullify
 
   has_rich_text :content
 

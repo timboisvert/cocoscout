@@ -233,6 +233,7 @@ module Manage
       # Read before the shows go, or their tickets and shifts can't be found.
       impact = cancel_removal_impact
 
+      kept_show_ids = []
       transaction_success = @contract.transaction do
         # Handle settlement
         case settlement_type
@@ -257,6 +258,10 @@ module Manage
 
         # Remove this contract's shows (leave a shared production intact).
         detach_and_maybe_delete_production(@contract)
+        # A date people hold tickets for can't be deleted. It stays, and its
+        # sales stop: nothing more sells for a contract that is over.
+        kept_show_ids = @contract.contract_shows.reload.pluck(:id)
+        TicketListing.where(show_id: kept_show_ids, status: "on_sale").find_each { |listing| listing.update!(status: "paused") }
 
         # Mark contract as cancelled
         @contract.update!(
@@ -266,12 +271,17 @@ module Manage
       end
       remember_date_removal_follow_up!(impact) if transaction_success && impact
 
-      if transaction_success && impact&.any?
+      kept = transaction_success ? kept_show_ids.size : 0
+      done = if kept.positive?
+        "The contract is canceled. #{kept == 1 ? '1 date has' : "#{kept} dates have"} tickets sold, so #{kept == 1 ? 'it stays' : 'they stay'} with sales paused until you cancel #{kept == 1 ? 'it' : 'them'} and refund the buyers. Every other date is deleted."
+      else
+        "The contract is canceled and its dates are deleted."
+      end
+      if transaction_success && (impact&.any? || kept.positive?)
         # What's left to do is listed on the contract's own page.
-        redirect_to manage_contract_path(@contract),
-                    notice: "Contract cancelled and events deleted. Below is what's left for you to do."
+        redirect_to manage_contract_path(@contract), notice: "#{done} Below is what's left for you to do."
       elsif transaction_success
-        redirect_to manage_contracts_path, notice: "Contract cancelled and events deleted."
+        redirect_to manage_contracts_path, notice: done
       else
         redirect_to manage_contract_path(@contract), alert: "Could not cancel contract."
       end
