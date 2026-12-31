@@ -24,7 +24,9 @@ module Manage
       vote = AuditionRequestVote.find_or_initialize_by(audition_request: @row.request, user: Current.user)
       comment = params[:comment].to_s.strip.presence
       # The same vote pressed again, with the note as it was, takes it back.
-      if params[:vote].blank? || (params[:vote] == vote.vote && comment == vote.comment.presence)
+      # Only a vote already cast can be pressed again: a new one starts out
+      # as "yes" in the database, and a first Yes with no note is a vote.
+      if params[:vote].blank? || (vote.persisted? && params[:vote] == vote.vote && comment == vote.comment.presence)
         vote.destroy if vote.persisted?
       else
         return head(:unprocessable_content) unless AuditionRequestVote.votes.key?(params[:vote].to_s)

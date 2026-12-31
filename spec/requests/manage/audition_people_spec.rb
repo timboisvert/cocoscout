@@ -193,6 +193,12 @@ RSpec.describe "An audition's People", type: :request do
       expect(AuditionRequestVote.exists?(vote.id)).to be(false)
     end
 
+    it "saves a first vote of yes that has no note" do
+      post manage_audition_person_vote_path(cycle, person), params: { vote: "yes", comment: "" }
+
+      expect(AuditionRequestVote.find_by(audition_request: request_for_dana, user: owner)&.vote).to eq("yes")
+    end
+
     it "is not there when voting is not enabled" do
       cycle.update!(voting_enabled: false)
 

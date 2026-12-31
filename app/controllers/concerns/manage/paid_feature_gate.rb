@@ -382,6 +382,7 @@ module Manage
       # own team keeps what that team gives them (the page's own checks go
       # on to decide, as they do for a team member with no role).
       return if production_team_reaches_here?(mod)
+      return if chosen_reviewer_reaches_here?
 
       notice = if level == "none"
         "That part of CocoScout isn't open to you. One of your organization's managers can give you access."
@@ -406,6 +407,17 @@ module Manage
                          .joins(:production).where(productions: { organization_id: Current.organization.id })
                          .find_by(production_id: production_id)&.role
       team_role == "manager" || (team_role == "viewer" && (request.get? || request.head?))
+    end
+
+    # True on an audition's own pages for someone chosen by name to review
+    # it: they read it and cast their vote whatever their role gives
+    # Sign-ups. Nothing else is opened here, and the page's own checks
+    # (AuditionPage) still decide what they see and keep changes from them.
+    def chosen_reviewer_reaches_here?
+      return false unless controller_path.start_with?("manage/audition") && params[:id].to_s.match?(/\A\d+\z/)
+      return false unless request.get? || request.head? || (controller_path == "manage/audition_people" && action_name == "vote")
+
+      Current.user.chosen_reviewer_of?(Current.organization.audition_cycles.find_by(id: params[:id]))
     end
 
     # Canonical billing location: the org's "Billing & Plan" tab (index 4).

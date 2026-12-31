@@ -26,7 +26,7 @@ module AuditionPage
       return if Current.user.can_access_production?(@production)
     elsif OrganizationAccess.allows?(Current.user, Current.organization, "signups", :view) || Current.user.manager?
       return
-    elsif @audition.active && Current.user.person && @audition.audition_reviewers.exists?(person_id: Current.user.person.id)
+    elsif Current.user.chosen_reviewer_of?(@audition)
       return
     end
 

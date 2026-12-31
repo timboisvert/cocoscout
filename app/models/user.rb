@@ -216,7 +216,8 @@ class User < ApplicationRecord
                                      .where(audition_cycles: { active: true })
                                      .where(audition_reviewers: { person_id: person.id })
                                      .pluck(:id)
-      org_ids = (org_ids + reviewer_org_ids).uniq
+      # An audition can be the organization's own, with no production.
+      org_ids = (org_ids + reviewer_org_ids + chosen_reviewer_auditions.pluck(:organization_id)).uniq
     end
 
     Organization.where(id: org_ids)
@@ -257,8 +258,22 @@ class User < ApplicationRecord
 
     # Check if user is a reviewer for any active audition cycle in the org
     return true if reviewer_for_any_active_audition_cycle?
+    # The organization's own audition has no production to be found through.
+    return true if chosen_reviewer_auditions.exists?(organization_id: Current.organization.id)
 
     false
+  end
+
+  # The active auditions this person was chosen by name to review (Settings,
+  # Who reviews), in every organization, a production's or the organization's own.
+  def chosen_reviewer_auditions
+    return AuditionCycle.none unless person
+
+    AuditionCycle.where(active: true, id: AuditionReviewer.where(person_id: person.id).select(:audition_cycle_id))
+  end
+
+  def chosen_reviewer_of?(audition)
+    audition.present? && chosen_reviewer_auditions.exists?(id: audition.id)
   end
 
   # Returns the effective role for a specific production
