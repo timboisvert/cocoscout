@@ -19,8 +19,8 @@
       <%
         can_comp = @allowance.present? && (@allowance[:left].nil? || @allowance[:left].positive?)
         comps_note = if @allowance.nil? then nil
-                     elsif @allowance[:left].nil? then "Issued free · issue tickets"
-                     elsif @allowance[:left].positive? then "Issued free · issue #{@allowance[:left]} more"
+                     elsif @allowance[:left].nil? then "Issued at $0 · issue tickets"
+                     elsif @allowance[:left].positive? then "Issued at $0 · issue #{@allowance[:left]} more"
                      else "Given away free · none left for you to give"
                      end
       %>

@@ -155,16 +155,16 @@ RSpec.describe "Ticketing settings: Comps", type: :request do
 
     listing.update!(own_comps: true, comps_enabled: false)
     get manage_ticket_listing_path(listing)
-    expect(response.body).to include("Issued free · off on this date&#39;s Comps tab")
+    expect(response.body).to include("Issued at $0 · off on this date&#39;s Comps tab")
     expect(response.body).not_to include('data-modal-id="comps-modal"', 'id="comps-modal"')
 
     listing.update!(comps_enabled: true)
     TicketingProfile.for(org).update!(comps_limit: "fixed", comps_per_show: 1)
     get manage_ticket_listing_path(listing)
-    expect(response.body).to include("Issued free · issue 1 more", 'id="comps-modal"')
+    expect(response.body).to include("Issued at $0 · issue 1 more", 'id="comps-modal"')
     TicketComps.give!(listing, [ TicketComps::Guest.new(name: "Abe Comp", email: nil, tier: general, quantity: 1) ], by: owner, email_them: false)
     get manage_ticket_listing_path(listing)
-    expect(response.body).to include("Issued free · none left to issue")
+    expect(response.body).to include("Issued at $0 · none left to issue")
     expect(response.body).not_to include('id="comps-modal"')
   end
 end

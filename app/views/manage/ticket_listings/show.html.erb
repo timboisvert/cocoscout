@@ -101,9 +101,9 @@
         # it has some left to give (CompRules); otherwise it says why not.
         comps_left = @listing.comps_left
         comps_open = live && @listing.effective_comps_enabled && (comps_left.nil? || comps_left.positive?)
-        comps_note = if !@listing.effective_comps_enabled then "Issued free · off on #{comp_rules_where(@listing)}"
-                     elsif live && comps_left == 0 then "Issued free · none left to issue"
-                     elsif comps_open && comps_left then "Issued free · issue #{comps_left} more"
+        comps_note = if !@listing.effective_comps_enabled then "Issued at $0 · off on #{comp_rules_where(@listing)}"
+                     elsif live && comps_left == 0 then "Issued at $0 · none left to issue"
+                     elsif comps_open && comps_left then "Issued at $0 · issue #{comps_left} more"
                      end
       %>
       <% can_add_product = @listing.status != "canceled" && !show.canceled && @product_offers.any? %>
