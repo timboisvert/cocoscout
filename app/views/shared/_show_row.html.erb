@@ -82,7 +82,7 @@
   # is what the person still holds.
   gave_up_part = !is_linked_event && still_cast && my_unresolved_vacancies.any?
   vacancy_note = if gave_up_part || (!is_linked_event && my_unresolved_vacancies.size > 1)
-    "You've indicated that you can't make #{my_unresolved_vacancies.filter_map { |v| v.role&.display_name(show: show) }.uniq.to_sentence}"
+    "You've indicated that you can't make #{my_unresolved_vacancies.filter_map(&:role).uniq.sort_by { |role| [ role.position.to_i, role.id ] }.map { |role| role.display_name(show: show) }.uniq.to_sentence}"
   else
     "You've indicated that you can't make it"
   end
