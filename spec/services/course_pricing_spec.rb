@@ -104,7 +104,7 @@ RSpec.describe CoursePricing do
     let(:registration) { paid!(CourseCheckout.start!(offering: offering, user: user)) }
 
     it "gives back everything, never keeps our 50 cents, and leaves the card processing with the organization" do
-      expect(Stripe::Refund).to receive(:create).with(hash_not_including(:amount)).and_return(Stripe::Refund.construct_from(id: "re_all"))
+      expect(Stripe::Refund).to receive(:create).with(hash_not_including(:amount), hash_including(:idempotency_key)).and_return(Stripe::Refund.construct_from(id: "re_all"))
       expect(CourseRegistrationRefundService.call(registration, notify: false)).to be_ok
 
       expect([ registration.reload.status, registration.refunded_cents ]).to eq([ "refunded", 34_032 ])
@@ -115,7 +115,7 @@ RSpec.describe CoursePricing do
     end
 
     it "keeps the fees the student paid on top when asked, refunding the course and its tax" do
-      expect(Stripe::Refund).to receive(:create).with(hash_including(amount: 32_965)).and_return(Stripe::Refund.construct_from(id: "re_kept"))
+      expect(Stripe::Refund).to receive(:create).with(hash_including(amount: 32_965), hash_including(:idempotency_key)).and_return(Stripe::Refund.construct_from(id: "re_kept"))
       expect(CourseRegistrationRefundService.call(registration, notify: false, keep_fees: true)).to be_ok
 
       expect(registration.reload.refunded_cents).to eq(32_965)
