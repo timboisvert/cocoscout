@@ -140,7 +140,7 @@ RSpec.describe TaxForm1099, type: :model do
   end
 
   it "renders a PDF that includes the reported amount and hides the full TIN on Copy B" do
-    form = create(:tax_form_1099, organization: org, person: person, w9_submission: w9, nec_box1_cents: 4_200_00)
+    form = create(:tax_form_1099, organization: org, person: person, w9_submission: w9, nec_box1_cents: 4_200_00, tax_year: 2026)
     renderer_b = Tax::Form1099NecPdf.new(form, copy: :recipient)
     renderer_c = Tax::Form1099NecPdf.new(form, copy: :payer)
     expect(renderer_b.render).to start_with("%PDF")
