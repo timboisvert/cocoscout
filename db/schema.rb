@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2027_01_01_161700) do
+ActiveRecord::Schema[8.1].define(version: 2027_01_01_180000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -3324,6 +3324,10 @@ ActiveRecord::Schema[8.1].define(version: 2027_01_01_161700) do
     t.datetime "figured_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "stripe_customer_id"
+    t.string "card_payment_method_id"
+    t.string "card_brand"
+    t.string "card_last4"
     t.index ["organization_id", "last_visit_at"], name: "index_patrons_on_organization_id_and_last_visit_at"
     t.index ["organization_id"], name: "index_patrons_on_organization_id"
     t.index ["patron_household_id"], name: "index_patrons_on_patron_household_id"
@@ -6200,6 +6204,16 @@ ActiveRecord::Schema[8.1].define(version: 2027_01_01_161700) do
     t.index ["show_id"], name: "index_ticket_listings_on_show_id", unique: true
   end
 
+  create_table "ticket_membership_level_perks", force: :cascade do |t|
+    t.bigint "ticket_membership_level_id", null: false
+    t.bigint "ticket_membership_perk_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["ticket_membership_level_id", "ticket_membership_perk_id"], name: "index_level_perks_on_level_and_perk", unique: true
+    t.index ["ticket_membership_level_id"], name: "idx_on_ticket_membership_level_id_3768212c61"
+    t.index ["ticket_membership_perk_id"], name: "idx_on_ticket_membership_perk_id_ab67cab0a6"
+  end
+
   create_table "ticket_membership_levels", force: :cascade do |t|
     t.bigint "organization_id", null: false
     t.string "name", null: false
@@ -6216,7 +6230,18 @@ ActiveRecord::Schema[8.1].define(version: 2027_01_01_161700) do
     t.text "extras"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.boolean "renews_on_card", default: false, null: false
+    t.boolean "pays_monthly", default: false, null: false
     t.index ["organization_id"], name: "index_ticket_membership_levels_on_organization_id"
+  end
+
+  create_table "ticket_membership_perks", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.string "name", null: false
+    t.integer "position", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_id"], name: "index_ticket_membership_perks_on_organization_id"
   end
 
   create_table "ticket_membership_refunds", force: :cascade do |t|
@@ -6263,6 +6288,12 @@ ActiveRecord::Schema[8.1].define(version: 2027_01_01_161700) do
     t.datetime "updated_at", null: false
     t.jsonb "perks", default: {}, null: false
     t.bigint "patron_id"
+    t.string "pay_mode", default: "full", null: false
+    t.integer "monthly_cents"
+    t.date "paid_through"
+    t.boolean "renews", default: false, null: false
+    t.datetime "renew_stopped_at"
+    t.jsonb "tax_lines", default: [], null: false
     t.index ["follower_id"], name: "index_ticket_memberships_on_follower_id"
     t.index ["organization_id", "holder_email"], name: "index_ticket_memberships_on_organization_id_and_holder_email"
     t.index ["organization_id"], name: "index_ticket_memberships_on_organization_id"
@@ -6505,9 +6536,72 @@ ActiveRecord::Schema[8.1].define(version: 2027_01_01_161700) do
     t.datetime "renewal_closes_at"
     t.jsonb "zone_prices", default: {}, null: false
     t.string "subscriber_dates", default: "series", null: false
+    t.string "pay_over_time_choices", array: true
     t.index ["organization_id", "slug"], name: "index_ticket_passes_on_organization_id_and_slug", unique: true
     t.index ["organization_id"], name: "index_ticket_passes_on_organization_id"
     t.index ["renews_from_id"], name: "index_ticket_passes_on_renews_from_id"
+  end
+
+  create_table "ticket_payment_plans", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "patron_id"
+    t.string "subject_type"
+    t.bigint "subject_id"
+    t.string "kind", null: false
+    t.string "status", default: "active", null: false
+    t.string "token", null: false
+    t.string "email"
+    t.string "name"
+    t.integer "payments_count"
+    t.integer "amount_cents", default: 0, null: false
+    t.date "next_due_on"
+    t.date "last_due_on"
+    t.string "unpaid"
+    t.jsonb "consent", default: {}, null: false
+    t.datetime "stopped_at"
+    t.bigint "stopped_by_id"
+    t.bigint "donation_campaign_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["donation_campaign_id"], name: "index_ticket_payment_plans_on_donation_campaign_id"
+    t.index ["organization_id"], name: "index_ticket_payment_plans_on_organization_id"
+    t.index ["patron_id"], name: "index_ticket_payment_plans_on_patron_id"
+    t.index ["status", "next_due_on"], name: "index_ticket_payment_plans_on_status_and_next_due_on"
+    t.index ["subject_type", "subject_id"], name: "index_ticket_payment_plans_on_subject"
+    t.index ["token"], name: "index_ticket_payment_plans_on_token", unique: true
+  end
+
+  create_table "ticket_plan_payments", force: :cascade do |t|
+    t.bigint "ticket_payment_plan_id", null: false
+    t.bigint "organization_id", null: false
+    t.integer "position", default: 1, null: false
+    t.date "due_on", null: false
+    t.string "status", default: "due", null: false
+    t.integer "amount_cents", default: 0, null: false
+    t.integer "tax_cents", default: 0, null: false
+    t.jsonb "tax_lines", default: [], null: false
+    t.integer "platform_fee_cents", default: 0, null: false
+    t.integer "processing_cents", default: 0, null: false
+    t.integer "buyer_fee_cents", default: 0, null: false
+    t.integer "total_cents", default: 0, null: false
+    t.integer "org_net_cents", default: 0, null: false
+    t.integer "stripe_fee_cents"
+    t.string "stripe_payment_intent_id"
+    t.string "stripe_charge_id"
+    t.datetime "paid_at"
+    t.integer "tries", default: 0, null: false
+    t.datetime "last_tried_at"
+    t.string "failure"
+    t.integer "reminders", default: 0, null: false
+    t.string "made_type"
+    t.bigint "made_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["made_type", "made_id"], name: "index_ticket_plan_payments_on_made"
+    t.index ["organization_id"], name: "index_ticket_plan_payments_on_organization_id"
+    t.index ["status", "due_on"], name: "index_ticket_plan_payments_on_status_and_due_on"
+    t.index ["stripe_payment_intent_id"], name: "index_ticket_plan_payments_on_stripe_payment_intent_id"
+    t.index ["ticket_payment_plan_id"], name: "index_ticket_plan_payments_on_ticket_payment_plan_id"
   end
 
   create_table "ticket_price_changes", force: :cascade do |t|
@@ -7005,6 +7099,14 @@ ActiveRecord::Schema[8.1].define(version: 2027_01_01_161700) do
     t.jsonb "waitlist_rules", default: {}, null: false
     t.string "gift_certificate_expiry", default: "one_year", null: false
     t.boolean "donation_thanks_enabled", default: false, null: false
+    t.boolean "members_renew_on_card", default: false, null: false
+    t.boolean "members_pay_monthly", default: false, null: false
+    t.string "membership_tax", default: "none", null: false
+    t.string "membership_tax_name"
+    t.decimal "membership_tax_percent", precision: 6, scale: 3
+    t.boolean "pay_over_time", default: false, null: false
+    t.string "pay_over_time_choices", default: [], null: false, array: true
+    t.string "pay_over_time_unpaid", default: "refund", null: false
     t.index ["organization_id"], name: "index_ticketing_profiles_on_organization_id", unique: true
     t.index ["previous_slugs"], name: "index_ticketing_profiles_on_previous_slugs", using: :gin
     t.index ["slug"], name: "index_ticketing_profiles_on_slug", unique: true
@@ -8117,7 +8219,10 @@ ActiveRecord::Schema[8.1].define(version: 2027_01_01_161700) do
   add_foreign_key "ticket_listings", "productions"
   add_foreign_key "ticket_listings", "seat_charts"
   add_foreign_key "ticket_listings", "shows"
+  add_foreign_key "ticket_membership_level_perks", "ticket_membership_levels"
+  add_foreign_key "ticket_membership_level_perks", "ticket_membership_perks"
   add_foreign_key "ticket_membership_levels", "organizations"
+  add_foreign_key "ticket_membership_perks", "organizations"
   add_foreign_key "ticket_membership_refunds", "organizations"
   add_foreign_key "ticket_membership_refunds", "ticket_memberships"
   add_foreign_key "ticket_membership_refunds", "users", column: "refunded_by_id"
@@ -8164,6 +8269,10 @@ ActiveRecord::Schema[8.1].define(version: 2027_01_01_161700) do
   add_foreign_key "ticket_pass_shows", "ticket_tiers"
   add_foreign_key "ticket_passes", "organizations"
   add_foreign_key "ticket_passes", "ticket_passes", column: "renews_from_id"
+  add_foreign_key "ticket_payment_plans", "organizations"
+  add_foreign_key "ticket_payment_plans", "patrons"
+  add_foreign_key "ticket_plan_payments", "organizations"
+  add_foreign_key "ticket_plan_payments", "ticket_payment_plans"
   add_foreign_key "ticket_price_changes", "organizations"
   add_foreign_key "ticket_price_changes", "ticket_listings"
   add_foreign_key "ticket_price_changes", "ticket_price_rules"
