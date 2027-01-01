@@ -177,3 +177,9 @@ These fixes replace what the entries below say:
 - A member who pays monthly gets them once per period of the level (once a year for a yearly level), not with each month's payment.
 - Unchecking either in the level's window stops new ones. Certificates already issued stay good.
 - A buyer signed in with an emailed code sees the certificates under that email at checkout, with Use it. Nothing comes off until the buyer chooses Use it.
+
+### Skipping a donor's thank-you (1.7)
+
+- On a donation's own checkout, a donation large enough for a thank-you names it, with an unchecked box to skip it. Skipped, no gift certificate is issued and the receipt states nothing received in return. It can't be undone after paying; a manager can issue a certificate by hand.
+- A monthly donation keeps the first month's choice for every month after.
+- A donation added to a ticket order has no box: its thank-you is always issued.

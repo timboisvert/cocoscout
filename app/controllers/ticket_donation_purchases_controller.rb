@@ -53,7 +53,9 @@ class TicketDonationPurchasesController < ApplicationController
       message = @at_door ? "Check your email address, or leave it blank." : "Add your name and a valid email so we can send your receipt."
       return render(json: { error: message }, status: :unprocessable_content)
     end
-    @donation.update!(donor_name: name.presence, donor_email: email.presence)
+    # Skip the thank-you: nothing is issued, and the receipt says nothing
+    # was received in return (DonationThanks).
+    @donation.update!(donor_name: name.presence, donor_email: email.presence, thank_you_declined: params[:skip_thank_you] == "1")
     # Give monthly: the box has to be checked, and what it said is kept.
     if @monthly && (problem = Ticketing::MonthlyGiving.agree!(@monthly, @donation, agreed: params[:give_monthly] == "1", request: request))
       return render(json: { error: problem }, status: :unprocessable_content)

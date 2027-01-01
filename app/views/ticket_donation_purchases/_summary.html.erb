@@ -6,3 +6,4 @@
 <% monthly = Ticketing::MonthlyGiving.plan_for(donations.first).present? %>
 <% lines = donations.map { |donation| [ monthly ? "#{donation.summary_label.sub('Donation', 'Donation, each month')}" : donation.summary_label, donation.total_cents, false ] } %>
 <%= render "shared/checkout/summary", lines: lines, total_cents: purchase.total_cents, total_label: ("Total today" if monthly) %>
+<% if donations.first %><%= render "ticket_donation_purchases/thank_you", donation: donations.first %><% end %>

@@ -203,7 +203,8 @@ module Ticketing
           purchase = TicketPurchase.create!(organization: organization, channel: "online", expires_at: Donations::PAGE_HOLD.from_now)
           donation = purchase.ticket_donations.create!(organization: organization, channel: "page", amount_cents: first.amount_cents,
                                                        donation_campaign: campaign, fund: campaign&.fund, donor_name: plan.name, donor_email: plan.email,
-                                                       fees_covered: first.fees_covered, cover_rounding: first.cover_rounding, tax_receipt: settings.tax_receipts?)
+                                                       fees_covered: first.fees_covered, cover_rounding: first.cover_rounding, tax_receipt: settings.tax_receipts?,
+                                                       thank_you_declined: first.thank_you_declined)
           purchase.price!
           # Never more or less than the amount agreed to: if the fees moved
           # since, the whole of it is the gift.
