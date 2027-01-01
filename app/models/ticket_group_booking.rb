@@ -14,6 +14,9 @@
 #   released  not paid in time: seats back on sale, invoice cancelled
 #   canceled  the box office called it off
 class TicketGroupBooking < ApplicationRecord
+  # The patron this belongs to (Patrons, the 1.7 plan's §3).
+  include PatronSource
+
   STATUSES = %w[booked ticketed released canceled].freeze
   STATUS_LABELS = { "booked" => "Seats held", "ticketed" => "Tickets issued", "released" => "Released", "canceled" => "Canceled" }.freeze
   MAX_SEATS = 500

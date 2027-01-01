@@ -10,6 +10,9 @@
 # CocoScout, through another site (Eventbrite, later), cash at the door, or
 # nowhere (comps).
 class TicketOrder < ApplicationRecord
+  # The patron this belongs to (Patrons, the 1.7 plan's §3).
+  include PatronSource
+
   STATUSES = %w[pending paid expired canceled refunded partially_refunded exchanged].freeze
   # Orders that were paid for, whatever happened since: refunded, or every
   # ticket moved to another date (the money went with them; see

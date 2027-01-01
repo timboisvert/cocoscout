@@ -20,6 +20,8 @@
         actions: [
           { icon: "calendar", text: "Productions", description: "Each one you sell, and how its dates are going", path: manage_ticket_listings_path, badge: d.drafts_soon.count },
           { icon: "clipboard-list", text: "Orders", description: "Find a buyer, resend tickets, refund", path: manage_ticket_orders_path },
+          # 1.7: one record per person, for organizations on Pro that use Ticketing.
+          ({ icon: "users", text: "Patrons", description: "Everyone who purchased or gave", path: manage_patrons_path } if Patrons.for?(Current.organization)),
           # Everything sold around the tickets, on one page of its own (Tim, 2026-12-09).
           { icon: "ticket", text: Ticketing::ProgramsPage::NAME, description: programs.card_line, path: manage_ticket_programs_path, badge: programs.waiting.size },
           { icon: "shopping-bag", text: "Products", description: "Bottles and extras sold with tickets", path: manage_ticket_products_path },

@@ -1,6 +1,9 @@
 # frozen_string_literal: true
 
 class CourseRegistration < ApplicationRecord
+  # The patron this belongs to (Patrons, the 1.7 plan's §3).
+  include PatronSource
+
   # A course joined or left reaches that person's own calendar.
   include KeptOnPersonalCalendars
 

@@ -6,6 +6,9 @@
 # can use one too. Its money stays held until the pass ends, then what's left
 # unused is the organization's (TicketPassCredits).
 class TicketPassHolding < ApplicationRecord
+  # The patron this belongs to (Patrons, the 1.7 plan's §3).
+  include PatronSource
+
   STATUSES = %w[pending active ended canceled].freeze
 
   belongs_to :organization

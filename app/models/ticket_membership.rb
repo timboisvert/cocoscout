@@ -5,6 +5,9 @@
 # /tickets/my-membership/<token>; the holder's email is their identity
 # (an emailed code, Ticketing::BuyerVerification).
 class TicketMembership < ApplicationRecord
+  # The patron this belongs to (Patrons, the 1.7 plan's §3).
+  include PatronSource
+
   STATUSES = %w[pending active expired canceled renewed].freeze
   STATUS_LABELS = { "pending" => "Not paid", "active" => "Active", "expired" => "Expired", "canceled" => "Canceled", "renewed" => "Renewed" }.freeze
   RENEW_BEFORE = 45.days

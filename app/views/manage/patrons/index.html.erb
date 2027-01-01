@@ -1,0 +1,87 @@
+<% content_for :title, "Patrons" %>
+<%# Ticketing → Patrons (the 1.7 plan's §3): one row per person who purchased
+    or gave, with the last visit, dates attended, money spent, and one dot
+    menu. Built on the Orders list's frame. %>
+<%
+  who_path = ->(who) { manage_patrons_path(who: who, visit: @visit, q: @query.presence) }
+  visit_options = [ { value: "", text: "Any time" } ] + Manage::PatronsController::VISITS.map { |value, text| { value: value, text: text } }
+  can_change = module_change?(:ticketing)
+%>
+
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: {
+    breadcrumbs: [ [ "Ticketing", manage_ticketing_path ] ],
+    text: "Patrons",
+    links: [ { text: "Download", path: manage_patrons_path(format: :csv, who: @who, visit: @visit, q: @query.presence), color: "white" } ]
+  } %>
+
+  <%= form_with url: manage_patrons_path, method: :get, class: "mb-3" do %>
+    <%= hidden_field_tag :who, @who %>
+    <%= hidden_field_tag :visit, @visit %>
+    <%= render "shared/filters/filter_bar", bare: true, filter_groups: [
+      { label: "Find", partial: "shared/filters/search_input", locals: { placeholder: "Name, email, or phone", value: @query } },
+      { separator: true },
+      { label: "Patrons", filters: [
+        { text: "Everyone", path: who_path.call(nil), active: @who.nil? },
+        { text: "Members", path: who_path.call("members"), active: @who == "members" },
+        { text: "Subscribers", path: who_path.call("subscribers"), active: @who == "subscribers" },
+        { text: "Givers", path: who_path.call("givers"), active: @who == "givers" }
+      ] },
+      { separator: true },
+      { label: "Last visit", partial: "shared/filters/dropdown_filter",
+        locals: { label: "Last visit", name: "visit", options: visit_options, selected: @visit.to_s,
+                  data_attributes: { filter_select_param_value: "visit" } } }
+    ] %>
+  <% end %>
+
+  <% if @patrons.any? %>
+    <div class="bg-white border border-gray-200 rounded-xl divide-y divide-gray-100">
+      <% @patrons.each do |patron| %>
+        <% tags = [ ("Member" if patron.member), ("Subscriber" if patron.subscriber), ("Giver" if patron.given_cents.positive? && module_access?(:donations)), ("Household" if patron.patron_household_id) ].compact %>
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 hover:bg-gray-50" data-patron="<%= patron.id %>">
+          <%= link_to manage_patron_path(patron), class: "flex min-w-[16rem] flex-1 items-center gap-3" do %>
+            <div class="w-10 h-10 flex-none rounded-lg bg-gray-200 flex items-center justify-center text-gray-600 font-bold text-sm"><%= patron.initials %></div>
+            <div class="min-w-0">
+              <div class="text-sm font-medium text-gray-900 truncate"><%= patron.display_name %>
+                <% tags.each do |tag| %><span class="inline-flex items-center rounded-full bg-pink-50 text-pink-700 px-2 py-0.5 text-[11px] font-medium"><%= tag %></span> <% end %>
+              </div>
+              <div class="text-xs text-gray-500 truncate"><%= patron.primary_email %></div>
+            </div>
+          <% end %>
+          <div class="min-w-[11rem] text-sm text-gray-700">
+            <% if patron.last_visit_at %><span class="text-gray-500">Last visit</span> <%= patron.last_visit_at.strftime("%B %-d, %Y") %><% else %><span class="text-gray-500">No visit yet</span><% end %>
+          </div>
+          <div class="flex w-full sm:w-auto items-center gap-4">
+            <div class="text-sm text-gray-700 tabular-nums sm:w-36"><%= pluralize(patron.dates_attended, "date") %> attended</div>
+            <div class="text-sm font-medium tabular-nums text-gray-900 sm:w-24 sm:text-right"><%= number_to_currency(patron.spent_cents / 100.0) %></div>
+            <% if can_change %>
+              <div class="ml-auto sm:ml-0 flex-none flex items-center" data-row-actions>
+                <%= render "shared/action_menu", id: "patron-#{patron.id}", title: patron.display_name, label: "More for #{patron.display_name}", fixed: true,
+                      items: [ { text: "Merge with another patron", path: manage_patron_path(patron, window: "merge") },
+                               { text: "Add to a household", path: manage_patron_path(patron, window: "household") },
+                               { text: "Remove details", path: manage_patron_path(patron, window: "remove") } ] %>
+              </div>
+            <% end %>
+          </div>
+        </div>
+      <% end %>
+    </div>
+
+    <div class="mt-6 flex items-center justify-between">
+      <div class="text-sm text-gray-500"><%= pluralize(number_with_delimiter(@total), "patron") %><% if @pagy.pages > 1 %> · Page <%= @pagy.page %> of <%= @pagy.pages %><% end %></div>
+      <div class="flex gap-2">
+        <% if @pagy.previous %>
+          <%= render "shared/button", text: "Previous", variant: "secondary", size: "small", path: manage_patrons_path(page: @pagy.previous, who: @who, visit: @visit, q: @query.presence) %>
+        <% end %>
+        <% if @pagy.next %>
+          <%= render "shared/button", text: "Next", variant: "secondary", size: "small", path: manage_patrons_path(page: @pagy.next, who: @who, visit: @visit, q: @query.presence) %>
+        <% end %>
+      </div>
+    </div>
+  <% else %>
+    <div class="bg-white border border-dashed border-gray-300 rounded-xl px-6 py-10 text-center">
+      <p class="text-sm text-gray-600"><%= @query.present? || @who || @visit ? "No patrons match." : "No patrons yet. Each person who purchases or gives gets a record here." %></p>
+    </div>
+  <% end %>
+</div>

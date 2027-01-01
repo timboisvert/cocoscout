@@ -11,6 +11,7 @@ class WebhookEndpoint < ApplicationRecord
     show.changed show.canceled show.sold_out production.changed
     registration.confirmed registration.refunded
     follower.added follower.unsubscribed
+    patron.created
   ].freeze
   DISABLE_AFTER = 50
 

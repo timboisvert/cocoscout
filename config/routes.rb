@@ -743,6 +743,18 @@ Rails.application.routes.draw do
   get "/sitemap-tickets-:org.xml", to: "ticket_sitemaps#organization", as: "ticket_sitemap", format: false,
       defaults: { format: :xml }, constraints: { org: /[a-z0-9][a-z0-9-]*/ }
 
+  # Apple's web service for passes in Wallet: the addresses an iPhone calls to
+  # keep a ticket's pass current (AppleWalletServiceController). Apple sets
+  # their shape; every pass names /wallet/apple.
+  scope "/wallet/apple", format: false, constraints: { pass_type: %r{[^/]+}, device: %r{[^/]+}, serial: %r{[^/]+} } do
+    get    "/", to: "apple_wallet_service#root", as: "apple_wallet_service"
+    post   "v1/devices/:device/registrations/:pass_type/:serial", to: "apple_wallet_service#register"
+    delete "v1/devices/:device/registrations/:pass_type/:serial", to: "apple_wallet_service#unregister"
+    get    "v1/devices/:device/registrations/:pass_type",         to: "apple_wallet_service#updated"
+    get    "v1/passes/:pass_type/:serial",                        to: "apple_wallet_service#latest"
+    post   "v1/log",                                              to: "apple_wallet_service#log"
+  end
+
   # CocoScout Ticketing: the public box office (no sign-in). Orders, checkout
   # and ticket links come first so an org's address can never shadow them
   # (they're also reserved slugs). /t/CODE is the short link (ShortLinksController).
@@ -761,6 +773,11 @@ Rails.application.routes.draw do
     post "orders/:token/resend",       to: "ticket_orders#resend",    as: "order_resend"
     get  "orders/:token/reminders",    to: "ticket_orders#reminders", as: "order_reminders"
     post "orders/:token/reminders/stop", to: "ticket_orders#stop_reminders", as: "order_stop_reminders"
+    # Add to Apple Wallet and Add to Google Wallet, for an order and for one ticket (WalletPassesController).
+    get  "orders/:token/wallet/apple",  to: "wallet_passes#order_apple",  as: "order_wallet_apple"
+    get  "orders/:token/wallet/google", to: "wallet_passes#order_google", as: "order_wallet_google"
+    get  "v/:code/wallet/apple",        to: "wallet_passes#ticket_apple",  as: "ticket_wallet_apple"
+    get  "v/:code/wallet/google",       to: "wallet_passes#ticket_google", as: "ticket_wallet_google"
     # A test key's checkout link: a sample page that needs no order (Api::SampleCheckout).
     get  "checkout/sample/:token",      to: "ticket_sample_checkouts#show", as: "sample_checkout"
     get  "checkout/sample/:token/done", to: "ticket_sample_checkouts#done", as: "sample_checkout_done"
@@ -1680,6 +1697,7 @@ Rails.application.routes.draw do
       get "/ticket-sales-by-channel", to: "reports#ticket_sales_by_channel", as: "report_ticket_sales_by_channel"
       get "/ticket-buyers",         to: "reports#ticket_buyers",         as: "report_ticket_buyers"
       get "/donations",             to: "reports#donations",             as: "report_donations"
+      get "/gift-certificates",     to: "reports#gift_certificates",     as: "report_gift_certificates"
       get "/contract-money-by-date",     to: "reports#contract_money_by_date",     as: "report_contract_money_by_date"
       get "/contract-money-by-contract", to: "reports#contract_money_by_contract", as: "report_contract_money_by_contract"
       get "/contract-payments",          to: "reports#contract_payments",          as: "report_contract_payments"
@@ -1901,6 +1919,18 @@ Rails.application.routes.draw do
     post   "ticketing/memberships/:token/refund",     to: "ticket_memberships#refund",  as: "refund_ticket_membership"
     # Gift certificates (TicketGiftCertificate): issued here, spent at checkout.
     get    "ticketing/gift-certificates",         to: "ticket_gift_certificates#index",  as: "ticket_gift_certificates"
+    # Batches (1.7): issued together, with a page of what they did, a sheet
+    # of eight to print, and a list of codes.
+    post   "ticketing/gift-certificates/batches",           to: "ticket_gift_certificate_batches#create",  as: "ticket_gift_certificate_batches"
+    get    "ticketing/gift-certificates/batches/:id",       to: "ticket_gift_certificate_batches#show",    as: "ticket_gift_certificate_batch"
+    get    "ticketing/gift-certificates/batches/:id/print", to: "ticket_gift_certificate_batches#print",   as: "print_ticket_gift_certificate_batch"
+    get    "ticketing/gift-certificates/batches/:id/codes", to: "ticket_gift_certificate_batches#codes",   as: "codes_ticket_gift_certificate_batch"
+    patch  "ticketing/gift-certificates/batches/:id/void",  to: "ticket_gift_certificate_batches#void",    as: "void_ticket_gift_certificate_batch"
+    # Thank-yous for donors (1.7), set in Donations settings.
+    post   "ticketing/donation-thank-yous",        to: "donation_thank_yous#create",  as: "donation_thank_yous"
+    patch  "ticketing/donation-thank-yous/enabled", to: "donation_thank_yous#enabled", as: "donation_thank_yous_enabled"
+    patch  "ticketing/donation-thank-yous/:id",    to: "donation_thank_yous#update",  as: "donation_thank_you"
+    delete "ticketing/donation-thank-yous/:id",    to: "donation_thank_yous#destroy"
     post   "ticketing/gift-certificates",         to: "ticket_gift_certificates#create"
     patch  "ticketing/gift-certificates/:id/void", to: "ticket_gift_certificates#void", as: "ticket_gift_certificate_void"
     patch  "ticketing/gift-certificates/:id/paid", to: "ticket_gift_certificates#record_paid", as: "ticket_gift_certificate_paid"
@@ -2010,6 +2040,14 @@ Rails.application.routes.draw do
     get    "ticketing/donations/sign",            to: "ticket_donations#sign",           as: "ticket_donation_sign"
     post   "ticketing/donations/:id/resend",      to: "ticket_donations#resend",         as: "resend_ticket_donation"
     post   "ticketing/donations/:id/refund",      to: "ticket_donations#refund",         as: "refund_ticket_donation"
+    # Patrons (1.7): everyone who purchased or gave, one record per person.
+    get    "ticketing/patrons",                   to: "patrons#index",                   as: "patrons"
+    get    "ticketing/patrons/search",            to: "patrons#search",                  as: "patrons_search"
+    get    "ticketing/patrons/:id",               to: "patrons#show",                    as: "patron"
+    delete "ticketing/patrons/:id",               to: "patrons#destroy"
+    post   "ticketing/patrons/:id/notes",         to: "patrons#note",                    as: "patron_notes"
+    post   "ticketing/patrons/:id/merge",         to: "patrons#merge",                   as: "patron_merge"
+    patch  "ticketing/patrons/:id/household",     to: "patrons#household",               as: "patron_household"
     get    "ticketing/orders",                    to: "ticket_orders#index",             as: "ticket_orders"
     get    "ticketing/orders/:id",                to: "ticket_orders#show",              as: "ticket_order"
     get    "ticketing/orders/:id/refund",         to: "ticket_orders#refund_review",     as: "ticket_order_refund"

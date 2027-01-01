@@ -21,6 +21,9 @@
 # same, or more when they cover the fees); org_net_cents reaches the
 # organization's balance.
 class TicketDonation < ApplicationRecord
+  # The patron this belongs to (Patrons, the 1.7 plan's §3).
+  include PatronSource
+
   STATUSES = %w[pending paid refunded canceled].freeze
   # checkout: with an order, online. page: the donation page, no show.
   # door_card / door_tap / door_cash: at the door, as ticket orders are.
@@ -171,5 +174,14 @@ class TicketDonation < ApplicationRecord
   # What a donor needs for their taxes, when donations to the organization
   # were tax-deductible as this one was given (NonprofitStatus words it for
   # the kind of nonprofit). Nil when the thank-you carries no tax sentence.
-  def tax_sentence = (organization.nonprofit_status.receipt_sentence if tax_receipt?)
+  #
+  # A donor who received a thank-you (DonationThanks, 1.7) is told what it
+  # was worth and what's left to deduct, in place of "nothing was received".
+  def tax_sentence
+    return nil unless tax_receipt?
+    return organization.nonprofit_status.receipt_sentence unless thank_you_value_cents.positive?
+
+    status = organization.nonprofit_status.status_sentence
+    status && "#{status} #{DonationThanks.receipt_words(amount_cents, thank_you_words.presence || 'a gift certificate', thank_you_value_cents)}"
+  end
 end
