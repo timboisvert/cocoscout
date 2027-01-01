@@ -1,0 +1,14 @@
+<%# One ticket's own wallet links, under its code on the order page. %>
+<% new_tab = respond_to?(:embed?) && embed? %>
+<% if WalletPasses.any? %>
+  <div class="mt-3 flex flex-wrap justify-center gap-3 text-sm" data-wallet-links>
+    <% if WalletPasses.apple? %>
+      <%= link_to "Add to Apple Wallet", tickets_ticket_wallet_apple_path(code: ticket.code), class: "text-pink-600 hover:text-pink-700",
+            data: { turbo: false }, target: (new_tab ? "_blank" : nil), rel: (new_tab ? "noopener" : nil) %>
+    <% end %>
+    <% if WalletPasses.google? %>
+      <%= link_to "Add to Google Wallet", tickets_ticket_wallet_google_path(code: ticket.code), class: "text-pink-600 hover:text-pink-700",
+            data: { turbo: false }, target: (new_tab ? "_blank" : nil), rel: (new_tab ? "noopener" : nil) %>
+    <% end %>
+  </div>
+<% end %>

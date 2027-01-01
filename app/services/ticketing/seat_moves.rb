@@ -21,6 +21,7 @@ module Ticketing
         seating = Seating.new(listing, excluding: ticket.id)
         raise Error, "#{seat.full_label} is taken." if seating.taken?(seat.id) || seat.killed
         TicketSeatHoldSeat.where(ticket_listing_id: listing.id, seat_id: seat.id).delete_all
+        # Saved with callbacks, so its pass in a wallet hears of it (Ticket#wallet_pass_changed).
         ticket.update!(seat: seat, seat_section: seat.seat_section)
       end
       TicketOrderMailer.seats_changed(ticket.ticket_order, [ [ from, ticket.seat_label ] ], by: by).deliver_later if email && ticket.ticket_order.buyer_email.present?

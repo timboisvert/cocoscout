@@ -118,6 +118,7 @@ class TicketPurchaseSettlement
     purchase.ticket_orders.each do |order|
       order.update!(status: "canceled", canceled_at: now)
       order.tickets.update_all(status: "void", updated_at: now)
+      WalletPasses.changed!(order.tickets)
     end
     purchase.ticket_donations.where(status: "pending").update_all(status: "canceled", updated_at: now)
     Rails.logger.warn("[TicketPurchaseSettlement] purchase #{purchase.id} paid after its seats were gone; refunded")

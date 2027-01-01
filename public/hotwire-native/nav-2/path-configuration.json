@@ -117,7 +117,8 @@
         "^/pricing",
         "^/ticketing$",
         "^/manage/billing",
-        "^/manage/organizations/[^/]+/section/billing"
+        "^/manage/organizations/[^/]+/section/billing",
+        "/tickets/(orders|v)/[^/]+/wallet/(apple|google)$"
       ],
       "properties": {
         "open_in": "safari"

@@ -1,0 +1,20 @@
+<%# Add to Apple Wallet and Add to Google Wallet for an order's tickets, as
+    each company's own badge (attached inline by the mailer). Drawn only for
+    the wallets that are set up. %>
+<% apple = WalletPasses.apple? && count <= WalletPasses::BUNDLE_LIMIT && attachments["add-to-apple-wallet.png"] %>
+<% google = WalletPasses.google? && attachments["add-to-google-wallet.png"] %>
+<% if count.positive? && (apple || google) %>
+  <div style="margin: 20px 0; text-align: center;">
+    <p style="margin: 0; line-height: 0; font-size: 0;">
+      <% if apple %>
+        <a href="<%= tickets_order_wallet_apple_url(token: order.token) %>" style="display: inline-block; margin: 0 4px 8px; text-decoration: none;"><%= image_tag attachments["add-to-apple-wallet.png"].url, alt: "Add to Apple Wallet", width: 140, height: 40, style: "display: block; border: 0; width: 140px; height: 40px;" %></a>
+      <% end %>
+      <% if google %>
+        <a href="<%= tickets_order_wallet_google_url(token: order.token) %>" style="display: inline-block; margin: 0 4px 8px; text-decoration: none;"><%= image_tag attachments["add-to-google-wallet.png"].url, alt: "Add to Google Wallet", width: 140, height: 40, style: "display: block; border: 0; width: 140px; height: 40px;" %></a>
+      <% end %>
+    </p>
+    <% if apple %>
+      <p style="margin: 4px 0 0; font-size: 12px; color: #6b7280;">To add <%= count == 1 ? "this ticket" : "these tickets" %> to Wallet, open this email on your iPhone.</p>
+    <% end %>
+  </div>
+<% end %>

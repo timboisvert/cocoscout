@@ -108,6 +108,7 @@ class TicketOrderMailer < ApplicationMailer
       end
       { order: order, when_where: self.class.when_where(order.ticket_listing), tickets: tickets }
     end
+    attach_wallet_badges
     deliver_from_theater(words[:subject])
   end
 
@@ -338,7 +339,17 @@ class TicketOrderMailer < ApplicationMailer
       png = RQRCode::QRCode.new(tickets_ticket_url(code: ticket.code)).as_png(size: 360, border_modules: 2)
       attachments.inline["ticket-#{ticket.id}.png"] = png.to_s
     end
+    attach_wallet_badges if @tickets.any?
     deliver_from_theater(subject, template_name: "confirmation")
+  end
+
+  # Apple's and Google's "Add to Wallet" badges, for the wallets that are
+  # set up (ticket_order_mailer/_wallet draws the ones attached).
+  WALLET_BADGES = Rails.root.join("app/assets/images/wallet")
+
+  def attach_wallet_badges
+    attachments.inline["add-to-apple-wallet.png"] = WALLET_BADGES.join("add-to-apple-wallet-email.png").binread if WalletPasses.apple?
+    attachments.inline["add-to-google-wallet.png"] = WALLET_BADGES.join("add-to-google-wallet-email.png").binread if WalletPasses.google?
   end
 
   # A template's words. The subject is plain text; in the body every value

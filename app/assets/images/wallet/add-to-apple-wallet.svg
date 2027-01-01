@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="168" height="48" viewBox="0 0 168 48" role="img" aria-label="Add to Apple Wallet">
+  <!-- A stand-in drawn for the build. Replace this file with Apple's own "Add to Apple Wallet" badge before going live; the pages use whatever is here. -->
+  <rect x="0.5" y="0.5" width="167" height="47" rx="8" fill="#000000" stroke="#a6a6a6"/>
+  <g fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round">
+    <rect x="13" y="14" width="26" height="20" rx="3"/>
+    <path d="M13 20h26M13 25h26"/>
+  </g>
+  <text x="50" y="20" fill="#ffffff" font-family="-apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="10">Add to</text>
+  <text x="50" y="36" fill="#ffffff" font-family="-apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="600">Apple Wallet</text>
+</svg>

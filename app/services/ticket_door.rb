@@ -60,6 +60,8 @@ class TicketDoor
                     .update_all(status: "checked_in", checked_in_at: at || Time.current, checked_in_by_id: @user&.id, updated_at: Time.current)
     ticket.reload
     if changed == 1
+      # Its pass in a wallet says it was used.
+      WalletPasses.changed!(ticket)
       Webhooks.safely("ticket.checked_in") do
         Webhooks.publish(@listing.organization, "ticket.checked_in") { { ticket: Api::Presenters.ticket(ticket) } }
       end
@@ -109,6 +111,7 @@ class TicketDoor
         TicketUncheck.create!(ticket: row, ticket_listing: @listing, unchecked_by: @user,
                               checked_in_at: row.checked_in_at, checked_in_by_id: row.checked_in_by_id)
         row.update_columns(status: "valid", checked_in_at: nil, checked_in_by_id: nil, updated_at: Time.current)
+        WalletPasses.changed!(row)
         row
       end
     end

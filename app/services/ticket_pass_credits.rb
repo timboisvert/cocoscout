@@ -181,6 +181,7 @@ class TicketPassCredits
     listing = order.ticket_listing
     ActiveRecord::Base.transaction do
       Ticket.where(id: tickets.map(&:id)).update_all(status: "void", updated_at: Time.current)
+      WalletPasses.changed!(tickets)
       order.update!(status: "canceled")
       # Posting the credit again with nothing left in it withdraws the one
       # that stood (LedgerPosting is restated per source and kind).

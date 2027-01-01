@@ -79,6 +79,16 @@
                 target: "_blank", rel: "noopener", class: "text-pink-600 hover:text-pink-700" %>
         <% end %>
       </div>
+      <%# Every ticket on the order into the phone's wallet at once. Apple takes up to 10 in one go. %>
+      <% if tickets.any? %>
+        <%= render "wallet_passes/badges",
+              apple_path: (tickets_order_wallet_apple_path(token: @order.token) if WalletPasses.apple? && tickets.size <= WalletPasses::BUNDLE_LIMIT),
+              google_path: (tickets_order_wallet_google_path(token: @order.token) if WalletPasses.google?),
+              line: (if tickets.size == 1 then "One tap adds your ticket to the wallet on your phone."
+                     elsif tickets.size == 2 then "One tap adds both tickets to the wallet on your phone."
+                     else "One tap adds all #{tickets.size} tickets to the wallet on your phone."
+                     end) %>
+      <% end %>
     <% end %>
   </div>
 
@@ -97,6 +107,7 @@
             <div class="mx-auto mt-3 w-40"><%= ticket_qr_svg(ticket) %></div>
           <% end %>
           <% if ticket.checked_in? %><div class="mt-2 text-xs font-medium text-gray-500">Checked in</div><% end %>
+          <%= render "wallet_passes/ticket_links", ticket: ticket %>
         </div>
       <% end %>
     </div>

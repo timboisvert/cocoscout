@@ -285,6 +285,10 @@ class Show < ApplicationRecord
   # Ticketing: a show that moves takes its online-sales cutoff with it, and a
   # new show of a production with ticketing set up goes on sale if it's due.
   after_commit :move_ticket_sales_with_show, on: :update, if: :saved_change_to_date_and_time?
+  # A new location or room: each ticket's pass in a wallet says so (a new
+  # time or a cancel reaches them through ShowChanges).
+  after_commit -> { WalletPasses.show_changed!(self, notice: "moved") }, on: :update,
+               if: -> { saved_change_to_location_id? || saved_change_to_location_space_id? }
   after_commit :open_ticket_sales_if_due, on: :create
 
   # Nullify primary_show_id references before destruction to avoid FK constraint errors

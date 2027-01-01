@@ -48,8 +48,13 @@ class TicketShowChange
   # These buyers now know what the show says.
   def self.mark_told!(listing, orders = orders(listing))
     show = listing.show
-    TicketOrder.where(id: orders.select(:id)).update_all(told_starts_at: show.date_and_time, told_location_id: show.location_id,
+    order_ids = orders.pluck(:id)
+    TicketOrder.where(id: order_ids).update_all(told_starts_at: show.date_and_time, told_location_id: show.location_id,
                                                          told_location_space_id: show.location_space_id, updated_at: Time.current)
+    # A pass in a wallet is drawn from the show, so it already says the new
+    # time and room; this brings in any phone that missed the first notice.
+    WalletPasses.changed!(Ticket.where(ticket_order_id: order_ids))
+    order_ids.size
   end
 
   # The words for one buyer's email: what changed, and when and where it

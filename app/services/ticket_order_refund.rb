@@ -236,9 +236,19 @@ class TicketOrderRefund
     ActiveRecord::Base.transaction do
       refund.update!(status: "succeeded")
       TicketGiftCertificates.refund!(order, refund, refund.gift_certificate_cents)
+      # What a certificate took off these tickets goes back on it, and Books
+      # takes "Certificates used" back (its own entry: a $0 order's refund
+      # posts nothing else).
+      returned = TicketGiftCertificates.return_discount!(order, refund)
+      if returned.positive?
+        LedgerPosting.post!(organization: order.organization, source: refund, kind: "certificate_returned", entry_date: Date.current,
+                            memo: "Gift certificate back on #{order.ticket_gift_certificate.code}, order #{order.code}",
+                            lines: TicketGiftCertificates.used_lines(-returned, listing))
+      end
       now = Time.current
       tickets = Ticket.where(id: refund.ticket_ids)
       tickets.update_all(status: order.money_path == "none" ? "void" : "refunded", refunded_at: now, updated_at: now)
+      WalletPasses.changed!(refund.ticket_ids)
       reverse_tax!(order, tickets)
       items = TicketOrderItem.where(id: refund.item_ids)
       items.update_all(status: order.money_path == "none" ? "void" : "refunded", refunded_at: now, updated_at: now)

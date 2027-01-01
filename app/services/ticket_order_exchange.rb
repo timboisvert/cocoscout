@@ -98,7 +98,7 @@ class TicketOrderExchange
   # allowance a theater makes.
   def self.plan(order, target:, ticket_ids: nil, chosen_tiers: {}, outside_policy: false)
     raise Error, "Only a paid order's tickets can move." unless order.paid? && order.money_path.in?(%w[cocoscout none])
-    raise Error, "Tickets paid with a gift certificate can't be moved yet. Refund them instead and let them purchase again." if order.gift_certificate_cents.positive?
+    raise Error, "Tickets paid with a gift certificate can't be moved yet. Refund them instead and let them purchase again." if order.gift_certificate_cents.positive? || order.certificate_discount_cents.positive?
     if order.ticket_listing.show.date_and_time <= Time.current && !outside_policy
       raise Error, "The show has happened, so moving its tickets is outside the refund policy. Turn on Move anyway to move them."
     end
@@ -275,6 +275,7 @@ class TicketOrderExchange
   def self.retire_old_tickets!(order, plan)
     tickets = Ticket.where(id: plan.tickets.map(&:id))
     tickets.update_all(status: "exchanged", updated_at: Time.current)
+    WalletPasses.changed!(plan.tickets)
     TicketOrderRefund.reverse_tax!(order, tickets)
     order.update!(status: "exchanged") unless order.tickets.where(status: Ticket::SOLD_STATUSES).exists?
   end

@@ -31,6 +31,8 @@ class Ticket < ApplicationRecord
   has_many :replaced, class_name: "Ticket", foreign_key: :replaced_by_id, inverse_of: :replaced_by, dependent: :nullify
 
   has_many :tax_lines, as: :taxable, dependent: :delete_all
+  # This ticket in a phone's wallet, once someone adds it (WalletPasses).
+  has_one :wallet_pass, dependent: :destroy
   # Check-ins taken back at the door, newest last.
   has_many :unchecks, -> { order(:created_at) }, class_name: "TicketUncheck", dependent: :delete_all, inverse_of: :ticket
 
@@ -46,6 +48,12 @@ class Ticket < ApplicationRecord
   # A benefit ticket keeps the value it was sold with (BenefitTickets), so
   # its receipt and its year-end letter never change after the sale.
   before_create { self.benefit_value_cents ||= BenefitTickets.value_for(ticket_tier) }
+
+  # A ticket saved the ordinary way (a seat move, a new holder's name) brings
+  # its pass in a wallet up to date. Most changes skip callbacks (update_all)
+  # and call WalletPasses.changed! themselves.
+  WALLET_FIELDS = %w[status seat_id seat_section_id holder_name checked_in_at ticket_tier_id].freeze
+  after_update_commit :wallet_pass_changed, if: -> { (saved_changes.keys & WALLET_FIELDS).any? }
 
   # The part of what was paid for this ticket that is a donation.
   def benefit_donation_cents = benefit_value_cents ? [ price_cents - discount_cents - benefit_value_cents, 0 ].max : 0
@@ -135,6 +143,8 @@ class Ticket < ApplicationRecord
   end
 
   private
+
+  def wallet_pass_changed = WalletPasses.changed!(self)
 
   def take_a_seat
     return if seat_id || seat_section_id || !ticket_listing&.seated?
