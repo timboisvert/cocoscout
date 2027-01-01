@@ -18,6 +18,7 @@ class TicketGivingController < TicketsController
 
     amount = params[:amount].presence || params[:other_amount]
     purchase = Ticketing::Donations.start_page!(organization: @organization, amount_cents: (amount.to_s.delete("$, ").to_f * 100).round)
+    Ticketing::MonthlyGiving.start!(purchase) if params[:often] == "monthly" && Ticketing::MonthlyGiving.offered?(@organization)
     redirect_to tickets_donation_purchase_path(token: purchase.token, **embed_params)
   rescue Ticketing::Donations::Error => e
     redirect_to give_path, alert: e.message

@@ -22,6 +22,9 @@ class TicketAccountsController < TicketsController
     @name ||= @membership&.holder_name.presence || @subscriptions.first&.buyer_name
     # Renewing on the card, or paying monthly (Ticketing::PaymentPlans).
     @plan = @membership && TicketPaymentPlan.for_membership(@membership).active.includes(:payments, :patron).first
+    # Monthly donations (Ticketing::MonthlyGiving).
+    @monthly_gifts = Ticketing::MonthlyGiving.scope(@organization).active.where(email: @email).includes(:payments, :patron).to_a
+    @name ||= @monthly_gifts.first&.name
     @past = past_rows(orders - @upcoming)
   end
 
@@ -51,6 +54,10 @@ class TicketAccountsController < TicketsController
   # Stop renewing, or stop paying monthly: one click, from the pink window.
   def stop_plan
     plan = my_plans.find_by!(token: params[:token])
+    if plan.kind == Ticketing::MonthlyGiving::KIND
+      Ticketing::MonthlyGiving.stop!(plan)
+      return redirect_to(account_path, notice: "Your monthly donation has stopped. You won't be charged again.")
+    end
     Ticketing::PaymentPlans.stop!(plan)
     through = plan.subject.is_a?(TicketMembership) ? " You stay a member through #{plan.subject.ends_on.strftime('%B %-d, %Y')}." : ""
     redirect_to account_path, notice: "You won't be charged again.#{through}"

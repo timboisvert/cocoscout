@@ -217,6 +217,12 @@ module Ticketing
     def self.thank!(donation)
       return if donation.donor_email.blank?
 
+      # A month of a monthly donation gets a receipt that says how to stop
+      # (MonthlyGiving); the first month's goes once its card is kept.
+      if (plan = MonthlyGiving.plan_for(donation))
+        return plan.status == "pending" ? nil : MonthlyGiving.receipt!(plan, donation)
+      end
+
       TicketDonationMailer.thank_you(donation).deliver_later unless rides_with_tickets?(donation)
       donation.update_columns(receipt_sent_at: Time.current)
     end

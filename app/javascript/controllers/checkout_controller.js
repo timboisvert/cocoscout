@@ -14,7 +14,7 @@ export default class extends Controller {
                       "products", "productRow", "productCount", "productMinus", "productPlus",
                       "gift", "giftClosed", "giftOpen", "giftCode", "giftApply", "giftError",
                       "donation", "donationOther", "donationAmount", "donationError", "donationHint",
-                      "pwyc", "pwycOther", "pwycAmount", "pwycError"]
+                      "pwyc", "pwycOther", "pwycAmount", "pwycError", "consent"]
     static values = {
         publishableKey: String,
         // The page's accent (PageColors#accent) for the card form; pink by default.
@@ -180,6 +180,8 @@ export default class extends Controller {
     applyState(data) {
         const cents = data.card_cents ?? data.total_cents
         if (this.hasSummaryTarget) this.summaryTarget.innerHTML = data.summary_html
+        // A monthly donation's box names the amount: it comes back unchecked.
+        if (this.hasConsentTarget && data.consent_html) this.consentTarget.innerHTML = data.consent_html
         const wasFree = this.amountValue === 0
         this.amountValue = cents
         if (wasFree !== (cents === 0)) return window.location.reload()
@@ -399,7 +401,7 @@ export default class extends Controller {
         const span = this.submitTarget.querySelector("span") || this.submitTarget
         const prefix = this.submitTarget.dataset.payPrefix
         if (prefix === undefined || prefix === "") return
-        span.textContent = `${prefix}$${(cents / 100).toFixed(2)}`
+        span.textContent = `${prefix}$${(cents / 100).toFixed(2)}${this.submitTarget.dataset.paySuffix || ""}`
     }
 
     startCountdown() {

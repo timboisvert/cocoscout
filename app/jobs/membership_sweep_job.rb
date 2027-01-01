@@ -7,6 +7,7 @@ class MembershipSweepJob < ApplicationJob
 
   def perform
     Ticketing::PaymentPlans.run!
+    Ticketing::MonthlyGiving.run!
     Ticketing::Memberships.sweep!
     Ticketing::Subscriptions.sweep!
   end

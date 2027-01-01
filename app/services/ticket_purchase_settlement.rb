@@ -69,6 +69,8 @@ class TicketPurchaseSettlement
 
     order = purchase.primary_order
     donations.each { |donation| Ticketing::Donations.settle!(donation, paid_at: purchase.paid_at || Time.current, order: order) }
+    # "Give monthly": the plan starts with this payment's card.
+    Ticketing::MonthlyGiving.activate!(purchase, payment_intent_id || purchase.stripe_payment_intent_id)
     carried = purchase.ticket_orders.any? { |o| o.total_cents.positive? } || purchase.ticket_pass_holdings.any? || purchase.ticket_memberships.any?
     record_stripe_fee!(donations.first, payment_intent_id || purchase.stripe_payment_intent_id) unless carried
     donations.each { |donation| CocoScoutLedgerPoster.post_for!(donation.reload) }

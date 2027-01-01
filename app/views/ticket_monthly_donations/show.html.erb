@@ -1,0 +1,39 @@
+<%# A monthly donation, by its secret link (from any receipt): what's given
+    each month and Stop giving monthly, or that it has stopped. %>
+<%
+  payment = @plan.next_payment
+  amount = Ticketing::MonthlyGiving.money(@plan.amount_cents)
+  given = @plan.payments.count { |month| month.status == "paid" }
+  slug = @ticketing_profile.slug
+%>
+<% content_for :title, "Your monthly donation · #{@organization.name}" %>
+<div class="mx-auto max-w-xl space-y-5">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <div class="rounded-2xl border border-gray-200 bg-white px-6 py-8 text-center" data-monthly-donation="<%= @plan.status %>">
+    <% if @plan.active? %>
+      <h1 class="page-heading text-2xl sm:text-3xl coustard-regular text-gray-900">Your monthly donation</h1>
+      <p class="page-text mt-2 text-gray-700">
+        You give <span class="font-semibold tabular-nums"><%= amount %></span> each month to <%= @organization.name %> on <%= @plan.card_words %>.<% if payment %> The next donation is on <%= payment.due_on.strftime("%B %-d, %Y") %>.<% end %>
+      </p>
+      <div class="mt-6 flex flex-wrap justify-center gap-2">
+        <%= render "shared/button", text: "Stop giving monthly", variant: "primary", size: "medium", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "stop-monthly-donation" } %>
+        <%= render "shared/button", text: "Change card in your account", variant: "secondary", size: "medium", path: tickets_account_path(org: slug, **embed_params) %>
+      </div>
+    <% else %>
+      <h1 class="page-heading text-2xl sm:text-3xl coustard-regular text-gray-900">This monthly donation has stopped</h1>
+      <p class="page-text mt-2 text-gray-700">Your card won't be charged again. <%= given == 1 ? "The donation you gave stays given." : "Everything you gave stays given." %></p>
+      <% if DonationSettings.for_organization(@organization).page? %>
+        <div class="mt-6 flex justify-center">
+          <%= render "shared/button", text: "Give again", variant: "secondary", size: "medium", path: tickets_give_path(org: slug, **embed_params) %>
+        </div>
+      <% end %>
+    <% end %>
+  </div>
+</div>
+<% if @plan.active? %>
+  <%= render "shared/confirm_modal", id: "stop-monthly-donation",
+        title: "Stop giving monthly?",
+        message: "Your card won't be charged again. Everything you've given stays given, with its receipts. To give monthly again, start from the donation page.",
+        confirm_text: "Stop giving monthly",
+        url: tickets_stop_monthly_donation_path(token: @plan.token, **embed_params), method: :post %>
+<% end %>

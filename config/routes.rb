@@ -826,6 +826,9 @@ Rails.application.routes.draw do
     post  "donation-checkout/:token/pay",      to: "ticket_donation_purchases#pay",      as: "donation_purchase_pay"
     get   "donation-checkout/:token/done",     to: "ticket_donation_purchases#done",     as: "donation_purchase_done"
     get   "donation/:token",                   to: "ticket_donations#show",              as: "donation"
+    # A monthly donation's own page, from any receipt: what's given, and Stop giving monthly.
+    get   "monthly-donation/:token",           to: "ticket_monthly_donations#show",      as: "monthly_donation"
+    post  "monthly-donation/:token/stop",      to: "ticket_monthly_donations#stop",      as: "stop_monthly_donation"
     get  ":org",                       to: "tickets#box_office",      as: "box_office"
     get  ":org/give",                  to: "ticket_giving#show",      as: "give"
     post ":org/give",                  to: "ticket_giving#create"

@@ -74,6 +74,9 @@
       <% @subscriptions.each do |subscription| %>
         <%= render "ticket_accounts/season", subscription: subscription, card: card %>
       <% end %>
+      <% @monthly_gifts.each do |gift| %>
+        <%= render "ticket_accounts/monthly_gift", plan: gift, card: card %>
+      <% end %>
       <%= render "shared/button", text: "Purchase tickets", variant: "secondary", size: "small", path: tickets_box_office_path(**here), classes: "w-full" %>
       <p class="text-xs text-gray-500">You stay signed in on this device for <%= VerifiedBuyer::COOKIE_DAYS %> days.</p>
     </div>
