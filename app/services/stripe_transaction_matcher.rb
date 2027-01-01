@@ -71,6 +71,11 @@ class StripeTransactionMatcher
       if purchase && (donation = purchase.ticket_donations.first)
         return [ "donation", donation, purchase.total_cents ]
       end
+      # One payment of a course paid over time (CoursePaymentPlans): the
+      # first one's payment is on its registration too, so it's looked for first.
+      if (course_payment = TicketPlanPayment.joins(:ticket_payment_plan).where(ticket_payment_plans: { kind: CoursePaymentPlans::KIND }).find_by(stripe_payment_intent_id: pi))
+        return [ "course_registration", course_payment, course_payment.total_cents ]
+      end
       if (registration = CourseRegistration.find_by(stripe_payment_intent_id: pi))
         # What the student was charged: the price, its tax, and the 50 cents
         # and card processing when they are added on top (fee_mode "buyer").

@@ -26,6 +26,9 @@ class ChartOfAccounts
     # what they paid for tickets. One issued before 2026-12-13 counts once its
     # page records what was paid for it.
     gift_certificates_outstanding: { code: "2230", name: "Gift certificates outstanding", type: "liability" },
+    # A season, a multi-show pass, or a course paid over time (1.7): each
+    # payment waits here until the last one, when the sale is recorded.
+    payments_on_seats_held: { code: "2240", name: "Payments on seats held", type: "liability" },
     tax_to_remit: { code: "2300", name: "Tax to pay the government", type: "liability" },
     owner_equity: { code: "3000", name: "Owner's equity", type: "equity" },
     retained_earnings: { code: "3100", name: "Retained earnings", type: "equity" },

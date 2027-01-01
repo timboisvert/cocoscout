@@ -1,0 +1,53 @@
+<%# "How would you like to pay?" on a course's checkout (CoursePaymentPlans):
+    Pay in full, or one of the ways the course offers to pay over time.
+    A choice is saved at once and the page comes back with each payment
+    listed and an unchecked box agreeing to them, which Pay checks for.
+    Locals: registration, offering, choices, plan (the one chosen, or nil),
+    requesting (the course approves each registration). %>
+<%
+  here = { code: offering.short_code, token: registration.token }
+  chosen = plan&.consent&.dig("way")
+  payments = plan ? plan.payments.to_a : []
+  money = ->(cents) { number_to_currency(cents / 100.0) }
+  later = ->(index) { "#{CoursePaymentPlans.number_word(index).capitalize} #{index == 1 ? 'month' : 'months'} later" }
+  first_session = CoursePrices.first_session(offering)
+  full_total = registration.total_cents
+  more = payments.sum(&:total_cents) - full_total
+  columns = { 2 => "sm:grid-cols-2", 3 => "sm:grid-cols-3", 4 => "sm:grid-cols-2" }.fetch(choices.size + 1, "sm:grid-cols-2")
+%>
+<div class="rounded-2xl border border-gray-200 bg-white px-5 py-5 space-y-4" data-pay-over-time="<%= chosen || 'full' %>">
+  <h2 class="font-semibold text-gray-900">How would you like to pay?</h2>
+  <div class="grid grid-cols-1 <%= columns %> gap-2">
+    <%= render "shared/button", text: "Pay in full", variant: (plan ? "secondary" : "primary"), size: "medium", classes: "w-full justify-center",
+          path: my_course_checkout_plan_path(way: "full", **here), pressed: plan.nil?, data: { turbo_method: :post, pay_way: "full" } %>
+    <% choices.each do |choice| %>
+      <%= render "shared/button", text: choice.label, variant: (chosen == choice.key ? "primary" : "secondary"), size: "medium", classes: "w-full justify-center",
+            path: my_course_checkout_plan_path(way: choice.key, **here), pressed: chosen == choice.key, data: { turbo_method: :post, pay_way: choice.key } %>
+    <% end %>
+  </div>
+  <% if plan %>
+    <div class="space-y-2 text-sm" data-pay-schedule>
+      <% payments.each_with_index do |payment, index| %>
+        <div class="flex items-baseline justify-between gap-3">
+          <span class="text-gray-900"><%= if requesting then index.zero? ? "When your seat is approved" : later.call(index)
+                                          else index.zero? ? "Today" : payment.due_on.strftime("%A, %B %-d")
+                                          end %></span>
+          <span class="tabular-nums text-gray-900"><%= money.call(payment.total_cents) %></span>
+        </div>
+      <% end %>
+      <div class="flex items-baseline justify-between gap-3 pt-2 border-t border-gray-100">
+        <span class="font-semibold text-gray-900">Total</span>
+        <span class="text-lg font-bold tabular-nums text-gray-900"><%= money.call(payments.sum(&:total_cents)) %></span>
+      </div>
+    </div>
+    <p class="text-xs text-gray-500">
+      <% if chosen == "monthly" && first_session %>A payment each month until the course starts on <%= first_session.strftime("%B %-d") %>, with no interest.<% else %><%= CoursePaymentPlans.number_word(payments.size).capitalize %> payments a month apart, with no interest.<% end %>
+      <% if more.positive? %>Each payment carries its own fees, <%= money.call(more) %> more in all than paying in full.<% end %>
+      We'll remind you 3 days before each one.
+    </p>
+    <label class="flex items-start gap-3 text-sm text-gray-800 cursor-pointer">
+      <%= check_box_tag :agree_payments, "1", false, class: "mt-0.5 h-[18px] w-[18px] flex-none text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %>
+      <span><%= CoursePaymentPlans.consent_words(plan) %></span>
+    </label>
+  <% end %>
+</div>

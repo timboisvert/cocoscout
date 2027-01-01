@@ -90,6 +90,9 @@ class BooksPoster
     source = entry.source
     case entry.entry_type
     when "course_registration"
+      # One payment of a course paid over time: held until the last one.
+      return CoursePaymentPlans.cash_lines(entry, source) if source.is_a?(TicketPlanPayment)
+
       registration = source.is_a?(CourseRegistration) ? source : nil
       amount = registration&.amount_cents.to_i
       tax = registration&.tax_cents.to_i
@@ -104,6 +107,8 @@ class BooksPoster
         [ balance, { account: :course_income, amount_cents: -cents } ]
       end
     when "refund"
+      return CoursePaymentPlans.refund_lines(entry, source) if source.is_a?(TicketPlanPayment)
+
       registration = source.is_a?(CourseRegistration) ? source : nil
       if registration
         amount = registration.amount_cents.to_i

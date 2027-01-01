@@ -107,9 +107,14 @@ class CourseApproval
 
       offering = registration.course_offering
       organization = offering.production.organization
+      # Paid over time: only the first payment is charged on approval, and
+      # the rest are dated from today (CoursePaymentPlans).
+      plan = CoursePaymentPlans.pending_for(registration)
+      CoursePaymentPlans.redate!(plan, CoursePrices.today(offering)) if plan
+      amount = CoursePaymentPlans.due_now_cents(registration) || registration.total_cents
       intent = Stripe::PaymentIntent.create(
         {
-          amount: registration.total_cents, currency: registration.currency.presence || "usd",
+          amount: amount, currency: registration.currency.presence || "usd",
           customer: registration.stripe_customer_id, payment_method: registration.stripe_payment_method_id,
           allowed_payment_method_types: [ "card" ], off_session: true, confirm: true,
           description: "#{offering.title} · #{organization.name}",
@@ -118,7 +123,7 @@ class CourseApproval
           transfer_group: "org_#{organization.id}",
           **StatementDescriptor.params_for(organization)
         },
-        { idempotency_key: "course-approval-card-#{registration.id}-#{registration.total_cents}" }
+        { idempotency_key: "course-approval-card-#{registration.id}-#{amount}" }
       )
       registration.update!(stripe_payment_intent_id: intent.id)
       intent

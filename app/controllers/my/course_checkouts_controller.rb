@@ -40,6 +40,18 @@ module My
       # The mailing list boxes a ticket checkout shows (FollowCheckout).
       @follow_boxes = FollowCheckout.boxes_for_course(@course_offering)
       @follow_ticked = FollowCheckout.ticked_by_default?(@storefront_organization)
+      # Paying over time (CoursePaymentPlans): what's offered, and what's chosen.
+      @pay_choices = @expired ? [] : CoursePaymentPlans.choices(@registration)
+      @pay_plan = CoursePaymentPlans.pending_for(@registration)
+    end
+
+    # "How would you like to pay?": in full, or one of the ways the course
+    # offers to pay over time. Back to checkout either way.
+    def plan
+      CoursePaymentPlans.choose!(@registration, params[:way].to_s)
+      redirect_to my_course_checkout_show_path(code: @course_offering.short_code, token: @registration.token)
+    rescue CoursePaymentPlans::Error => e
+      redirect_to my_course_checkout_show_path(code: @course_offering.short_code, token: @registration.token), alert: e.message
     end
 
     # Pay what you can (Tim, 2026-12-19): the amount the student chose for
@@ -69,6 +81,12 @@ module My
       end
 
       if (problem = CourseCheckout.amount_problem(@registration))
+        return render(json: { error: problem }, status: :unprocessable_content)
+      end
+
+      # Paying over time: the box has to be checked, and what it said is kept.
+      @pay_plan = CoursePaymentPlans.pending_for(@registration)
+      if @pay_plan && (problem = CoursePaymentPlans.agree!(@pay_plan, agreed: params[:agree_payments] == "1", request: request))
         return render(json: { error: problem }, status: :unprocessable_content)
       end
 
@@ -126,7 +144,32 @@ module My
       @production = @course_offering.production
     end
 
+    # Change card, for a course paid over time: the card processor's own
+    # page, and back. A payment that didn't go through is tried on the new
+    # card straight away (CoursePaymentPlans).
+    def card
+      session = CoursePaymentPlans.change_card_session!(
+        @registration,
+        success_url: "#{my_course_checkout_card_done_url(code: @course_offering.short_code, token: @registration.token)}?session_id={CHECKOUT_SESSION_ID}",
+        cancel_url: registration_url
+      )
+      redirect_to session.url, allow_other_host: true
+    rescue CoursePaymentPlans::Error, Stripe::StripeError => e
+      Rails.logger.error("[CourseCheckouts] change card for registration #{@registration.id}: #{e.message}")
+      redirect_to registration_url, alert: "We couldn't open the page to change your card. Please try again."
+    end
+
+    def card_done
+      CoursePaymentPlans.finish_card_change!(@registration, params[:session_id].to_s)
+      redirect_to registration_url, notice: "Your card is changed. Your payments are charged to the new card from now on."
+    rescue CoursePaymentPlans::Error, Stripe::StripeError => e
+      Rails.logger.error("[CourseCheckouts] card done for registration #{@registration.id}: #{e.message}")
+      redirect_to registration_url, alert: "That card wasn't saved. Your payments stay on the card you had."
+    end
+
     private
+
+    def registration_url = my_course_success_url(code: @course_offering.short_code, token: @registration.token)
 
     def requested_path = my_course_checkout_requested_path(code: @course_offering.short_code, token: @registration.token)
 
@@ -158,11 +201,8 @@ module My
         return intent if %w[requires_payment_method requires_confirmation requires_action succeeded].include?(intent.status)
       end
 
-      person = @registration.person
-      metadata = { type: "course_registration_request", course_registration_id: @registration.id, course_offering_id: @course_offering.id, person_id: person.id }
-      customer_id = @registration.stripe_customer_id.presence ||
-                    Stripe::Customer.create({ name: person.name, email: person.email.presence || Current.user.email_address, metadata: metadata },
-                                            { idempotency_key: "course-request-customer-#{@registration.id}" }).id
+      metadata = card_metadata
+      customer_id = card_customer_id
       intent = Stripe::SetupIntent.create(
         # Cards only: a card charged on approval answers at once, paid or
         # refused. A bank debit would sit "processing" for days.
@@ -171,6 +211,22 @@ module My
       )
       @registration.update!(stripe_customer_id: customer_id, stripe_setup_intent_id: intent.id)
       intent
+    end
+
+    def card_metadata
+      { type: "course_registration_request", course_registration_id: @registration.id, course_offering_id: @course_offering.id, person_id: @registration.person_id }
+    end
+
+    # The customer record a registration's saved card sits on: one per
+    # registration, made when a card is first kept for it.
+    def card_customer_id
+      return @registration.stripe_customer_id if @registration.stripe_customer_id.present?
+
+      person = @registration.person
+      id = Stripe::Customer.create({ name: person.name, email: person.email.presence || Current.user.email_address, metadata: card_metadata },
+                                   { idempotency_key: "course-request-customer-#{@registration.id}" }).id
+      @registration.update!(stripe_customer_id: id)
+      id
     end
 
     # The shared payment box tells a superadmin (or anyone in development)
@@ -206,23 +262,28 @@ module My
     # One PaymentIntent per registration, reused if they try again, re-priced
     # if the amount moved.
     def payment_intent
+      # Paying over time, only the first payment is charged now, and its
+      # card is kept for the rest (CoursePaymentPlans).
+      due = CoursePaymentPlans.due_now_cents(@registration) || @registration.total_cents
+      saved = @pay_plan ? { customer: card_customer_id, setup_future_usage: "off_session" } : {}
       if @registration.stripe_payment_intent_id.present?
         intent = Stripe::PaymentIntent.retrieve(@registration.stripe_payment_intent_id)
-        return intent if intent.amount == @registration.total_cents && %w[requires_payment_method requires_confirmation requires_action].include?(intent.status)
+        return intent if intent.amount == due && %w[requires_payment_method requires_confirmation requires_action].include?(intent.status) &&
+                         intent.try(:setup_future_usage).present? == @pay_plan.present?
       end
 
       organization_id = @course_offering.production.organization_id
       intent = Stripe::PaymentIntent.create(
         {
-          amount: @registration.total_cents, currency: @registration.currency.presence || "usd",
+          amount: due, currency: @registration.currency.presence || "usd",
           automatic_payment_methods: { enabled: true },
           description: "#{@course_offering.title} · #{@storefront_organization.name}",
           metadata: { type: "course_registration", course_registration_id: @registration.id, course_offering_id: @course_offering.id,
                       person_id: @registration.person_id, organization_id: organization_id },
           transfer_group: "org_#{organization_id}",
-          **StatementDescriptor.params_for(@storefront_organization)
+          **StatementDescriptor.params_for(@storefront_organization), **saved
         },
-        { idempotency_key: "course-registration-#{@registration.id}-#{@registration.total_cents}" }
+        { idempotency_key: "course-registration-#{@registration.id}-#{due}#{'-saved' if saved.any?}" }
       )
       @registration.update!(stripe_payment_intent_id: intent.id)
       intent

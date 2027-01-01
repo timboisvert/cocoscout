@@ -85,6 +85,22 @@ module Manage
     # How courses can be priced (Pay what you can, Tim 2026-12-19): the same
     # box the box office has, for courses. Off for every organization until
     # it's switched on, and it can't be switched off while a course uses it.
+    # Can students pay for a course over time, and the ways they can choose
+    # from (1.7, CoursePaymentPlans). Plans already started keep going.
+    def update_pay_over_time
+      section = manage_course_settings_section_path(section: "fees")
+      unless params[:course_pay_over_time] == "1"
+        Current.organization.update!(course_pay_over_time: false)
+        return redirect_to(section, notice: "Saved. Students pay for a course in full. Payments already agreed to keep going.")
+      end
+
+      ways = CoursePaymentPlans::WAYS & Array(params[:ways]).map(&:to_s)
+      return redirect_to(section, alert: "Choose at least one way students can pay over time.") if ways.empty?
+
+      Current.organization.update!(course_pay_over_time: true, course_pay_over_time_choices: ways)
+      redirect_to section, notice: "Saved. Students can pay for a course over time."
+    end
+
     def update_pricing
       organization = Current.organization
       section = manage_course_settings_section_path(section: "fees")

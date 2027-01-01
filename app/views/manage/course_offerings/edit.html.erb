@@ -908,6 +908,13 @@
       <% end %>
     </div>
   </div>
+    <%# Paying over time: a run with its own prices chooses for itself (CoursePaymentPlans). %>
+    <% if run.own_prices? && !run.pay_what_you_can? %>
+      <div class="mt-6" data-run-card="pay-over-time">
+        <%= render "manage/course_payment_plans/ways_card", url: manage_course_offering_pay_over_time_path(run), own: run.pay_over_time_choices,
+              follows: "the course", settings_path: manage_course_setup_path(@production, section: "price"), only: "this run" %>
+      </div>
+    <% end %>
   <%= yield :course_period_windows %>
 
   <%# ==================== TAB 4: DETAILS ==================== %>

@@ -1104,6 +1104,9 @@ Rails.application.routes.draw do
       get  "/checkout/:token",      to: "course_checkouts#show",   as: "course_checkout_show"
       post "/checkout/:token/pay",  to: "course_checkouts#pay",    as: "course_checkout_pay"
       post "/checkout/:token/amount", to: "course_checkouts#amount", as: "course_checkout_amount"
+      post "/checkout/:token/plan", to: "course_checkouts#plan", as: "course_checkout_plan"
+      post "/checkout/:token/card", to: "course_checkouts#card", as: "course_checkout_card"
+      get  "/checkout/:token/card/done", to: "course_checkouts#card_done", as: "course_checkout_card_done"
       get  "/checkout/:token/done", to: "course_checkouts#done",   as: "course_checkout_done"
       get  "/checkout/:token/requested", to: "course_checkouts#requested", as: "course_checkout_requested"
       get "/success",  to: "course_registrations#success",  as: "course_success"
@@ -2911,6 +2914,7 @@ Rails.application.routes.draw do
     patch  "courses/settings/tax",             to: "course_settings#update_tax",     as: "course_settings_tax"
     patch  "courses/settings/fees",            to: "course_settings#update_fees",    as: "course_settings_fees"
     patch  "courses/settings/pricing",         to: "course_settings#update_pricing", as: "course_settings_pricing"
+    patch  "courses/settings/pay_over_time",   to: "course_settings#update_pay_over_time", as: "course_settings_pay_over_time"
     patch  "courses/settings/seats",           to: "course_settings#update_seats",   as: "course_settings_seats"
     patch  "courses/settings/approval",        to: "course_settings#update_approval", as: "course_settings_approval"
     patch  "courses/settings/reminders",       to: "course_settings#update_reminders", as: "course_settings_reminders"
@@ -2988,6 +2992,10 @@ Rails.application.routes.draw do
     post "courses/:id/invite_instructor",  to: "course_offerings#invite_instructor",  as: "course_offering_invite_instructor"
     post "courses/:id/registrations/:registration_id/cancel", to: "course_offerings#cancel_registration", as: "course_offering_cancel_registration"
     post "courses/:id/registrations/:registration_id/resend", to: "course_offerings#resend_confirmation", as: "course_offering_resend_confirmation"
+    # Paying for a course over time (CoursePaymentPlans): a run's own ways, and what the team chooses about a student's payments.
+    patch "courses/:id/pay_over_time", to: "course_payment_plans#ways", as: "course_offering_pay_over_time"
+    post "courses/:id/registrations/:registration_id/payments/retry", to: "course_payment_plans#retry", as: "course_offering_retry_payment"
+    post "courses/:id/registrations/:registration_id/payments/stop", to: "course_payment_plans#stop", as: "course_offering_stop_payments"
     get  "courses/:id/students/new", to: "course_offerings#new_student",    as: "new_course_offering_student"
     # A run's page: its sections down the left (the courses refresh).
     get  "courses/:id/approve",  to: "course_offerings#approvals",     as: "course_offering_approvals"

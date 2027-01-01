@@ -36,3 +36,10 @@
     </div>
   <% end %>
 </div>
+<%# Paying over time: where the course's prices are set (CoursePaymentPlans). %>
+<% unless setup.pay_what_you_can? %>
+  <div class="mt-6">
+    <%= render "manage/course_payment_plans/ways_card", url: manage_course_setup_path(course), card: "payments", own: setup.pay_over_time_choices,
+          follows: "Courses settings", settings_path: manage_course_settings_section_path(section: "fees"), only: course.name %>
+  </div>
+<% end %>

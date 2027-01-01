@@ -1,0 +1,47 @@
+<%# Paying for a course over time (1.7, CoursePaymentPlans), under "How
+    courses can be priced": whether students can, and the ways they can
+    choose from. Saved by update_pay_over_time. %>
+<%
+  fee = CoursePricing.fee_words(@organization)
+  allowed = @organization.course_pay_over_time_choices.to_a
+  ways = [
+    [ "2", "2 payments", "Half when the seat is theirs, half a month later." ],
+    [ "4", "4 payments", "A quarter when the seat is theirs, then one each month." ],
+    [ "monthly", "Every month until it starts", "As many payments as there are months left before the first session." ]
+  ]
+%>
+<%= form_with url: manage_course_settings_pay_over_time_path, method: :patch, data: { controller: "fieldset-toggle" } do %>
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="course-pay-over-time">
+    <%= render "shared/section_heading", title: "Paying over time",
+          intro: "What a new course starts with. Each course, or a run with its own prices, chooses for itself where its prices are set." %>
+    <div class="px-6 py-4">
+      <div class="flex items-start gap-3">
+        <%= render "shared/toggle_switch", name: "course_pay_over_time", checked: @organization.course_pay_over_time?, hidden_false: true, id: "course_pay_over_time",
+              aria_label: "Can students pay for a course over time?", data: { fieldset_toggle_target: "switch", action: "change->fieldset-toggle#toggle" } %>
+        <label for="course_pay_over_time" class="min-w-0 cursor-pointer">
+          <span class="block text-sm font-medium text-gray-900">Can students pay for a course over time?</span>
+          <span class="block text-xs text-gray-600 mt-0.5">Off until you enable it. The payments add up to the full price, with no interest. Our <%= fee %> and card processing are on each payment, paid the way your fees are set above.</span>
+        </label>
+      </div>
+      <fieldset <%= "disabled" unless @organization.course_pay_over_time? %> data-fieldset-toggle-target="fields" class="mt-4 ml-14" data-hide-when-off <%= "hidden" unless @organization.course_pay_over_time? %>>
+        <legend class="block text-sm font-medium text-gray-700 mb-1.5">What students can choose</legend>
+        <div class="space-y-2 max-w-2xl">
+          <% ways.each do |value, title, explanation| %>
+            <label class="flex items-start gap-3 rounded-lg border border-gray-200 px-4 py-3 cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50">
+              <%= check_box_tag "ways[]", value, allowed.include?(value) || allowed.empty?, id: "course_pay_way_#{value}",
+                    class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %>
+              <span>
+                <span class="block text-sm font-medium text-gray-900"><%= title %></span>
+                <span class="block text-xs text-gray-600 mt-0.5"><%= explanation %></span>
+              </span>
+            </label>
+          <% end %>
+        </div>
+        <p class="text-xs text-gray-500 mt-2 max-w-2xl">A $320 course that starts in four months is 2 payments of $160, or 4 of $80. The first payment is charged at checkout, or when the seat is approved, and the last is due before the first session. A missed payment pauses nothing by itself: the course's producer sees it on the roster and chooses.</p>
+      </fieldset>
+    </div>
+    <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+      <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+    </div>
+  </div>
+<% end %>

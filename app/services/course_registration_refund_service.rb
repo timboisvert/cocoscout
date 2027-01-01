@@ -41,6 +41,14 @@ class CourseRegistrationRefundService
       return Result.new(ok: true)
     end
 
+    # Paid over time: each payment that was made goes back, and the rest
+    # are never charged (CoursePaymentPlans).
+    if CoursePaymentPlans.on_plan?(@registration)
+      result = CoursePaymentPlans.refund!(@registration, keep_fees: @keep_fees)
+      tell_student(@registration.refunded_cents.to_i) if @registration.refunded?
+      return Result.new(ok: result.ok?, error: result.error)
+    end
+
     # The refund leaves the shared Stripe balance, so it must fit within this
     # org's own held money — reserve it on the cash ledger first. The seat's
     # own money counts while it's still waiting its two days, as a donation's
