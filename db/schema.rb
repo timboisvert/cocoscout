@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2027_01_01_180000) do
+ActiveRecord::Schema[8.1].define(version: 2027_01_01_190000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -3907,6 +3907,9 @@ ActiveRecord::Schema[8.1].define(version: 2027_01_01_180000) do
     t.boolean "pwyc_another_amount"
     t.jsonb "waitlist_rules"
     t.string "performers", default: [], null: false, array: true
+    t.boolean "transfers_enabled"
+    t.integer "transfer_cutoff_hours"
+    t.boolean "comp_transfers_enabled"
     t.index ["organization_id", "page_key"], name: "index_production_ticketings_on_org_and_page_key", unique: true, where: "(page_key IS NOT NULL)"
     t.index ["organization_id"], name: "index_production_ticketings_on_organization_id"
     t.index ["production_id"], name: "index_production_ticketings_on_production_id", unique: true
@@ -6195,6 +6198,9 @@ ActiveRecord::Schema[8.1].define(version: 2027_01_01_180000) do
     t.integer "extra_places", default: 0, null: false
     t.datetime "first_starts_at"
     t.string "performers", default: [], null: false, array: true
+    t.boolean "transfers_enabled"
+    t.integer "transfer_cutoff_hours"
+    t.boolean "comp_transfers_enabled"
     t.index ["contract_id"], name: "index_ticket_listings_on_contract_id"
     t.index ["organization_id", "slug"], name: "index_ticket_listings_on_organization_id_and_slug", unique: true
     t.index ["organization_id", "status"], name: "index_ticket_listings_on_organization_id_and_status"
@@ -6405,6 +6411,11 @@ ActiveRecord::Schema[8.1].define(version: 2027_01_01_180000) do
     t.jsonb "comp_added_seats", default: {}, null: false
     t.integer "certificate_discount_cents", default: 0, null: false
     t.bigint "patron_id"
+    t.string "gift_name"
+    t.string "gift_email"
+    t.text "gift_message"
+    t.datetime "gift_send_at"
+    t.boolean "gift_hide_price", default: false, null: false
     t.index ["api_key_id"], name: "index_ticket_orders_on_api_key_id"
     t.index ["buyer_email"], name: "index_ticket_orders_on_buyer_email"
     t.index ["code"], name: "index_ticket_orders_on_code", unique: true
@@ -6930,6 +6941,44 @@ ActiveRecord::Schema[8.1].define(version: 2027_01_01_180000) do
     t.index ["ticket_listing_id"], name: "index_ticket_tiers_on_ticket_listing_id"
   end
 
+  create_table "ticket_transfers", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "ticket_id", null: false
+    t.bigint "ticket_order_id", null: false
+    t.bigint "patron_id"
+    t.bigint "transferred_by_id"
+    t.bigint "taken_back_by_id"
+    t.string "token", null: false
+    t.string "kind", default: "transfer", null: false
+    t.string "from_name"
+    t.string "from_email"
+    t.string "to_name", null: false
+    t.string "to_email", null: false
+    t.text "note"
+    t.string "old_code", null: false
+    t.string "new_code", null: false
+    t.boolean "hide_price", default: false, null: false
+    t.datetime "send_at"
+    t.datetime "sent_at"
+    t.datetime "reminded_at"
+    t.datetime "taken_back_at"
+    t.datetime "notified_starts_at"
+    t.boolean "notified_canceled", default: false, null: false
+    t.datetime "stopped_notice_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["new_code"], name: "index_ticket_transfers_on_new_code"
+    t.index ["old_code"], name: "index_ticket_transfers_on_old_code"
+    t.index ["organization_id", "to_email"], name: "index_ticket_transfers_on_organization_id_and_to_email"
+    t.index ["organization_id"], name: "index_ticket_transfers_on_organization_id"
+    t.index ["patron_id"], name: "index_ticket_transfers_on_patron_id"
+    t.index ["taken_back_by_id"], name: "index_ticket_transfers_on_taken_back_by_id"
+    t.index ["ticket_id"], name: "index_ticket_transfers_on_ticket_id"
+    t.index ["ticket_order_id"], name: "index_ticket_transfers_on_ticket_order_id"
+    t.index ["token"], name: "index_ticket_transfers_on_token"
+    t.index ["transferred_by_id"], name: "index_ticket_transfers_on_transferred_by_id"
+  end
+
   create_table "ticket_unchecks", force: :cascade do |t|
     t.bigint "ticket_id", null: false
     t.bigint "ticket_listing_id", null: false
@@ -7107,6 +7156,9 @@ ActiveRecord::Schema[8.1].define(version: 2027_01_01_180000) do
     t.boolean "pay_over_time", default: false, null: false
     t.string "pay_over_time_choices", default: [], null: false, array: true
     t.string "pay_over_time_unpaid", default: "refund", null: false
+    t.boolean "transfers_enabled", default: true, null: false
+    t.integer "transfer_cutoff_hours", default: 2, null: false
+    t.boolean "comp_transfers_enabled", default: false, null: false
     t.index ["organization_id"], name: "index_ticketing_profiles_on_organization_id", unique: true
     t.index ["previous_slugs"], name: "index_ticketing_profiles_on_previous_slugs", using: :gin
     t.index ["slug"], name: "index_ticketing_profiles_on_slug", unique: true
@@ -7137,6 +7189,8 @@ ActiveRecord::Schema[8.1].define(version: 2027_01_01_180000) do
     t.integer "benefit_value_cents"
     t.bigint "replaced_by_id"
     t.integer "certificate_discount_cents", default: 0, null: false
+    t.string "holder_email"
+    t.bigint "ticket_transfer_id"
     t.index ["bundle_tier_id"], name: "index_tickets_on_bundle_tier_id"
     t.index ["checked_in_by_id"], name: "index_tickets_on_checked_in_by_id"
     t.index ["code"], name: "index_tickets_on_code", unique: true
@@ -7150,6 +7204,7 @@ ActiveRecord::Schema[8.1].define(version: 2027_01_01_180000) do
     t.index ["ticket_pass_holding_id"], name: "index_tickets_on_ticket_pass_holding_id"
     t.index ["ticket_pass_id"], name: "index_tickets_on_ticket_pass_id"
     t.index ["ticket_tier_id"], name: "index_tickets_on_ticket_tier_id"
+    t.index ["ticket_transfer_id"], name: "index_tickets_on_ticket_transfer_id", where: "(ticket_transfer_id IS NOT NULL)"
   end
 
   create_table "tip_rules", force: :cascade do |t|
@@ -7407,8 +7462,12 @@ ActiveRecord::Schema[8.1].define(version: 2027_01_01_180000) do
     t.datetime "google_saved_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.datetime "retired_at"
+    t.string "retired_code"
+    t.string "retired_words"
     t.index ["serial"], name: "index_wallet_passes_on_serial", unique: true
-    t.index ["ticket_id"], name: "index_wallet_passes_on_ticket_id", unique: true
+    t.index ["ticket_id"], name: "index_wallet_passes_on_live_ticket", unique: true, where: "(retired_at IS NULL)"
+    t.index ["ticket_id"], name: "index_wallet_passes_on_ticket_id"
   end
 
   create_table "webhook_deliveries", force: :cascade do |t|
@@ -8324,6 +8383,12 @@ ActiveRecord::Schema[8.1].define(version: 2027_01_01_180000) do
   add_foreign_key "ticket_tiers", "ticket_listings"
   add_foreign_key "ticket_tiers", "ticket_tiers", column: "bundle_of_tier_id"
   add_foreign_key "ticket_tiers", "ticket_tiers", column: "source_tier_id"
+  add_foreign_key "ticket_transfers", "organizations"
+  add_foreign_key "ticket_transfers", "patrons"
+  add_foreign_key "ticket_transfers", "ticket_orders"
+  add_foreign_key "ticket_transfers", "tickets"
+  add_foreign_key "ticket_transfers", "users", column: "taken_back_by_id"
+  add_foreign_key "ticket_transfers", "users", column: "transferred_by_id"
   add_foreign_key "ticket_unchecks", "ticket_listings", on_delete: :cascade
   add_foreign_key "ticket_unchecks", "tickets", on_delete: :cascade
   add_foreign_key "ticket_unchecks", "users", column: "checked_in_by_id", on_delete: :nullify
@@ -8352,6 +8417,7 @@ ActiveRecord::Schema[8.1].define(version: 2027_01_01_180000) do
   add_foreign_key "tickets", "ticket_passes"
   add_foreign_key "tickets", "ticket_tiers"
   add_foreign_key "tickets", "ticket_tiers", column: "bundle_tier_id"
+  add_foreign_key "tickets", "ticket_transfers", on_delete: :nullify
   add_foreign_key "tickets", "users", column: "checked_in_by_id", on_delete: :nullify
   add_foreign_key "tip_rules", "organizations"
   add_foreign_key "tip_shares", "house_roles"

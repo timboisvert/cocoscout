@@ -1,10 +1,23 @@
 <%# The membership on Your account: the level, how long it runs, its perks,
-    and renewing. %>
-<% live = membership.status == "active" && membership.ends_on >= Date.current %>
+    and how it's paid: renewing on the card, paying monthly (each with
+    Change card and a way to stop), or Renew by hand. %>
+<%
+  live = membership.status == "active" && membership.ends_on >= Date.current
+  plan = local_assigns[:plan]
+  payment = plan&.next_payment
+  monthly = plan&.monthly?
+  day = ->(date) { date.strftime("%B %-d, %Y") }
+  money = ->(cents) { number_to_currency(cents / 100.0) }
+  here = { org: @ticketing_profile.slug, **embed_params }
+  standing = if !live then "Your membership ended on #{day.call(membership.ends_on)}"
+  elsif monthly then "Member since #{day.call(Ticketing::PaymentPlans.member_since(membership))}"
+  else "Member through #{day.call(membership.ends_on)}"
+  end
+%>
 <div class="<%= card %> px-5 py-4" data-account-membership>
   <h2 class="font-semibold text-gray-900">Membership</h2>
   <p class="mt-2 text-lg font-semibold text-gray-900"><%= membership.level.name %></p>
-  <p class="text-sm text-gray-700"><%= live ? "Member through #{membership.ends_on.strftime('%B %-d, %Y')}" : "Your membership ended on #{membership.ends_on.strftime('%B %-d, %Y')}" %></p>
+  <p class="text-sm text-gray-700"><%= standing %></p>
   <% if live && (perks = membership.perk_words).any? %>
     <ul class="mt-2 text-sm text-gray-800 space-y-1">
       <% perks.each do |words| %>
@@ -13,10 +26,40 @@
     </ul>
     <p class="mt-3 text-xs text-gray-500">Your perks apply when you purchase tickets signed in.</p>
   <% end %>
-  <% if membership.renewable? %>
+
+  <% if plan && payment %>
+    <% stop_words = monthly ? "Stop paying monthly" : "Stop renewing" %>
+    <% parts = [ money.call(membership.price_cents), ("#{money.call(membership.tax_cents)} in sales tax" if membership.tax_cents.positive?), ("#{money.call(membership.buyer_fee_cents)} in fees" if membership.buyer_fee_cents.positive?) ].compact %>
+    <div class="border-t border-gray-100 mt-4 pt-3" data-account-plan="<%= plan.kind %>">
+      <% if monthly %>
+        <h3 class="text-sm font-semibold text-gray-900">Your payments</h3>
+        <p class="mt-1 text-sm text-gray-700">You pay <%= money.call(plan.amount_cents) %> per month on <%= plan.card_words %>. The next payment is on <%= day.call(payment.due_on) %>.</p>
+        <p class="mt-2 text-xs text-gray-500"><% if parts.size > 1 %>That's <%= parts.to_sentence %>. <% end %>If you stop, you stay a member through <%= day.call(membership.ends_on) %>, and you aren't charged again.</p>
+      <% else %>
+        <% days = Ticketing::PaymentPlans.reminder_days(membership.level) %>
+        <h3 class="text-sm font-semibold text-gray-900">Renewal</h3>
+        <p class="mt-1 text-sm text-gray-700">Your membership renews on <%= day.call(payment.due_on) %>. We'll charge <%= money.call(plan.amount_cents) %><%= ", with #{[ ('sales tax' if membership.tax_cents.positive?), ('fees' if membership.buyer_fee_cents.positive?) ].compact.to_sentence}," if membership.tax_cents.positive? || membership.buyer_fee_cents.positive? %> to <%= plan.card_words %>.</p>
+        <p class="mt-2 text-xs text-gray-500"><% if days.any? %>We'll remind you <%= days.map { |d| "#{d} days" }.to_sentence %> before. <% end %>If you stop renewing, you stay a member through <%= day.call(membership.ends_on) %>.</p>
+      <% end %>
+      <% if payment.status == "failed" %>
+        <p class="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Your last payment didn't go through. We'll try again in a few days; change your card if it needs changing.</p>
+      <% end %>
+      <div class="mt-3 flex flex-wrap gap-2">
+        <%= form_with url: tickets_account_card_path(**here), method: :post, data: { turbo: false } do %>
+          <%= render "shared/button", text: "Change card", variant: "secondary", size: "small", type: :submit %>
+        <% end %>
+        <%= render "shared/button", text: stop_words, variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "stop-plan" } %>
+      </div>
+    </div>
+    <%= render "shared/confirm_modal", id: "stop-plan",
+          title: "#{stop_words}?",
+          message: monthly ? "You won't be charged again. You stay a member through #{day.call(membership.ends_on)}, with your perks until then. To come back after that, join again from the members page." : "Your card won't be charged on #{day.call(payment.due_on)}. You stay a member through #{day.call(membership.ends_on)}, with your perks until then, and you can renew yourself before it ends.",
+          confirm_text: stop_words,
+          url: tickets_account_stop_plan_path(token: plan.token, **here), method: :post %>
+  <% elsif membership.renewable? %>
     <div class="border-t border-gray-100 mt-4 pt-3">
       <h3 class="text-sm font-semibold text-gray-900">Renewal</h3>
-      <p class="mt-1 text-sm text-gray-700"><%= live ? "Renew now, and your perks carry on from #{membership.ends_on.strftime('%B %-d, %Y')}." : "Renew, and your perks start again today." %></p>
+      <p class="mt-1 text-sm text-gray-700"><%= live ? "Renew now, and your perks carry on from #{day.call(membership.ends_on)}." : "Renew, and your perks start again today." %></p>
       <div class="mt-3">
         <%= form_with url: tickets_membership_renew_path(token: membership.token, **embed_params), method: :post, data: { turbo: false } do %>
           <%= render "shared/button", text: "Renew", variant: "primary", size: "small", type: :submit %>

@@ -13,7 +13,7 @@
     </div>
   <% end %>
   <div class="flex items-baseline justify-between gap-3 pt-2 border-t border-gray-100">
-    <span class="font-semibold text-gray-900">Total</span>
+    <span class="font-semibold text-gray-900"><%= local_assigns[:total_label].presence || "Total" %></span>
     <span class="text-lg font-bold tabular-nums text-gray-900"><%= number_to_currency(total_cents / 100.0) %></span>
   </div>
   <% if tenders %>

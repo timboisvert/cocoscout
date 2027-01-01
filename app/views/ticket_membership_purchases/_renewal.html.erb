@@ -1,0 +1,29 @@
+<%# Under Payment at a membership's checkout (the 1.7 plan's §7): an
+    unchecked box to renew on this card, or, paying monthly, the box that
+    agrees to each month's charge. The words are Ticketing::PaymentPlans',
+    which keeps them as the proof of what was agreed to. %>
+<%
+  monthly = membership.pay_mode == "monthly"
+  check = "mt-0.5 h-4 w-4 flex-none text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500"
+  days = Ticketing::PaymentPlans.reminder_days(level)
+  ends = membership.ends_on.strftime("%B %-d, %Y")
+%>
+<% if monthly %>
+  <% words = Ticketing::PaymentPlans.monthly_words(membership, total) %>
+  <div class="rounded-2xl border border-gray-200 bg-white px-5 py-4 space-y-2" data-monthly-box>
+    <label class="flex items-start gap-3 text-sm text-gray-700 cursor-pointer">
+      <%= check_box_tag :monthly_ok, "1", false, class: check, required: true %>
+      <span><span class="font-medium text-gray-900"><%= words.split(". ", 2).first %>.</span> <%= words.split(". ", 2).last %></span>
+    </label>
+    <p class="text-xs text-gray-500">Your perks last while you pay. If you stop, you stay a member through the month you've paid for.</p>
+  </div>
+<% elsif @can_renew %>
+  <% words = Ticketing::PaymentPlans.renew_words(membership, total) %>
+  <div class="rounded-2xl border border-gray-200 bg-white px-5 py-4 space-y-2" data-renewal-box>
+    <label class="flex items-start gap-3 text-sm text-gray-700 cursor-pointer">
+      <%= check_box_tag :renew, "1", false, class: check %>
+      <span><span class="font-medium text-gray-900"><%= words.split(". ", 2).first %>.</span> <%= words.split(". ", 2).last %></span>
+    </label>
+    <p class="text-xs text-gray-500"><% if days.any? %>We'll remind you <%= days.map { |d| "#{d} days" }.to_sentence %> before. <% end %>Leave the box unchecked and your membership ends on <%= ends %>, with an invitation to renew.</p>
+  </div>
+<% end %>

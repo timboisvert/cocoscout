@@ -69,7 +69,7 @@
 
     <div class="md:col-span-2 space-y-5">
       <% if @membership %>
-        <%= render "ticket_accounts/membership", membership: @membership, card: card %>
+        <%= render "ticket_accounts/membership", membership: @membership, plan: @plan, card: card %>
       <% end %>
       <% @subscriptions.each do |subscription| %>
         <%= render "ticket_accounts/season", subscription: subscription, card: card %>
