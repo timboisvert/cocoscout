@@ -831,6 +831,11 @@ Rails.application.routes.draw do
     # The Follow box on an organization's ticket page (TicketPageFollow).
     post ":org/follow",                to: "ticket_page_follows#create", as: "page_follow"
     # The members page (advanced ticketing §2b): join, or sign in with an emailed code.
+    # Your account (1.7): a buyer's own page, signed in to with an emailed code.
+    get    ":org/account",             to: "ticket_accounts#show",    as: "account"
+    post   ":org/account/code",        to: "ticket_accounts#code",    as: "account_code"
+    post   ":org/account/verify",      to: "ticket_accounts#verify",  as: "account_verify"
+    delete ":org/account/session",     to: "ticket_accounts#signout", as: "account_signout"
     get    ":org/members",             to: "ticket_members#show",     as: "members"
     post   ":org/members/join",        to: "ticket_members#join",     as: "members_join"
     post   ":org/members/code",        to: "ticket_members#code",     as: "members_code"
@@ -1868,6 +1873,7 @@ Rails.application.routes.draw do
     post   "ticketing/settings/ticket-sets/:id/copy", to: "ticket_sets#copy",    as: "copy_ticket_set"
     post   "ticketing/settings/ticket-sets/:id/default", to: "ticket_sets#make_default", as: "default_ticket_set"
     patch "ticketing/settings/comps",             to: "ticketing_settings#update_comps",   as: "ticketing_settings_comps"
+    patch "ticketing/settings/gift-certificates", to: "ticketing_settings#update_gift_certificates", as: "ticketing_settings_gift_certificates"
     # Ticketing's side of each room (RoomTicketingSetting): how it sells, its charts, buyer directions.
     patch "ticketing/settings/rooms/:id",         to: "ticketing_settings#update_room",  as: "ticketing_settings_room"
     post  "ticketing/settings/rooms/:id/default-chart", to: "ticketing_settings#default_chart", as: "ticketing_settings_room_default_chart"

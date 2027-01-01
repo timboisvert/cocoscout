@@ -1,0 +1,81 @@
+<%# Your account, signed in: upcoming tickets and past orders on the left;
+    the membership, a season's seats, and Purchase tickets on the right. %>
+<% content_for :title, "Your account · #{@organization.name}" %>
+<% here = { org: @ticketing_profile.slug, **embed_params } %>
+<% content_for :storefront_header_right do %>
+  <div class="flex-none">
+    <%= form_with url: tickets_account_signout_path(**here), method: :delete, data: { turbo: false } do %>
+      <%= render "shared/button", text: "Sign out", variant: "ghost", size: "small", type: :submit %>
+    <% end %>
+  </div>
+<% end %>
+<% card = "rounded-2xl border border-gray-200 bg-white" %>
+<% th = "px-3 py-2 text-xs font-semibold uppercase tracking-wide text-gray-500" %>
+<div class="space-y-5">
+  <div class="text-center space-y-1.5">
+    <h1 class="page-heading text-3xl sm:text-4xl coustard-regular text-gray-900">Your account at <%= @organization.name %></h1>
+    <p class="text-sm text-gray-500"><%= [ @name.presence, @email ].compact.join(" · ") %></p>
+  </div>
+  <% if flash[:alert] %><div class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 text-center"><%= flash[:alert] %></div><% end %>
+  <% if flash[:notice] %><div class="rounded-xl border border-pink-200 bg-pink-50 px-4 py-3 text-sm text-pink-800 text-center"><%= flash[:notice] %></div><% end %>
+
+  <div class="grid grid-cols-1 md:grid-cols-5 gap-5 items-start">
+    <div class="md:col-span-3 space-y-5">
+      <div class="<%= card %> px-5 py-4 space-y-4" data-account-upcoming>
+        <h2 class="font-semibold text-gray-900">Upcoming tickets</h2>
+        <% if @upcoming.any? %>
+          <% @upcoming.each do |order| %>
+            <% at = order.ticket_listing.show.date_and_time %>
+            <% count = order.tickets.count { |ticket| Ticket::SOLD_STATUSES.include?(ticket.status) } %>
+            <div class="space-y-3">
+              <div class="flex items-center gap-3.5">
+                <div class="flex-none rounded-xl border border-pink-500 bg-pink-50 grid justify-items-center py-2 leading-tight w-[72px]">
+                  <span class="font-bold uppercase tracking-widest text-pink-600 text-[10px]"><%= at.strftime("%a") %></span>
+                  <span class="coustard-regular text-3xl leading-none text-gray-900"><%= at.day %></span>
+                  <span class="font-bold uppercase tracking-widest text-pink-600 text-[10px]"><%= at.strftime("%b") %></span>
+                </div>
+                <div class="min-w-0 flex-1 grid gap-0.5">
+                  <div class="font-semibold text-gray-900 text-lg"><%= order.ticket_listing.display_title %></div>
+                  <div class="text-sm text-gray-800"><%= at.strftime("%A, %B %-d, %Y at %-l:%M %p") %></div>
+                  <div class="text-sm text-gray-600"><%= count == 1 ? "1 ticket" : "#{count} tickets" %></div>
+                </div>
+              </div>
+              <div><%= render "shared/button", text: "See your tickets", variant: "primary", size: "small", path: tickets_order_path(token: order.token, **embed_params) %></div>
+            </div>
+          <% end %>
+        <% else %>
+          <p class="text-sm text-gray-600">You have no tickets for a coming date.</p>
+        <% end %>
+      </div>
+
+      <% if @past.any? %>
+        <div class="<%= card %> overflow-hidden" data-account-past>
+          <h2 class="px-5 py-4 font-semibold text-gray-900">Past orders</h2>
+          <table class="w-full text-sm border-t border-gray-100">
+            <thead><tr class="bg-gray-50 text-left"><th class="<%= th %> pl-5">Date</th><th class="<%= th %>">What</th><th class="<%= th %> pr-5 text-right">Amount</th></tr></thead>
+            <tbody>
+              <% @past.each do |at, what, cents| %>
+                <tr class="border-t border-gray-100 align-top">
+                  <td class="pl-5 pr-3 py-3 text-gray-600"><%= at.strftime("%B %-d, %Y") %></td>
+                  <td class="px-3 py-3 text-gray-900"><%= what %></td>
+                  <td class="pl-3 pr-5 py-3 text-right tabular-nums whitespace-nowrap font-semibold text-gray-900"><%= number_to_currency(cents.to_i / 100.0) %></td>
+                </tr>
+              <% end %>
+            </tbody>
+          </table>
+        </div>
+      <% end %>
+    </div>
+
+    <div class="md:col-span-2 space-y-5">
+      <% if @membership %>
+        <%= render "ticket_accounts/membership", membership: @membership, card: card %>
+      <% end %>
+      <% @subscriptions.each do |subscription| %>
+        <%= render "ticket_accounts/season", subscription: subscription, card: card %>
+      <% end %>
+      <%= render "shared/button", text: "Purchase tickets", variant: "secondary", size: "small", path: tickets_box_office_path(**here), classes: "w-full" %>
+      <p class="text-xs text-gray-500">You stay signed in on this device for <%= VerifiedBuyer::COOKIE_DAYS %> days.</p>
+    </div>
+  </div>
+</div>

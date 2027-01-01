@@ -157,11 +157,12 @@ RSpec.describe "Ticket memberships", type: :request do
     expect(ActionMailer::Base.deliveries.map(&:subject)).to include("Welcome to Friend at Stars & Garters")
     expect(BooksReconciliation.check(org)).to eq([])
 
-    # The card signs them in; the members page knows them.
+    # The card signs them in; the members page knows them, and sends them to Your account.
     follow_redirect!
     expect(response.body).to include("Member through", "Your perks", "10% off tickets")
     get tickets_members_path(org: "starsandgarters")
-    expect(response.body).to include("Your membership", "bella", "Sign out").or include("Your membership")
+    expect(response.body).to include("You're a member", "Your account")
+    expect(response.body).not_to include("Already a member?")
 
     # Buying tickets: the member price, applied at checkout and remembered on the order.
     get tickets_event_path(org: "starsandgarters", event: listing.slug)
@@ -176,17 +177,23 @@ RSpec.describe "Ticket memberships", type: :request do
     delete tickets_members_signout_path(org: "starsandgarters")
     get tickets_event_path(org: "starsandgarters", event: listing.slug)
     expect(response.body).not_to include("member price")
-    perform_enqueued_jobs { post tickets_members_code_path(org: "starsandgarters"), params: { email: "Bella@example.com" } }
-    expect(response).to redirect_to(tickets_members_path(org: "starsandgarters", email: "bella@example.com"))
+    perform_enqueued_jobs { post tickets_account_code_path(org: "starsandgarters"), params: { email: "Bella@example.com" } }
+    expect(response).to redirect_to(tickets_account_path(org: "starsandgarters", email: "bella@example.com"))
+    follow_redirect!
+    expect(response.body).to include("Enter your code", "We sent a 6-digit code to", "bella@example.com", "It works for 15 minutes.", "Send a new code", "data-controller=\"code-field\"")
     code_mail = ActionMailer::Base.deliveries.last
     code = code_mail.subject[/\d{6}/]
     expect(code).to be_present
-    post tickets_members_verify_path(org: "starsandgarters"), params: { email: "bella@example.com", code: "000000" }
+    post tickets_account_verify_path(org: "starsandgarters"), params: { email: "bella@example.com", code: "000000" }
     expect(flash[:alert]).to include("not the code") unless code == "000000"
-    post tickets_members_verify_path(org: "starsandgarters"), params: { email: "bella@example.com", code: code }
-    expect(flash[:notice]).to eq("You're signed in.")
-    get tickets_members_path(org: "starsandgarters")
-    expect(response.body).to include("Your membership")
+    post tickets_account_verify_path(org: "starsandgarters"), params: { email: "bella@example.com", code: code }
+    expect(response).to redirect_to(tickets_account_path(org: "starsandgarters"))
+    follow_redirect!
+    expect(response.body).to include("Your account at Stars &amp; Garters", "Membership", "Friend", "Member through", "10% off tickets", "Sign out")
+    # The card's old address sends a signed-in member to Your account.
+    get tickets_membership_path(token: membership.token)
+    expect(response).to redirect_to(tickets_account_path(org: "starsandgarters"))
+    delete tickets_account_signout_path(org: "starsandgarters")
 
     # Renewal: the reminder at 30 days, then the renew link carries the dates on.
     travel_to(membership.ends_on - 20.days) do
@@ -228,10 +235,10 @@ RSpec.describe "Ticket memberships", type: :request do
 
     # Marcus, who proves the email with the emailed code, reaches his own.
     reset!
-    perform_enqueued_jobs { post tickets_members_code_path(org: "starsandgarters"), params: { email: "marcus@example.com" } }
+    perform_enqueued_jobs { post tickets_account_code_path(org: "starsandgarters"), params: { email: "marcus@example.com" } }
     code = ActionMailer::Base.deliveries.last.subject[/\d{6}/]
-    post tickets_members_verify_path(org: "starsandgarters"), params: { email: "marcus@example.com", code: code }
-    expect(flash[:notice]).to eq("You're signed in.")
+    post tickets_account_verify_path(org: "starsandgarters"), params: { email: "marcus@example.com", code: code }
+    expect(response).to redirect_to(tickets_account_path(org: "starsandgarters"))
     get tickets_members_path(org: "starsandgarters")
     expect(controller.send(:current_membership, org)).to eq(theirs)
   end

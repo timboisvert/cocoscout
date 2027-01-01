@@ -1,0 +1,42 @@
+<%# Your account, signed out: the email address, then the six boxes for
+    the code (shared/auth/_code_field, the sign-in's own field and words). %>
+<% content_for :title, "Your account · #{@organization.name}" %>
+<% input = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition" %>
+<% here = { org: @ticketing_profile.slug, **embed_params } %>
+<div class="mx-auto max-w-xl space-y-5">
+  <div class="text-center space-y-1.5">
+    <p class="text-sm font-medium text-pink-700"><%= @organization.name %></p>
+    <h1 class="page-heading text-3xl sm:text-4xl coustard-regular text-gray-900">Your account</h1>
+  </div>
+  <% if flash[:alert] %><div class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 text-center"><%= flash[:alert] %></div><% end %>
+
+  <% if @code_email %>
+    <div class="rounded-2xl border border-gray-200 bg-white px-5 py-4 space-y-4" data-account-code>
+      <h2 class="font-semibold text-gray-900">Enter your code</h2>
+      <p class="text-sm text-gray-700">We sent a 6-digit code to <span class="font-medium text-gray-900"><%= @code_email %></span>. It works for <%= (TicketBuyerVerification::TTL / 60).to_i %> minutes.</p>
+      <%= form_with url: tickets_account_verify_path(**here), method: :post, data: { turbo: false }, class: "space-y-4" do %>
+        <%= hidden_field_tag :email, @code_email, id: nil %>
+        <%= render "shared/auth/code_field", error: flash[:alert].present?, autofocus: true %>
+        <%= render "shared/button", text: "Continue", variant: "primary", size: "large", type: :submit, classes: "w-full" %>
+      <% end %>
+      <div class="flex flex-wrap justify-center gap-2">
+        <%= form_with url: tickets_account_code_path(**here), method: :post, data: { turbo: false } do %>
+          <%= hidden_field_tag :email, @code_email, id: nil %>
+          <%= hidden_field_tag :again, "1", id: nil %>
+          <%= render "shared/button", text: "Send a new code", variant: "secondary", size: "small", type: :submit %>
+        <% end %>
+        <%= render "shared/button", text: "Use a different email", variant: "secondary", size: "small", path: tickets_account_path(**here) %>
+      </div>
+    </div>
+  <% else %>
+    <div class="rounded-2xl border border-gray-200 bg-white px-5 py-4 space-y-3" data-account-sign-in>
+      <h2 class="font-semibold text-gray-900">Sign in to your account</h2>
+      <p class="text-sm text-gray-700">Enter the email address you used for your tickets. We'll email you a 6-digit code, so there's no password.</p>
+      <%= form_with url: tickets_account_code_path(**here), method: :post, data: { turbo: false }, class: "flex gap-2" do %>
+        <%= render "tickets/bot_trap", id: "account_website" %>
+        <%= email_field_tag :email, nil, placeholder: "you@example.com", required: true, autocomplete: "email", "aria-label": "Your email address", class: input %>
+        <%= render "shared/button", text: "Email me a code", variant: "secondary", size: "small", type: :submit %>
+      <% end %>
+    </div>
+  <% end %>
+</div>
