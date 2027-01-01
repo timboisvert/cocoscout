@@ -90,7 +90,7 @@ RSpec.describe "Comp settings on a production and a date", type: :request do
   it "puts productions on a contract inside Your productions at the box office" do
     get manage_ticketing_settings_section_path(section: "comps")
     doc = Nokogiri::HTML(response.body)
-    expect(doc.css("[data-settings-card]").map { |card| card["data-settings-card"] }).to eq(%w[comps house-limit team-comps])
+    expect(doc.css("[data-settings-card]").map { |card| card["data-settings-card"] }).to eq(%w[comps house-limit team-comps gift-certificates])
     block = doc.at_css("[data-settings-card='team-comps'] [data-comp-contract-block]")
     expect(block["data-show-when"]).to eq("ticketing_profile_team_comps")
     expect(block.text.squish).to include("What can productions on a contract issue?", "The same as above", "A limit of their own", "None")

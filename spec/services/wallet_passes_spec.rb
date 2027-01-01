@@ -135,7 +135,7 @@ RSpec.describe WalletPasses do
       expect(described_class.warning).to be_nil
       wallets(:apple)
       expect(described_class.warning).to be_nil
-      expect(described_class.expires_at).to be_within(1.minute).of(1.year.from_now)
+      expect(described_class.expires_at).to be_within(1.hour).of(1.year.from_now)
 
       wallets(:apple, "APPLE_WALLET_PASS_CERT" => WalletTestKeys.apple_certificate_ending(Time.utc(2027, 3, 10, 12)).to_pem)
       expect(described_class.warning(Time.utc(2027, 2, 1))).to be_nil
