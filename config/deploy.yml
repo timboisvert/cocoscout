@@ -153,15 +153,17 @@ env:
     - SALES_GOOGLE_CLIENT_SECRET
     # Tickets in Apple Wallet (WalletPasses::Apple, 1.7): the pass certificate,
     # its key and password, and Apple's WWDR certificate. The jobs server needs
-    # them too: it tells phones when a pass changed. Google Wallet's two
-    # (GOOGLE_WALLET_ISSUER_ID, GOOGLE_WALLET_SERVICE_ACCOUNT_JSON) are added
-    # here once they exist: a name with no value stops a deploy.
+    # them too: it tells phones when a pass changed.
     - APPLE_WALLET_PASS_TYPE_ID
     - APPLE_WALLET_TEAM_ID
     - APPLE_WALLET_PASS_CERT
     - APPLE_WALLET_PASS_KEY
     - APPLE_WALLET_PASS_KEY_PASSWORD
     - APPLE_WALLET_WWDR_CERT
+    # Tickets in Google Wallet (WalletPasses::Google): the issuer, and the
+    # service account's key file as base64.
+    - GOOGLE_WALLET_ISSUER_ID
+    - GOOGLE_WALLET_SERVICE_ACCOUNT_JSON
   clear:
     # Job processing is handled by the dedicated job server (bin/jobs)
     SOLID_QUEUE_IN_PUMA: false
