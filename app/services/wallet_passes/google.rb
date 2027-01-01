@@ -129,7 +129,7 @@ module WalletPasses
     end
 
     def object_json(pass)
-      facts = Facts.new(pass.ticket)
+      facts = Facts.new(pass.ticket, pass: pass)
       body = {
         id: object_id_for(pass),
         classId: class_id(facts.listing),

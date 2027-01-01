@@ -285,6 +285,9 @@
       </div>
     <% end %>
 
+    <%# Transferring tickets (1.7): who holds each ticket; transfer one for the buyer, or take one back. %>
+    <%= render "manage/ticket_orders/transfers", order: @order, tickets: @tickets %>
+
     <% @upgrades.each do |upgrade| %>
       <% owed = number_to_currency(upgrade.amount_cents / 100.0) %>
       <% remove_id = "cancel-upgrade-#{upgrade.id}" %>

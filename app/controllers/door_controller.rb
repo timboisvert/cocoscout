@@ -91,19 +91,24 @@ class DoorController < ApplicationController
       return render json: result_json(door.admit(order.tickets.find(params[:ticket_id])))
     end
 
+    # holder: the party tapped, where the order's tickets were transferred (TicketDoorParty).
+    holder = params[:holder].presence
     if params[:one].present?
-      result = door.check_in_next(order)
+      result = door.check_in_next(order, holder: holder)
       return render json: result_json(result) if result
 
-      return render json: { kind: "already", message: "Everyone on this order is already in", holder: order.buyer_name.presence,
-                            party: party_line(order), items: items_json(order), counts: door.counts }
+      party = TicketDoorParty.find(order, holder)
+      return render json: { kind: "already", message: "Everyone on this order is already in", holder: party.name,
+                            party: party.line, items: items_json(party), counts: door.counts }
     end
 
-    results = door.check_in_order(order)
+    results = door.check_in_order(order, holder: holder)
     admitted = results.select { |r| r.kind == :admitted }
+    party = TicketDoorParty.find(order.reload, holder)
     render json: { kind: admitted.any? ? "admitted" : "already",
-                   message: admitted.any? ? "Admitted #{admitted.size} — #{order.buyer_name.presence || order.code}" : "Everyone on this order is already in",
-                   holder: order.buyer_name.presence, party: party_line(order), items: items_json(order),
+                   message: admitted.any? ? "Admitted #{admitted.size} — #{party.name || order.code}" : "Everyone on this order is already in",
+                   holder: party.name, party: party.line, items: items_json(party),
+                   note: (party.received? ? "#{party.notes.first} · #{order.code}" : nil),
                    # The banner's Uncheck takes back the whole tap.
                    ticket_id: admitted.any? ? admitted.map { |r| r.ticket.id }.join(",") : nil,
                    counts: door.counts }
@@ -112,8 +117,8 @@ class DoorController < ApplicationController
   # A party's sheet (Tim, 2026-11-16), opened by tapping its name: each
   # ticket in or out, with Check in or Uncheck, and everyone at once.
   def party
-    order = @listing.ticket_orders.paid_like.includes(tickets: [ :ticket_tier, :ticket_pass, :bundle_tier, { checked_in_by: :default_person } ]).find(params[:order_id])
-    render partial: "door/party_sheet", locals: { order: order, listing: @listing, ahead: @listing.door_ahead? }
+    order = @listing.ticket_orders.paid_like.includes(tickets: [ :ticket_tier, :ticket_pass, :bundle_tier, :transfer, { checked_in_by: :default_person } ]).find(params[:order_id])
+    render partial: "door/party_sheet", locals: { order: order, party: TicketDoorParty.find(order, params[:holder]), listing: @listing, ahead: @listing.door_ahead? }
   end
 
   # Check-ins taken back (TicketDoor#uncheck): the tickets named (ticket_id,
@@ -121,18 +126,19 @@ class DoorController < ApplicationController
   # order (order_id).
   def uncheck
     tickets = if params[:order_id].present?
-      @listing.ticket_orders.paid_like.find(params[:order_id]).tickets.where(status: "checked_in").to_a
+      door.party_tickets(@listing.ticket_orders.paid_like.find(params[:order_id]), params[:holder]).where(status: "checked_in").to_a
     else
       @listing.tickets.where(id: params[:ticket_id].to_s.split(",").map(&:strip).compact_blank).to_a
     end
     taken = door.uncheck(tickets)
     order = taken.first&.ticket_order || tickets.first&.ticket_order
-    who = order && (order.buyer_name.presence || order.code)
+    party = order && (TicketDoorParty.of_ticket((taken.first || tickets.first).reload) || TicketDoorParty.find(order.reload, nil))
+    who = party && (party.name || order.code)
     message = if taken.empty? then "Nobody to uncheck there"
     elsif taken.size == 1 then [ "Unchecked", who ].compact.join(" — ")
     else [ "Unchecked #{taken.size}", who ].compact.join(" — ")
     end
-    render json: { ok: taken.any?, message: message, party: order && party_line(order.reload), counts: door.counts }
+    render json: { ok: taken.any?, message: message, party: party&.line, counts: door.counts }
   end
   # The iOS and Android scanners' Undo on a fresh scan calls this address.
   alias_method :undo, :uncheck
@@ -145,10 +151,15 @@ class DoorController < ApplicationController
     @orders = if q.length < 2 || passes_only
       []
     else
-      scope = @listing.ticket_orders.paid_like.includes(:ticket_order_items, tickets: %i[ticket_tier ticket_pass bundle_tier]).order(:buyer_name)
+      scope = @listing.ticket_orders.paid_like.includes(:ticket_order_items, tickets: %i[ticket_tier ticket_pass bundle_tier transfer]).order(:buyer_name)
+      like = "%#{TicketOrder.sanitize_sql_like(q)}%"
+      # Whoever a ticket was transferred to is found by their own name and email.
+      held = Ticket.where(ticket_listing_id: @listing.id).where.not(ticket_transfer_id: nil)
+                   .where("tickets.holder_name ILIKE :q OR tickets.holder_email ILIKE :q", q: like)
       scope.where(code: q.upcase)
-           .or(scope.where("ticket_orders.buyer_name ILIKE ?", "%#{TicketOrder.sanitize_sql_like(q)}%"))
-           .or(scope.where("ticket_orders.buyer_email ILIKE ?", "%#{TicketOrder.sanitize_sql_like(q)}%"))
+           .or(scope.where("ticket_orders.buyer_name ILIKE ?", like))
+           .or(scope.where("ticket_orders.buyer_email ILIKE ?", like))
+           .or(scope.where(id: held.select(:ticket_order_id)))
            .limit(20).to_a
     end
     @holdings = q.length < 2 ? [] : pass_holders(q)
@@ -396,7 +407,7 @@ class DoorController < ApplicationController
 
   # Alphabetical by name; nameless (a door sale) at the end by order code.
   def parties
-    @listing.ticket_orders.paid_like.includes(:ticket_order_items, tickets: %i[ticket_tier ticket_pass bundle_tier])
+    @listing.ticket_orders.paid_like.includes(:ticket_order_items, tickets: %i[ticket_tier ticket_pass bundle_tier transfer])
             .order(Arel.sql("LOWER(COALESCE(NULLIF(ticket_orders.buyer_name, ''), 'zzzz')), ticket_orders.id")).to_a
   end
 
@@ -492,8 +503,12 @@ class DoorController < ApplicationController
   # What the banner shows after a scan: who, the result, how much of their
   # party is in, and anything they pre-bought (a bottle) with a Delivered tap.
   def result_json(result)
+    return transferred_json(result) if result.kind == :transferred
+
     ticket = result.ticket
     order = ticket&.ticket_order
+    here = order && order.ticket_listing_id == @listing.id
+    party = here ? TicketDoorParty.of_ticket(ticket) : nil
     {
       kind: result.kind,
       message: result.message,
@@ -502,22 +517,25 @@ class DoorController < ApplicationController
       access: order&.access_request&.words,
       order_code: order&.code,
       ticket_id: ticket&.id,
-      party: order && order.ticket_listing_id == @listing.id ? party_line(order) : nil,
-      items: order && order.ticket_listing_id == @listing.id ? items_json(order) : [],
+      # "2 of 3 checked in" for a party of several; nothing for a single ticket.
+      party: party&.line,
+      items: party ? items_json(party) : [],
+      # A ticket someone else holds now: who it came from, and the order it is on.
+      note: (party&.received? ? "#{party.notes.first} · #{order.code}" : nil),
       counts: door.counts
     }
   end
 
-  # "2 of 3 in" for a party of several; nothing for a single ticket.
-  def party_line(order)
-    held = order.tickets.select { |t| Ticket::SOLD_STATUSES.include?(t.status) }
-    return nil if held.size < 2
-
-    "#{held.count(&:checked_in?)} of #{held.size} checked in"
+  # The copy of a ticket that stopped working when it was transferred: the
+  # banner says so in the "already" color, names who holds the ticket that
+  # works, and admits nobody.
+  def transferred_json(result)
+    words = TicketTransfers.scan_words(result.transfer)
+    { kind: "transferred", message: words[:message], lines: [ words[:title], words[:message], words[:detail] ], scan: words[:scan], items: [], counts: door.counts }
   end
 
-  def items_json(order)
-    order.ticket_order_items.select(&:sold?).map do |item|
+  def items_json(party)
+    party.items.map do |item|
       { id: item.id, label: item.label, fulfilled: item.fulfilled?, fulfill_url: door_fulfill_path(@listing, item_id: item.id) }
     end
   end

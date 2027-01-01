@@ -246,6 +246,8 @@ class TicketOrderExchange
     plan.rows.each do |row|
       ticket = new_order.tickets.create!(ticket_tier: row.tier, bundle_tier: row.bundle_tier, ticket_listing: plan.target, status: "valid",
                                          holder_name: row.ticket.holder_name, price_cents: row.price_cents,
+                                         # A transferred ticket stays with whoever holds it (TicketTransfers).
+                                         holder_email: row.ticket.holder_email, ticket_transfer_id: row.ticket.ticket_transfer_id,
                                          discount_cents: row.discount_cents, tax_cents: row.tax_cents, **kept_seat(row, plan))
       # The old code scans as this ticket from now on (Ticket.scanned).
       Ticket.where(id: row.ticket.id).update_all(replaced_by_id: ticket.id)

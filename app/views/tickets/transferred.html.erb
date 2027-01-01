@@ -1,0 +1,14 @@
+<%# What a code opens once its ticket was transferred to someone else (or
+    taken back): the show, and where the ticket went. No code is drawn. %>
+<% show = @listing.show %>
+<% content_for :title, "Ticket · #{@listing.display_title}" %>
+<% content_for :head do %><meta name="robots" content="noindex"><% end %>
+
+<div class="mx-auto max-w-sm rounded-2xl border border-gray-200 p-6 text-center">
+  <div class="text-sm font-medium text-pink-600"><%= @listing.organization.name %></div>
+  <h1 class="mt-1 text-2xl coustard-regular text-gray-900"><%= @listing.display_title %></h1>
+  <p class="mt-2 text-gray-700"><%= show.date_and_time.strftime("%A, %B %-d · %-l:%M %p") %></p>
+  <% if show.location %><p class="text-sm text-gray-500"><%= show.location.name %></p><% end %>
+  <p class="mt-5 text-sm font-semibold text-gray-900"><%= @words[:message] %></p>
+  <p class="mt-1 text-sm text-gray-600">This code no longer works.</p>
+</div>

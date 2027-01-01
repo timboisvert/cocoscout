@@ -30,7 +30,7 @@ module WalletPasses
 
     def initialize(pass)
       @pass = pass
-      @facts = Facts.new(pass.ticket)
+      @facts = Facts.new(pass.ticket, pass: pass)
     end
 
     def to_pkpass

@@ -1,0 +1,24 @@
+<%# This date's own answers about transferring tickets, or (override off)
+    the ones above it: its production's own, else the box office's
+    (TransferRules.for). The one override control
+    (manage/ticketing/own_switch). Locals: listing, setup. %>
+<%
+  own = !listing.transfers_enabled.nil?
+  from_production = setup && !setup.transfers_enabled.nil?
+  rules = TransferRules.for(listing)
+%>
+<%= form_with url: manage_ticket_listing_path(listing, section: "transfers"), method: :patch do %>
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-controller="fieldset-toggle" data-settings-card="transfers">
+    <%= render "manage/ticketing/own_switch", title: "Transferring tickets", what: "settings for transferring tickets",
+          follows: (from_production ? listing.production.name : "your box office"),
+          settings_path: (from_production ? manage_edit_production_ticketing_path(listing.production, section: "transfers") : manage_ticketing_settings_section_path(section: "transfers")),
+          intro: "Someone who can't come can transfer a ticket to another person from their order page. That person is emailed a ticket of their own, and the first copy stops working. The order, the money, and any refund stay with the buyer.",
+          only: "this date", name: "ticket_listing[own_transfers]", id: "ticket_listing_own_transfers", checked: own %>
+    <fieldset <%= "disabled" unless own %> data-fieldset-toggle-target="fields" class="disabled:opacity-50">
+      <%= render "manage/ticketing/transfer_fields", scope: "ticket_listing", rules: rules, states: TransferRules.open_states([ listing.show.location ].compact) %>
+    </fieldset>
+    <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+      <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+    </div>
+  </div>
+<% end %>

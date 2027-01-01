@@ -19,11 +19,11 @@ module Manage
     # ticket page; the keys stay as they were so old links keep working.
     # 1.4's Seating tab follows, where it was: at the end.
     SETTINGS = { "sales" => "Basic info", "tickets" => "Tickets", "fees" => "Fees and taxes", "comps" => "Comps", "refunds" => "Refunds", "donations" => "Donations",
-                 "codes" => "Discount codes", "products" => "Products", "page" => "Ticket page", "seating" => "Seating" }.freeze
+                 "codes" => "Discount codes", "products" => "Products", "page" => "Ticket page", "transfers" => "Transferring tickets", "seating" => "Seating" }.freeze
     # The headings the sections sit under in the side list and the phone's
     # sheet (SectionNavHelper#section_groups).
     SETTINGS_GROUPS = { "sales" => "What you sell", "tickets" => "What you sell", "products" => "What you sell", "codes" => "What you sell", "seating" => "What you sell",
-                        "fees" => "Money", "comps" => "Money", "refunds" => "Money", "donations" => "Money", "page" => "Buyers' pages" }.freeze
+                        "fees" => "Money", "comps" => "Money", "refunds" => "Money", "donations" => "Money", "page" => "Buyers' pages", "transfers" => "Buyers' pages" }.freeze
 
     before_action :set_listing, only: %i[show guests door_list edit update change_status destroy create_code update_code destroy_code export_codes import_codes cancel
                                            change_review tell_change mark_change_told outside_sales add_product remove_product tier_availability]
@@ -179,6 +179,7 @@ module Manage
       return update_comps if @section == "comps"
       return update_own_codes if @section == "codes"
       return update_refunds if @section == "refunds"
+      return update_transfers if @section == "transfers"
       return update_waitlist if @section == "sales" && params[:waitlist].present?
       return update_donations if @section == "donations"
 
@@ -324,6 +325,16 @@ module Manage
       @listing.update!(attrs)
       notice = @listing.refund_policy.present? ? "Saved. This date has its own refund policy." : "Saved. This date uses the refund policy above it."
       redirect_to settings_path("refunds"), notice: notice
+    end
+
+    # Transferring tickets: this date's own answers (the override on), or
+    # the ones above it (off: every column cleared). TransferRules.
+    def update_transfers
+      raw = params.require(:ticket_listing)
+      own = raw[:own_transfers] == "1"
+      @listing.update!(TransferRules.attributes_from(raw, own: own))
+      redirect_to settings_path("transfers"),
+                  notice: own ? "Saved. This date has its own settings for transferring tickets." : "Saved. This date uses the settings for transferring tickets above it."
     end
 
     def update_own_codes

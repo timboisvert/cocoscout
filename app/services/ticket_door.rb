@@ -10,7 +10,12 @@ class TicketDoor
   #   :wrong_show — a real ticket, for another show
   #   :not_valid  — refunded, voided, or never paid for
   #   :not_found  — no ticket with that code
-  Result = Data.define(:kind, :ticket, :message)
+  #   :transferred — the code a ticket had before it was transferred to
+  #                  someone else (or taken back): nobody is admitted, and
+  #                  the transfer says who holds the ticket that works
+  Result = Data.define(:kind, :ticket, :message, :transfer) do
+    def initialize(kind:, ticket:, message:, transfer: nil) = super
+  end
 
   # The buyer's name and email for a door sale, checked: { buyer_name:,
   # buyer_email: }. Ahead of the door opening it's presale and both are
@@ -39,9 +44,28 @@ class TicketDoor
     return result(:not_found, nil, "No ticket with that code") if code.empty?
 
     ticket = Ticket.scanned(code, listing: @listing)
-    return result(:not_found, nil, "No ticket with that code") unless ticket
+    return transferred(code) || result(:not_found, nil, "No ticket with that code") unless ticket
 
     admit(ticket)
+  end
+
+  # The copy of a ticket that stopped working when it was transferred
+  # (TicketTransfers.trace). Another organization's says nothing.
+  def transferred(code)
+    transfer = TicketTransfers.trace(code)
+    return nil unless transfer && transfer.organization_id == @listing.organization_id
+
+    Result.new(kind: :transferred, ticket: nil, message: TicketTransfers.scan_words(transfer)[:message], transfer: transfer)
+  end
+
+  # The tickets of one party on an order (TicketDoorParty#key): the whole
+  # order, what the buyer still holds, or what one person received.
+  def party_tickets(order, holder = nil)
+    case holder.presence
+    when nil then order.tickets
+    when TicketDoorParty::BUYER then order.tickets.where(ticket_transfer_id: nil)
+    else order.tickets.where(ticket_transfer_id: TicketTransfer.where(token: holder).select(:id))
+    end
   end
 
   # at: when the person walked in, for a check-in a phone made with no
@@ -79,19 +103,20 @@ class TicketDoor
   end
 
   # Everyone on an order at once — a party of four walking in together.
-  def check_in_order(order)
+  # holder: one party of an order whose tickets were transferred.
+  def check_in_order(order, holder: nil)
     raise ArgumentError, "order is for another show" unless order.ticket_listing_id == @listing.id
 
-    order.tickets.where(status: "valid").map { |ticket| admit(ticket) }
+    party_tickets(order, holder).where(status: "valid").map { |ticket| admit(ticket) }
   end
 
   # One person from the party, for a tap on its row: the dearest ticket still
   # out first (VIP before General), so the banner names who just walked in.
   # nil once everyone's in.
-  def check_in_next(order)
+  def check_in_next(order, holder: nil)
     raise ArgumentError, "order is for another show" unless order.ticket_listing_id == @listing.id
 
-    ticket = order.tickets.where(status: "valid").order(price_cents: :desc, id: :asc).first
+    ticket = party_tickets(order, holder).where(status: "valid").order(price_cents: :desc, id: :asc).first
     ticket && admit(ticket)
   end
 

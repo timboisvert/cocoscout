@@ -197,6 +197,12 @@ class TicketCheckoutsController < ApplicationController
       return render(json: { error: waiting.sub(" above.", " first.") }, status: :unprocessable_content)
     end
     @order.save!
+    # "Send these tickets as a gift": who they go to, and when (TicketTransfers).
+    begin
+      TicketTransfers.save_gift!(@order, params[:gift]&.permit(:on, :name, :email, :message, :when, :at, :hide_price))
+    rescue TicketTransfers::Error => e
+      return render(json: { error: e.message }, status: :unprocessable_content)
+    end
     # Their access needs for the visit (accessibility plan §4), on every show's order.
     if params.key?(:access_request_keys) || params.key?(:access_note)
       TicketOrderAccessRequest.record!(@purchase ? @purchase.ticket_orders.to_a : [ @order ], keys: params[:access_request_keys], note: params[:access_note])

@@ -11,8 +11,8 @@
   <p class="text-sm text-gray-500">Nobody matching “<%= query %>”.</p>
 <% else %>
   <ul class="divide-y divide-gray-100">
-    <% orders.each do |order| %>
-      <%= render "door/party", order: order, listing: listing, ahead: listing.door_ahead? %>
+    <% TicketDoorParty.all(orders).each do |party| %>
+      <%= render "door/party", party: party, listing: listing, ahead: listing.door_ahead? %>
     <% end %>
   </ul>
 <% end %>

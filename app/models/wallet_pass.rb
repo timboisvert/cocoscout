@@ -15,6 +15,8 @@ class WalletPass < ApplicationRecord
   validates :serial, :auth_token, presence: true
 
   scope :in_google, -> { where.not(google_saved_at: nil) }
+  # Not retired by a transfer: the pass of whoever holds the ticket now.
+  scope :live, -> { where(retired_at: nil) }
 
   # What Apple's web service compares against a phone's "since" tag.
   def change_tag = changed_at.to_i.to_s

@@ -313,6 +313,9 @@ module Api
         pricing: (ticket.ticket_tier&.pay_what_you_can? ? "pay_what_you_can" : "fixed"),
         show_id: ticket.ticket_listing&.show_id,
         holder_name: ticket.holder_name.presence || ticket.ticket_order&.buyer_name,
+        # Set once the ticket was transferred to someone else, or sent as a gift.
+        holder_email: ticket.holder_email.presence,
+        transferred: ticket.transferred?,
         price_cents: ticket.price_cents,
         checked_in_at: ticket.checked_in_at&.iso8601,
         order_code: include_order ? ticket.ticket_order&.code : nil,

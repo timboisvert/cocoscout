@@ -13,13 +13,14 @@ module Manage
     # The tabs' order (Tim, 2026-11-13): fees and taxes beside the box office,
     # comps left of refunds, the pages just left of sales visibility.
     # 1.4's Rooms and seating follows them, at the end.
-    SECTIONS = %w[box_office tax comps refunds donations renewals notifications door page sharing google rooms sets].freeze
+    SECTIONS = %w[box_office tax comps refunds donations renewals notifications door transfers page sharing google rooms sets].freeze
     SECTION_LABELS = { "box_office" => "Basic info", "page" => "Pages", "refunds" => "Refunds", "tax" => "Fees and taxes", "notifications" => "Notifications and emails",
                        "door" => "Work the door", "sharing" => "Sales visibility", "comps" => "Comps", "rooms" => "Rooms and seating", "sets" => "Ticket sets",
-                       "donations" => "Donations", "google" => "On Google", "renewals" => "Renewals and monthly payments" }.freeze
+                       "donations" => "Donations", "google" => "On Google", "renewals" => "Renewals and monthly payments",
+                       "transfers" => "Transferring tickets" }.freeze
     # The headings the sections sit under in the side list and the phone's
     # sheet (SectionNavHelper#section_groups).
-    SECTION_GROUPS = { "box_office" => "Box office", "page" => "Box office", "door" => "Box office", "rooms" => "Box office", "sets" => "Box office",
+    SECTION_GROUPS = { "box_office" => "Box office", "page" => "Box office", "door" => "Box office", "rooms" => "Box office", "sets" => "Box office", "transfers" => "Box office",
                        "tax" => "Money", "comps" => "Money", "refunds" => "Money", "donations" => "Money", "renewals" => "Money",
                        "notifications" => "Emails and sharing", "sharing" => "Emails and sharing", "google" => "Emails and sharing" }.freeze
     DEFAULT_SECTION = "box_office"
@@ -191,6 +192,13 @@ module Manage
       redirect_to section_path("renewals"), notice: "Saved."
     rescue ArgumentError, ActiveRecord::RecordInvalid => e
       redirect_to section_path("renewals"), alert: e.message
+    end
+
+    # Transferring tickets (the 1.7 plan's §6): whether buyers can transfer
+    # their own tickets, until when, and whether comps can be (TransferRules).
+    def update_transfers
+      ticketing_profile.update!(TransferRules.attributes_from(params.require(:ticketing_profile)))
+      redirect_to section_path("transfers"), notice: "Saved."
     end
 
     # How tickets can be priced (Pay what you can, Tim 2026-12-19): whether

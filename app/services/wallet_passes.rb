@@ -32,16 +32,25 @@ module WalletPasses
 
   # The ticket's pass, made the first time it is added to a wallet.
   def for(ticket)
-    WalletPass.find_by(ticket_id: ticket.id) || WalletPass.create!(ticket: ticket)
+    WalletPass.live.find_by(ticket_id: ticket.id) || WalletPass.create!(ticket: ticket)
   rescue ActiveRecord::RecordNotUnique
-    WalletPass.find_by!(ticket_id: ticket.id)
+    WalletPass.live.find_by!(ticket_id: ticket.id)
+  end
+
+  # The ticket went to someone else (TicketTransfers): the pass in the first
+  # holder's wallet goes inactive, with the code it had and a line saying
+  # where the ticket went. The new holder adds a pass of their own.
+  def retire!(ticket, code:, words:)
+    WalletPass.live.where(ticket_id: ticket.id).update_all(retired_at: Time.current, retired_code: code, retired_words: words.to_s.first(250))
+    changed!(ticket)
   end
 
   # The tickets of an order that can be added: the ones that are still good.
   def tickets_of(order)
     return [] unless order.paid?
 
-    order.tickets.select { |ticket| Ticket::SOLD_STATUSES.include?(ticket.status) }.sort_by(&:id)
+    # A ticket transferred to someone else is theirs to add, from their own page.
+    order.tickets.select { |ticket| Ticket::SOLD_STATUSES.include?(ticket.status) && !ticket.transferred? }.sort_by(&:id)
   end
 
   # These tickets changed (tickets, ids, or a relation): the phones holding

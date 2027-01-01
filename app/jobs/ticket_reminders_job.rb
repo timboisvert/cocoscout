@@ -18,6 +18,8 @@ class TicketRemindersJob < ApplicationJob
 
         TicketOrderMailer.reminder(order).deliver_later
       end
+      # Whoever holds a transferred ticket gets the reminder too.
+      TicketTransferNotices.remind!(profile, today)
     rescue StandardError => e
       Rails.logger.error("[TicketRemindersJob] org #{profile.organization_id}: #{e.class}: #{e.message}")
     end
@@ -30,5 +32,9 @@ class TicketRemindersJob < ApplicationJob
                             .joins(:show).where(shows: { canceled: false, date_and_time: day.all_day })
     TicketOrder.paid_like.where(ticket_listing_id: listings.select(:id), reminded_at: nil, reminders_opt_out: false)
                .where.not(buyer_email: nil).where(paid_at: ...JUST_BOUGHT.ago)
+               # A buyer whose every ticket was transferred (a gift) isn't coming: whoever holds them is reminded.
+               .where("NOT EXISTS (SELECT 1 FROM tickets held WHERE held.ticket_order_id = ticket_orders.id AND held.ticket_transfer_id IS NOT NULL) " \
+                      "OR EXISTS (SELECT 1 FROM tickets kept WHERE kept.ticket_order_id = ticket_orders.id AND kept.ticket_transfer_id IS NULL AND kept.status IN (?))",
+                      Ticket::SOLD_STATUSES)
   end
 end

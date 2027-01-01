@@ -137,6 +137,12 @@ development:
     class: TicketRemindersJob
     schedule: at 10am every day America/Chicago
 
+  # Transferring tickets: gifts whose day to arrive has come, and notices to
+  # whoever holds a transferred ticket when its date or the ticket changes.
+  ticket_transfer_sweep:
+    class: TicketTransferSweepJob
+    schedule: every 5 minutes
+
   ticket_pass_endings:
     class: TicketPassEndingJob
     schedule: at 9am every day America/Chicago
@@ -421,6 +427,12 @@ production:
   ticket_reminders:
     class: TicketRemindersJob
     schedule: at 10am every day America/Chicago
+
+  # Transferring tickets: gifts whose day to arrive has come, and notices to
+  # whoever holds a transferred ticket when its date or the ticket changes.
+  ticket_transfer_sweep:
+    class: TicketTransferSweepJob
+    schedule: every 5 minutes
 
   ticket_pass_endings:
     class: TicketPassEndingJob

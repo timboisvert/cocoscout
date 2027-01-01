@@ -232,7 +232,7 @@ class OrganizationAccess
     "manage/production_ticketings" => "ticketing", "manage/ticket_orders" => "ticketing", "manage/patrons" => "ticketing", "manage/ticket_comps" => "ticketing", "manage/ticket_taxes" => "ticketing",
     "manage/ticket_passes" => "ticketing", "manage/ticket_seasons" => "ticketing", "manage/ticket_programs" => "ticketing", "manage/ticket_group_sales" => "ticketing", "manage/ticket_products" => "ticketing",
     "manage/ticket_sales_viewers" => "ticketing", "manage/short_links" => "ticketing", "manage/ticket_gift_certificates" => "ticketing",
-    "manage/ticket_gift_certificate_batches" => "ticketing", "manage/donation_thank_yous" => "donations",
+    "manage/ticket_gift_certificate_batches" => "ticketing", "manage/ticket_transfers" => "ticketing", "manage/donation_thank_yous" => "donations",
     "manage/ticket_waitlists" => "ticketing", "manage/ticket_group_bookings" => "ticketing",
     "manage/ticket_door_actions" => "ticketing",
     "manage/seat_charts" => "ticketing", "manage/ticket_seat_maps" => "ticketing", "manage/ticket_memberships" => "ticketing", "manage/ticket_membership_perks" => "ticketing",

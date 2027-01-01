@@ -298,7 +298,7 @@ module ApiReference
       Resource.new(
         key: "tickets", name: "Tickets", intro: "One admission each, by the code in its QR. Listed for one show, it's the guest list.",
         fields: [ f("code", "string", "What the door scans."), f("status", "string", "valid, checked_in, refunded, void, or exchanged."),
-                  f("ticket_type", "object", "Its type's id and name."), f("pricing", "string", "fixed or pay_what_you_can; price_cents is then what this buyer chose to pay."), f("holder_name", "string", "Whose it is."), f("checked_in_at", "string or null", "When it was used.") ],
+                  f("ticket_type", "object", "Its type's id and name."), f("pricing", "string", "fixed or pay_what_you_can; price_cents is then what this buyer chose to pay."), f("holder_name", "string", "Whose it is."), f("holder_email", "string", "The email of whoever holds it, once it was transferred to someone else or sent as a gift."), f("transferred", "boolean", "Whether someone other than the buyer holds it."), f("checked_in_at", "string or null", "When it was used.") ],
         example: ORDER_EXAMPLE[:tickets].first.merge(order_code: "K7Q2"),
         endpoints: [
           ep("GET", "/tickets", "List tickets", "Tickets held (valid or checked in) unless status says otherwise.",

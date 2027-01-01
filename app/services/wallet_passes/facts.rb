@@ -4,10 +4,14 @@ module WalletPasses
   # What a pass says about one ticket, read from the ticket as it is now:
   # the same words for Apple's pass and Google's.
   class Facts
-    attr_reader :ticket, :order, :listing, :show, :organization
+    attr_reader :ticket, :order, :listing, :show, :organization, :pass
 
-    def initialize(ticket)
+    # pass: the WalletPass being drawn, when there is one. A pass retired
+    # by a transfer (TicketTransfers) keeps the code it had and says where
+    # the ticket went; it never shows the new holder's code.
+    def initialize(ticket, pass: nil)
       @ticket = ticket
+      @pass = pass
       @order = ticket.ticket_order
       @listing = ticket.ticket_listing
       @show = listing.show
@@ -38,9 +42,13 @@ module WalletPasses
 
     def type = ticket.type_and_amount
 
-    def holder = ticket.holder_name.presence || order.buyer_name.presence
+    def holder = retired? ? order.buyer_name.presence : ticket.holder_name.presence || order.buyer_name.presence
 
-    def code_url = routes.tickets_ticket_url(code: ticket.code, **url_options)
+    def code = retired? ? pass.retired_code : ticket.code
+
+    def code_url = routes.tickets_ticket_url(code: code, **url_options)
+
+    def retired? = pass&.retired_at.present?
 
     def order_url = routes.tickets_order_url(token: order.token, **url_options)
 
@@ -51,6 +59,7 @@ module WalletPasses
     # :active while it gets someone in; :used once they're checked in;
     # :inactive when it was refunded, voided, or moved, or its date was canceled.
     def state
+      return :inactive if retired?
       return :inactive if show.canceled || !Ticket::SOLD_STATUSES.include?(ticket.status)
 
       ticket.checked_in? ? :used : :active
@@ -61,6 +70,7 @@ module WalletPasses
     # The line a pass that no longer gets anyone in carries.
     def inactive_words
       return nil if active?
+      return pass.retired_words.presence || "This ticket is no longer valid." if retired?
       return "This show was canceled." if show.canceled
 
       case ticket.status

@@ -1,0 +1,23 @@
+<%= raw @body_html %>
+
+<%= render "shared/mailer/when_where", w: @when_where, calendar_url: tickets_transferred_calendar_url(token: @transfer.token) %>
+
+<% @tickets.each_with_index do |ticket, index| %>
+  <div style="margin: 20px 0; padding: 16px; border: 1px solid #e5e7eb; border-radius: 12px; text-align: center;">
+    <div style="font-size: 14px; color: #6b7280;">Ticket <%= index + 1 %> of <%= @tickets.size %> · <%= @show_price ? ticket.type_label + " · " + number_to_currency((ticket.price_cents - ticket.discount_cents.to_i) / 100.0) : ticket.type_label %></div>
+    <% if ticket.seat_label %><div style="font-size: 16px; font-weight: 600; color: #111827; margin-top: 4px;"><%= ticket.seat_label %></div><% end %>
+    <%= image_tag attachments["ticket-#{ticket.id}.png"].url, alt: "Ticket QR code", width: 180, height: 180, style: "display: block; margin: 12px auto;" %>
+    <div style="font-size: 12px; color: #9ca3af;"><%= @transfer.gift? ? "A gift from" : "Transferred by" %> <%= @transfer.from_name.presence || "the buyer" %></div>
+  </div>
+<% end %>
+
+<p style="font-size: 14px; color: #374151;"><%= link_to "See your #{@tickets.size == 1 ? 'ticket' : 'tickets'} online", @tickets_url, style: "color: #be185d; font-weight: 600;" %>, where you can add <%= @tickets.size == 1 ? "it" : "them" %> to the wallet on your phone or download <%= @tickets.size == 1 ? "it" : "them" %> as a PDF.</p>
+<div style="margin: 24px 0 0; padding: 12px 16px; border: 1px solid #e5e7eb; border-radius: 12px; font-size: 13px; color: #4b5563;">
+  <% support = TicketingProfile.for(@organization).support_email %>
+  <strong style="color: #111827;">Questions about the show?</strong>
+  <% if support.present? %>
+    Reply to this email or write to <a href="mailto:<%= support %>" style="color: #be185d;"><%= support %></a> at <%= @organization.name %>.
+  <% else %>
+    Get in touch with <%= @organization.name %>.
+  <% end %>
+</div>

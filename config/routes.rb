@@ -774,6 +774,12 @@ Rails.application.routes.draw do
     post "orders/:token/resend",       to: "ticket_orders#resend",    as: "order_resend"
     get  "orders/:token/reminders",    to: "ticket_orders#reminders", as: "order_reminders"
     post "orders/:token/reminders/stop", to: "ticket_orders#stop_reminders", as: "order_stop_reminders"
+    # Transferring tickets (1.7): a buyer transfers one ticket from their order page, and
+    # whoever received tickets has a page of their own (TicketTransfersController).
+    post "orders/:token/transfers",    to: "ticket_transfers#create", as: "order_transfers"
+    get  "my-tickets/:token",          to: "ticket_transfers#show",     as: "transferred"
+    get  "my-tickets/:token/pdf",      to: "ticket_transfers#pdf",      as: "transferred_pdf"
+    get  "my-tickets/:token/calendar", to: "ticket_transfers#calendar", as: "transferred_calendar"
     # Add to Apple Wallet and Add to Google Wallet, for an order and for one ticket (WalletPassesController).
     get  "orders/:token/wallet/apple",  to: "wallet_passes#order_apple",  as: "order_wallet_apple"
     get  "orders/:token/wallet/google", to: "wallet_passes#order_google", as: "order_wallet_google"
@@ -1863,6 +1869,7 @@ Rails.application.routes.draw do
     patch "ticketing/settings/donations",         to: "ticketing_settings#update_donations", as: "ticketing_settings_donations"
     patch "ticketing/settings/pricing",           to: "ticketing_settings#update_pricing", as: "ticketing_settings_pricing"
     patch "ticketing/settings/renewals",          to: "ticketing_settings#update_renewals", as: "ticketing_settings_renewals"
+    patch "ticketing/settings/transfers",         to: "ticketing_settings#update_transfers", as: "ticketing_settings_transfers"
     patch "ticketing/settings/notifications",     to: "ticketing_settings#update_notifications", as: "ticketing_settings_notifications"
     patch "ticketing/settings/sharing",           to: "ticketing_settings#update_sharing", as: "ticketing_settings_sharing"
     # Seat charts (advanced ticketing §1), drawn for a room from Rooms and seating.
@@ -2079,6 +2086,9 @@ Rails.application.routes.draw do
     post   "ticketing/orders/:id/refund",         to: "ticket_orders#refund"
     post   "ticketing/orders/:id/refund/top-up",  to: "ticket_orders#refund_top_up",     as: "ticket_order_refund_top_up"
     post   "ticketing/orders/:id/resend",         to: "ticket_orders#resend",            as: "ticket_order_resend"
+    # Transferring tickets (1.7): a manager transfers a ticket for a buyer, and takes one back.
+    post   "ticketing/orders/:order_id/transfers",               to: "ticket_transfers#create",    as: "ticket_order_transfers"
+    post   "ticketing/orders/:order_id/transfers/:id/take-back", to: "ticket_transfers#take_back", as: "ticket_order_transfer_take_back"
     patch  "ticketing/orders/:id/email",          to: "ticket_orders#update_email",      as: "ticket_order_email"
     get    "ticketing/orders/:id/move",           to: "ticket_orders#exchange_review",   as: "ticket_order_exchange"
     post   "ticketing/orders/:id/move",           to: "ticket_orders#exchange"

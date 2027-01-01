@@ -5,6 +5,15 @@
   waiting = @order.pending? && @order.stripe_payment_intent_id.present?
   moved = @order.exchanges_out.includes(to_order: { ticket_listing: :show }).order(:id).to_a
   items = @order.ticket_order_items.sold.order(:id).to_a
+  # Transferring tickets (1.7): the tickets still the buyer's, the ones
+  # transferred to someone else (shown with no code), and the ones the
+  # buyer can transfer now.
+  mine = tickets.reject(&:transferred?)
+  transfers = TicketTransfer.where(id: tickets.filter_map(&:ticket_transfer_id)).index_by(&:id)
+  transferable = @order.paid? ? TicketTransfers.offered(@order).map(&:id) : []
+  transfer_rules = TransferRules.for(@listing) if transferable.any?
+  all_transferred = tickets.any? && mine.empty?
+  gift_to = all_transferred && transfers.values.all?(&:gift?) ? transfers.values.first.to_name : nil
 %>
 <% content_for :title, "Your tickets · #{@listing.display_title}" %>
 <% content_for :head do %>
@@ -19,7 +28,7 @@
     <% content_for :cocoscout_paid, { type: "cocoscout:paid", order_code: @order.code, tickets: tickets.size }.to_json.html_safe %>
   <% end %>
   <% if @order.paid? %>
-    <h1 class="page-heading text-2xl sm:text-3xl coustard-regular text-gray-900">You're going!</h1>
+    <h1 class="page-heading text-2xl sm:text-3xl coustard-regular text-gray-900"><% if gift_to %>A gift to <%= gift_to %><% elsif all_transferred %><%= tickets.size == 1 ? "Your ticket was transferred" : "Your tickets were transferred" %><% else %>You're going!<% end %></h1>
     <% if @order.channel == "door_card" %>
       <%# Paid at the door on their own phone: the box office matches this
           code to the one on its own screen (Scan to pay with no connection, DoorPay). %>
@@ -80,13 +89,13 @@
         <% end %>
       </div>
       <%# Every ticket on the order into the phone's wallet at once. Apple takes up to 10 in one go. %>
-      <% if tickets.any? %>
+      <% if mine.any? %>
         <%= render "wallet_passes/badges",
-              apple_path: (tickets_order_wallet_apple_path(token: @order.token) if WalletPasses.apple? && tickets.size <= WalletPasses::BUNDLE_LIMIT),
+              apple_path: (tickets_order_wallet_apple_path(token: @order.token) if WalletPasses.apple? && mine.size <= WalletPasses::BUNDLE_LIMIT),
               google_path: (tickets_order_wallet_google_path(token: @order.token) if WalletPasses.google?),
-              line: (if tickets.size == 1 then "One tap adds your ticket to the wallet on your phone."
-                     elsif tickets.size == 2 then "One tap adds both tickets to the wallet on your phone."
-                     else "One tap adds all #{tickets.size} tickets to the wallet on your phone."
+              line: (if mine.size == 1 then "One tap adds your ticket to the wallet on your phone."
+                     elsif mine.size == 2 then "One tap adds both tickets to the wallet on your phone."
+                     else "One tap adds all #{mine.size} tickets to the wallet on your phone."
                      end) %>
       <% end %>
     <% end %>
@@ -94,12 +103,21 @@
 
   <% if @order.paid? %>
     <%# Paying at the door, an email is optional: with none, nothing was emailed. %>
-    <p class="page-text mt-6 text-sm text-gray-600">Show these at the door — on your phone or printed.<% if @order.buyer_email.present? %> We also emailed them to <%= @order.buyer_email %>.<% end %></p>
+    <% if mine.any? %>
+      <p class="page-text mt-6 text-sm text-gray-600">Show these at the door — on your phone or printed.<% if @order.buyer_email.present? %> We also emailed them to <%= @order.buyer_email %>.<% end %></p>
+    <% end %>
+    <% if transferable.any? %>
+      <p class="page-text <%= mine.any? ? 'mt-1' : 'mt-6' %> text-sm text-gray-600" data-transfer-line><%= transfer_rules.buyer_words(show) %></p>
+    <% end %>
     <div class="mt-3 grid gap-4 sm:grid-cols-2">
       <% tickets.each_with_index do |ticket, index| %>
         <div class="rounded-xl border border-gray-200 bg-white p-4 text-center">
           <div class="text-xs text-gray-500">Ticket <%= index + 1 %> of <%= tickets.size %> · <%= ticket.type_and_amount %></div>
           <% if ticket.seat_label %><div class="mt-1 text-base font-semibold text-gray-900"><%= ticket.seat_label %></div><% end %>
+          <% if ticket.transferred? %>
+            <%# Someone else holds it now: no code here, since the one it had stopped working. %>
+            <%= render "ticket_orders/transferred", ticket: ticket, transfer: transfers[ticket.ticket_transfer_id] %>
+          <% else %>
           <%# A door scanner reads dark on white, so in the checkout sheet (a dark one too) the code keeps its own white. %>
           <% if sheet? %>
             <div class="mx-auto mt-3 w-44 rounded-lg p-2" style="background: #ffffff" data-ticket-qr><%= ticket_qr_svg(ticket) %></div>
@@ -108,9 +126,21 @@
           <% end %>
           <% if ticket.checked_in? %><div class="mt-2 text-xs font-medium text-gray-500">Checked in</div><% end %>
           <%= render "wallet_passes/ticket_links", ticket: ticket %>
+          <% if transferable.include?(ticket.id) %>
+            <div class="mt-3">
+              <%= render "shared/button", text: "Transfer this ticket", variant: "secondary", size: "small", type: :button,
+                    data: { controller: "modal", action: "click->modal#open", modal_id: "transfer-ticket-#{ticket.id}" } %>
+            </div>
+          <% end %>
+          <% end %>
         </div>
       <% end %>
     </div>
+    <% tickets.each_with_index do |ticket, index| %>
+      <% next unless transferable.include?(ticket.id) %>
+      <%= render "ticket_orders/transfer_modal", order: @order, ticket: ticket, show: show,
+            about: "Ticket #{index + 1} of #{tickets.size} · #{ticket.type_label} · #{show.date_and_time.strftime('%A, %B %-d · %-l:%M %p')}" %>
+    <% end %>
 
     <% if items.any? %>
       <div class="mt-6 rounded-xl border border-gray-200 bg-white p-5">

@@ -1,0 +1,15 @@
+<%# Transferring tickets (1.7 plan §6): the box office's answers, which
+    every production and date uses unless it has its own (TransferRules). %>
+<% rules = TransferRules.of_profile(ticketing_profile) %>
+<div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="transfers">
+  <div class="px-6 py-4 border-b border-gray-200">
+    <h2 class="text-lg font-semibold text-gray-900">Transferring tickets</h2>
+    <p class="text-sm text-gray-600 mt-1">Someone who can't come can transfer a ticket to another person from their order page. That person is emailed a ticket of their own, and the first copy stops working. The order, the money, and any refund stay with the buyer. A production can set its own on its settings, and a date its own again.</p>
+  </div>
+  <%= form_with url: manage_ticketing_settings_transfers_path, method: :patch do %>
+    <%= render "manage/ticketing/transfer_fields", scope: "ticketing_profile", rules: rules, states: TransferRules.open_states(Current.organization.locations) %>
+    <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+      <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+    </div>
+  <% end %>
+</div>

@@ -65,6 +65,9 @@ class TicketOrderSettlement
     end
 
     if settled
+      # Sent as a gift: the tickets are transferred now, before the buyer's
+      # email is drawn, so it is a receipt with no codes (TicketTransfers).
+      TicketTransfers.gift!(order)
       Ticketing::Waitlist.bought!(order)
       TicketSalesSync.sync!(order.ticket_listing.show)
       TicketOrderConfirmationJob.perform_later(order.id) if confirm && order.buyer_email.present?

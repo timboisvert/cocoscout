@@ -355,14 +355,15 @@ export default class extends Controller {
     // "Last scans": the newest first, for whoever looks up from the scanner.
     rememberScan(data) {
         if (!this.hasLastScansTarget) return
-        const tone = data.kind === "admitted" ? "admitted" : data.kind === "already" ? "already" : "error"
+        // transferred: the copy a ticket had before it went to someone else.
+        const tone = data.kind === "admitted" ? "admitted" : data.kind === "already" || data.kind === "transferred" ? "already" : "error"
         const row = document.createElement("li")
         row.className = "flex items-center gap-2.5 py-2"
         const dot = document.createElement("span")
         dot.className = `inline-block w-2.5 h-2.5 rounded-full shrink-0 ${this.constructor.SCAN_DOTS[tone]}`
         const words = document.createElement("span")
         words.className = "min-w-0 flex-1 truncate text-sm text-gray-900"
-        words.textContent = [data.holder, data.seat, data.message].filter(Boolean).join(" · ")
+        words.textContent = data.scan || [data.holder, data.seat, data.message].filter(Boolean).join(" · ")
         const time = document.createElement("span")
         time.className = "text-xs tabular-nums text-gray-500"
         time.textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
@@ -373,10 +374,19 @@ export default class extends Controller {
     }
 
     showResult(data) {
+        // The copy a ticket had before it was transferred: nobody is
+        // admitted, and the banner says who holds the ticket that works.
+        if (data.kind === "transferred") {
+            this.showBanner("already", data.lines || [data.message])
+            if (data.counts) this.updateCounts(data.counts)
+            return
+        }
         const tone = data.kind === "admitted" ? "admitted" : data.kind === "already" ? "already" : "error"
         const lines = [data.message]
         if (data.holder) lines.unshift(data.holder)
         if (data.seat) lines.splice(1, 0, data.seat)
+        // A ticket someone else holds now: "Transferred by Maya Ellis · K7M4PQ".
+        if (data.note) lines.push(data.note)
         if (data.access) lines.push("Access: " + data.access)
         if (data.party) lines.push(data.party)
         this.showBanner(tone, lines, data.kind === "admitted" ? data.ticket_id : null, data.items || [])
@@ -744,9 +754,12 @@ export default class extends Controller {
             this.guests = { listing: data.listing, counts: data.counts, comps: data.comps, selling: data.selling, orders: data.orders, gone: data.gone }
             this.wantWhole = !data.full
         } else {
-            const byId = new Map(this.guests.orders.map((order) => [String(order.id), order]))
+            // An order is one entry, or one for each party once a ticket on
+            // it was transferred, so a changed order's entries all go first.
+            const orderOf = (entry) => String(entry.order_id ?? entry.id)
+            const changed = new Set([...data.orders.map(orderOf), ...data.removed_order_ids.map(String)])
+            const byId = new Map(this.guests.orders.filter((entry) => !changed.has(orderOf(entry))).map((order) => [String(order.id), order]))
             data.orders.forEach((order) => byId.set(String(order.id), order))
-            data.removed_order_ids.forEach((id) => byId.delete(String(id)))
             Object.assign(this.guests, { listing: data.listing, counts: data.counts, comps: data.comps, selling: data.selling, gone: data.gone, orders: [...byId.values()] })
         }
         this.sortOrders()
@@ -993,7 +1006,7 @@ export default class extends Controller {
         row.dataset.state = state
         row.dataset.orderId = order.id
         row.dataset.deliver = order.items.some((item) => !item.delivered) ? "1" : "0"
-        row.dataset.search = [order.name, order.email, order.code].filter(Boolean).join(" ").toLowerCase()
+        row.dataset.search = order.search || [order.name, order.email, order.code].filter(Boolean).join(" ").toLowerCase()
 
         if (ahead) part("tap").classList.add("hidden")
         else if (state === "out") show("first")
@@ -1014,9 +1027,16 @@ export default class extends Controller {
         if (state === "in") part("nameLine").classList.replace("text-gray-900", "text-gray-500")
         const byType = new Map()
         tickets.forEach((ticket) => byType.set(ticket.type, (byType.get(ticket.type) || 0) + 1))
-        const holds = productOnly ? "Tickets on another site" : [...byType].map(([type, count]) => `${count} ${type}`).join(", ")
+        const holds = productOnly ? (order.away ? "No tickets" : "Tickets on another site") : [...byType].map(([type, count]) => `${count} ${type}`).join(", ")
         const stands = state === "some" ? `${inside} of ${tickets.length} checked in` : state === "in" ? "Checked in" : null
         part("line").textContent = [holds, order.table, order.how, order.local ? "Issued with no connection" : null, stands].filter(Boolean).join(" · ")
+        // Where the buyer's other tickets went, or who this person's came from.
+        ;(order.notes || []).forEach((note) => {
+            const line = document.createElement("span")
+            line.className = "block text-xs md:text-sm text-gray-500 truncate"
+            line.textContent = note
+            part("notes")?.appendChild(line)
+        })
         if (order.access) {
             show("accessBox")
             part("access").textContent = `Access: ${order.access}`
@@ -1158,17 +1178,20 @@ export default class extends Controller {
             // codes: the tickets this one replaced (moved or changed to
             // another type), whose first email still lets its holder in.
             const ticket = order.tickets.find((held) => held.code === key || (held.barcode && held.barcode === key) || (held.codes || []).includes(key))
-            if (ticket) return this.rememberScan(this.savedAdmit(order, ticket))
+            if (ticket) return this.rememberScan(this.savedAdmit(order, ticket, key))
         }
         const gone = (this.guests.gone || []).find((ticket) => ticket.code === key || (ticket.barcode && ticket.barcode === key))
         if (gone) {
-            const data = { kind: "not_valid", message: gone.words, counts: this.guests.counts }
+            // title: the copy a ticket had before it was transferred.
+            const data = gone.title
+                ? { kind: "transferred", message: gone.words, lines: [gone.title, gone.words, gone.detail].filter(Boolean), scan: gone.scan, counts: this.guests.counts }
+                : { kind: "not_valid", message: gone.words, counts: this.guests.counts }
             this.showResult(data)
             return this.rememberScan(data)
         }
         // Purchased after this device's copy was saved, or no ticket at
         // all: the person working decides, and CocoScout checks it later.
-        this.showBanner("already", ["Not on the saved guest list", "It may have been purchased after this device lost its connection, or it may not be a ticket for this date."],
+        this.showBanner("already", ["Not on the saved guest list", "It may have been purchased or transferred after this device lost its connection, or it may not be a ticket for this date."],
             null, [], { letIn: key })
         this.rememberScan({ kind: "already", message: "Not on the saved guest list" })
     }
@@ -1184,18 +1207,21 @@ export default class extends Controller {
     }
 
     // One ticket in, in the saved copy; what the banner showed.
-    savedAdmit(order, ticket) {
+    // code: what was scanned, sent along so CocoScout can tell a copy that
+    // stopped working after this device saved its guest list.
+    savedAdmit(order, ticket, code = null) {
         if (this.aheadNow()) return this.notOpenYet()
         let data
         if (ticket.in) {
             const when = [ticket.in_at ? `at ${this.clock(ticket.in_at)}` : null, ticket.in_by ? `by ${ticket.in_by}` : null].filter(Boolean).join(" ")
             data = { kind: "already", message: `Already checked in${when ? ` ${when}` : ""}` }
         } else {
-            this.markIn(ticket)
+            this.markIn(ticket, code)
             this.savedChanged()
             data = { kind: "admitted", message: `Admitted — ${ticket.type}`, ticket_id: ticket.id }
         }
         data = { ...data, holder: ticket.holder || order.name, seat: ticket.seat, access: order.access, party: this.partyLine(order),
+                 note: order.by ? `Transferred by ${order.by} · ${order.code}` : null,
                  items: this.savedItems(order), counts: this.guests.counts }
         this.showResult(data)
         return data
@@ -1217,12 +1243,12 @@ export default class extends Controller {
                           ticket_id: out.map((ticket) => ticket.id).join(",") })
     }
 
-    markIn(ticket) {
+    markIn(ticket, code = null) {
         ticket.in = true
         ticket.in_at = new Date().toISOString()
         ticket.in_by = null
         this.guests.counts.checked_in += 1
-        this.enqueue("check_in", { ticket_id: ticket.id })
+        this.enqueue("check_in", code ? { ticket_id: ticket.id, code } : { ticket_id: ticket.id })
     }
 
     // Check-ins taken back in the saved copy: ticket ids joined by commas.

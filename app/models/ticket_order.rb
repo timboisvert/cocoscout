@@ -58,6 +58,7 @@ class TicketOrder < ApplicationRecord
 
   has_one :access_request, class_name: "TicketOrderAccessRequest", dependent: :destroy
   has_many :tickets, dependent: :destroy
+  has_many :ticket_transfers, dependent: :destroy
   has_many :ticket_order_items, dependent: :destroy
   has_many :ticket_refunds, dependent: :delete_all
   # A donation given with this order (TicketDonation): its own line, its own money.
