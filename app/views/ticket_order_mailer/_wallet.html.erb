@@ -7,10 +7,10 @@
   <div style="margin: 20px 0; text-align: center;">
     <p style="margin: 0; line-height: 0; font-size: 0;">
       <% if apple %>
-        <a href="<%= tickets_order_wallet_apple_url(token: order.token) %>" style="display: inline-block; margin: 0 4px 8px; text-decoration: none;"><%= image_tag attachments["add-to-apple-wallet.png"].url, alt: "Add to Apple Wallet", width: 140, height: 40, style: "display: block; border: 0; width: 140px; height: 40px;" %></a>
+        <a href="<%= tickets_order_wallet_apple_url(token: order.token) %>" style="display: inline-block; margin: 0 4px 8px; text-decoration: none;"><%= image_tag attachments["add-to-apple-wallet.png"].url, alt: "Add to Apple Wallet", width: 127, height: 40, style: "display: block; border: 0; width: 127px; height: 40px;" %></a>
       <% end %>
       <% if google %>
-        <a href="<%= tickets_order_wallet_google_url(token: order.token) %>" style="display: inline-block; margin: 0 4px 8px; text-decoration: none;"><%= image_tag attachments["add-to-google-wallet.png"].url, alt: "Add to Google Wallet", width: 140, height: 40, style: "display: block; border: 0; width: 140px; height: 40px;" %></a>
+        <a href="<%= tickets_order_wallet_google_url(token: order.token) %>" style="display: inline-block; margin: 0 4px 8px; text-decoration: none;"><%= image_tag attachments["add-to-google-wallet.png"].url, alt: "Add to Google Wallet", width: 145, height: 40, style: "display: block; border: 0; width: 145px; height: 40px;" %></a>
       <% end %>
     </p>
     <% if apple %>

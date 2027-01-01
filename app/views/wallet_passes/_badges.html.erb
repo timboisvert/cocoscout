@@ -10,12 +10,12 @@
   <div class="mt-4 flex flex-wrap items-center gap-2 <%= 'justify-center' if centered %>" data-wallet-badges>
     <% if apple_path %>
       <%= link_to apple_path, data: { turbo: false }, target: (new_tab ? "_blank" : nil), rel: (new_tab ? "noopener" : nil), class: "inline-block" do %>
-        <%= image_tag "wallet/add-to-apple-wallet.svg", alt: "Add to Apple Wallet", width: 168, height: 48, class: "block h-10 w-auto" %>
+        <%= image_tag "wallet/add-to-apple-wallet.svg", alt: "Add to Apple Wallet", width: 127, height: 40, class: "block h-10 w-auto" %>
       <% end %>
     <% end %>
     <% if google_path %>
       <%= link_to google_path, data: { turbo: false }, target: (new_tab ? "_blank" : nil), rel: (new_tab ? "noopener" : nil), class: "inline-block" do %>
-        <%= image_tag "wallet/add-to-google-wallet.svg", alt: "Add to Google Wallet", width: 168, height: 48, class: "block h-10 w-auto" %>
+        <%= image_tag "wallet/add-to-google-wallet.svg", alt: "Add to Google Wallet", width: 145, height: 40, class: "block h-10 w-auto" %>
       <% end %>
     <% end %>
   </div>
