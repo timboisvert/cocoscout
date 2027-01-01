@@ -86,6 +86,14 @@
         <% end %>
       </div>
 
+      <%# Plans and renewals, for this patron (Ticketing::PlansPage): payments on the saved card that failed or are coming up. %>
+      <% plan_rows = (@plans.failed + @plans.renewing + @plans.due).uniq { |row| row.payment.id } %>
+      <% if plan_rows.any? %>
+        <%= render "manage/ticket_plans/card", key: "patron", rows: plan_rows, patron: patron, names: false,
+              title: "Payments on #{first}'s card",
+              foot: "#{@plans.plans.first.card_words.upcase_first} is charged for each of these on its day. A payment that didn't go through is tried three times over 7 days." %>
+      <% end %>
+
       <div class="bg-white border border-gray-200 rounded-lg overflow-hidden" data-patron-notes>
         <%= render "shared/section_heading", title: "Notes from the team", intro: "Each note shows who wrote it and when. #{first} may request to see what's written here." do %>
           <% if can_change %>

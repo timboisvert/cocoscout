@@ -44,6 +44,8 @@ module Manage
       Patrons::Figures.refresh!(@patron)
       @sees_gifts = helpers.module_access?(:donations)
       @history = Patrons::History.new(@patron, donations: @sees_gifts)
+      # This patron's payments on a saved card (Plans and renewals, for one person).
+      @plans = Ticketing::PlansPage.new(Current.organization, patron: @patron)
       @notes = @patron.notes.includes(user: :default_person).order(created_at: :desc).to_a
       @lists = Follower.where(organization_id: Current.organization.id, email: @patron.email_list).includes(:mailing_lists).flat_map(&:mailing_lists).uniq
       @other = patrons.includes(:emails).find_by(id: params[:merge_with]) if params[:merge_with].present? && params[:merge_with].to_i != @patron.id

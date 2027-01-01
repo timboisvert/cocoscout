@@ -100,8 +100,15 @@ module Manage
     def pass_params
       permitted = params.require(:ticket_pass).permit(:name, :slug, :description, :price, :split, :status, :max_sold, :max_per_order,
                                                       :sales_end_at, :wide_image, :kind, :credits, :ends_on, :renews_from_id,
+                                                      pay_over_time_choices: [],
                                                       pass_shows_attributes: %i[id ticket_tier_id share _destroy],
                                                       coverages_attributes: %i[id production_id tier_name _destroy])
+      # Paying over time: the pass's own choices, or Ticketing settings' while they're the same.
+      if permitted.key?(:pay_over_time_choices)
+        allowed = ticketing_profile.pay_over_time_choices
+        own = allowed & Array(permitted[:pay_over_time_choices])
+        permitted[:pay_over_time_choices] = own == allowed ? nil : own
+      end
       permitted[:credits] = permitted[:credits].presence if permitted.key?(:credits)
       permitted[:ends_on] = permitted[:ends_on].presence if permitted.key?(:ends_on)
       permitted[:renews_from_id] = Current.organization.ticket_passes.where(kind: "subscription").find_by(id: permitted[:renews_from_id])&.id if permitted.key?(:renews_from_id)
