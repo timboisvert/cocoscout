@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2027_01_01_220500) do
+ActiveRecord::Schema[8.1].define(version: 2027_01_01_230000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -6242,6 +6242,8 @@ ActiveRecord::Schema[8.1].define(version: 2027_01_01_220500) do
     t.datetime "updated_at", null: false
     t.boolean "renews_on_card", default: false, null: false
     t.boolean "pays_monthly", default: false, null: false
+    t.integer "certificate_cents", default: 0, null: false
+    t.integer "guest_tickets", default: 0, null: false
     t.index ["organization_id"], name: "index_ticket_membership_levels_on_organization_id"
   end
 

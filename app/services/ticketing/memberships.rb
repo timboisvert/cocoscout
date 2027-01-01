@@ -52,9 +52,33 @@ module Ticketing
           # A term charged to the saved card gets its receipt, not a welcome.
           TicketMembershipMailer.welcome(membership).deliver_later unless TicketPlanPayment.exists?(made: membership)
         end
+        certificate_perks!(membership)
         # Renewing on the card, or paying monthly: the plan starts with this payment's card.
         PaymentPlans.activate!(membership, membership.ticket_purchase&.stripe_payment_intent_id) if membership.renews
       end
+    end
+
+    # The level's two certificate perks (1.7, §4): a gift certificate when
+    # they join and on each renewal, and tickets to bring a friend. A member
+    # who pays monthly gets them once per period of the level, not with
+    # every month's payment. Never why a membership doesn't settle.
+    def self.certificate_perks!(membership)
+      return if membership.holder_email.blank?
+
+      perks = membership.perks.to_h
+      amount = perks["certificate_cents"].to_i
+      guests = perks["guest_tickets"].to_i
+      return unless amount.positive? || guests.positive?
+
+      if membership.pay_mode == "monthly"
+        since = membership.level.period_months.months.ago
+        return if membership.organization.ticket_gift_certificates.where(origin: "membership").where("LOWER(recipient_email) = ?", membership.holder_email.downcase)
+                            .where("ticket_gift_certificates.created_at > ?", since).exists?
+      end
+      TicketGiftCertificates.issue_for_membership!(membership, amount_cents: amount) if amount.positive?
+      TicketGiftCertificates.issue_for_membership!(membership, tickets: guests) if guests.positive?
+    rescue StandardError => e
+      Rails.error.report(e, handled: true, context: { membership_id: membership.id })
     end
 
     # Daily: memberships past their end expire; reminders go 30 and 7 days

@@ -22,7 +22,11 @@
     [ :presale_on, level.presale_days.to_i.positive?, "Tickets before everyone else", "Members can purchase this many days early.", [ :presale_days, (level.presale_days if level.presale_days.to_i.positive?), "days", 365 ] ],
     [ :free_exchanges, level.free_exchanges, "Date exchanges at no charge", "A member moves to another date at no charge.", nil ],
     [ :better_seats, level.better_seats, "Members-only seats", "A block held for them on a seated date.", nil ],
-    [ :section_upgrade, level.section_upgrade, "Section upgrade at no charge", "One zone up when seats are open there.", nil ]
+    [ :section_upgrade, level.section_upgrade, "Section upgrade at no charge", "One zone up when seats are open there.", nil ],
+    [ :certificate_on, level.certificate_cents.to_i.positive?, "A gift certificate", "When they join, and on each renewal. It never expires.",
+      [ :certificate, (format("%.2f", level.certificate_cents / 100.0) if level.certificate_cents.to_i.positive?), "$", 500 ] ],
+    [ :guest_on, level.guest_tickets.to_i.positive?, "Tickets to bring a friend", "For any show during the membership, with a ticket of their own.",
+      [ :guest_tickets, (level.guest_tickets if level.guest_tickets.to_i.positive?), "tickets", 20 ] ]
   ]
   reminder_words = if level.period_months.to_i >= 12 then "We remind them 40 and 14 days before."
   elsif level.period_months.to_i >= 2 then "We remind them 7 days before."
@@ -81,9 +85,15 @@
                 </label>
                 <% if number %>
                   <span class="flex items-center gap-1.5 flex-none" data-show-when="<%= box %>" <%= "hidden" unless on %>>
+                    <% if number[2] == "$" %>
+                      <span class="text-sm text-gray-500">$</span>
+                      <%= text_field_tag "#{scope}[#{number[0]}]", number[1], id: "#{box}_number", inputmode: "decimal", placeholder: "0.00",
+                            "aria-label": "#{title}: amount", class: "#{small_class} w-20" %>
+                    <% else %>
                     <%= number_field_tag "#{scope}[#{number[0]}]", number[1], id: "#{box}_number", min: 1, max: number[3], inputmode: "numeric",
                           "aria-label": "#{title}: #{number[2] == '%' ? 'percent' : number[2]}", class: "#{small_class} w-14" %>
-                    <span class="text-xs text-gray-600 w-7"><%= number[2] %></span>
+                    <span class="text-xs text-gray-600 <%= number[2] == "tickets" ? "w-10" : "w-7" %>"><%= number[2] %></span>
+                    <% end %>
                   </span>
                 <% end %>
               </div>

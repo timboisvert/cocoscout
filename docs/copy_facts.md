@@ -149,3 +149,10 @@ These fixes replace what the entries below say:
 8. **Stop giving monthly** (the donor on Your account, or from the link in any receipt, which needs no sign-in; from the pink window). The card isn't charged again. Every donation already given stays given, with its receipts; nothing is refunded. An email confirms it. It can't be switched back on; giving monthly again starts from the donation page. The saved card is removed when nothing else is charged to it.
 9. **A monthly donation that fails.** Three tries over 7 days (the due date, 3 days later, 4 days after that), each with an email. After the third the monthly donation stops, nothing more is charged, and the donor is emailed. If the organization stops taking donations, the monthly donation stops on its next date with nothing charged, and the donor is emailed.
 10. **A month's donation** is a donation like any other: the organization refunds it from the Donations page. Refunding one month doesn't stop the next.
+
+### A level's gift certificate and tickets to bring a friend (1.7)
+
+- A level that gives a gift certificate issues one when a member joins and each time the membership renews. A level that gives tickets to bring a friend issues those the same way. Both go to the member's email and never expire.
+- A member who pays monthly gets them once per period of the level (once a year for a yearly level), not with each month's payment.
+- Unchecking either in the level's window stops new ones. Certificates already issued stay good.
+- A buyer signed in with an emailed code sees the certificates under that email at checkout, with Use it. Nothing comes off until the buyer chooses Use it.

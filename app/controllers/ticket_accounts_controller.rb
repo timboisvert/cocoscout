@@ -25,6 +25,7 @@ class TicketAccountsController < TicketsController
     # Monthly donations (Ticketing::MonthlyGiving).
     @monthly_gifts = Ticketing::MonthlyGiving.scope(@organization).active.where(email: @email).includes(:payments, :patron).to_a
     @name ||= @monthly_gifts.first&.name
+    @certificates = TicketGiftCertificates.waiting_for(@organization, @email).to_a
     @past = past_rows(orders - @upcoming)
   end
 

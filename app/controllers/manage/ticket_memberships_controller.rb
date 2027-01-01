@@ -157,6 +157,8 @@ module Manage
         period_months: raw[:period_months].presence&.to_i || 12,
         discount_percent: on.call(:discount_on) ? raw[:discount_percent].to_i : 0,
         presale_days: on.call(:presale_on) ? raw[:presale_days].to_i : 0,
+        certificate_cents: on.call(:certificate_on) ? dollars(raw[:certificate]).clamp(0, 50_000) : 0,
+        guest_tickets: on.call(:guest_on) ? raw[:guest_tickets].to_i.clamp(0, 20) : 0,
         free_exchanges: on.call(:free_exchanges), better_seats: on.call(:better_seats), section_upgrade: on.call(:section_upgrade),
         description: raw[:description].to_s.strip.presence
       }

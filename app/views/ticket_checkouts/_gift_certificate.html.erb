@@ -3,8 +3,24 @@
     applied the summary above shows it, with Remove, and this stays hidden.
     Locals: paying (the checkout or order). %>
 <% applied = paying.ticket_gift_certificate_id.present? %>
+<%# A buyer who signed in with a code sees the certificates waiting under
+    their email (a member's perk, an apology, a thank-you), with no code to
+    type. A browser that came in by a membership's link proved nothing. %>
+<% owner = paying.organization %>
+<% proved = respond_to?(:verified_buyer_email) && !verified_membership_id(owner) ? verified_buyer_email(owner) : nil %>
+<% waiting = proved ? TicketGiftCertificates.waiting_for(owner, proved).first(5) : [] %>
 <div class="border-t border-gray-100" data-checkout-target="gift">
   <div class="<%= 'hidden' if applied %>" data-checkout-target="giftClosed">
+    <% waiting.each do |certificate| %>
+      <div class="px-5 py-3 flex items-center justify-between gap-3 border-b border-gray-100" data-waiting-certificate>
+        <div class="min-w-0 text-sm">
+          <div class="font-medium text-gray-900">Your gift certificate</div>
+          <div class="text-gray-600"><%= certificate.left_words %> left<%= certificate.expires_on ? ", through #{certificate.expires_on.strftime('%B %-d, %Y')}" : "" %></div>
+        </div>
+        <%= render "shared/button", text: "Use it", variant: "secondary", size: "small", type: :button,
+              data: { action: "checkout#useGift", code: certificate.code } %>
+      </div>
+    <% end %>
     <div class="px-5 py-3 text-sm">
       <%= render "shared/button", text: "Have a gift certificate?", variant: "outline-pink", size: "small", type: :button,
             data: { action: "checkout#openGift" } %>

@@ -35,7 +35,7 @@ class TicketMembershipLevel < ApplicationRecord
 
   # What CocoScout carries out, then "extras": the organization's own perks
   # by name, one on each line.
-  PERKS = %w[discount_percent presale_days free_exchanges better_seats section_upgrade extras].freeze
+  PERKS = %w[discount_percent presale_days free_exchanges better_seats section_upgrade certificate_cents guest_tickets extras].freeze
 
   # The perks as they are today: what a membership copies when it is made,
   # its own perks by name.
@@ -62,6 +62,10 @@ class TicketMembershipLevel < ApplicationRecord
     words << "Date exchanges at no charge" if perks[:free_exchanges]
     words << "Better seats: a block held for members" if perks[:better_seats]
     words << "A section upgrade at no charge when seats are open" if perks[:section_upgrade]
+    certificate = perks[:certificate_cents].to_i
+    guests = perks[:guest_tickets].to_i
+    words << "A #{ActiveSupport::NumberHelper.number_to_currency(certificate / 100.0, precision: (certificate % 100).zero? ? 0 : 2)} gift certificate when you join and each time you renew" if certificate.positive?
+    words << "#{guests} #{'ticket'.pluralize(guests)} to bring a friend" if guests.positive?
     words + perks[:extras].to_s.lines.map(&:strip).reject(&:blank?)
   end
 

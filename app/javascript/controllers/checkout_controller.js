@@ -351,6 +351,15 @@ export default class extends Controller {
         await this.sendGift("POST", { code })
     }
 
+    // A certificate waiting under the signed-in buyer's email: no code to type.
+    async useGift(event) {
+        event?.preventDefault()
+        this.giftCodeTarget.value = event.currentTarget.dataset.code
+        this.giftClosedTarget.classList.add("hidden")
+        this.giftOpenTarget.classList.remove("hidden")
+        await this.sendGift("POST", { code: this.giftCodeTarget.value })
+    }
+
     async removeGift(event) {
         event?.preventDefault()
         await this.sendGift("DELETE")
