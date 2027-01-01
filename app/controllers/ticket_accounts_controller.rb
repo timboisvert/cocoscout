@@ -26,6 +26,7 @@ class TicketAccountsController < TicketsController
     @monthly_gifts = Ticketing::MonthlyGiving.scope(@organization).active.where(email: @email).includes(:payments, :patron).to_a
     @name ||= @monthly_gifts.first&.name
     @certificates = TicketGiftCertificates.waiting_for(@organization, @email).to_a
+    @received = received_rows
     # A season or pass being paid over time (Ticketing::SeatPayments): its
     # payments and its held dates have cards of their own.
     @seat_plans = Ticketing::SeatPayments.scope(@organization).active.where(email: @email, subject_type: "TicketPurchase").includes(:payments, :patron, :subject).to_a
@@ -133,6 +134,19 @@ class TicketAccountsController < TicketsController
   # membership's own link proved nothing about the email.
   def proved_email
     verified_buyer_email(@organization) unless verified_membership_id(@organization)
+  end
+
+  # Tickets transferred or given to this email, for dates still to come:
+  # one row per transfer, with how many of its tickets still stand.
+  def received_rows
+    TicketTransfer.where(organization_id: @organization.id).live.sent.where("LOWER(to_email) = ?", @email)
+                  .includes(ticket: { ticket_listing: :show }).group_by(&:token).filter_map do |_, transfers|
+      good = transfers.select(&:current_ticket)
+      listing = good.first&.current_ticket&.ticket_listing
+      next unless listing && listing.show.date_and_time >= Time.current.beginning_of_day
+
+      [ good.first, listing, good.size ]
+    end.sort_by { |_, listing, _| listing.show.date_and_time }
   end
 
   def sign_in_step

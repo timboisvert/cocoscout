@@ -113,9 +113,16 @@ module Patrons
 
     Patron.transaction do
       SOURCES.each { |source| source.model.constantize.where(patron_id: gone.id).update_all(patron_id: keep.id) }
+      # Tickets transferred to the patron, and plans on the patron's card.
+      TicketTransfer.where(patron_id: gone.id).update_all(patron_id: keep.id)
+      TicketPaymentPlan.where(patron_id: gone.id).update_all(patron_id: keep.id)
       gone.emails.update_all(patron_id: keep.id)
       gone.notes.update_all(patron_id: keep.id)
       household = gone.household
+      # The saved card follows its plans when the one that stays has none.
+      if keep.card_payment_method_id.blank? && gone.card_payment_method_id.present?
+        keep.update_columns(stripe_customer_id: gone.stripe_customer_id, card_payment_method_id: gone.card_payment_method_id, card_brand: gone.card_brand, card_last4: gone.card_last4)
+      end
       keep.update!(name: keep.name.presence || gone.name, phone: keep.phone.presence || gone.phone, person_id: keep.person_id || gone.person_id,
                    patron_household_id: keep.patron_household_id || gone.patron_household_id,
                    first_seen_at: [ keep.first_seen_at, gone.first_seen_at ].compact.min)

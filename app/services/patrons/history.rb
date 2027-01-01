@@ -16,7 +16,7 @@ module Patrons
     end
 
     def rows
-      @rows ||= (orders + memberships + holdings + certificates + registrations + waitlists + (@donations ? gifts : []))
+      @rows ||= (orders + received + memberships + holdings + certificates + registrations + waitlists + (@donations ? gifts : []))
                 .sort_by { |row| row.at || Time.at(0) }.reverse
     end
 
@@ -61,6 +61,23 @@ module Patrons
         Row.new(title: order.ticket_listing.display_title,
                 detail: [ show.date_and_time.strftime("%A, %B %-d, %Y"), [ tickets, used_words ].compact.join(", "), state ].compact.join(" · "),
                 amount_cents: order.channel == "comp" ? nil : order.total_cents, at: order.paid_at || order.created_at, kind: :order, record: order)
+      end
+    end
+
+    # Tickets someone transferred or gave to the patron: one row per
+    # transfer, opening the order they came from. Nothing was paid for them
+    # here, so there's no amount.
+    def received
+      @patron.ticket_transfers.includes(:ticket_order, ticket: { ticket_listing: :show }).group_by(&:token).map do |_, transfers|
+        first = transfers.first
+        show = first.ticket.ticket_listing.show
+        live = transfers.select(&:live?)
+        count = transfers.size == 1 ? "1 ticket" : "#{transfers.size} tickets"
+        from = first.from_name.presence || "the buyer"
+        state = live.empty? ? "taken back" : (live.size < transfers.size ? "#{transfers.size - live.size} taken back" : nil)
+        Row.new(title: "#{first.gift? ? 'Was given' : 'Received'} #{count} to #{first.ticket.ticket_listing.display_title}",
+                detail: [ show.date_and_time.strftime("%A, %B %-d, %Y"), "#{first.gift? ? 'A gift from' : 'Transferred by'} #{from}", state ].compact.join(" · "),
+                amount_cents: nil, at: first.created_at, kind: :order, record: first.ticket_order)
       end
     end
 

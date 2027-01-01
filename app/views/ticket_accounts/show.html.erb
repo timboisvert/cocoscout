@@ -46,9 +46,10 @@
               <div><%= render "shared/button", text: "See your tickets", variant: "primary", size: "small", path: tickets_order_path(token: order.token, **embed_params) %></div>
             </div>
           <% end %>
-        <% else %>
+        <% elsif @received.empty? %>
           <p class="text-sm text-gray-600">You have no tickets for a coming date.</p>
         <% end %>
+        <%= render "ticket_accounts/received", received: @received %>
       </div>
 
       <% if @past.any? %>

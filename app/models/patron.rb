@@ -22,6 +22,8 @@ class Patron < ApplicationRecord
   has_many :ticket_donations, dependent: :nullify
   has_many :ticket_pass_holdings, dependent: :nullify
   has_many :ticket_gift_certificates, dependent: :nullify
+  # Tickets someone transferred or gave to this patron (TicketTransfers).
+  has_many :ticket_transfers, dependent: :nullify
   has_many :ticket_waitlist_entries, dependent: :nullify
   has_many :ticket_group_bookings, dependent: :nullify
   has_many :course_registrations, dependent: :nullify
