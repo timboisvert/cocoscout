@@ -183,7 +183,10 @@ class TicketOrderRefund
 
     # The card gets back what the card paid; the certificate's part goes back on it (complete!).
     if order.money_path == "cocoscout" && (refund.amount_cents - refund.gift_certificate_cents).positive?
-      stripe_refund = Stripe::Refund.create(
+      # Paid over time, it goes back across the payments that were made.
+      stripe_refund = Ticketing::SeatPayments.card_refund!(order.ticket_purchase, refund.amount_cents - refund.gift_certificate_cents,
+                                                           metadata: { ticket_order_id: order.id, ticket_refund_id: refund.id }, key: "ticket-refund-#{refund.id}")
+      stripe_refund ||= Stripe::Refund.create(
         { payment_intent: order.payment_intent_id, amount: refund.amount_cents - refund.gift_certificate_cents,
           metadata: { ticket_order_id: order.id, ticket_refund_id: refund.id } },
         { idempotency_key: "ticket-refund-#{refund.id}" }

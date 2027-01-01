@@ -24,8 +24,11 @@ class TicketBalance
   # membership_sale joins no order either: it waits its two days with course
   # money (CocoScoutBalance::OTHER_CREDITS), and is listed here, with its
   # refunds, so the balance counts it as ticket money.
+  # seat_payment: one payment on a season or pass paid over time
+  # (Ticketing::SeatPayments); it joins no order, so seat_payment_buckets
+  # places it.
   ENTRY_TYPES = %w[ticket_sale ticket_refund ticket_dispute ticket_exchange_out ticket_exchange_in pass_sale pass_refund membership_sale
-                   membership_refund].freeze
+                   membership_refund seat_payment seat_payment_refund].freeze
   ORDER_OF_ENTRY = <<~SQL.squish
     LEFT JOIN ticket_refunds r ON e.source_type = 'TicketRefund' AND r.id = e.source_id
     LEFT JOIN ticket_exchanges x ON e.source_type = 'TicketExchange' AND x.id = e.source_id
@@ -101,7 +104,31 @@ class TicketBalance
     ).first
     upcoming, settling, settled = row.map(&:to_i)
     held_passes, settling_passes, ended_passes = pass_buckets(organization)
-    [ upcoming + held_passes, settling + settling_passes, settled + ended_passes ]
+    held_seats, settling_seats, settled_seats = seat_payment_buckets(organization)
+    [ upcoming + held_passes + held_seats, settling + settling_passes + settling_seats, settled + ended_passes + settled_seats ]
+  end
+
+  # Payments on a season or pass paid over time: held while the payments
+  # are under way (a plan that isn't paid off may refund them); paid off,
+  # held for the dates still to come, as a sale's money is; and two days
+  # after each was paid, like every sale.
+  def self.seat_payment_buckets(organization)
+    entries = OrgCashEntry.where(organization_id: organization.id, entry_type: %w[seat_payment seat_payment_refund], source_type: "TicketPlanPayment")
+                          .group(:source_id).sum(:amount_cents)
+    return [ 0, 0, 0 ] if entries.empty?
+
+    held = settling = settled = 0
+    cutoff = SETTLE_AFTER.ago
+    TicketPlanPayment.where(id: entries.keys).includes(ticket_payment_plan: :subject).group_by(&:ticket_payment_plan).each do |plan, payments|
+      fraction = Ticketing::SeatPayments.held_fraction(plan)
+      payments.each do |payment|
+        cents = entries.fetch(payment.id)
+        waits = (cents * fraction).round
+        held += waits
+        payment.paid_at && payment.paid_at > cutoff ? settling += cents - waits : settled += cents - waits
+      end
+    end
+    [ held, settling, settled ]
   end
 
   # Credit passes' money: held while the pass runs (its credits are shows
@@ -150,5 +177,5 @@ class TicketBalance
       BalanceWithdrawal.where(organization_id: organization.id).not_failed.sum(:amount_cents)
   end
 
-  private_class_method :buckets, :pass_buckets, :spent_cents, :top_ups_cents
+  private_class_method :buckets, :pass_buckets, :seat_payment_buckets, :spent_cents, :top_ups_cents
 end

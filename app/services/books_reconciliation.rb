@@ -214,6 +214,10 @@ class BooksReconciliation
                     .joins("JOIN ticket_pass_holdings ON ticket_pass_holdings.id = tax_lines.taxable_id")
                     .where(ticket_pass_holdings: { status: %w[active ended] })
                     .sum(:tax_cents)
+    memberships = TaxLine.where(organization_id: organization.id, taxable_type: "TicketMembership", remitter: "organization")
+                         .joins("JOIN ticket_memberships ON ticket_memberships.id = tax_lines.taxable_id")
+                         .where.not(ticket_memberships: { status: "pending" })
+                         .sum(:tax_cents)
     # Plus the tax owed on tickets other sites sold (OutsideTicketTax), less
     # what the organization has marked paid to the government.
     outside = OutsideTicketTax.owed_total_cents(organization)
@@ -221,7 +225,16 @@ class BooksReconciliation
     # (RegisterSalesTax): it posts with the day, so it counts with the day.
     register = RegisterSalesTax.owed_total_cents(organization)
     paid = SalesTaxRemittance.where(organization_id: organization.id).sum(:amount_cents)
-    expected = tickets + products + courses + passes + outside + register - paid
+    # A season or pass being paid over time (Ticketing::SeatPayments): the
+    # tax set aside so far is what its payments carried. Its held seats
+    # aren't a paid order yet, and its pass is counted in full above.
+    plans = TicketPaymentPlan.where(organization_id: organization.id, kind: "over_time", status: "active", subject_type: "TicketPurchase")
+    over_time = TicketPlanPayment.where(ticket_payment_plan_id: plans.select(:id), status: "paid").sum(:tax_cents) -
+                TaxLine.where(organization_id: organization.id, taxable_type: "TicketPassHolding", remitter: "organization")
+                       .joins("JOIN ticket_pass_holdings ON ticket_pass_holdings.id = tax_lines.taxable_id")
+                       .where(ticket_pass_holdings: { status: %w[active ended], ticket_purchase_id: plans.select(:subject_id) })
+                       .sum(:tax_cents)
+    expected = tickets + products + courses + passes + memberships + outside + register + over_time - paid
     Mismatch.new(account: "tax_to_remit", books_cents: books, expected_cents: expected) unless books == expected
   end
 

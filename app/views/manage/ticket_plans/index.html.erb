@@ -1,0 +1,61 @@
+<% content_for :title, "Plans and renewals" %>
+<%#
+  Plans and renewals, under Ticket packages (the 1.7 plan's §7,
+  Ticketing::PlansPage): four figures, then payments that failed, memberships
+  about to renew on the card, and payments coming up. Every row ends in one
+  dot menu.
+%>
+<%
+  page = @page
+  n = page.numbers
+  failed = page.failed
+  renewing = page.renewing
+  due = page.due
+  count = ->(number, word) { pluralize(number_with_delimiter(number), word) }
+%>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: { breadcrumbs: ticket_programs_breadcrumbs, text: "Plans and renewals" } %>
+
+  <p class="text-sm text-gray-600 mb-6 max-w-3xl">Everyone who renews on their card, pays monthly, or pays for a season or a multi-show pass over time: what's charged next, and any payment that didn't go through. Monthly donations are on Donations.</p>
+
+  <div class="space-y-6">
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <% [ [ "Renewing on the card", number_with_delimiter(n[:renewing]), "#{number_with_delimiter(n[:renewing_soon])} in the next #{Ticketing::PlansPage::RENEWING_WITHIN} days" ],
+           [ "Paying over time", number_with_delimiter(n[:over_time] + n[:monthly]), "#{number_with_delimiter(n[:over_time])} on a season or a pass, #{number_with_delimiter(n[:monthly])} on a membership by the month" ],
+           [ "Still to come", number_to_currency(n[:to_come_cents] / 100.0), "on seasons and passes paid over time" ],
+           [ "Payments that failed", number_with_delimiter(n[:failed]), (n[:failed].zero? ? "None are waiting" : "#{n[:failed] == 1 ? 'is' : 'are'} being tried or waiting for you") ] ].each do |label, number, words| %>
+        <div class="rounded-lg border border-gray-200 bg-white px-4 py-3">
+          <div class="text-xs font-medium text-gray-600"><%= label %></div>
+          <div class="text-2xl font-bold tabular-nums text-gray-900 mt-0.5"><%= number %></div>
+          <div class="text-xs text-gray-600 mt-0.5"><%= words %></div>
+        </div>
+      <% end %>
+    </div>
+
+    <% if failed.any? %>
+      <%= render "manage/ticket_plans/card", key: "failed", rows: failed,
+            title: "#{count.call(failed.size, 'payment')} failed",
+            foot: "A card is tried three times over 7 days, each time with an email and the way to change the card. On a season or a pass, the seats stay held until the day it must be paid off, unless you end the plan first. After three tries on a membership, nothing more is charged." %>
+    <% end %>
+
+    <% if renewing.any? %>
+      <%= render "manage/ticket_plans/card", key: "renewing", rows: renewing,
+            title: "Renewing on the card in the next #{Ticketing::PlansPage::RENEWING_WITHIN} days",
+            foot: "A member is reminded by email before the card is charged, and can stop renewing from that email or from their account." %>
+    <% end %>
+
+    <% if due.any? %>
+      <%= render "manage/ticket_plans/card", key: "due", rows: due,
+            title: "Payments due this week",
+            foot: "Each buyer gets a reminder 3 days before a payment. Each payment is its own entry in your CocoScout balance." %>
+    <% end %>
+
+    <% if failed.empty? && renewing.empty? && due.empty? %>
+      <div class="bg-white border border-gray-200 rounded-lg px-5 py-8 text-center">
+        <p class="text-sm font-semibold text-gray-900">No payments are coming up</p>
+        <p class="mt-1 text-sm text-gray-600">A member who renews on their card, and a buyer who pays for a season or a multi-show pass over time, shows here when a payment is near or didn't go through.</p>
+      </div>
+    <% end %>
+  </div>
+</div>

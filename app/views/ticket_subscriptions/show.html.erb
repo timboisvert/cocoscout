@@ -30,8 +30,23 @@
       <% else %>
         <p class="text-sm text-gray-800"><strong><%= sub.renewal_pass.name %></strong> is here. <%= sub.seat_labels.to_sentence %><% if sub.renewal_series %> (<%= sub.renewal_series.name %>)<% end %> <%= sub.quantity == 1 ? "is" : "are" %> held for you<% if closes %> until <%= closes.strftime("%A, %B %-d") %><% end %>.</p>
       <% end %>
-      <%= form_with url: tickets_subscription_renew_path(token: sub.token, **embed_params), method: :post, data: { turbo: false } do %>
-        <%= render "shared/button", text: (sub.chooses_dates? ? "Renew my subscription" : "Renew my seats"), variant: "primary", size: "medium", type: :submit %>
+      <% if @saved_card %>
+        <%# One button renews on the saved card (Ticketing::SeasonCards); the amount it names is the only amount charged. %>
+        <%= form_with url: tickets_subscription_renew_path(token: sub.token, **embed_params), method: :post, data: { turbo: false } do %>
+          <%= hidden_field_tag :card, "saved", id: nil %>
+          <%= hidden_field_tag :amount, @renew_cents, id: nil %>
+          <%= render "shared/button", text: "Renew with #{@saved_card.card_words}: #{Ticketing::SeasonCards.money(@renew_cents)}", variant: "primary", size: "medium", type: :submit %>
+        <% end %>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="text-xs text-gray-500">You aren't charged unless you renew.</p>
+          <%= form_with url: tickets_subscription_renew_path(token: sub.token, **embed_params), method: :post, data: { turbo: false } do %>
+            <%= render "shared/button", text: "Renew with another card", variant: "secondary", size: "xs", type: :submit %>
+          <% end %>
+        </div>
+      <% else %>
+        <%= form_with url: tickets_subscription_renew_path(token: sub.token, **embed_params), method: :post, data: { turbo: false } do %>
+          <%= render "shared/button", text: (sub.chooses_dates? ? "Renew my subscription" : "Renew my seats"), variant: "primary", size: "medium", type: :submit %>
+        <% end %>
       <% end %>
       <% unless sub.chooses_dates? %>
         <% if sub.seat_request_open? %>
@@ -52,6 +67,14 @@
     <div class="flex items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white px-5 py-4 text-sm text-gray-700">
       <span>You renewed for <strong><%= @renewal.ticket_pass.name %></strong>.</span>
       <%= render "shared/button", text: "Next season", variant: "secondary", size: "small", path: tickets_subscription_path(token: @renewal.token, **embed_params) %>
+    </div>
+  <% end %>
+
+  <% if @seat_plan %>
+    <%# Paid over time (Ticketing::SeatPayments): what's held, and where the payments are. %>
+    <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white px-5 py-4 text-sm text-gray-700">
+      <span><%= sub.chooses_dates? ? "Your credits arrive with each payment." : "Your seats are held, and your tickets arrive with the last payment." %> The next payment is on <%= Ticketing::SeatPayments.day(@seat_plan.next_payment.due_on) %>.</span>
+      <%= render "shared/button", text: "See your payments", variant: "secondary", size: "small", path: tickets_account_path(org: @ticketing_profile.slug, **embed_params) %>
     </div>
   <% end %>
 

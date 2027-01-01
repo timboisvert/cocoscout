@@ -22,7 +22,10 @@ class TicketOrderSettlement
   # order's total — the checkout page can add products after the intent is
   # made, and paying the older, smaller intent mustn't get them free. A
   # payment for anything else is refunded and the order canceled.
-  def self.settle!(order, payment_intent_id: nil, charge_id: nil, seats_checked: false, confirm: true, amount_cents: nil)
+  # paid_over_time: the last payment of a season or pass paid over time
+  # (Ticketing::SeatPayments): the money arrived with each payment and the
+  # sales tax was set aside with the first, so neither is recorded again.
+  def self.settle!(order, payment_intent_id: nil, charge_id: nil, seats_checked: false, confirm: true, amount_cents: nil, paid_over_time: false)
     settled = false
     wrong_amount = false
     order.with_lock do
@@ -58,9 +61,9 @@ class TicketOrderSettlement
       WalletPasses.changed!(order.tickets)
       # Seats this checkout borrowed from a hold (the members' block, a renewal) are sold now.
       TicketSeatHoldSeat.sold!(order.ticket_listing_id, order.tickets.where.not(seat_id: nil).pluck(:seat_id))
-      TaxLine.where(taxable_type: "Ticket", taxable_id: order.tickets.select(:id)).update_all(sale_date: Date.current)
+      TaxLine.where(taxable_type: "Ticket", taxable_id: order.tickets.select(:id)).update_all(sale_date: Date.current) unless paid_over_time
       TaxLine.where(taxable_type: "TicketOrderItem", taxable_id: order.ticket_order_items.select(:id)).update_all(sale_date: Date.current)
-      post_money!(order)
+      post_money!(order) unless paid_over_time
       settled = true
     end
 

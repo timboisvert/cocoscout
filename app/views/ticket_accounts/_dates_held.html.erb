@@ -1,0 +1,17 @@
+<%# The dates of a season or pass being paid over time, on Your account:
+    each one's seats are held until the last payment (Ticketing::SeatPayments).
+    Locals: plan, card (the card's classes). %>
+<% orders = plan.subject.ticket_orders.includes(ticket_listing: :show).sort_by { |order| order.ticket_listing.show.date_and_time } %>
+<% if orders.any? %>
+  <div class="<%= card %> px-5 py-4" data-account-dates-held>
+    <h2 class="font-semibold text-gray-900">Your dates</h2>
+    <ul class="mt-2 divide-y divide-gray-100">
+      <% orders.each do |order| %>
+        <li class="py-2.5 flex items-center justify-between gap-3">
+          <div class="min-w-0"><p class="text-sm font-medium text-gray-900"><%= order.ticket_listing.display_title %></p><p class="text-sm text-gray-600"><%= order.ticket_listing.show.date_and_time.strftime("%A, %B %-d, %Y at %-l:%M %p") %></p></div>
+          <span class="flex-none inline-flex items-center rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700">Seats held</span>
+        </li>
+      <% end %>
+    </ul>
+  </div>
+<% end %>

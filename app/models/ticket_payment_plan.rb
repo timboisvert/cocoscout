@@ -5,7 +5,9 @@
 # pass, or course paid over time, or a monthly gift. Each charge is a
 # TicketPlanPayment. Nothing is ever owed: a plan that stops just stops.
 class TicketPaymentPlan < ApplicationRecord
-  KINDS = %w[membership_renewal membership_monthly over_time course_over_time donation_monthly].freeze
+  # season_card: a subscriber's card kept to renew next season with one
+  # button (Ticketing::SeasonCards). It has no payments and never charges.
+  KINDS = %w[membership_renewal membership_monthly over_time course_over_time donation_monthly season_card].freeze
   # pending: chosen at a checkout that isn't paid yet.
   STATUSES = %w[pending active paid_off stopped ended_unpaid].freeze
 
@@ -27,6 +29,8 @@ class TicketPaymentPlan < ApplicationRecord
 
   def active? = status == "active"
   def monthly? = kind == "membership_monthly"
+  # A season or a multi-show pass paid over time (Ticketing::SeatPayments).
+  def over_time? = kind == "over_time"
 
   # The payment that comes next.
   def next_payment

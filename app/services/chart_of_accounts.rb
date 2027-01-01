@@ -26,8 +26,9 @@ class ChartOfAccounts
     # what they paid for tickets. One issued before 2026-12-13 counts once its
     # page records what was paid for it.
     gift_certificates_outstanding: { code: "2230", name: "Gift certificates outstanding", type: "liability" },
-    # A season, a multi-show pass, or a course paid over time (1.7): each
-    # payment waits here until the last one, when the sale is recorded.
+    # A season or a multi-show pass paid over time (1.7): each payment waits
+    # here until the last one, when the sale is recorded. Not paid off, it's
+    # refunded or kept, by the organization's setting.
     payments_on_seats_held: { code: "2240", name: "Payments on seats held", type: "liability" },
     tax_to_remit: { code: "2300", name: "Tax to pay the government", type: "liability" },
     owner_equity: { code: "3000", name: "Owner's equity", type: "equity" },
@@ -39,6 +40,7 @@ class ChartOfAccounts
     certificates_used: { code: "4005", name: "Certificates used", type: "income", subtype: "contra" },
     product_income: { code: "4010", name: "Product income", type: "income" },
     unused_pass_income: { code: "4020", name: "Unused pass credits", type: "income" },
+    seat_payments_kept: { code: "4025", name: "Payments kept on seats not paid off", type: "income" },
     membership_dues: { code: "4030", name: "Membership dues", type: "income" },
     contract_income: { code: "4100", name: "Rental and contract income", type: "income" },
     course_income: { code: "4200", name: "Course income", type: "income" },

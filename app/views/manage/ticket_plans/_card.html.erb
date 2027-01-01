@@ -1,0 +1,96 @@
+<%# One card of Plans and renewals (Ticketing::PlansPage), and of a patron's
+    page: a title, a row per payment with one dot menu, and a line under
+    the list. Each row's menu holds everything the row can do.
+    Locals: title, rows (PlansPage::Row), foot, key (unique on the page),
+    patron (optional: the patron's page the menu comes back to),
+    names (false on a patron's page, where every row is the same person). %>
+<%
+  can_change = module_change?(:ticketing)
+  patron = local_assigns[:patron]
+  back = patron ? { patron_id: patron.id } : {}
+  money = ->(cents) { Ticketing::SeatPayments.sentence_money(cents) }
+  windows = []
+%>
+<div class="bg-white border border-gray-200 rounded-lg overflow-hidden" data-plans-card="<%= key %>">
+  <div class="px-5 py-3 border-b border-gray-200"><h2 class="text-base font-semibold text-gray-900"><%= title %></h2></div>
+  <ul class="divide-y divide-gray-100">
+    <% rows.each do |row| %>
+      <%
+        plan = row.plan
+        payment = row.payment
+        who = plan.name.presence || "The buyer"
+        purchase = plan.subject if plan.over_time?
+        order = purchase&.primary_order
+        pass = Ticketing::SeatPayments.pass_for(purchase) if purchase
+        id = "plan-#{key}-#{payment.id}"
+        items = []
+        if plan.over_time?
+          if payment.status == "failed" && can_change
+            items << { text: "Wait for the payment", data: { controller: "modal", action: "click->modal#open", modal_id: "#{id}-wait" } }
+            items << { text: "End the plan", data: { controller: "modal", action: "click->modal#open", modal_id: "#{id}-end" } }
+            windows << [ :wait, id, plan, payment, who, pass ]
+            windows << [ :end, id, plan, payment, who, pass ]
+          end
+          items << (order ? { text: "Open the order", path: manage_ticket_order_path(order.id) } : { text: "Open the pass", path: manage_ticket_pass_path(pass) })
+        else
+          items << { text: "Open the membership", path: manage_ticket_membership_path(plan.subject.token) }
+          if plan.kind == "membership_renewal" && can_change
+            items << { text: "Stop renewing", data: { controller: "modal", action: "click->modal#open", modal_id: "#{id}-stop" } }
+            windows << [ :stop, id, plan, payment, who, pass ]
+          end
+        end
+      %>
+      <li class="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3">
+        <% if local_assigns[:names] == false %>
+          <div class="min-w-0 flex-1"><p class="text-sm font-medium text-gray-900"><%= row.what %></p></div>
+        <% else %>
+          <div class="min-w-0 flex-1">
+            <p class="text-sm font-medium text-gray-900"><%= row.name %></p>
+            <% if row.email.present? %><p class="text-xs text-gray-600 mt-0.5 [overflow-wrap:anywhere]"><%= row.email %></p><% end %>
+          </div>
+          <span class="text-sm text-gray-700 w-40"><%= row.what %></span>
+        <% end %>
+        <span class="text-sm text-gray-600 w-72"><%= row.detail %></span>
+        <div class="flex-none flex items-center" data-row-actions>
+          <%= render "shared/action_menu", id: "#{id}-menu", title: row.name, label: "More for #{row.name}", fixed: true, items: items %>
+        </div>
+      </li>
+    <% end %>
+  </ul>
+  <p class="px-5 py-3 border-t border-gray-100 text-xs text-gray-600 max-w-3xl"><%= foot %></p>
+</div>
+<% windows.each do |kind, id, plan, payment, who, pass| %>
+  <% case kind %>
+  <% when :wait %>
+    <%= render "shared/confirm_modal", id: "#{id}-wait",
+          title: "Wait for #{who}'s payment?",
+          message: h("We'll try #{plan.card_words} again for #{money.call(payment.total_cents)}, up to three times over the next 7 days, and #{who} is notified by email. #{Ticketing::SeatPayments.credits?(plan.subject) ? 'The credits already paid for stay.' : 'The seats stay held.'} If it isn't paid off by #{Ticketing::SeatPayments.day(plan.last_due_on)}, the plan ends then."),
+          confirm_text: "Wait for the payment",
+          url: manage_ticket_plan_wait_path(plan, payment_id: payment.id, **back), method: :post %>
+  <% when :end %>
+    <%
+      paid = plan.payments.select { |one| one.status == "paid" }
+      paid_cents = paid.sum(&:total_cents)
+      back_cents = paid.sum { |one| one.total_cents - one.processing_cents - one.refunded_cents }
+      holding = plan.subject.ticket_pass_holdings.first
+      words = if holding && holding.credits_here.positive?
+        "The payments stop. #{who} keeps the #{pluralize(holding.credits_here, 'credit')} already paid for, the rest don't arrive, and nothing is refunded."
+      elsif plan.unpaid == "keep"
+        "#{who}'s seats for #{pass&.name} go back on sale. The #{money.call(paid_cents)} paid isn't refunded, as #{who} agreed to at checkout, and it's recorded in Books as income."
+      else
+        "#{who}'s seats for #{pass&.name} go back on sale. Of the #{money.call(paid_cents)} paid, #{money.call(back_cents)} goes back to the card: everything, less card processing."
+      end
+    %>
+    <%= render "shared/confirm_modal", id: "#{id}-end",
+          title: "End #{who}'s plan?",
+          message: h("#{words} No more payments are taken, and #{who} is notified by email. This can't be undone."),
+          confirm_text: "End the plan",
+          url: manage_ticket_plan_finish_path(plan, **back), method: :post %>
+  <% when :stop %>
+    <%= render "shared/confirm_modal", id: "#{id}-stop",
+          title: "Stop renewing for #{who}?",
+          message: h("#{plan.card_words.upcase_first} isn't charged on #{Ticketing::SeatPayments.day(payment.due_on)}. #{who} stays a member through #{Ticketing::SeatPayments.day(plan.subject.ends_on)} and can renew by hand before then. #{who} is notified by email. It can't be started again from here."),
+          confirm_text: "Stop renewing",
+          url: manage_ticket_plan_stop_renewing_path(plan, **back), method: :post %>
+  <% end %>
+<% end %>

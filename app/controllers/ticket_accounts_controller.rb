@@ -7,7 +7,7 @@
 # seats, all under the email that signed in and nobody else's. It took the
 # signed-in parts of the members page and the subscriber's page.
 class TicketAccountsController < TicketsController
-  skip_forgery_protection only: %i[code verify signout stop_plan card]
+  skip_forgery_protection only: %i[code verify signout stop_plan card pay_rest remove_card]
 
   def show
     @email = proved_email
@@ -26,6 +26,14 @@ class TicketAccountsController < TicketsController
     @monthly_gifts = Ticketing::MonthlyGiving.scope(@organization).active.where(email: @email).includes(:payments, :patron).to_a
     @name ||= @monthly_gifts.first&.name
     @certificates = TicketGiftCertificates.waiting_for(@organization, @email).to_a
+    # A season or pass being paid over time (Ticketing::SeatPayments): its
+    # payments and its held dates have cards of their own.
+    @seat_plans = Ticketing::SeatPayments.scope(@organization).active.where(email: @email, subject_type: "TicketPurchase").includes(:payments, :patron, :subject).to_a
+    @name ||= @seat_plans.first&.name
+    held = @seat_plans.select { |plan| plan.subject.ticket_orders.any? }.map(&:subject_id)
+    @subscriptions.reject! { |subscription| held.include?(subscription.ticket_purchase_id) }
+    # The card a subscriber saved to renew with one button (Ticketing::SeasonCards).
+    @season_cards = Ticketing::SeasonCards.plans.active.where(organization_id: @organization.id, email: @email, subject: @subscriptions).includes(:patron).index_by(&:subject_id)
     @past = past_rows(orders - @upcoming)
   end
 
@@ -52,9 +60,31 @@ class TicketAccountsController < TicketsController
     redirect_to account_path, notice: "You're signed out."
   end
 
+  # Pay the rest now: what's left on a season or pass paid over time, in one
+  # charge on the saved card, from the pink window (Ticketing::SeatPayments).
+  def pay_rest
+    plan = my_plans.where(kind: Ticketing::SeatPayments::KIND).find_by!(token: params[:token])
+    rest = Ticketing::SeatPayments.rest_line(plan)
+    # The window named an amount: only that amount is ever charged.
+    if rest && params[:amount].to_i != rest.total_cents
+      return redirect_to(account_path, alert: "The amount left changed, so nothing was charged. Check it below, then pay.")
+    end
+    Ticketing::SeatPayments.pay_rest!(plan)
+    redirect_to account_path, notice: (Ticketing::SeatPayments.credits?(plan.subject) ? "It's paid off, and all of your credits are on your pass." : "It's paid off. Your tickets are on their way to your email.")
+  rescue Ticketing::SeatPayments::Error => e
+    redirect_to account_path, alert: e.message
+  end
+
+  # Remove the card a subscriber saved to renew next season (Ticketing::SeasonCards).
+  def remove_card
+    plan = my_plans.where(kind: Ticketing::SeasonCards::KIND).find_by!(token: params[:token])
+    Ticketing::SeasonCards.remove!(plan)
+    redirect_to account_path, notice: "Your card is removed. You can still renew by paying with any card."
+  end
+
   # Stop renewing, or stop paying monthly: one click, from the pink window.
   def stop_plan
-    plan = my_plans.find_by!(token: params[:token])
+    plan = my_plans.where.not(kind: [ Ticketing::SeatPayments::KIND, Ticketing::SeasonCards::KIND ]).find_by!(token: params[:token])
     if plan.kind == Ticketing::MonthlyGiving::KIND
       Ticketing::MonthlyGiving.stop!(plan)
       return redirect_to(account_path, notice: "Your monthly donation has stopped. You won't be charged again.")
@@ -120,8 +150,15 @@ class TicketAccountsController < TicketsController
     rows += @organization.ticket_memberships.where(holder_email: @email).where.not(status: "pending").includes(:level).map do |membership|
       [ membership.paid_at || membership.created_at, "#{membership.level.name}, for #{membership.level.period_words}", membership.total_cents ]
     end
-    rows += TicketPassHolding.where(organization_id: @organization.id, holder_email: @email).where.not(status: "pending").includes(:ticket_pass).map do |holding|
+    # Paid over time, each payment is a row of its own (below), not the pass.
+    over_time = Ticketing::SeatPayments.scope(@organization).where(email: @email, subject_type: "TicketPurchase").where.not(status: "pending").includes(:payments, :subject).to_a
+    rows += TicketPassHolding.where(organization_id: @organization.id, holder_email: @email).where.not(status: "pending")
+                             .where.not(ticket_purchase_id: over_time.map(&:subject_id)).includes(:ticket_pass).map do |holding|
       [ holding.paid_at || holding.created_at, holding.ticket_pass.name, holding.total_cents ]
+    end
+    rows += over_time.flat_map do |plan|
+      name = Ticketing::SeatPayments.pass_for(plan.subject)&.name
+      plan.payments.select { |payment| payment.paid_at }.map { |payment| [ payment.paid_at, "#{name}, payment #{payment.position} of #{plan.payments_count}", payment.total_cents ] }
     end
     rows.sort_by(&:first).reverse.first(30)
   end

@@ -33,8 +33,12 @@ class TicketPassHolding < ApplicationRecord
     tickets.where(status: Ticket::SOLD_STATUSES).count
   end
 
+  # Paid over time, credits arrive a share with each payment
+  # (Ticketing::SeatPayments): the holder never has more than they've paid for.
+  def credits_here = credits_arrived || credits
+
   def credits_left
-    [ credits - credits_used, 0 ].max
+    [ credits_here - credits_used, 0 ].max
   end
 
   def usable?(on = Date.current)

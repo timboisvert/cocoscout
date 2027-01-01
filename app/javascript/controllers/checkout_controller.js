@@ -28,6 +28,10 @@ export default class extends Controller {
         // and charged on approval (CourseApproval), so Stripe sets it up
         // rather than taking a payment.
         saveCard: Boolean,
+        // A season or pass paid over time (Ticketing::SeatPayments): the
+        // card is charged today's payment and kept for the rest, so
+        // Stripe's form is told the same as the payment will be.
+        keepCard: Boolean,
         returnUrl: String,
         expiresAt: String,
         holdKey: String,
@@ -53,6 +57,7 @@ export default class extends Controller {
         this.stripe = window.Stripe(this.publishableKeyValue)
         this.elements = this.stripe.elements({
             ...(this.saveCardValue ? { mode: "setup" } : { mode: "payment", amount: this.amountValue }),
+            ...(this.keepCardValue ? { setupFutureUsage: "off_session" } : {}),
             currency: "usd",
             appearance: {
                 theme: this.appearanceValue.theme || "stripe",
@@ -64,6 +69,13 @@ export default class extends Controller {
 
     disconnect() {
         clearInterval(this.timer)
+    }
+
+    // A season's box, "Save my card to renew next season with one button":
+    // checked, the card is kept as it pays.
+    keepCard(event) {
+        if (!this.elements) return
+        this.elements.update({ setupFutureUsage: (event.currentTarget.checked || this.keepCardValue) ? "off_session" : null })
     }
 
     rememberHold() {

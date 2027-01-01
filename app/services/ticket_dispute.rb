@@ -107,6 +107,12 @@ class TicketDispute
     return order if order
 
     purchase = find.call(TicketPurchase)
+    # A later payment on a season or pass paid over time: the dispute
+    # belongs to what it paid for.
+    seat_payment = purchase.nil? && find.call(TicketPlanPayment.joins(:ticket_payment_plan).where(ticket_payment_plans: { kind: "over_time", subject_type: "TicketPurchase" }))
+    purchase = seat_payment.plan.subject if seat_payment
+    return purchase.primary_order if seat_payment && purchase&.primary_order
+
     record = purchase && (purchase.ticket_pass_holdings.first || purchase.ticket_memberships.first || purchase.ticket_donations.first)
     record ||= find.call(CourseRegistration)
     # An invoice and a contract payment keep the payment, not the charge.

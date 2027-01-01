@@ -5,10 +5,13 @@
   total_cents = paying.total_cents
   # What the card pays: the total less what a gift certificate covers.
   card_cents = paying.card_cents
+  # Paid over time (Ticketing::SeatPayments), the card pays the first payment today.
+  pay_plan = @pay_plan
+  card_cents = pay_plan.payments.first.total_cents if pay_plan
   orders = @purchase ? @purchase.ticket_orders.includes(ticket_listing: { show: %i[location location_space] }).to_a : [ @order ]
   pass = @order.tickets.first&.ticket_pass
   free = card_cents.zero?
-  pay_text = free ? "Get my tickets" : "Pay #{number_to_currency(card_cents / 100.0)}"
+  pay_text = free ? "Get my tickets" : "Pay #{number_to_currency(card_cents / 100.0)}#{' today' if pay_plan}"
   gift_applied = paying.gift_certificate_cents.to_i.positive?
   image, page_image = ticket_page_image(@listing)
   place = [ show.location&.name, show.room_name ].compact.uniq.join(" · ")
@@ -22,6 +25,8 @@
   # The Donation box (DonationCheckout): requested at this checkout, or at the door.
   donation_box = DonationCheckout.new(@order) unless @expired
   donation_box = nil unless donation_box&.offered?
+  # Payments over time are for the season or pass alone: nothing is added to them.
+  donation_box = nil if pay_plan
   # Pay what you can (PayWhatYouCanCheckout): the amount, when the buyer
   # arrived without one, the fee question, and the amount they chose with
   # "Change amount" (always shown, so there is a way back).
@@ -65,6 +70,7 @@
             checkout_accent_color_value: @page_colors&.accent || PageColors::DEFAULTS[:button],
             checkout_appearance_value: (stripe_appearance || {}).to_json,
             checkout_amount_value: card_cents,
+            checkout_keep_card_value: pay_plan.present?,
             checkout_free_value: free,
             checkout_return_url_value: tickets_checkout_done_url(token: @order.token, **embed_params),
             checkout_expires_at_value: @order.expires_at&.iso8601,
@@ -104,6 +110,12 @@
         <%= render "shared/checkout/countdown", back_path: back_path, back_text: (door_sale ? nil : (pass ? "Change passes" : "Change tickets")) %>
       </div>
 
+      <%# A season or a multi-show pass can be paid over time. %>
+      <% if @pay_choices.present? %>
+        <%= render "ticket_checkouts/pay_over_time", choices: @pay_choices, plan: pay_plan, total_cents: total_cents,
+              url: ->(key) { tickets_checkout_path(token: @order.token, pay: key, **embed_params) } %>
+      <% end %>
+
       <% if pwyc_box %>
         <div data-checkout-target="pwyc" data-waiting="<%= pwyc_box.waiting_words %>">
           <%= render "ticket_checkouts/pay_what_you_can", box: pwyc_box %>
@@ -137,6 +149,7 @@
       <%= render "ticket_checkouts/gift", order: @order if gift_offered %>
 
       <%= render "shared/checkout/payment", title: (gift_applied ? "Pay the rest · #{number_to_currency(card_cents / 100.0)}" : nil) unless free %>
+      <%= render "ticket_checkouts/season_card" if @season_card_offered && !free %>
 
       <%# What they're agreeing to, before they pay (not at the door: the show's on). %>
       <% unless at_door %>
@@ -156,7 +169,7 @@
       <p data-checkout-target="error" class="hidden text-sm text-red-600 text-center" role="alert"></p>
 
       <%= render "shared/button", text: pay_text, variant: "primary", size: "jumbo", type: :submit, classes: "disabled:opacity-50",
-            data: { checkout_target: "submit", pay_prefix: (free ? "" : "Pay ") } %>
+            data: { checkout_target: "submit", pay_prefix: (free ? "" : "Pay "), pay_suffix: (" today" if pay_plan) } %>
       <p data-checkout-target="donationHint" class="page-faint hidden text-xs text-center text-gray-500"></p>
 
       <% if @ticketing_profile.support_email.present? %>

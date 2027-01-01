@@ -1,0 +1,56 @@
+<%# The checkout of a season or a multi-show pass paid over time, after the
+    first payment (Ticketing::SeatPayments): the seats are held, the
+    payments to come, and the way to the buyer's account, where the card is
+    changed and the rest is paid. %>
+<%
+  plan = @plan
+  payments = plan.payments.reject { |payment| payment.status == "canceled" }
+  pass = Ticketing::SeatPayments.pass_for(plan.subject)
+  orders = plan.subject.ticket_orders.includes(ticket_listing: :show).sort_by { |order| order.ticket_listing.show.date_and_time }
+  day = ->(date) { Ticketing::SeatPayments.day(date) }
+%>
+<% content_for :title, "Your seats are held · #{pass&.name}" %>
+<div class="mx-auto max-w-xl space-y-5">
+  <div class="text-center space-y-1.5">
+    <h1 class="page-heading text-3xl sm:text-4xl coustard-regular text-gray-900">Your seats are held</h1>
+    <p class="text-sm text-gray-600"><%= pass&.name %> · <%= plan.name %></p>
+  </div>
+
+  <div class="rounded-2xl border border-gray-200 bg-white overflow-hidden" data-seats-held>
+    <div class="px-5 py-4">
+      <h2 class="font-semibold text-gray-900">Your payments</h2>
+      <p class="mt-1 text-sm text-gray-700">Your first payment is made. Your tickets arrive with the last payment, and we've emailed these payments to <%= plan.email %>.</p>
+    </div>
+    <table class="w-full text-sm border-t border-gray-100">
+      <tbody>
+        <% payments.each do |payment| %>
+          <tr class="border-t border-gray-100">
+            <td class="pl-5 pr-3 py-3 text-gray-900"><%= day.call(payment.paid_at&.to_date || payment.due_on) %></td>
+            <td class="px-3 py-3"><span class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium <%= payment.status == 'paid' ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-700' %>"><%= payment.status == "paid" ? "Paid" : (payment.status == "failed" ? "Didn't go through" : "Due") %></span></td>
+            <td class="pl-3 pr-5 py-3 text-right tabular-nums font-semibold text-gray-900"><%= number_to_currency(payment.total_cents / 100.0) %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+    <div class="px-5 py-4 border-t border-gray-100">
+      <p class="text-xs text-gray-500">We'll remind you 3 days before each payment. <%= (plan.consent["unpaid_words"].presence || Ticketing::SeatPayments.unpaid_words(plan)).sub(/\A.*?\. (?=If )/, "") %></p>
+    </div>
+  </div>
+
+  <div class="rounded-2xl border border-gray-200 bg-white px-5 py-4">
+    <h2 class="font-semibold text-gray-900">Your dates</h2>
+    <ul class="mt-2 divide-y divide-gray-100">
+      <% orders.each do |order| %>
+        <li class="py-2.5 flex items-center justify-between gap-3">
+          <div class="min-w-0"><p class="text-sm font-medium text-gray-900"><%= order.ticket_listing.display_title %></p><p class="text-sm text-gray-600"><%= order.ticket_listing.show.date_and_time.strftime("%A, %B %-d, %Y at %-l:%M %p") %></p></div>
+          <span class="flex-none inline-flex items-center rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700">Seats held</span>
+        </li>
+      <% end %>
+    </ul>
+  </div>
+
+  <div class="text-center space-y-2">
+    <%= render "shared/button", text: "Open your account", variant: "primary", size: "medium", path: tickets_account_path(org: @ticketing_profile.slug, **embed_params) %>
+    <p class="text-xs text-gray-500">In your account you can change your card or pay the rest now. You sign in with a code we email you.</p>
+  </div>
+</div>

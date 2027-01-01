@@ -21,6 +21,9 @@
 
   <div class="grid grid-cols-1 md:grid-cols-5 gap-5 items-start">
     <div class="md:col-span-3 space-y-5">
+      <% @seat_plans.each do |seat_plan| %>
+        <%= render "ticket_accounts/payments_over_time", plan: seat_plan, card: card %>
+      <% end %>
       <div class="<%= card %> px-5 py-4 space-y-4" data-account-upcoming>
         <h2 class="font-semibold text-gray-900">Upcoming tickets</h2>
         <% if @upcoming.any? %>
@@ -74,8 +77,11 @@
       <% if @certificates.any? %>
         <%= render "ticket_accounts/certificates", certificates: @certificates, card: card %>
       <% end %>
+      <% @seat_plans.each do |seat_plan| %>
+        <%= render "ticket_accounts/dates_held", plan: seat_plan, card: card %>
+      <% end %>
       <% @subscriptions.each do |subscription| %>
-        <%= render "ticket_accounts/season", subscription: subscription, card: card %>
+        <%= render "ticket_accounts/season", subscription: subscription, card: card, saved_card: @season_cards[subscription.id] %>
       <% end %>
       <% @monthly_gifts.each do |gift| %>
         <%= render "ticket_accounts/monthly_gift", plan: gift, card: card %>

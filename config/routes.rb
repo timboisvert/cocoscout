@@ -847,6 +847,8 @@ Rails.application.routes.draw do
     post   ":org/account/verify",      to: "ticket_accounts#verify",  as: "account_verify"
     delete ":org/account/session",     to: "ticket_accounts#signout", as: "account_signout"
     post   ":org/account/plans/:token/stop", to: "ticket_accounts#stop_plan", as: "account_stop_plan"
+    post   ":org/account/plans/:token/pay-rest", to: "ticket_accounts#pay_rest", as: "account_pay_rest"
+    post   ":org/account/plans/:token/remove-card", to: "ticket_accounts#remove_card", as: "account_remove_card"
     post   ":org/account/card",        to: "ticket_accounts#card",    as: "account_card"
     get    ":org/account/card/done",   to: "ticket_accounts#card_done", as: "account_card_done"
     get    ":org/members",             to: "ticket_members#show",     as: "members"
@@ -1933,6 +1935,11 @@ Rails.application.routes.draw do
     # Ticket packages: the one page for what is sold around the tickets.
     get    "ticketing/programs",                      to: "ticket_programs#index",      as: "ticket_programs"
     # Memberships (advanced ticketing §2b): levels from a menu of perks, and who's a member.
+    # Plans and renewals (Ticketing::PlansPage): payments on saved cards that failed or are coming up.
+    get    "ticketing/plans",                         to: "ticket_plans#index",         as: "ticket_plans"
+    post   "ticketing/plans/:id/wait",                to: "ticket_plans#wait",          as: "ticket_plan_wait"
+    post   "ticketing/plans/:id/end",                 to: "ticket_plans#finish",        as: "ticket_plan_finish"
+    post   "ticketing/plans/:id/stop-renewing",       to: "ticket_plans#stop_renewing", as: "ticket_plan_stop_renewing"
     get    "ticketing/memberships",                   to: "ticket_memberships#index",   as: "ticket_memberships"
     post   "ticketing/memberships/levels",            to: "ticket_memberships#create",  as: "ticket_membership_levels"
     # Memberships as three pages (1.7): Members (above), Levels, and Perks.
