@@ -31,11 +31,19 @@ RSpec.describe "Thank-yous for donors", type: :request do
     post manage_donation_thank_yous_path, params: { floor: "$250.00", worth: "tickets", tickets: "2" }
     expect(org.donation_thank_yous.by_floor.map { |t| [ t.floor_cents, t.amount_cents, t.tickets_count ] }).to eq([ [ 10_000, 1_000, nil ], [ 25_000, 0, 2 ] ])
 
+    # With nothing on sale yet, tickets have no price to state.
+    get manage_ticketing_settings_section_path(section: "donations")
+    expect(card.css("[data-donation-thank-yous] li").last.text.squish).to include("Worth the price of your tickets on the day of the donation. It never expires.")
+    expect(card.at_css("[data-donation-thanks-receipt]").text.squish).to include("You received a $10.00 gift certificate worth $10.00 in return, so $90.00 of your donation may be tax-deductible.")
+
+    listing = create(:ticket_listing, organization: org, show: create(:show, production: create(:production, organization: org), date_and_time: 10.days.from_now))
+    listing.ticket_tiers.create!(name: "General", price_cents: 2_200, quantity: 50)
     get manage_ticketing_settings_section_path(section: "donations")
     rows = card.css("[data-donation-thank-yous] li").map { |li| li.text.squish }
     expect(rows.first).to include("$100.00 or more", "A $10.00 gift certificate", "Good for any show. It never expires.")
-    expect(rows.last).to include("$250.00 or more", "Two tickets to any show", "at today's prices. It never expires.")
-    expect(card.at_css("[data-donation-thanks-receipt]").text.squish).to include("What the receipt says", "Thank you for your donation of $250.00. You received two tickets worth")
+    expect(rows.last).to include("$250.00 or more", "Two tickets to any show", "Worth $44.00 at today's prices. It never expires.")
+    expect(card.at_css("[data-donation-thanks-receipt]").text.squish)
+      .to include("What the receipt says", "Thank you for your donation of $250.00. You received two tickets worth $44.00 in return, so $206.00 of your donation may be tax-deductible.")
     # Each row ends in one dot menu, with its windows outside the Donations form.
     expect(response.body).to include("Change this thank-you", "Remove this thank-you?", "Donors who already received it keep their gift certificates.")
   end

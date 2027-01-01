@@ -102,6 +102,11 @@ RSpec.describe TicketGiftCertificateIssuing do
       expect { DonationThanks.issue!(donation) }.not_to change(TicketGiftCertificate, :count)
     end
 
+    it "values tickets at the dearest of the last year when nothing is on sale" do
+      TicketListing.where(organization: org).update_all(status: "closed")
+      expect(described_class.ticket_value_cents(org, 2)).to eq(4_400)
+    end
+
     it "issues nothing while thank-yous aren't enabled, or when the donor skipped it" do
       profile.update!(donation_thanks_enabled: false)
       expect(give(25_000).tax_sentence).to include("No goods or services were provided in exchange for this donation.")

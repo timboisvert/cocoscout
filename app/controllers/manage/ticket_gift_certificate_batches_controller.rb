@@ -71,8 +71,8 @@ module Manage
       count = helpers.pluralize(batch.quantity, "certificate")
       case batch.delivery
       when "email" then "#{count} issued. An email is on its way to each person."
-      when "codes" then "#{count} issued. Download the list of codes below."
-      else "#{count} issued. Print the sheet below."
+      when "codes" then "#{count} issued. Download the codes from this page."
+      else "#{count} issued. Print the sheet from this page."
       end
     end
 

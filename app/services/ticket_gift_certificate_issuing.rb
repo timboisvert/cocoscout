@@ -126,11 +126,12 @@ class TicketGiftCertificateIssuing
 
   # What tickets are worth today, for a receipt: the dearest ticket on sale
   # for a date still to come, so the part of a donation that's deductible
-  # is never overstated.
+  # is never overstated. With nothing on sale, the dearest ticket of the
+  # last year stands in.
   def self.ticket_value_cents(organization, count)
-    dearest = TicketTier.joins(ticket_listing: :show)
-                        .where(ticket_listings: { organization_id: organization.id, status: "on_sale" })
-                        .where("shows.date_and_time > ?", Time.current).where(shows: { canceled: false }).maximum(:price_cents)
+    tiers = TicketTier.joins(ticket_listing: :show).where(ticket_listings: { organization_id: organization.id }).where(shows: { canceled: false })
+    dearest = tiers.where(ticket_listings: { status: "on_sale" }).where("shows.date_and_time > ?", Time.current).maximum(:price_cents) ||
+              tiers.where("shows.date_and_time > ?", 1.year.ago).maximum(:price_cents)
     dearest.to_i * count.to_i
   end
 

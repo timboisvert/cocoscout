@@ -50,7 +50,8 @@
             <% if row.is_a?(TicketGiftCertificateBatch) %>
               <% batch = row %>
               <% stats = @batch_stats.fetch(batch.id) %>
-              <li class="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3" data-gift-batch="<%= batch.id %>">
+              <li class="flex items-center gap-3 px-5 py-3" data-gift-batch="<%= batch.id %>">
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-2 flex-1 min-w-0">
                 <div class="min-w-[14rem] flex-1">
                   <%= link_to batch.name, manage_ticket_gift_certificate_batch_path(batch), class: "text-sm font-semibold text-gray-900 hover:text-pink-700" %>
                   <span class="inline-flex rounded-md px-1.5 py-0.5 text-xs font-medium bg-gray-100 text-gray-600 ml-1">Batch of <%= stats.issued %></span>
@@ -60,13 +61,14 @@
                   </div>
                   <% if stats.used.positive? %>
                     <div class="text-xs text-gray-500">
-                      Holders spent <%= money.call(stats.spent_cents) %> beyond their certificates · <%= pluralize(stats.came_back, "person") %> came back later
+                      Holders spent <%= money.call(stats.spent_cents) %> beyond their certificates<% if stats.came_back.positive? %> · <%= pluralize(stats.came_back, "person", plural: "people") %> came back later<% end %>
                     </div>
                   <% end %>
                 </div>
                 <span class="inline-flex rounded-md px-1.5 py-0.5 text-xs font-medium bg-pink-100 text-pink-700"><%= stats.used.zero? ? "None used yet" : "#{stats.used} of #{stats.issued} used" %></span>
-                <div class="text-sm font-semibold tabular-nums text-gray-900 w-20 text-right"><%= batch.each_words %></div>
-                <div class="w-16 flex justify-end">
+                <div class="text-sm font-semibold tabular-nums text-gray-900 sm:w-20 text-right"><%= batch.each_words %></div>
+                </div>
+                <div class="w-11 shrink-0 flex justify-end">
                   <%= render "shared/action_menu", id: "gift-batch-#{batch.id}-actions", fixed: true, title: batch.name, label: "Actions for #{batch.name}", items: [
                         { text: "Open the batch", path: manage_ticket_gift_certificate_batch_path(batch) },
                         { text: "Print the sheet", path: manage_print_ticket_gift_certificate_batch_path(batch) },
@@ -78,7 +80,8 @@
             <% else %>
               <% certificate = row %>
               <% orders = @spent_orders.fetch(certificate.id, []) %>
-              <li class="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
+              <li class="flex items-center gap-3 px-5 py-3">
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-2 flex-1 min-w-0">
                 <div class="min-w-[14rem] flex-1">
                   <%= link_to certificate.code, manage_ticket_gift_certificate_path(certificate),
                         class: "font-mono text-sm font-semibold text-gray-900 hover:text-pink-700", data: { gift_certificate_link: certificate.id } %>
@@ -91,7 +94,7 @@
                       (certificate.promotional? ? certificate.terms_words : "sold before gift certificates became promotional"),
                       "issued #{certificate.created_at.strftime('%b %-d')}#{by.call(certificate.issued_by)}",
                       (certificate.voided? ? "voided #{certificate.voided_at.strftime('%b %-d')}" : nil)
-                    ].compact.join(" · ") %>
+                    ].compact.join(" · ").upcase_first %>
                     <% orders.each do |order| %>
                       · used on <%= link_to "order #{order.code}", manage_ticket_order_path(order.id), class: "text-pink-700 hover:text-pink-800" %>
                     <% end %>
@@ -99,8 +102,9 @@
                 </div>
                 <% tone = certificate.voided? ? "bg-gray-100 text-gray-500 line-through" : (certificate.usable? ? "bg-pink-100 text-pink-700" : "bg-gray-100 text-gray-600") %>
                 <span class="inline-flex rounded-md px-1.5 py-0.5 text-xs font-medium <%= tone %>"><%= certificate.status_words %></span>
-                <div class="text-sm font-semibold tabular-nums text-gray-900 w-20 text-right"><%= certificate.worth_words %></div>
-                <div class="w-16 flex justify-end">
+                <div class="text-sm font-semibold tabular-nums text-gray-900 sm:w-20 text-right"><%= certificate.worth_words %></div>
+                </div>
+                <div class="w-11 shrink-0 flex justify-end">
                   <% unless certificate.voided? %>
                     <%= render "shared/action_menu", id: "gift-certificate-#{certificate.id}-actions", fixed: true, title: certificate.code, label: "Actions for #{certificate.code}", items: [
                           { text: "Open it", path: manage_ticket_gift_certificate_path(certificate) },
