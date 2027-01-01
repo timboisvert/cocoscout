@@ -11,7 +11,9 @@ RSpec.describe "Year-end letters to donors", type: :request do
   let(:password) { "Password123!" }
   let(:owner) { create(:user, password: password) }
   let(:org) { create(:organization, :pro, owner: owner, books_categories_set_up_at: Time.current) }
-  let(:year) { Date.current.year }
+  # Last year: every day of it is behind us, whatever today is. (With the
+  # current year, a donation dated March 14 is in the future each January.)
+  let(:year) { Date.current.year - 1 }
 
   def sign_in
     create(:organization_role, :manager, user: owner, organization: org)
