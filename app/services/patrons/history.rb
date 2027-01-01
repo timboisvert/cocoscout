@@ -24,14 +24,14 @@ module Patrons
     # seats, passes with credits left, and certificates with something left.
     def holds
       now = []
-      @patron.ticket_memberships.active.includes(:ticket_membership_level).where("ends_on >= ?", Date.current).find_each do |membership|
-        now << [ membership.ticket_membership_level.name, "A member through #{day(membership.ends_on)}." ]
+      @patron.ticket_memberships.active.includes(:level).where("ends_on >= ?", Date.current).find_each do |membership|
+        now << [ membership.level.name, "A member through #{day(membership.ends_on)}." ]
       end
       @patron.ticket_subscriptions.active.includes(:ticket_pass).find_each do |subscription|
         now << [ subscription.ticket_pass.name, "#{subscription.quantity == 1 ? '1 seat' : "#{subscription.quantity} seats"}#{" in #{subscription.zone_name}" if subscription.zone_name.present?}." ]
       end
       @patron.ticket_pass_holdings.active.includes(:ticket_pass).where("ends_on >= ?", Date.current).find_each do |holding|
-        next if holding.credits.to_i.zero?
+        next if holding.credits_left.to_i.zero?
 
         now << [ holding.ticket_pass.name, "Good through #{day(holding.ends_on)}." ]
       end
@@ -65,8 +65,8 @@ module Patrons
     end
 
     def memberships
-      @patron.ticket_memberships.where.not(status: "pending").includes(:ticket_membership_level).map do |membership|
-        Row.new(title: "#{membership.renewed_from_id ? 'Renewed' : 'Joined'} #{membership.ticket_membership_level.name}",
+      @patron.ticket_memberships.where.not(status: "pending").includes(:level).map do |membership|
+        Row.new(title: "#{membership.renewed_from_id ? 'Renewed' : 'Joined'} #{membership.level.name}",
                 detail: day(membership.paid_at || membership.created_at), amount_cents: membership.total_cents,
                 at: membership.paid_at || membership.created_at, kind: :membership, record: membership)
       end

@@ -9,6 +9,7 @@
     data_attributes: Hash (optional) - Additional data attributes for the input
     full_width: Boolean (optional) - Span the full row (for use above a filter
                 bar rather than inside it). Default false (compact w-48).
+    wide: Boolean (optional) - A wider compact field, for a long placeholder.
 %>
 <%
   placeholder ||= "Search..."
@@ -17,7 +18,7 @@
   data_attributes ||= {}
   full_width = local_assigns.fetch(:full_width, false)
   wrapper_class = full_width ? "w-full" : ""
-  field_class  = full_width ? "w-full h-10 text-base" : "w-48 h-8 text-sm"
+  field_class  = full_width ? "w-full h-10 text-base" : "#{local_assigns[:wide] ? 'w-64' : 'w-48'} h-8 text-sm"
   # The search icon sits a touch lower in the taller full-width field.
   icon_top     = full_width ? "top-3" : "top-2"
   clear_top    = full_width ? "top-2.5" : "top-1.5"

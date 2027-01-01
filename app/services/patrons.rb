@@ -66,6 +66,8 @@ module Patrons
     email, name, phone = details(record, source)
     patron = attach!(record.organization, email: email, name: name, phone: phone, origin: source.origin, at: record.created_at)
     record.update_column(:patron_id, patron.id) if patron
+    # "A patron since" is the earliest record, whichever was attached first.
+    patron.update_column(:first_seen_at, record.created_at) if patron && record.created_at && (patron.first_seen_at.nil? || record.created_at < patron.first_seen_at)
     patron
   end
 

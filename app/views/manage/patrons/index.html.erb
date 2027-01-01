@@ -20,7 +20,7 @@
     <%= hidden_field_tag :who, @who %>
     <%= hidden_field_tag :visit, @visit %>
     <%= render "shared/filters/filter_bar", bare: true, filter_groups: [
-      { label: "Find", partial: "shared/filters/search_input", locals: { placeholder: "Name, email, or phone", value: @query } },
+      { label: "Find", partial: "shared/filters/search_input", locals: { placeholder: "Name, email, or phone", value: @query, wide: true } },
       { separator: true },
       { label: "Patrons", filters: [
         { text: "Everyone", path: who_path.call(nil), active: @who.nil? },

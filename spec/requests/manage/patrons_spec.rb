@@ -70,6 +70,16 @@ RSpec.describe "Patrons", type: :request do
                                      "Open the order", "Notes from the team", "Maya may request to see what&#39;s written here.", "What Maya holds now", "Nothing now.")
   end
 
+  it "shows a membership and a gift in the history, and the membership under what the patron holds" do
+    level = org.ticket_membership_levels.create!(name: "Garter Club", price_cents: 12_000, status: "on_sale", discount_percent: 10)
+    org.ticket_memberships.create!(level: level, holder_name: "Maya Ellis", holder_email: "maya.ellis@example.com", status: "active", paid_at: 2.months.ago,
+                                   starts_on: 2.months.ago.to_date, ends_on: 10.months.from_now.to_date, price_cents: 12_000, total_cents: 13_708)
+    TicketDonation.create!(organization: org, status: "paid", donor_name: "Maya Ellis", donor_email: "maya.ellis@example.com", amount_cents: 5_000, total_cents: 5_000, paid_at: 1.month.ago)
+    get manage_patron_path(maya)
+    expect(response).to have_http_status(:ok)
+    expect(response.body).to include("Joined Garter Club", "$137.08", "Open the membership", "A member through", "Gave to Stars &amp; Garters", "$50.00", "Money given", "in 1 gift")
+  end
+
   it "adds a note with who wrote it" do
     post manage_patron_notes_path(maya), params: { body: "Likes Table 4, on the aisle." }
     expect(response).to redirect_to(manage_patron_path(maya))
