@@ -129,3 +129,33 @@ RSpec.describe "Patrons", type: :request do
     expect(response).to redirect_to(manage_ticketing_path)
   end
 end
+
+RSpec.describe "Patrons in the API", type: :request do
+  let(:org) { create(:organization, :pro, name: "Stars & Garters") }
+  let!(:profile) { TicketingProfile.for(org).tap { |p| p.update!(enabled: true) } }
+  let(:token) { api_key_for(org).last }
+  let!(:maya) { Patrons.attach!(org, email: "maya.ellis@example.com", name: "Maya Ellis") }
+  let!(:jordan) { Patrons.attach!(org, email: "jordan.ellis@example.com", name: "Jordan Ellis") }
+
+  it "lists patrons, finds one by email or name, and shows one" do
+    api_get "/v1/patrons", token: token
+    expect(json["data"].map { |row| row["name"] }).to contain_exactly("Maya Ellis", "Jordan Ellis")
+
+    api_get "/v1/patrons", token: token, params: { email: "Maya.Ellis@example.com" }
+    expect(json["data"].sole).to include("id" => maya.id, "emails" => [ "maya.ellis@example.com" ], "spent_cents" => 0, "member" => false)
+
+    api_get "/v1/patrons", token: token, params: { q: "jordan" }
+    expect(json["data"].sole["id"]).to eq(jordan.id)
+
+    api_get "/v1/patrons/#{maya.id}", token: token
+    expect(json).to include("id" => maya.id, "name" => "Maya Ellis")
+  end
+
+  it "never shows another organization's patron" do
+    other = create(:organization, :pro)
+    TicketingProfile.for(other).update!(enabled: true)
+    theirs = Patrons.attach!(other, email: "priya.raman@example.com", name: "Priya Raman")
+    api_get "/v1/patrons/#{theirs.id}", token: token
+    expect(response).to have_http_status(:not_found)
+  end
+end

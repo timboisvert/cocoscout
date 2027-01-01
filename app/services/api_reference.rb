@@ -395,6 +395,21 @@ module ApiReference
         ]
       ),
       Resource.new(
+        key: "patrons", name: "Patrons", intro: "One record per person who purchased or gave, matched by email. The figures are worked out each night, so a sale made today shows tomorrow.",
+        fields: [ f("emails", "array", "Every address this patron purchased under."), f("since", "time", "Their first purchase or gift."),
+                  f("last_visit_at", "time", "The last date they attended."), f("dates_attended", "integer", "Dates with a ticket checked in."),
+                  f("spent_cents", "integer", "Tickets, memberships, passes, and courses."), f("given_cents", "integer", "Donations."),
+                  f("member", "boolean", "Holds a membership now."), f("subscriber", "boolean", "Holds season seats now."),
+                  f("household_id", "integer", "Patrons with the same one are a household.") ],
+        example: { id: 918, name: "Pat Kim", emails: [ "pat@example.com" ], phone: nil, since: "2026-03-02T19:12:00-06:00", last_visit_at: "2026-11-14T20:00:00-06:00",
+                   tickets: 9, dates_attended: 4, spent_cents: 21_600, given_cents: 5_000, member: true, subscriber: false, household_id: nil },
+        endpoints: [
+          ep("GET", "/patrons", "List patrons", "Every patron.",
+             params: [ f("email", "string", "The patron with this address."), f("q", "string", "Part of a name, email, or phone."), f("updated_since", "time", "Changed since then.") ] + PAGING),
+          ep("GET", "/patrons/{id}", "Get a patron", "One patron.")
+        ]
+      ),
+      Resource.new(
         key: "webhook-endpoints", name: "Webhook endpoints", intro: "Where your servers hear about things as they happen. Also set up in Organization settings → Integrations → Webhooks.",
         fields: [ f("url", "string", "https only."), f("events", "array or \"all\"", "Which events."), f("secret", "string", "Shown when it's made: check each delivery's signature with it.") ],
         example: { id: 9, url: "https://example.com/cocoscout", description: "Sales spreadsheet", events: [ "order.paid" ], mode: "live", enabled: true, secret: "whsec_…", created_at: "2026-11-25T10:00:00-06:00" },

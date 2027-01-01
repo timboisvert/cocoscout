@@ -36,6 +36,9 @@ module Mcp
       { name: "find_order", title: "Find an order",
         description: "Orders by the code read out at the door (like K7Q2), the buyer's email, or part of the buyer's name.",
         inputSchema: { type: "object", required: %w[query], properties: { query: { type: "string" } } } },
+      { name: "find_patron", title: "Find a patron",
+        description: "A person who purchased or gave, by email or part of their name or phone: when they last came, how many dates they attended, what they spent and gave, and whether they're a member or hold season seats.",
+        inputSchema: { type: "object", required: %w[query], properties: { query: { type: "string" } } } },
       { name: "courses", title: "Courses",
         description: "Courses with their sessions, price (or Pay what you can, with its minimum), and seats left. With course_id, that course's students.",
         inputSchema: { type: "object", properties: { course_id: { type: "integer" }, status: { type: "string" } } } },
@@ -153,6 +156,11 @@ module Mcp
       else api.get("/v1/orders", q: query)["data"]
       end
       { orders: orders.first(20) }
+    end
+
+    def run_find_patron(api, args)
+      query = args["query"].to_s.strip
+      { patrons: api.get("/v1/patrons", (query.include?("@") ? { email: query } : { q: query }).merge(limit: 20))["data"] }
     end
 
     def run_courses(api, args)

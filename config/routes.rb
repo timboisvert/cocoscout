@@ -149,6 +149,7 @@ Rails.application.routes.draw do
         end
       end
       resources :mailing_lists, only: %i[index show]
+      resources :patrons, only: %i[index show]
       resources :followers, only: %i[index show create] do
         member { post :unsubscribe }
       end
@@ -1855,6 +1856,7 @@ Rails.application.routes.draw do
     patch "ticketing/settings/waitlist",          to: "ticketing_settings#update_waitlist", as: "ticketing_settings_waitlist"
     patch "ticketing/settings/donations",         to: "ticketing_settings#update_donations", as: "ticketing_settings_donations"
     patch "ticketing/settings/pricing",           to: "ticketing_settings#update_pricing", as: "ticketing_settings_pricing"
+    patch "ticketing/settings/renewals",          to: "ticketing_settings#update_renewals", as: "ticketing_settings_renewals"
     patch "ticketing/settings/notifications",     to: "ticketing_settings#update_notifications", as: "ticketing_settings_notifications"
     patch "ticketing/settings/sharing",           to: "ticketing_settings#update_sharing", as: "ticketing_settings_sharing"
     # Seat charts (advanced ticketing §1), drawn for a room from Rooms and seating.
