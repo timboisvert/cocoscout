@@ -55,6 +55,9 @@
           <div class="flex items-center justify-between gap-3"><dt class="text-gray-600">Standing</dt><dd><span class="inline-flex rounded-md px-2 py-0.5 text-xs font-medium <%= tone %>"><%= words %></span></dd></div>
           <div class="flex items-center justify-between gap-3"><dt class="text-gray-600">Runs</dt><dd class="text-gray-900"><%= m.starts_on.strftime("%b %-d, %Y") %> to <%= m.ends_on.strftime("%b %-d, %Y") %></dd></div>
           <div class="flex items-center justify-between gap-3"><dt class="text-gray-600">Dues paid</dt><dd class="text-gray-900 tabular-nums"><%= number_to_currency(m.price_cents / 100.0) %><% if m.paid_at %> on <%= m.paid_at.strftime("%B %-d, %Y") %><% end %></dd></div>
+          <% if m.tax_cents.positive? %>
+            <div class="flex items-center justify-between gap-3" data-membership-tax><dt class="text-gray-600"><%= Ticketing::MembershipTax.label(m.tax_lines) %><%= ", included in the dues" if m.added_tax_cents.zero? %></dt><dd class="text-gray-900 tabular-nums"><%= number_to_currency(m.tax_cents / 100.0) %></dd></div>
+          <% end %>
           <% if @refunds.any? %>
             <div class="flex items-start justify-between gap-3" data-membership-refunded>
               <dt class="text-gray-600">Refunded</dt>

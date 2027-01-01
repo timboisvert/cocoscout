@@ -23,12 +23,17 @@ class TicketTaxReport
   end
 
   BASES = %w[sale event].freeze
-  KINDS = %w[all tickets courses].freeze
+  # "memberships" is the tax on memberships alone (1.7: a line of its own on
+  # the Sales tax page); it is part of "all" and "tickets".
+  KINDS = %w[all tickets courses memberships].freeze
 
   attr_reader :from, :to, :basis, :kind
 
-  # kind: "tickets", "courses", or "all" (both).
-  def initialize(organization, from:, to:, basis: "sale", kind: "all")
+  # kind: "tickets", "courses", "memberships", or "all".
+  # memberships: false leaves the tax on memberships out, for a caller
+  # that lists it apart (SalesTaxReturns).
+  def initialize(organization, from:, to:, basis: "sale", kind: "all", memberships: true)
+    @memberships = memberships
     @organization = organization
     @from = from
     @to = to
@@ -105,17 +110,22 @@ class TicketTaxReport
     date_column = basis == "event" ? :event_date : :sale_date
     base = TaxLine.where(organization_id: @organization.id, remitter: "organization").where(date_column => from..to)
     scopes = []
-    if kind != "courses"
+    if kind.in?(%w[all tickets])
       paid = { ticket_orders: { status: TicketOrder::WAS_PAID } }
       scopes << [ base.where(taxable_type: "Ticket").where(paid)
                       .joins("JOIN tickets ON tickets.id = tax_lines.taxable_id JOIN ticket_orders ON ticket_orders.id = tickets.ticket_order_id"), true ]
       scopes << [ base.where(taxable_type: "TicketOrderItem").where(paid)
                       .joins("JOIN ticket_order_items ON ticket_order_items.id = tax_lines.taxable_id JOIN ticket_orders ON ticket_orders.id = ticket_order_items.ticket_order_id"), true ]
     end
-    if kind != "tickets"
+    if kind.in?(%w[all courses])
       scopes << [ base.where(taxable_type: "CourseRegistration")
                       .joins("JOIN course_registrations ON course_registrations.id = tax_lines.taxable_id")
                       .where(course_registrations: { status: %w[confirmed refunded] }), false ]
+    end
+    if @memberships && kind != "courses"
+      scopes << [ base.where(taxable_type: "TicketMembership")
+                      .joins("JOIN ticket_memberships ON ticket_memberships.id = tax_lines.taxable_id")
+                      .where.not(ticket_memberships: { status: "pending" }), false ]
     end
     month = "date_trunc('month', tax_lines.#{date_column})::date"
     groups = [ "tax_lines.name", "tax_lines.rate_bps", "tax_lines.jurisdiction" ]

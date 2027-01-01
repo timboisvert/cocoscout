@@ -219,7 +219,7 @@ module Manage
     # What is set aside for a return's period today, when its sales are
     # counted by the day they sold (the months the set-aside goes by).
     def set_aside_for(the_return)
-      return 0 unless the_return.tax.basis == "sale" && the_return.lines.any?(&:tax?)
+      return 0 unless the_return.tax.basis == "sale" && the_return.lines.any?(&:rated?)
       # The set-aside is counted by month across every tax, so the figure is
       # only this return's when it is the one tax CocoScout collects.
       return 0 unless @returns.taxes.one? { |tax| !tax.register_only? }

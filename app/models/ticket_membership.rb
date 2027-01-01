@@ -56,6 +56,11 @@ class TicketMembership < ApplicationRecord
   def refundable_cents = paid_by_card? ? [ total_cents - refunded_cents, 0 ].max : 0
   def paid_by_card? = paid_at.present? && total_cents.positive? && ticket_purchase&.stripe_payment_intent_id.present?
 
+  # Sales tax (Ticketing::MembershipTax): what was added on top of the
+  # price, and what the price already held.
+  def added_tax_cents = tax_lines.sum { |line| line["included"] ? 0 : line["tax_cents"].to_i }
+  def included_tax_cents = tax_cents - added_tax_cents
+
   # Their own copy of a perk (the level's, for a membership made before copies were kept).
   def perk(name) = perks.key?(name.to_s) ? perks[name.to_s] : level.public_send(name)
   def perk_words = TicketMembershipLevel.perk_words(perks.presence || level.perks_now)
