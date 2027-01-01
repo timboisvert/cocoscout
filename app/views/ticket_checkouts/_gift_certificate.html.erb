@@ -2,7 +2,7 @@
     becomes a code field (Mockup A, Tim 2026-10-30). Once a certificate is
     applied the summary above shows it, with Remove, and this stays hidden.
     Locals: paying (the checkout or order). %>
-<% applied = paying.gift_certificate_cents.to_i.positive? %>
+<% applied = paying.ticket_gift_certificate_id.present? %>
 <div class="border-t border-gray-100" data-checkout-target="gift">
   <div class="<%= 'hidden' if applied %>" data-checkout-target="giftClosed">
     <div class="px-5 py-3 text-sm">

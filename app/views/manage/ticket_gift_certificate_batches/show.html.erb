@@ -1,0 +1,100 @@
+<% content_for :title, @batch.name %>
+<%#
+  A batch of gift certificates (1.7): what each is worth, what they're good
+  for, when they expire, and how they went out; how many were used, what
+  holders spent beyond them, and who came back; then every code with where
+  it stands.
+%>
+<%
+  batch = @batch
+  stats = @stats
+  money = ->(cents) { number_to_currency(cents / 100.0) }
+  open_window = ->(id) { { controller: "modal", action: "click->modal#open", modal_id: id } }
+  links = [
+    { text: "Download the codes", path: manage_codes_ticket_gift_certificate_batch_path(batch), color: "white", data: { turbo: false } },
+    { text: "Print the sheet", path: manage_print_ticket_gift_certificate_batch_path(batch) }
+  ]
+%>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: {
+    breadcrumbs: [ [ "Ticketing", manage_ticketing_path ], [ "Gift certificates", manage_ticket_gift_certificates_path ] ],
+    text: batch.name, links: links
+  } %>
+
+  <div class="max-w-3xl space-y-6">
+    <p class="text-sm text-gray-600" data-gift-batch-words>
+      <%= [ "#{pluralize(stats.issued, 'certificate')}, #{batch.each_words} each", "good for #{batch.good_for_words}", batch.terms_words, batch.delivery_words,
+            "issued #{batch.created_at.strftime('%B %-d, %Y')}#{" by #{batch.issued_by.person&.first_name || batch.issued_by.email_address}" if batch.issued_by}" ].join(" · ") %>.
+      Each one says <%= [ "PROMOTIONAL", (batch.expires_on && "EXPIRES #{batch.expires_on.strftime('%B %-d, %Y').upcase}") ].compact.to_sentence %> on its front.
+    </p>
+
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3" data-gift-batch-stats>
+      <% [
+           [ "Used", "#{stats.used} of #{stats.issued}" ],
+           [ "Still out", stats.still_out ],
+           [ "Holders spent beyond them", money.call(stats.spent_cents) ],
+           [ "People who came back later", stats.came_back ]
+         ].each do |label, value| %>
+        <div class="rounded-lg bg-gray-50 px-4 py-3">
+          <div class="text-xs text-gray-500"><%= label %></div>
+          <div class="text-xl font-bold tabular-nums text-gray-900 mt-0.5"><%= value %></div>
+        </div>
+      <% end %>
+    </div>
+    <p class="text-xs text-gray-500">
+      What holders spent is what they paid on the orders a certificate was used on, after the certificate came off.
+      Someone came back when they placed another paid order after the one they used a certificate on.
+    </p>
+
+    <div class="bg-white border border-gray-200 rounded-lg">
+      <ul class="divide-y divide-gray-100">
+        <% @certificates.each do |certificate| %>
+          <% orders = @orders.fetch(certificate.id, []) %>
+          <li class="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
+            <div class="min-w-[14rem] flex-1">
+              <%= link_to certificate.code, manage_ticket_gift_certificate_path(certificate), class: "font-mono text-sm font-semibold text-gray-900 hover:text-pink-700" %>
+              <% words = [ (certificate.recipient_name.present? ? "For #{certificate.recipient_name}" : nil), certificate.recipient_email,
+                           (certificate.emailed_at ? "emailed #{certificate.emailed_at.strftime('%b %-d')}" : nil),
+                           (certificate.voided? ? "voided #{certificate.voided_at.strftime('%b %-d')}" : nil) ].compact %>
+              <% if words.any? || orders.any? %>
+                <div class="text-xs text-gray-500">
+                  <%= words.join(" · ") %>
+                  <% orders.each_with_index do |order, index| %>
+                    <%= "· " if words.any? || index.positive? %>used on <%= link_to "order #{order.code}", manage_ticket_order_path(order.id), class: "text-pink-700 hover:text-pink-800" %>
+                  <% end %>
+                </div>
+              <% end %>
+            </div>
+            <% tone = certificate.voided? ? "bg-gray-100 text-gray-500 line-through" : (certificate.usable? ? "bg-pink-100 text-pink-700" : "bg-gray-100 text-gray-600") %>
+            <span class="inline-flex rounded-md px-1.5 py-0.5 text-xs font-medium <%= tone %>"><%= certificate.status_words %></span>
+            <div class="w-16 flex justify-end">
+              <% unless certificate.voided? %>
+                <%= render "shared/action_menu", id: "gift-certificate-#{certificate.id}-actions", fixed: true, title: certificate.code, label: "Actions for #{certificate.code}", items: [
+                      { text: "Open it", path: manage_ticket_gift_certificate_path(certificate) },
+                      { text: "Print it", path: manage_print_ticket_gift_certificate_path(certificate) },
+                      (certificate.usable? ? { text: "Void", data: open_window.call("void-gift-certificate-#{certificate.id}") } : nil)
+                    ] %>
+              <% end %>
+            </div>
+          </li>
+        <% end %>
+      </ul>
+    </div>
+
+    <% if stats.still_out.positive? %>
+      <div class="flex justify-end">
+        <%= render "shared/button", text: "Void the ones still out", variant: "secondary", size: "small", type: :button, data: open_window.call("void-gift-batch-#{batch.id}") %>
+      </div>
+    <% end %>
+  </div>
+</div>
+
+<% @certificates.select(&:usable?).each do |certificate| %>
+  <%= render "manage/ticket_gift_certificates/void_modal", certificate: certificate %>
+<% end %>
+<% if stats.still_out.positive? %>
+  <%= render "shared/confirm_modal", id: "void-gift-batch-#{batch.id}", title: "Void the certificates still out?",
+        message: "#{pluralize(stats.still_out, 'certificate')} of #{batch.name} #{stats.still_out == 1 ? 'stops' : 'stop'} working at checkout. The ones already used keep what they took off, and those orders keep their tickets. This can't be undone.",
+        confirm_text: "Void #{pluralize(stats.still_out, 'certificate')}", url: manage_void_ticket_gift_certificate_batch_path(batch), method: :patch %>
+<% end %>

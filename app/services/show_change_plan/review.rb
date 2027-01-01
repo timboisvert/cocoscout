@@ -95,6 +95,8 @@ class ShowChangePlan
           list << "Move #{b.buyer_count == 1 ? "1 buyer's" : "#{b.buyer_count} buyers'"} tickets to #{target ? day_time(target.show.date_and_time) : 'the date you chose'}, and email #{b.buyer_count == 1 ? 'them' : 'each of them'}."
         else
           list << "Refund #{people(b.buyer_count(b.card), 'buyer', 'buyers')} #{money(b.card_cents)}, tax and fees included, and email #{b.buyer_count(b.card) == 1 ? 'them' : 'each of them'}."
+          apology = Apology.new(change, plan)
+          list << apology.review_line if apology.on?
         end
       end
       if b.other.any?

@@ -512,7 +512,8 @@ class TicketCheckout
 
   # A ticket's tax lines, from its price less its discount. A Pay what you
   # can amount on an all-in page is what the buyer pays, so its tax is
-  # inside it (PayWhatYouCanCheckout.tax_mode).
+  # inside it (PayWhatYouCanCheckout.tax_mode). A gift certificate that
+  # takes something off a ticket redoes it (TicketGiftCertificates).
   def self.record_ticket_tax(order, ticket)
     listing = order.ticket_listing
     tier = ticket.ticket_tier
@@ -529,5 +530,5 @@ class TicketCheckout
     ticket.update_columns(tax_cents: tax.tax_cents)
   end
 
-  private_class_method :access_request!, :requested_tiers, :add_purchase, :add_table_parties, :add_ticket, :record_ticket_tax, :same_request?, :held_item_quantities, :reserve_all!
+  private_class_method :access_request!, :requested_tiers, :add_purchase, :add_table_parties, :add_ticket, :same_request?, :held_item_quantities, :reserve_all!
 end

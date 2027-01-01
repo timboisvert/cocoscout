@@ -1,0 +1,5 @@
+<%# Void one certificate: what goes, what stays, and that it can't be
+    undone. Locals: certificate. %>
+<%= render "shared/confirm_modal", id: "void-gift-certificate-#{certificate.id}", title: "Void #{certificate.code}?",
+      message: "It stops working at checkout, and the #{certificate.left_words} left on it #{certificate.in_tickets? && certificate.remaining_tickets != 1 ? 'are' : 'is'} gone. Orders it was already used on keep their tickets. This can't be undone.",
+      confirm_text: "Void certificate", url: manage_ticket_gift_certificate_void_path(certificate), method: :patch %>

@@ -14,7 +14,7 @@ RSpec.describe TicketGiftCertificates do
   let(:show) { create(:show, production: production, date_and_time: 10.days.from_now.change(hour: 22)) }
   let(:listing) { create(:ticket_listing, organization: org, show: show) }
   let!(:general) { listing.ticket_tiers.create!(name: "General", price_cents: 2_500, quantity: 20) }
-  let(:certificate) { org.ticket_gift_certificates.create!(amount_cents: 5_000, recipient_name: "Dana Whitfield") }
+  let(:certificate) { org.ticket_gift_certificates.create!(amount_cents: 5_000, recipient_name: "Dana Whitfield", promotional: false) }
 
   def checkout(count = 3)
     TicketCheckout.start!(listing: listing, quantities: { general.id.to_s => count.to_s }).tap do |order|
@@ -57,7 +57,7 @@ RSpec.describe TicketGiftCertificates do
   end
 
   it "covers the whole order when it has enough, keeping the rest for next time" do
-    big = org.ticket_gift_certificates.create!(amount_cents: 10_000)
+    big = org.ticket_gift_certificates.create!(amount_cents: 10_000, promotional: false)
     order = checkout
     described_class.apply!(order.ticket_purchase, big.code)
     order.reload
@@ -93,7 +93,7 @@ RSpec.describe TicketGiftCertificates do
     end
 
     it "charges processing only on the card's part when the certificate pays some of it" do
-      ten = org.ticket_gift_certificates.create!(amount_cents: 1_000)
+      ten = org.ticket_gift_certificates.create!(amount_cents: 1_000, promotional: false)
       order = one_twenty
       described_class.apply!(order.ticket_purchase, ten.code)
       order.reload
@@ -157,7 +157,7 @@ RSpec.describe TicketGiftCertificates do
   it "follows the total when the order changes, and puts the money back when the code comes off" do
     bottle = create(:ticket_product, organization: org, name: "Champagne", price_cents: 4_500)
     ProductionTicketing.for(production).production_ticketing_products.create!(ticket_product: bottle, position: 0)
-    small = org.ticket_gift_certificates.create!(amount_cents: 8_000)
+    small = org.ticket_gift_certificates.create!(amount_cents: 8_000, promotional: false)
     order = checkout(1) # $25 → $26.33
     purchase = order.ticket_purchase
     described_class.apply!(purchase, small.code)
@@ -222,7 +222,7 @@ RSpec.describe TicketGiftCertificates do
     end
 
     it "settles with no card at all when the certificate covers everything, and charges our fee to the balance" do
-      big = org.ticket_gift_certificates.create!(amount_cents: 10_000)
+      big = org.ticket_gift_certificates.create!(amount_cents: 10_000, promotional: false)
       order = checkout
       purchase = order.ticket_purchase
       described_class.apply!(purchase, big.code)

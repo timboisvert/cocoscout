@@ -203,6 +203,9 @@ module Ticketing
       end
       return donation unless settled
 
+      # A thank-you for a donation this size (1.7), before the receipt that states its value.
+      DonationThanks.issue!(donation)
+
       TicketSalesSync.sync!(donation.ticket_listing.show) if donation.ticket_listing&.show
       thank!(donation)
       donation

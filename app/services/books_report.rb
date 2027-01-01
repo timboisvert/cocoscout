@@ -30,6 +30,7 @@ class BooksReport
     "cocoscout_bill" => "CocoScout bill",
     "gift_certificate" => "Gift certificate issued",
     "gift_certificate_void" => "Gift certificate voided",
+    "certificate_returned" => "Gift certificate back on its code",
     "recorded" => "Recorded by hand",
     "bill" => "Bill",
     "bill_payment" => "Bill paid",

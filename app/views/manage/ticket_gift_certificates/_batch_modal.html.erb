@@ -1,0 +1,77 @@
+<%# Issue a batch of gift certificates (1.7): what it's for, how many, when
+    they expire, what each is worth, what they're good for, and how they go
+    out: a printed sheet of eight, a list of codes, or an email to each
+    person on a list. The foot says what is about to be issued and what
+    each front will say (gift_worth_controller).
+    Locals: productions, default_expires_on. %>
+<%
+  input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition disabled:bg-gray-50 disabled:text-gray-400"
+  radio_class = "h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500"
+  label_class = "block text-sm font-medium text-gray-700 mb-1.5"
+  ways = [
+    [ "sheet", "A printed sheet.", "Eight to a page, cut on the lines, each with its own code." ],
+    [ "codes", "A list of codes.", "A spreadsheet for a PTA or a sponsor to hand out." ],
+    [ "email", "An email to each person.", "From a list of names and email addresses that you upload." ]
+  ]
+%>
+<div id="issue-gift-certificate-batch" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
+     data-controller="modal" data-action="click->modal#closeOnBackdrop">
+  <div class="bg-white rounded-xl shadow-2xl w-full max-w-2xl mx-4 overflow-hidden max-h-[92dvh] flex flex-col" data-action="click->modal#stopPropagation">
+    <div class="flex items-center justify-between bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4 flex-shrink-0">
+      <h3 class="text-lg font-semibold text-white">Issue a batch of gift certificates</h3>
+      <button type="button" data-action="click->modal#close" class="rounded-full p-1 text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer" aria-label="Close">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <%= form_with url: manage_ticket_gift_certificate_batches_path, method: :post, multipart: true,
+          data: { turbo: false, controller: "gift-scope gift-worth", gift_worth_batch_value: true }, class: "flex flex-col min-h-0" do %>
+      <div class="p-6 space-y-5 overflow-y-auto">
+        <div>
+          <label for="batch_name" class="<%= label_class %>">What it's for</label>
+          <%= text_field_tag :name, nil, id: "batch_name", required: true, maxlength: 200, autocomplete: "off", placeholder: "Spring raffle, Lincoln Elementary PTA", class: input_class %>
+          <p class="mt-1.5 text-xs text-gray-500">The batch's name on your Gift certificates page. Holders never read it.</p>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="batch_quantity" class="<%= label_class %>">How many</label>
+            <%= text_field_tag :quantity, 40, id: "batch_quantity", inputmode: "numeric", autocomplete: "off", class: input_class,
+                  data: { gift_worth_target: "quantity", action: "input->gift-worth#refresh" } %>
+          </div>
+          <div>
+            <label for="batch_expires_on" class="<%= label_class %>">They expire on</label>
+            <%= text_field_tag :expires_on, default_expires_on&.strftime("%B %-d, %Y"), id: "batch_expires_on", autocomplete: "off", class: input_class,
+                  data: { gift_worth_target: "expires", action: "input->gift-worth#refresh" } %>
+            <p class="mt-1.5 text-xs text-gray-500">Empty it for certificates that never expire.</p>
+          </div>
+        </div>
+
+        <%= render "manage/ticket_gift_certificates/worth_fields", prefix: "batch", legend: "Each one is worth", tickets: 2 %>
+        <%= render "manage/ticket_gift_certificates/good_for", productions: productions, prefix: "batch" %>
+
+        <fieldset>
+          <legend class="block text-sm font-medium text-gray-700 mb-2">How they go out</legend>
+          <div class="space-y-2.5">
+            <% ways.each_with_index do |(value, title, hint), index| %>
+              <label class="flex items-start gap-3 text-sm text-gray-800 cursor-pointer">
+                <%= radio_button_tag :delivery, value, index.zero?, id: "batch_delivery_#{value}", class: "mt-0.5 #{radio_class}",
+                      data: { gift_worth_target: "delivery", action: "change->gift-worth#refresh" } %>
+                <span><span class="font-medium text-gray-900"><%= title %></span> <%= hint %></span>
+              </label>
+            <% end %>
+            <div class="hidden ml-7 space-y-2" data-gift-worth-target="people">
+              <label for="batch_people_file" class="block text-sm font-medium text-gray-700">The list</label>
+              <%= file_field_tag :people_file, id: "batch_people_file", accept: ".csv,.txt,text/csv,text/plain",
+                    class: "block w-full text-sm text-gray-700 file:mr-3 file:rounded file:border file:border-gray-300 file:bg-white file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-gray-700 hover:file:bg-gray-50 file:cursor-pointer" %>
+              <p class="text-xs text-gray-500">A spreadsheet saved as CSV, with a name and an email address on each line. One certificate is issued for each email address, so How many isn't used.</p>
+            </div>
+          </div>
+        </fieldset>
+        <p class="text-xs text-gray-500" data-gift-worth-target="summary"></p>
+      </div>
+      <div class="px-6 py-4 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-2 flex-shrink-0">
+        <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>
+        <%= render "shared/button", text: "Issue 40 certificates", variant: "primary", size: "medium", type: :submit, data: { gift_worth_target: "submit" } %>
+      </div>
+    <% end %>
+  </div>
+</div>

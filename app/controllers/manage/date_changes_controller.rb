@@ -22,6 +22,7 @@ module Manage
       students_email students_subject students_body clear_pay respread followers
       buyers_email shifts_move signups_action signups_notify contract_notify staff_back
       back_on_subject back_on_body
+      buyers_certificate certificate_amount certificate_good_for certificate_expires_on
     ].freeze
 
     # Step 1: what to do with the date.
@@ -170,6 +171,11 @@ module Manage
         return redirect_to(manage_date_change_touches_path(@change)) if refreshing?
       end
       return redirect_to(manage_date_change_touches_path(@change)) if refreshing?
+
+      # A gift certificate with each refund (1.7) needs an amount, and a day it expires that's still to come.
+      if @change.cancel? && (error = ShowChangePlan::Apology.new(@change, ShowChangePlan.new(@change)).error)
+        return redirect_to(manage_date_change_touches_path(@change), alert: error)
+      end
 
       redirect_to manage_date_change_review_path(@change)
     end

@@ -122,7 +122,8 @@ RSpec.describe Ticketing::Donations do
       order = checkout(1, tier: adult)
       # The ticket and our 50¢: with no card for it, no processing.
       tickets = 2_550
-      certificate = org.ticket_gift_certificates.create!(amount_cents: 10_000)
+      # One that was sold before 1.7 pays like a card.
+      certificate = org.ticket_gift_certificates.create!(amount_cents: 10_000, promotional: false)
       described_class.set!(order, amount_cents: 2_000)
       TicketGiftCertificates.apply!(order.ticket_purchase, certificate.code)
       purchase = order.ticket_purchase.reload
@@ -130,6 +131,21 @@ RSpec.describe Ticketing::Donations do
       expect(purchase.gift_certificate_cents).to eq(tickets)
       expect(purchase.card_cents).to eq(2_000)
       # The card carries the gift alone now, so it pays the whole processing.
+      expect(purchase.ticket_donations.first.org_net_cents).to eq(1_862)
+    end
+
+    it "is never taken off by a gift certificate the organization issued (1.7)" do
+      adult = listing.ticket_tiers.create!(name: "Adult", price_cents: 2_500, quantity: 50)
+      order = checkout(1, tier: adult)
+      certificate = org.ticket_gift_certificates.create!(amount_cents: 10_000)
+      described_class.set!(order, amount_cents: 2_000)
+      TicketGiftCertificates.apply!(order.ticket_purchase, certificate.code)
+      purchase = order.ticket_purchase.reload
+
+      # The ticket comes to $0 with no 50 cents; the donation is untouched.
+      expect([ order.reload.total_cents, order.certificate_discount_cents, order.platform_fee_cents ]).to eq([ 0, 2_500, 0 ])
+      expect([ purchase.gift_certificate_cents, purchase.card_cents ]).to eq([ 0, 2_000 ])
+      expect(certificate.reload.remaining_cents).to eq(7_500)
       expect(purchase.ticket_donations.first.org_net_cents).to eq(1_862)
     end
   end

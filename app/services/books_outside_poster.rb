@@ -122,6 +122,10 @@ class BooksOutsidePoster
     face = certificate.amount_cents
     paid = certificate.paid_cents
     date = certificate.paid_on || certificate.created_at.to_date
+    # One the organization issued (1.7) is a discount, not money owed:
+    # nothing when it's issued or voided, and anything posted for it before
+    # is withdrawn. Its use is on the order's sale ("Certificates used").
+    paid = nil if certificate.promotional?
     lines = if paid.nil? then []
     else
       [ { account: (certificate.paid_into || "bank").to_sym, amount_cents: paid },

@@ -30,6 +30,10 @@ class ChartOfAccounts
     owner_equity: { code: "3000", name: "Owner's equity", type: "equity" },
     retained_earnings: { code: "3100", name: "Retained earnings", type: "equity" },
     ticket_income: { code: "4000", name: "Ticket income", type: "income" },
+    # What gift certificates the organization issued took off ticket prices
+    # (1.7): a discount, so it counts against income. Nothing is posted when
+    # one is issued (TicketGiftCertificates.used_lines).
+    certificates_used: { code: "4005", name: "Certificates used", type: "income", subtype: "contra" },
     product_income: { code: "4010", name: "Product income", type: "income" },
     unused_pass_income: { code: "4020", name: "Unused pass credits", type: "income" },
     membership_dues: { code: "4030", name: "Membership dues", type: "income" },

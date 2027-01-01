@@ -201,6 +201,9 @@ class ShowChangePlan
         email_comps = change.on?(:comps_email)
         subject, body = words(:buyers, :cancel)
         card = buyers.card
+        # A gift certificate with each refund, when the manager enabled it (1.7).
+        apology = Apology.new(change, plan)
+        apology = nil unless apology.on?
         refunded_ids = []
         counts = Hash.new(0)
         card_cents = 0
@@ -236,9 +239,10 @@ class ShowChangePlan
                 if refund.respond_to?(:status) && refund.status == "failed"
                   raise TicketOrderRefund::Error, refund.error.to_s
                 end
-                results << [ order, :refunded, refund ]
                 refunded_ids << order.id
                 card_cents += refund.amount_cents
+                results << [ order, :refunded, refund, apology_certificate(apology, order) ]
+                counts[:certificates] += 1 if results.last.last
                 tick!(:refunds, cents: card_cents)
               when :other
                 next unless mark_other
@@ -264,6 +268,7 @@ class ShowChangePlan
           send_canceled_email(results, subject, body) if results.any?
         end
         remember!(:refunded_order_ids, refunded_ids)
+        apology&.finish!
 
         buyers.comp_requests.each do |request|
           request.close!("canceled")
@@ -278,6 +283,7 @@ class ShowChangePlan
           else
             done = refunded_ids.size - counts[:marked]
             went = done.zero? ? nil : "#{done} #{done == 1 ? 'order' : 'orders'} refunded #{BuyerWords.money(card_cents)}, and #{done == 1 ? 'the buyer' : 'the buyers'} emailed"
+            went += ", with #{counts[:certificates]} gift #{counts[:certificates] == 1 ? 'certificate' : 'certificates'}" if went && counts[:certificates].positive?
             [ went, (failed.positive? ? "#{failed} #{failed == 1 ? "refund didn't" : "refunds didn't"} go through" : nil) ].compact.join("; ").upcase_first
           end
           change.mark_step!(main_key, status: (failed.positive? ? "problem" : "done"), detail: detail)
@@ -335,6 +341,15 @@ class ShowChangePlan
         # Try again refunds the order (a pass's credit can't be refunded on its own).
         change.add_problem!(key: "order-#{order.id}", kind: (row.kind == :pass ? "order" : "refund"), label: label,
                             detail: error.message, order_id: order.id)
+      end
+
+      # The refund stands whatever happens here: a certificate that can't
+      # be issued is logged, and the buyer's email says only what's true.
+      def apology_certificate(apology, order)
+        apology&.issue!(order, by: by)
+      rescue StandardError => e
+        Rails.logger.error("[DateChange #{change.id}] gift certificate for order #{order.id}: #{e.message}")
+        nil
       end
 
       def send_canceled_email(results, subject, body)

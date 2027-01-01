@@ -8,7 +8,9 @@
   money_rows = [
     [ "Tickets", @order.subtotal_cents - product_cents ],
     ([ "Products", product_cents ] if product_cents.positive?),
-    ([ "Discount#{" (#{@order.ticket_discount_code&.code})" if @order.ticket_discount_code}", -@order.discount_cents ] if @order.discount_cents.positive?),
+    ([ "Discount#{" (#{@order.ticket_discount_code&.code})" if @order.ticket_discount_code}", -(@order.discount_cents - @order.certificate_discount_cents) ] if (@order.discount_cents - @order.certificate_discount_cents).positive?),
+    # A gift certificate the organization issued is a discount (1.7).
+    ([ "Gift certificate#{" (#{@order.ticket_gift_certificate.code})" if @order.ticket_gift_certificate}", -@order.certificate_discount_cents ] if @order.certificate_discount_cents.positive?),
     ([ "Tax", @order.tax_cents ] if @order.tax_cents.positive?),
     ([ "Fees the buyer paid", @order.buyer_fee_cents ] if @order.buyer_fee_cents.positive?),
     [ "Buyer paid", @order.total_cents ],

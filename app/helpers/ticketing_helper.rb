@@ -190,8 +190,9 @@ module TicketingHelper
       lines << [ "#{ticket_line_words(tier, count, rows)} · #{listing.display_title}#{seat_words(rows)}", rows.sum(&:price_cents), false ]
     end
     items.each { |item| lines << [ "#{item.quantity} × #{item.name}", item.price_cents, false ] }
-    discount = singles.sum(&:discount_cents)
+    discount = singles.sum { |t| t.discount_cents - t.certificate_discount_cents }
     lines << [ "Discount", -discount, true ] if discount.positive?
+    lines << certificate_discount_line(orders) if certificate_discount_line(orders)
     fees = orders.sum(&:buyer_fee_cents)
     lines << [ "Fees", fees, true ] if fees.positive?
     TaxLine.where(taxable: tickets + items, included: false).group(:name, :rate_bps).sum(:tax_cents).each do |(name, rate_bps), cents|
@@ -254,6 +255,18 @@ module TicketingHelper
     "#{count} × #{tier.name}, #{number_to_currency(prices.first / 100.0)}#{' each' if count > 1}"
   end
 
+  # What a gift certificate the organization issued took off the tickets
+  # (1.7: a discount, so it's a line above the total, never a payment).
+  CERTIFICATE_LINE = "Gift certificate"
+
+  def certificate_discount_line(orders)
+    cents = orders.sum(&:certificate_discount_cents)
+    return nil unless cents.positive?
+
+    code = orders.filter_map(&:ticket_gift_certificate).first&.code
+    [ "#{CERTIFICATE_LINE}#{" (#{code})" if code}", -cents, true ]
+  end
+
   def ticket_summary_lines(order)
     tickets = order.tickets.to_a
     items = order.ticket_order_items.to_a
@@ -262,9 +275,11 @@ module TicketingHelper
       [ "#{ticket_line_words(tier, count, rows, order: order)}#{seat_words(rows)}", rows.sum(&:price_cents), false ]
     end
     items.each { |item| lines << [ "#{item.quantity} × #{item.name}", item.price_cents, false ] }
-    if order.discount_cents.positive?
-      lines << [ "Discount#{" (#{order.ticket_discount_code.code})" if order.ticket_discount_code}", -order.discount_cents, true ]
+    own_discount = order.discount_cents - order.certificate_discount_cents
+    if own_discount.positive?
+      lines << [ "Discount#{" (#{order.ticket_discount_code.code})" if order.ticket_discount_code}", -own_discount, true ]
     end
+    lines << certificate_discount_line([ order ]) if certificate_discount_line([ order ])
     lines << [ "Fees", order.buyer_fee_cents, true ] if order.buyer_fee_cents.positive?
     TaxLine.where(taxable: tickets + items, included: false).group(:name, :rate_bps).sum(:tax_cents).each do |(name, rate_bps), cents|
       lines << [ "#{name} #{format('%g', rate_bps / 100.0)}%", cents, true ] if cents.positive?

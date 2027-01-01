@@ -1,0 +1,43 @@
+<% content_for :title, "#{@batch.name}: gift certificates" %>
+<%#
+  A batch on paper (1.7): eight certificates to a page, cut on the dashed
+  lines, each with its own code. Every front says PROMOTIONAL and any
+  expiry date in capitals. The bar above doesn't print.
+%>
+<%
+  organization = Current.organization
+  box_office = short_link_url(code: ShortLink.canonical_for!(@profile).code).sub(%r{\Ahttps?://}, "")
+%>
+<style>
+  .gift-sheet { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 2.45in; }
+  .gift-sheet > div { border: 1px dashed #9ca3af; margin: -0.5px; }
+  @media print { .gift-sheet { break-after: page; } .gift-sheet:last-child { break-after: auto; } }
+</style>
+<div class="print-container">
+  <div class="no-print mb-6 flex flex-wrap items-center justify-between gap-3">
+    <%= render "shared/button", text: "Back", variant: "secondary", size: "small", path: manage_ticket_gift_certificate_batch_path(@batch) %>
+    <% if @certificates.any? %>
+      <%= render "shared/button", text: "Print", variant: "primary", size: "small", type: :button, onclick: "window.print()" %>
+    <% else %>
+      <span class="text-sm text-gray-700">Every certificate in this batch is voided, so there's nothing to print.</span>
+    <% end %>
+  </div>
+
+  <% @certificates.each_slice(8) do |page| %>
+    <div class="print-page gift-sheet" data-gift-sheet>
+      <% page.each do |certificate| %>
+        <div class="px-5 py-4 flex flex-col text-center" data-gift-certificate-print>
+          <div class="text-base coustard-regular text-gray-900 truncate"><%= organization.name %></div>
+          <div class="text-[10px] font-semibold uppercase tracking-[0.2em] text-pink-600">Gift certificate</div>
+          <div class="mt-1 text-3xl font-bold tabular-nums text-gray-900"><%= certificate.worth_words %></div>
+          <div class="mt-1 text-[11px] font-bold tracking-wide text-gray-900" data-gift-front><%= certificate.front_words.join(" · ") %></div>
+          <div class="mt-2 mx-auto rounded border border-dashed border-gray-400 px-3 py-1 font-mono text-sm font-bold tracking-[0.1em] text-gray-900"><%= certificate.code %></div>
+          <p class="mt-auto text-[10px] leading-snug text-gray-700">
+            Good for <%= certificate.scope == "any" ? "any show #{organization.name} sells tickets to" : certificate.good_for_words %>.
+            Choose your tickets at <span class="font-medium text-gray-900"><%= box_office %></span> and enter the code at checkout.
+          </p>
+        </div>
+      <% end %>
+    </div>
+  <% end %>
+</div>

@@ -146,7 +146,9 @@ module Manage
           donation_amounts: DonationSettings.amounts_from(raw[:donation_amounts]).presence || DonationSettings::DEFAULT_AMOUNTS,
           donation_cover_fees: raw[:donation_cover_fees] == "1",
           donation_cover_rounding: raw[:donation_cover_rounding].presence_in(TicketDonation::ROUNDINGS) || ticketing_profile.donation_cover_rounding,
-          donations_at_checkout: raw[:donations_at_checkout] == "1", donations_at_door: raw[:donations_at_door] == "1", donation_page: raw[:donation_page] == "1" }
+          donations_at_checkout: raw[:donations_at_checkout] == "1", donations_at_door: raw[:donations_at_door] == "1", donation_page: raw[:donation_page] == "1",
+          # Thank-yous for donors (1.7): the switch is in this form; the list is its own (DonationThankYousController).
+          donation_thanks_enabled: raw.key?(:donation_thanks_enabled) ? raw[:donation_thanks_enabled] == "1" : ticketing_profile.donation_thanks_enabled }
       else
         # Off: its words and amounts stay as they were, for when it's on again.
         { donations_enabled: false }
@@ -227,6 +229,15 @@ module Manage
         flash.now[:alert] = ticketing_profile.errors.full_messages.to_sentence
         render :show, status: :unprocessable_content
       end
+    end
+
+    # When a new gift certificate expires, unless it's changed when issuing
+    # (1.7): one year after it's issued, or never. On the Comps page, since
+    # a certificate in tickets is comps issued ahead of time.
+    def update_gift_certificates
+      expiry = params[:gift_certificate_expiry].presence_in(TicketGiftCertificateIssuing::EXPIRY_CHOICES.keys) || "one_year"
+      ticketing_profile.update!(gift_certificate_expiry: expiry)
+      redirect_to section_path("comps"), notice: expiry == "never" ? "Saved. A new gift certificate never expires, unless you set a date when issuing it." : "Saved. A new gift certificate expires one year after it's issued, unless you change the date when issuing it."
     end
 
     # The box office page (Tim, 2026-10-18): its layout, a welcome line, the

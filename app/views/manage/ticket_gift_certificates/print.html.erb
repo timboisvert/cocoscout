@@ -1,8 +1,9 @@
 <% content_for :title, "Gift certificate #{@certificate.code}" %>
 <%#
-  A gift certificate on paper (Tim, 2026-10-30): the organization, the value,
-  who it's for, the code, what it's good for and where to spend it. The bar
-  above it doesn't print.
+  A gift certificate on paper (Tim, 2026-10-30): the organization, what
+  it's worth, who it's for, the code, what it's good for, and where to use
+  it. Its front says PROMOTIONAL and any expiry date in capitals (1.7). The
+  bar above it doesn't print.
 %>
 <%
   certificate = @certificate
@@ -15,7 +16,7 @@
     <% if certificate.usable? %>
       <%= render "shared/button", text: "Print", variant: "primary", size: "small", type: :button, onclick: "window.print()" %>
     <% else %>
-      <span class="text-sm font-medium text-red-700"><%= certificate.voided? ? "This certificate is voided and won't work at checkout." : "This certificate is used up." %></span>
+      <span class="text-sm font-medium text-red-700"><%= certificate.voided? ? "This certificate is voided and won't work at checkout." : (certificate.expired? ? "This certificate has expired." : "This certificate is used up.") %></span>
     <% end %>
   </div>
 
@@ -26,7 +27,10 @@
       <% end %>
       <div class="text-2xl coustard-regular text-gray-900"><%= organization.name %></div>
       <div class="mt-6 text-xs font-semibold uppercase tracking-[0.25em] text-pink-600">Gift certificate</div>
-      <div class="mt-2 text-6xl font-bold tabular-nums text-gray-900"><%= number_to_currency(certificate.amount_cents / 100.0) %></div>
+      <div class="mt-2 text-6xl font-bold tabular-nums text-gray-900"><%= certificate.worth_words %></div>
+      <% if certificate.front_words.any? %>
+        <div class="mt-3 text-base font-bold tracking-wide text-gray-900" data-gift-front><%= certificate.front_words.join(" · ") %></div>
+      <% end %>
       <% if certificate.recipient_name.present? %>
         <div class="mt-4 text-lg text-gray-800">For <span class="font-semibold"><%= certificate.recipient_name %></span></div>
       <% end %>
@@ -41,8 +45,8 @@
         Good for <%= certificate.scope == "any" ? "any show #{organization.name} sells tickets to" : certificate.good_for_words %>.
       </p>
       <p class="mt-2 text-sm text-gray-700">
-        Pick your tickets at <span class="font-medium text-gray-900"><%= box_office.sub(%r{\Ahttps?://}, "") %></span> and enter the code at checkout.
-        It pays as much of an order as it has; anything left stays on the code for next time.
+        Choose your tickets at <span class="font-medium text-gray-900"><%= box_office.sub(%r{\Ahttps?://}, "") %></span> and enter the code at checkout.
+        <%= certificate.in_tickets? ? "It brings #{certificate.tickets_count == 1 ? 'one ticket' : "#{certificate.tickets_count} tickets"} to $0.00. Any it doesn't use stay on the code for next time." : (certificate.promotional? ? "It comes off the price of your tickets. Anything left stays on the code for next time." : "It pays as much of an order as it has. Anything left stays on the code for next time.") %>
       </p>
       <p class="mt-6 text-xs text-gray-400">Issued <%= certificate.created_at.strftime("%B %-d, %Y") %></p>
     </div>

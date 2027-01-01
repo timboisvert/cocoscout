@@ -1,0 +1,64 @@
+<%# Ticketing settings → Donations: Thank-yous for donors (1.7). A gift
+    certificate for a donor, by the size of the donation (DonationThankYou,
+    DonationThanks). It sits inside the Donations form, so the switch saves
+    with it; adding, changing, and removing a thank-you open windows of
+    their own (donation_thanks_windows). Locals: profile. %>
+<%
+  thank_yous = Current.organization.donation_thank_yous.by_floor.to_a
+  money = ->(cents) { number_to_currency(cents / 100.0) }
+  open_window = ->(id) { { controller: "modal", action: "click->modal#open", modal_id: id } }
+  # The sample receipt: the second thank-you when there is one, as the
+  # likeliest to be in tickets, else the first.
+  sample = thank_yous[1] || thank_yous.first
+%>
+<div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="donation-thanks">
+  <div class="px-6 py-4 border-b border-gray-200 flex flex-wrap items-start justify-between gap-3">
+    <div class="min-w-0 flex-1 basis-64">
+      <h2 class="text-lg font-semibold text-gray-900">Thank-yous for donors</h2>
+      <p class="text-sm text-gray-600 mt-1">A gift certificate for a donor, by the size of the donation. It's emailed to the donor when the donation arrives, and the receipt states what it's worth.</p>
+    </div>
+    <%= render "shared/button", text: "Add a thank-you", variant: "secondary", size: "small", type: :button, data: open_window.call("donation-thank-you-new") %>
+  </div>
+  <fieldset <%= "disabled" unless profile.donations_enabled? %> data-fieldset-toggle-target="fields" class="px-6 py-5 space-y-4 disabled:opacity-50">
+    <div class="flex items-start gap-3">
+      <%= render "shared/toggle_switch", name: "ticketing_profile[donation_thanks_enabled]", checked: profile.donation_thanks_enabled?, hidden_false: true,
+            id: "donation_thanks", aria_label: "Thank donors with a gift certificate" %>
+      <label for="donation_thanks" class="min-w-0 cursor-pointer">
+        <span class="block text-sm font-medium text-gray-900">Thank donors with a gift certificate</span>
+        <span class="block text-xs text-gray-600 mt-0.5">A donor gets the thank-you for the highest amount their donation reaches.</span>
+      </label>
+    </div>
+    <% if thank_yous.empty? %>
+      <p class="text-sm text-gray-600 rounded-lg border border-gray-200 px-4 py-3">No thank-yous yet. Add one for each size of donation you want to thank with a gift certificate.</p>
+    <% else %>
+      <ul class="border border-gray-200 rounded-lg divide-y divide-gray-100" data-donation-thank-yous>
+        <% thank_yous.each do |thank_you| %>
+          <li class="flex items-center gap-4 px-4 py-3">
+            <div class="w-40 text-sm font-semibold tabular-nums text-gray-900"><%= money.call(thank_you.floor_cents) %> or more</div>
+            <div class="min-w-0 flex-1">
+              <div class="text-sm font-medium text-gray-900"><%= thank_you.what_words.upcase_first %></div>
+              <div class="text-xs text-gray-600 mt-0.5">
+                <% if thank_you.in_tickets? %>
+                  Worth <%= money.call(DonationThanks.value_cents(Current.organization, thank_you)) %> at today's prices. It never expires.
+                <% else %>
+                  Good for any show. It never expires.
+                <% end %>
+              </div>
+            </div>
+            <%= render "shared/row_actions", id: "donation-thank-you-#{thank_you.id}-actions", title: "#{money.call(thank_you.floor_cents)} or more",
+                  edit: { text: "Change", data: open_window.call("donation-thank-you-#{thank_you.id}") },
+                  remove: { text: "Remove", data: open_window.call("donation-thank-you-#{thank_you.id}-remove") } %>
+          </li>
+        <% end %>
+      </ul>
+    <% end %>
+    <% if sample %>
+      <% value = DonationThanks.value_cents(Current.organization, sample) %>
+      <div class="rounded-lg bg-gray-50 border border-gray-200 px-4 py-3" data-donation-thanks-receipt>
+        <p class="text-xs font-medium text-gray-600">What the receipt says</p>
+        <p class="text-sm text-gray-800 mt-1">“Thank you for your donation of <%= money.call(sample.floor_cents) %>. <%= DonationThanks.receipt_words(sample.floor_cents, DonationThanks.received_words(sample), value) %>”</p>
+        <p class="text-xs text-gray-600 mt-1.5">The receipt always states what a thank-you was worth<%= " when donations to #{Current.organization.name} are tax-deductible" unless Current.organization.nonprofit_status.receipt_sentence %>.</p>
+      </div>
+    <% end %>
+  </fieldset>
+</div>

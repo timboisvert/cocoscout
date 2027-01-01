@@ -163,6 +163,32 @@ module Manage
       )
     end
 
+    # Gift certificates issued, used, and still out, by batch
+    # (GiftCertificatesReport), by the day each was issued.
+    def gift_certificates
+      report_period(default: "all", all_time: true)
+      report = GiftCertificatesReport.new(organization, from: @period[:from], to: @period[:to])
+      rows = report.rows.map do |row|
+        [ row.batch ? { text: row.name, path: manage_ticket_gift_certificate_batch_path(row.batch) } : row.name,
+          row.worth, row.issued, row.used, row.expired, row.still_out, row.taken_off_cents / 100.0 ]
+      end
+      render_report(
+        key: :gift_certificates, title: "Gift Certificates",
+        subtitle: "Gift certificates issued in the period, by batch: how many were used, how many expired unused, and how many are still out. Voided certificates aren't counted.",
+        stats: [
+          { label: "Issued", value: report.issued },
+          { label: "Used", value: report.used },
+          { label: "Still out", value: report.still_out },
+          { label: "Taken off orders", value: format_currency(report.taken_off_cents / 100.0) }
+        ],
+        columns: [ col("Batch"), col("Each is worth"), col("Issued", :number), col("Used", :number), col("Expired unused", :number),
+                   col("Still out", :number), col("Taken off orders", :currency) ],
+        rows: rows,
+        total_row: [ @period[:label], nil, report.issued, report.used, report.rows.sum(&:expired), report.still_out, report.taken_off_cents / 100.0 ],
+        switches: report_switches(empty: "No gift certificates were issued in this period.")
+      )
+    end
+
     # Ticketing's donations (DonationsReport), by the day each was given: one
     # row each, refunded ones kept and marked, with the donor's details.
     def donations
