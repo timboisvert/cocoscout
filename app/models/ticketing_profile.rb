@@ -77,6 +77,16 @@ class TicketingProfile < ApplicationRecord
   CASH_TAXES = %w[same included].freeze
   validates :cash_tax, inclusion: { in: CASH_TAXES }
   validates :auto_withdraw, inclusion: { in: AUTO_WITHDRAW }
+  # Renewals and monthly payments (the 1.7 plan's §7): whether memberships
+  # carry sales tax (none, the ticket tax, or a tax of their own), what a
+  # buyer paying for a season or a pass over time can choose, and what
+  # happens to the money when it isn't paid off.
+  MEMBERSHIP_TAXES = %w[none tickets own].freeze
+  PAY_OVER_TIME_CHOICES = %w[2 4 monthly].freeze
+  PAY_OVER_TIME_UNPAID = %w[refund keep].freeze
+  validates :membership_tax, inclusion: { in: MEMBERSHIP_TAXES }
+  validates :pay_over_time_unpaid, inclusion: { in: PAY_OVER_TIME_UNPAID }
+  validates :membership_tax_percent, numericality: { greater_than: 0, less_than_or_equal_to: 100 }, if: -> { membership_tax == "own" }
   validates :default_max_per_order, numericality: { only_integer: true, in: 1..100 }
   validates :support_email, format: { with: URI::MailTo::EMAIL_REGEXP }, allow_nil: true
   # Days before a show that buyers get their reminder; nil sends none.

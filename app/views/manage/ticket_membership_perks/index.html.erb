@@ -1,0 +1,71 @@
+<% content_for :title, "Perks · Memberships" %>
+<%#
+  Memberships → Perks (Tim, 2026-12-31; the 1.7 plan's §7): the
+  organization's own perks, one list for every level. A row per perk with
+  the levels that have it, one dot menu (Move up, Move down, Change,
+  Remove), and a dashed "+ Add a perk". Adding and changing happen in a
+  window.
+%>
+<% input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition" %>
+<%= render layout: "manage/ticket_memberships/frame", locals: { current: "perks", members_url: @members_url } do %>
+  <div class="bg-white border border-gray-200 rounded-lg overflow-hidden" data-membership-perks>
+    <%= render "shared/section_heading", title: "Perks", intro: "What you do for members yourselves, written once and checked off on each level. They're listed on your members page, and they're yours to honor. What CocoScout does (a percentage off, early tickets, exchanges, and seats) is chosen on each level." %>
+    <% if @perks.empty? %>
+      <%= render "shared/empty_state", compact: true, icon: "star", title: "No perks of your own yet", body: "Add what you do for members yourselves, such as a drink at every show, then check it off on each level." %>
+    <% else %>
+      <%= form_with url: manage_ticket_membership_perks_order_path, method: :patch, data: { turbo_action: "replace" }, id: "perk-order" do %>
+        <div data-controller="reorderable" data-reorderable-handle-value=".perk-grip">
+          <div data-reorderable-target="list" class="divide-y divide-gray-100">
+            <% @perks.each_with_index do |perk, index| %>
+              <% levels = perk.levels.sort_by { |level| [ level.position, level.id ] }.map(&:name) %>
+              <div class="flex items-center gap-4 px-6 py-3" data-position="<%= index %>" data-row-key="perk-<%= perk.id %>" data-perk-row="<%= perk.id %>">
+                <%= hidden_field_tag "perks[#{index}][id]", perk.id, id: nil %>
+                <%= hidden_field_tag "perks[#{index}][position]", index, id: nil %>
+                <span class="perk-grip hidden sm:block cursor-grab text-gray-300 hover:text-gray-500" title="Drag to reorder" aria-hidden="true">
+                  <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path d="M7 4a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm0 6a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm0 6a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm9-12a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm0 6a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm0 6a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0z"/></svg>
+                </span>
+                <div class="min-w-0 flex-1">
+                  <p class="text-sm font-medium text-gray-900"><%= perk.name %></p>
+                  <p class="text-xs text-gray-500 mt-0.5"><%= levels.any? ? levels.to_sentence : "On no level yet" %></p>
+                </div>
+                <%= render "shared/row_actions", id: "perk-#{perk.id}-actions", title: perk.name,
+                      moves: { first: index.zero?, last: index == @perks.size - 1 },
+                      edit: { text: "Change", data: { controller: "modal", action: "click->modal#open", modal_id: "perk-window-#{perk.id}" } },
+                      remove: { text: "Remove", data: { controller: "modal", action: "click->modal#open", modal_id: "perk-remove-#{perk.id}" } } %>
+              </div>
+            <% end %>
+          </div>
+        </div>
+      <% end %>
+    <% end %>
+    <div class="px-6 py-4 <%= 'border-t border-gray-100' if @perks.any? %>">
+      <button type="button" class="w-full rounded-lg border-2 border-dashed border-gray-300 px-4 py-3 text-sm font-medium text-gray-700 hover:border-pink-400 hover:text-pink-700 cursor-pointer"
+              data-controller="modal" data-action="click->modal#open" data-modal-id="perk-window-new" data-add-perk>
+        + Add a perk
+      </button>
+    </div>
+  </div>
+<% end %>
+
+<% ([ nil ] + @perks).each do |perk| %>
+  <% key = perk ? "perk-window-#{perk.id}" : "perk-window-new" %>
+  <%= render "manage/ticket_seasons/window", id: key, title: (perk ? "Change this perk" : "Add a perk") do %>
+    <%= form_with url: (perk ? manage_ticket_membership_perk_path(perk) : manage_ticket_membership_perks_path), method: (perk ? :patch : :post), data: { turbo_action: "replace" } do %>
+      <div class="px-6 py-5 space-y-2">
+        <label class="block text-sm font-medium text-gray-700" for="<%= key %>-name">The perk, in your words</label>
+        <%= text_field_tag "ticket_membership_perk[name]", perk&.name, id: "#{key}-name", required: true, maxlength: 200, placeholder: "A drink at every show", class: input_class %>
+        <p class="text-xs text-gray-600"><%= perk ? "The new words show on your members page. Today's members keep the words they joined with." : "Check it off on each level that has it, in the level's window. It's listed on your members page for those levels." %></p>
+      </div>
+      <div class="flex justify-end gap-3 px-6 py-4 bg-gray-50 border-t border-gray-200">
+        <%= render "shared/button", text: "Cancel", variant: "secondary", type: :button, data: { action: "click->modal#close" } %>
+        <%= render "shared/button", text: (perk ? "Save" : "Add perk"), variant: "primary", type: :submit %>
+      </div>
+    <% end %>
+  <% end %>
+  <% if perk %>
+    <% names = perk.levels.sort_by { |level| [ level.position, level.id ] }.map(&:name) %>
+    <%= render "shared/confirm_modal", id: "perk-remove-#{perk.id}", title: "Remove this perk?",
+          message: (names.any? ? "\"#{perk.name}\" comes off #{names.to_sentence} and off your members page. Today's members keep it until their membership ends. You can add it again." : "\"#{perk.name}\" is on no level, so nothing changes on your members page. You can add it again."),
+          confirm_text: "Remove", url: manage_ticket_membership_perk_path(perk), method: :delete %>
+  <% end %>
+<% end %>

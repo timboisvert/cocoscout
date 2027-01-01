@@ -1,0 +1,147 @@
+<%# The one window that adds or changes a membership level (Tim,
+    2026-12-31; the 1.7 plan's §7; copied from
+    manage/production_ticketings/_type_window): Name; Price and how long it
+    runs; Status; What CocoScout does for its members (check boxes, with a
+    number where one applies); What you do for its members (check boxes
+    from the Perks list, and Add a perk); How its members can pay (each
+    shown only when Ticketing settings allows it); and What its box says.
+    Locals: id, level (new or saved), perks (the organization's own, in
+    order), profile. %>
+<%
+  input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
+  label_class = "block text-sm font-medium text-gray-700 mb-1.5"
+  box_class = "mt-0.5 h-4 w-4 flex-none text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500"
+  small_class = "px-2 py-1 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-right tabular-nums focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+  key = level.persisted? ? "level_#{level.id}" : "level_new"
+  scope = "ticket_membership_level"
+  has = level.persisted? ? level.own_perks.map(&:id) : []
+  periods = [ [ "per year", 12 ], [ "per 6 months", 6 ], [ "per 3 months", 3 ], [ "per month", 1 ] ]
+  periods << [ membership_period_words(level.period_months), level.period_months ] unless periods.any? { |_, months| months == level.period_months }
+  does = [
+    [ :discount_on, level.discount_percent.to_i.positive?, "A percentage off tickets", "Taken off at checkout. Not on top of a discount code.", [ :discount_percent, (level.discount_percent if level.discount_percent.to_i.positive?), "%", 100 ] ],
+    [ :presale_on, level.presale_days.to_i.positive?, "Tickets before everyone else", "Members can purchase this many days early.", [ :presale_days, (level.presale_days if level.presale_days.to_i.positive?), "days", 365 ] ],
+    [ :free_exchanges, level.free_exchanges, "Date exchanges at no charge", "A member moves to another date at no charge.", nil ],
+    [ :better_seats, level.better_seats, "Members-only seats", "A block held for them on a seated date.", nil ],
+    [ :section_upgrade, level.section_upgrade, "Section upgrade at no charge", "One zone up when seats are open there.", nil ]
+  ]
+  reminder_words = if level.period_months.to_i >= 12 then "We remind them 40 and 14 days before."
+  elsif level.period_months.to_i >= 2 then "We remind them 7 days before."
+  else "Every receipt has Stop renewing."
+  end
+  monthly_words = level.persisted? && level.price_cents.positive? ? "#{membership_money(Ticketing::PaymentPlans.monthly_cents(level))} each month on their card, until they stop." : "The price divided by its months, each month on their card, until they stop."
+  pays = []
+  pays << [ :renews_on_card, level.renews_on_card, "Renew on their card", "A box they can check at checkout. #{reminder_words}" ] if profile.members_renew_on_card
+  pays << [ :pays_monthly, level.pays_monthly, "Pay monthly", monthly_words ] if profile.members_pay_monthly && level.period_months.to_i >= 2
+%>
+<div id="<%= id %>" class="hidden fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center sm:p-4"
+     data-controller="modal" data-action="click->modal#closeOnBackdrop" data-level-window="<%= key %>">
+  <div class="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full sm:max-w-[34rem] sm:mx-4 overflow-hidden max-h-[90dvh] flex flex-col" data-action="click->modal#stopPropagation">
+    <div class="flex items-center justify-between bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4">
+      <h3 class="text-lg font-semibold text-white"><%= level.persisted? ? "Change #{level.name}" : "Add a level" %></h3>
+      <button type="button" data-action="click->modal#close" aria-label="Close" class="rounded-full p-1 text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+      </button>
+    </div>
+    <%= form_with url: (level.persisted? ? manage_ticket_membership_level_path(level) : manage_ticket_membership_levels_path), method: (level.persisted? ? :patch : :post),
+          class: "flex flex-col min-h-0", data: { turbo_action: "replace", controller: "show-when" } do %>
+      <div class="px-6 py-5 space-y-4 overflow-y-auto">
+        <div>
+          <label for="<%= key %>_name" class="<%= label_class %>">Name</label>
+          <%= text_field_tag "#{scope}[name]", level.name, id: "#{key}_name", required: true, maxlength: 80, placeholder: "Friend, Patron, Inner Circle", class: input_class %>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="<%= key %>_price" class="<%= label_class %>">Price</label>
+            <div class="flex items-center gap-2">
+              <div class="relative flex-none w-[6.5rem]">
+                <span class="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-500 pointer-events-none">$</span>
+                <%= text_field_tag "#{scope}[price]", (format("%.2f", level.price_cents / 100.0) if level.persisted?), id: "#{key}_price", required: true,
+                      inputmode: "decimal", placeholder: "0.00", class: "#{input_class} pl-7 tabular-nums" %>
+              </div>
+              <%= select_tag "#{scope}[period_months]", options_for_select(periods, level.period_months), id: "#{key}_period", "aria-label": "How long it runs", class: input_class %>
+            </div>
+          </div>
+          <div>
+            <label for="<%= key %>_status" class="<%= label_class %>">Status</label>
+            <%= select_tag "#{scope}[status]", options_for_select(TicketMembershipLevel::STATUS_LABELS.map { |value, words| [ words, value ] }, level.status), id: "#{key}_status", class: input_class %>
+          </div>
+        </div>
+
+        <div>
+          <div class="<%= label_class %>">What CocoScout does for its members</div>
+          <div class="rounded-lg border border-gray-200 px-4 py-1 divide-y divide-gray-100" data-level-does>
+            <% does.each do |field, on, title, hint, number| %>
+              <% box = "#{key}_#{field}" %>
+              <div class="flex items-start gap-3 py-2">
+                <%= hidden_field_tag "#{scope}[#{field}]", "0", id: nil %>
+                <%= check_box_tag "#{scope}[#{field}]", "1", on, id: box, class: box_class %>
+                <label for="<%= box %>" class="min-w-0 flex-1 cursor-pointer">
+                  <span class="block text-sm font-medium text-gray-900"><%= title %></span>
+                  <span class="block text-xs text-gray-500"><%= hint %></span>
+                </label>
+                <% if number %>
+                  <span class="flex items-center gap-1.5 flex-none" data-show-when="<%= box %>" <%= "hidden" unless on %>>
+                    <%= number_field_tag "#{scope}[#{number[0]}]", number[1], id: "#{box}_number", min: 1, max: number[3], inputmode: "numeric",
+                          "aria-label": "#{title}: #{number[2] == '%' ? 'percent' : number[2]}", class: "#{small_class} w-14" %>
+                    <span class="text-xs text-gray-600 w-7"><%= number[2] %></span>
+                  </span>
+                <% end %>
+              </div>
+            <% end %>
+          </div>
+        </div>
+
+        <div data-controller="perk-adder" data-perk-adder-name-value="<%= scope %>[new_perks][]" data-perk-adder-box-class-value="<%= box_class %>">
+          <div class="<%= label_class %>">What you do for its members</div>
+          <div class="rounded-lg border border-gray-200 px-4 py-2 grid grid-cols-1 sm:grid-cols-2 gap-x-4 <%= 'hidden' if perks.empty? %>" data-perk-adder-target="list" data-level-own>
+            <% perks.each do |perk| %>
+              <label class="flex items-start gap-2.5 py-1.5 cursor-pointer">
+                <%= check_box_tag "#{scope}[perk_ids][]", perk.id, has.include?(perk.id), id: "#{key}_perk_#{perk.id}", class: box_class %>
+                <span class="text-sm text-gray-900"><%= perk.name %></span>
+              </label>
+            <% end %>
+          </div>
+          <div class="mt-1.5 flex items-center justify-between gap-3">
+            <span class="text-xs text-gray-500"><%= perks.any? ? "From Perks, the same list for every level." : "Perks is your own list, the same for every level. Add what this level gets." %></span>
+            <span data-perk-adder-target="opener" class="flex-none"><%= render "shared/button", text: "Add a perk", variant: "secondary", size: "xs", type: :button, data: { action: "click->perk-adder#open" } %></span>
+          </div>
+          <div class="mt-2 hidden" data-perk-adder-target="form">
+            <div class="flex items-center gap-2">
+            <%= text_field_tag nil, nil, id: "#{key}_new_perk", maxlength: 200, placeholder: "A drink at every show", "aria-label": "The perk, in your words", class: input_class,
+                  data: { perk_adder_target: "input", action: "keydown.enter->perk-adder#add" } %>
+            <%= render "shared/button", text: "Add", variant: "secondary", size: "small", type: :button, data: { action: "click->perk-adder#add" } %>
+            </div>
+          </div>
+        </div>
+
+        <% if pays.any? %>
+          <div>
+            <div class="<%= label_class %>">How its members can pay</div>
+            <div class="rounded-lg border border-gray-200 px-4 py-1 divide-y divide-gray-100" data-level-pays>
+              <% pays.each do |field, on, title, hint| %>
+                <% box = "#{key}_#{field}" %>
+                <div class="flex items-start gap-3 py-2">
+                  <%= hidden_field_tag "#{scope}[#{field}]", "0", id: nil %>
+                  <%= check_box_tag "#{scope}[#{field}]", "1", on, id: box, class: box_class %>
+                  <label for="<%= box %>" class="min-w-0 flex-1 cursor-pointer">
+                    <span class="block text-sm font-medium text-gray-900"><%= title %></span>
+                    <span class="block text-xs text-gray-500"><%= hint %></span>
+                  </label>
+                </div>
+              <% end %>
+            </div>
+          </div>
+        <% end %>
+
+        <div>
+          <label for="<%= key %>_description" class="<%= label_class %>">What its box says <span class="font-normal text-gray-500">(optional)</span></label>
+          <%= text_field_tag "#{scope}[description]", level.description, id: "#{key}_description", placeholder: "A year of shows at the member price.", class: input_class %>
+        </div>
+      </div>
+      <div class="px-4 sm:px-6 pt-3 pb-[calc(env(safe-area-inset-bottom)+12px)] sm:py-4 bg-gray-50 border-t border-gray-200 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 [&>*]:w-full sm:[&>*]:w-auto [&_button]:w-full sm:[&_button]:w-auto">
+        <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>
+        <%= render "shared/button", text: (level.persisted? ? "Save" : "Add level"), variant: "primary", size: "medium", type: :submit %>
+      </div>
+    <% end %>
+  </div>
+</div>

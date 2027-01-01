@@ -13,14 +13,14 @@ module Manage
     # The tabs' order (Tim, 2026-11-13): fees and taxes beside the box office,
     # comps left of refunds, the pages just left of sales visibility.
     # 1.4's Rooms and seating follows them, at the end.
-    SECTIONS = %w[box_office tax comps refunds donations notifications door page sharing google rooms sets].freeze
+    SECTIONS = %w[box_office tax comps refunds donations renewals notifications door page sharing google rooms sets].freeze
     SECTION_LABELS = { "box_office" => "Basic info", "page" => "Pages", "refunds" => "Refunds", "tax" => "Fees and taxes", "notifications" => "Notifications and emails",
                        "door" => "Work the door", "sharing" => "Sales visibility", "comps" => "Comps", "rooms" => "Rooms and seating", "sets" => "Ticket sets",
-                       "donations" => "Donations", "google" => "On Google" }.freeze
+                       "donations" => "Donations", "google" => "On Google", "renewals" => "Renewals and monthly payments" }.freeze
     # The headings the sections sit under in the side list and the phone's
     # sheet (SectionNavHelper#section_groups).
     SECTION_GROUPS = { "box_office" => "Box office", "page" => "Box office", "door" => "Box office", "rooms" => "Box office", "sets" => "Box office",
-                       "tax" => "Money", "comps" => "Money", "refunds" => "Money", "donations" => "Money",
+                       "tax" => "Money", "comps" => "Money", "refunds" => "Money", "donations" => "Money", "renewals" => "Money",
                        "notifications" => "Emails and sharing", "sharing" => "Emails and sharing", "google" => "Emails and sharing" }.freeze
     DEFAULT_SECTION = "box_office"
 
@@ -161,6 +161,36 @@ module Manage
         flash.now[:alert] = ticketing_profile.errors.full_messages.to_sentence
         render :show, status: :unprocessable_content
       end
+    end
+
+    # Renewals and monthly payments (Tim, 2026-12-31; the 1.7 plan's §7):
+    # four questions, each off until enabled. What was entered under a
+    # question that's off is kept for when it's enabled again.
+    def update_renewals
+      raw = params.require(:ticketing_profile)
+      attrs = { members_renew_on_card: raw[:members_renew_on_card] == "1", members_pay_monthly: raw[:members_pay_monthly] == "1",
+                pay_over_time: raw[:pay_over_time] == "1" }
+      if raw[:membership_taxed] == "1"
+        attrs[:membership_tax] = raw[:membership_tax] == "own" ? "own" : "tickets"
+        if attrs[:membership_tax] == "own"
+          bps = TicketTaxSetting.to_bps(raw[:membership_tax_percent])
+          raise ArgumentError, "Enter the percentage of the membership's own tax, like 10.25." unless bps&.positive?
+
+          attrs.merge!(membership_tax_name: raw[:membership_tax_name].to_s.squish.first(60).presence || "Sales tax", membership_tax_percent: bps / 100.0)
+        end
+      else
+        attrs[:membership_tax] = "none"
+      end
+      if attrs[:pay_over_time]
+        attrs[:pay_over_time_choices] = TicketingProfile::PAY_OVER_TIME_CHOICES & Array(raw[:pay_over_time_choices]).map(&:to_s)
+        raise ArgumentError, "Choose at least one way buyers can pay over time." if attrs[:pay_over_time_choices].empty?
+
+        attrs[:pay_over_time_unpaid] = raw[:pay_over_time_unpaid] == "keep" ? "keep" : "refund"
+      end
+      ticketing_profile.update!(attrs)
+      redirect_to section_path("renewals"), notice: "Saved."
+    rescue ArgumentError, ActiveRecord::RecordInvalid => e
+      redirect_to section_path("renewals"), alert: e.message
     end
 
     # How tickets can be priced (Pay what you can, Tim 2026-12-19): whether

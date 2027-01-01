@@ -3,14 +3,20 @@
 # A membership an organization sells (advanced ticketing §2b), defined from
 # a menu of perks, each on or off: a percentage off tickets, early access
 # N days before public on-sale, free date exchanges, better seats (a
-# members-only block of held seats), a free section upgrade, and anything
-# else written as a line of its own. Nothing is bundled in by default.
+# members-only block of held seats), a free section upgrade, and the
+# organization's own perks (TicketMembershipPerk), checked off from its one
+# list. Nothing is bundled in by default. A level also chooses how its
+# members can pay (renews_on_card, pays_monthly), within what Ticketing
+# settings → Renewals and monthly payments allows.
 class TicketMembershipLevel < ApplicationRecord
   STATUSES = %w[draft on_sale closed].freeze
   STATUS_LABELS = { "draft" => "Draft", "on_sale" => "On sale", "closed" => "Closed" }.freeze
 
   belongs_to :organization
   has_many :memberships, class_name: "TicketMembership", foreign_key: :ticket_membership_level_id, dependent: :restrict_with_error, inverse_of: :level
+  # The organization's own perks checked off on this level (Memberships → Perks).
+  has_many :level_perks, class_name: "TicketMembershipLevelPerk", foreign_key: :ticket_membership_level_id, dependent: :destroy, inverse_of: :level
+  has_many :own_perks, -> { in_order }, through: :level_perks, source: :perk
 
   validates :name, presence: true, length: { maximum: 80 }
   validates :status, inclusion: { in: STATUSES }
@@ -24,12 +30,24 @@ class TicketMembershipLevel < ApplicationRecord
 
   def status_label = STATUS_LABELS.fetch(status)
 
-  def extras_list = extras.to_s.lines.map(&:strip).reject(&:blank?)
+  # The organization's own perks on this level, by name, in the list's order.
+  def extras_list = own_perks.map(&:name)
 
+  # What CocoScout carries out, then "extras": the organization's own perks
+  # by name, one on each line.
   PERKS = %w[discount_percent presale_days free_exchanges better_seats section_upgrade extras].freeze
 
-  # The perks as they are today: what a membership copies when it is made.
-  def perks_now = attributes.slice(*PERKS)
+  # The perks as they are today: what a membership copies when it is made,
+  # its own perks by name.
+  def perks_now = attributes.slice(*PERKS).merge("extras" => extras_list.join("\n"))
+
+  # The extras column is what this level's own perks were before they were
+  # records (1.7). It's kept in step until it's dropped in a later release,
+  # since the code before this reads it.
+  def sync_extras!
+    own_perks.reset
+    update_column(:extras, extras_list.join("\n"))
+  end
 
   # The perks, one line each, in plain words.
   def perk_words = self.class.perk_words(perks_now)

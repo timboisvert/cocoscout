@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2027_01_01_190000) do
+ActiveRecord::Schema[8.1].define(version: 2027_01_01_220500) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1489,6 +1489,7 @@ ActiveRecord::Schema[8.1].define(version: 2027_01_01_190000) do
     t.integer "pwyc_amounts", array: true
     t.boolean "pwyc_another_amount"
     t.string "payout_timing"
+    t.string "pay_over_time_choices", array: true
     t.index ["cancelled_by_user_id"], name: "index_course_offerings_on_cancelled_by_user_id"
     t.index ["contract_id"], name: "index_course_offerings_on_contract_id"
     t.index ["created_by_user_id"], name: "index_course_offerings_on_created_by_user_id"
@@ -1591,6 +1592,7 @@ ActiveRecord::Schema[8.1].define(version: 2027_01_01_190000) do
     t.integer "pwyc_amounts", array: true
     t.boolean "pwyc_another_amount"
     t.string "payout_timing", default: "each_session", null: false
+    t.string "pay_over_time_choices", array: true
     t.index ["production_id"], name: "index_course_setups_on_production_id", unique: true
   end
 
@@ -3214,6 +3216,8 @@ ActiveRecord::Schema[8.1].define(version: 2027_01_01_190000) do
     t.boolean "course_pwyc_another_amount", default: true, null: false
     t.string "course_instructor_pay", default: "self", null: false
     t.boolean "nonprofit", default: false, null: false
+    t.boolean "course_pay_over_time", default: false, null: false
+    t.string "course_pay_over_time_choices", default: [], null: false, array: true
     t.index ["books_categories_set_up_by_id"], name: "index_organizations_on_books_categories_set_up_by_id"
     t.index ["books_locked_by_id"], name: "index_organizations_on_books_locked_by_id"
     t.index ["invite_token"], name: "index_organizations_on_invite_token", unique: true
@@ -6493,6 +6497,7 @@ ActiveRecord::Schema[8.1].define(version: 2027_01_01_190000) do
     t.string "stripe_refund_id"
     t.datetime "refunded_at"
     t.bigint "patron_id"
+    t.integer "credits_arrived"
     t.index ["organization_id"], name: "index_ticket_pass_holdings_on_organization_id"
     t.index ["patron_id"], name: "index_ticket_pass_holdings_on_patron_id"
     t.index ["stripe_refund_id"], name: "index_ticket_pass_holdings_on_stripe_refund_id"
@@ -6608,6 +6613,10 @@ ActiveRecord::Schema[8.1].define(version: 2027_01_01_190000) do
     t.bigint "made_id"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.integer "refunded_cents", default: 0, null: false
+    t.integer "ended_refund_cents", default: 0, null: false
+    t.integer "ended_org_debit_cents", default: 0, null: false
+    t.jsonb "stripe_refund_ids", default: [], null: false
     t.index ["made_type", "made_id"], name: "index_ticket_plan_payments_on_made"
     t.index ["organization_id"], name: "index_ticket_plan_payments_on_organization_id"
     t.index ["status", "due_on"], name: "index_ticket_plan_payments_on_status_and_due_on"

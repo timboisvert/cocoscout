@@ -1922,9 +1922,16 @@ Rails.application.routes.draw do
     # Memberships (advanced ticketing §2b): levels from a menu of perks, and who's a member.
     get    "ticketing/memberships",                   to: "ticket_memberships#index",   as: "ticket_memberships"
     post   "ticketing/memberships/levels",            to: "ticket_memberships#create",  as: "ticket_membership_levels"
-    # The grid of levels by perks, saved whole.
-    patch  "ticketing/memberships/levels",            to: "ticket_memberships#update"
-    delete "ticketing/memberships/levels/:id",        to: "ticket_memberships#destroy", as: "ticket_membership_level"
+    # Memberships as three pages (1.7): Members (above), Levels, and Perks.
+    get    "ticketing/memberships/levels",            to: "ticket_memberships#levels"
+    patch  "ticketing/memberships/levels/order",      to: "ticket_memberships#reorder", as: "ticket_membership_levels_order"
+    patch  "ticketing/memberships/levels/:id",        to: "ticket_memberships#update",  as: "ticket_membership_level"
+    delete "ticketing/memberships/levels/:id",        to: "ticket_memberships#destroy"
+    get    "ticketing/memberships/perks",             to: "ticket_membership_perks#index",   as: "ticket_membership_perks"
+    post   "ticketing/memberships/perks",             to: "ticket_membership_perks#create"
+    patch  "ticketing/memberships/perks/order",       to: "ticket_membership_perks#reorder", as: "ticket_membership_perks_order"
+    patch  "ticketing/memberships/perks/:id",         to: "ticket_membership_perks#update",  as: "ticket_membership_perk"
+    delete "ticketing/memberships/perks/:id",         to: "ticket_membership_perks#destroy"
     get    "ticketing/memberships/:token",            to: "ticket_memberships#show",    as: "ticket_membership"
     post   "ticketing/memberships/:token/cancel",     to: "ticket_memberships#cancel",  as: "cancel_ticket_membership"
     post   "ticketing/memberships/:token/refund",     to: "ticket_memberships#refund",  as: "refund_ticket_membership"

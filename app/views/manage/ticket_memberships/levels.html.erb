@@ -1,0 +1,76 @@
+<% content_for :title, "Levels · Memberships" %>
+<%#
+  Memberships → Levels (Tim, 2026-12-31: "more like how we do tickets ...
+  too many toggles"; the 1.7 plan's §7): a row to read per level, the way
+  ticket types are listed (manage/production_ticketings/_type_rows): the
+  name with its status, its perks in words, how its members can pay, the
+  price and the count of members, and one dot menu. No fields and no
+  switches on the page: one window adds or changes a level.
+%>
+<%
+  profile = ticketing_profile
+  has_members = ->(level) { @joined.include?(level.id) }
+%>
+<%= render layout: "manage/ticket_memberships/frame", locals: { current: "levels", members_url: @members_url } do %>
+  <div class="bg-white border border-gray-200 rounded-lg overflow-hidden" data-membership-levels>
+    <%= render "shared/section_heading", title: "Levels", intro: "What you sell on your members page, in this order. A change to a level's perks applies to people who join from now on: today's members keep the perks they joined with until their membership ends." %>
+    <% if @levels.empty? %>
+      <%= render "shared/empty_state", compact: true, icon: "star", title: "No levels yet", body: "Add one, such as Friend or Patron, choose its perks, and put it on sale." %>
+    <% else %>
+      <%= form_with url: manage_ticket_membership_levels_order_path, method: :patch, data: { turbo_action: "replace" }, id: "level-order" do %>
+        <div data-controller="reorderable" data-reorderable-handle-value=".level-grip">
+          <div data-reorderable-target="list" class="divide-y divide-gray-100">
+            <% @levels.each_with_index do |level, index| %>
+              <% perks = level.perk_words %>
+              <div class="flex items-center gap-4 px-6 py-3.5" data-position="<%= index %>" data-row-key="level-<%= level.id %>" data-level-row="<%= level.id %>">
+                <%= hidden_field_tag "levels[#{index}][id]", level.id, id: nil %>
+                <%= hidden_field_tag "levels[#{index}][position]", index, id: nil %>
+                <span class="level-grip hidden sm:block cursor-grab text-gray-300 hover:text-gray-500" title="Drag to reorder" aria-hidden="true">
+                  <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path d="M7 4a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm0 6a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm0 6a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm9-12a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm0 6a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm0 6a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0z"/></svg>
+                </span>
+                <div class="min-w-0 flex-1">
+                  <p class="text-sm font-medium text-gray-900">
+                    <%= level.name %>
+                    <span class="ml-1 inline-flex items-center px-2 py-0.5 rounded text-xs font-medium align-middle <%= level.status == 'on_sale' ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-700' %>"><%= level.status_label %></span>
+                  </p>
+                  <p class="text-xs text-gray-600 mt-0.5" data-level-perks><%= perks.any? ? perks.join(" · ") : "No perks yet" %></p>
+                  <p class="text-xs text-gray-500 mt-0.5" data-level-pay><%= membership_pay_words(level, profile) %></p>
+                  <%# On a phone the price and the members sit under the words, so the words keep the row's width. %>
+                  <p class="sm:hidden text-sm text-gray-900 tabular-nums mt-1.5"><span class="font-semibold"><%= number_to_currency(level.price_cents / 100.0) %></span> <span class="text-gray-600"><%= membership_period_words(level.period_months) %> · <%= @counts[level.id].to_i.positive? ? pluralize(@counts[level.id], "member") : "No members yet" %></span></p>
+                </div>
+                <div class="hidden sm:block text-right flex-none">
+                  <p class="text-sm font-semibold text-gray-900 tabular-nums"><%= number_to_currency(level.price_cents / 100.0) %> <span class="font-normal text-gray-600"><%= membership_period_words(level.period_months) %></span></p>
+                  <p class="text-xs text-gray-500">
+                    <% if @counts[level.id].to_i.positive? %>
+                      <%= link_to pluralize(@counts[level.id], "member"), manage_ticket_memberships_path(level: level.id), class: "underline decoration-gray-300 hover:decoration-gray-500" %>
+                    <% else %>
+                      No members yet
+                    <% end %>
+                  </p>
+                </div>
+                <%= render "shared/row_actions", id: "level-#{level.id}-actions", title: level.name,
+                      moves: { first: index.zero?, last: index == @levels.size - 1 },
+                      edit: { text: "Change", data: { controller: "modal", action: "click->modal#open", modal_id: "level-window-#{level.id}" } },
+                      remove: { text: "Remove", data: { controller: "modal", action: "click->modal#open", modal_id: "level-remove-#{level.id}" } } %>
+              </div>
+            <% end %>
+          </div>
+        </div>
+      <% end %>
+    <% end %>
+    <div class="px-6 py-4 <%= 'border-t border-gray-100' if @levels.any? %>">
+      <button type="button" class="w-full rounded-lg border-2 border-dashed border-gray-300 px-4 py-3 text-sm font-medium text-gray-700 hover:border-pink-400 hover:text-pink-700 cursor-pointer"
+              data-controller="modal" data-action="click->modal#open" data-modal-id="level-window-new" data-add-level>
+        + Add a level
+      </button>
+    </div>
+  </div>
+<% end %>
+
+<%= render "manage/ticket_memberships/level_window", id: "level-window-new", level: TicketMembershipLevel.new(period_months: 12, status: "draft"), perks: @perks, profile: profile %>
+<% @levels.each do |level| %>
+  <%= render "manage/ticket_memberships/level_window", id: "level-window-#{level.id}", level: level, perks: @perks, profile: profile %>
+  <%= render "shared/confirm_modal", id: "level-remove-#{level.id}", title: "Remove #{level.name}?",
+        message: (has_members.call(level) ? "#{level.name} has members, so it's closed instead: nobody new can join, and its members keep their perks until their membership ends. You can put it on sale again." : "Nobody has joined #{level.name}, so it's removed for good."),
+        confirm_text: "Remove", url: manage_ticket_membership_level_path(level), method: :delete %>
+<% end %>

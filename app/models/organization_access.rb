@@ -235,7 +235,7 @@ class OrganizationAccess
     "manage/ticket_gift_certificate_batches" => "ticketing", "manage/donation_thank_yous" => "donations",
     "manage/ticket_waitlists" => "ticketing", "manage/ticket_group_bookings" => "ticketing",
     "manage/ticket_door_actions" => "ticketing",
-    "manage/seat_charts" => "ticketing", "manage/ticket_seat_maps" => "ticketing", "manage/ticket_memberships" => "ticketing",
+    "manage/seat_charts" => "ticketing", "manage/ticket_seat_maps" => "ticketing", "manage/ticket_memberships" => "ticketing", "manage/ticket_membership_perks" => "ticketing",
     "manage/ticket_sets" => "ticketing",
     # Donations, a section of its own since 1.6, with a nonprofit's funds:
     # a fund is read with donations, and changed only by who changes Books.
