@@ -499,9 +499,10 @@ module Manage
     def listing_params
       permitted = params.require(:ticket_listing).permit(
         :title, :on_sale_at, :off_sale_at, :members_on_sale_at, :max_per_order, :fee_mode, :cash_tax, :price_display, :low_stock_threshold,
-        :door_note, :age_note, :accessibility_note, :sell_products, :seating_mode, :seat_chart_id,
+        :door_note, :age_note, :accessibility_note, :sell_products, :seating_mode, :seat_chart_id, :performers,
         ticket_tiers_attributes: %i[id name price quantity admits bundle_of_tier_id description position sells_at benefit_value _destroy]
       )
+      permitted[:performers] = TicketListing.performer_names(permitted[:performers]) if permitted.key?(:performers)
       permitted[:fee_mode] = permitted[:fee_mode].presence if permitted.key?(:fee_mode)
       permitted[:cash_tax] = permitted[:cash_tax].presence if permitted.key?(:cash_tax)
       permitted[:price_display] = permitted[:price_display].presence if permitted.key?(:price_display)
@@ -524,7 +525,7 @@ module Manage
       permitted.merge!(fee_mode: nil, cash_tax: nil, price_display: nil) if raw[:own_fees] == "0"
       permitted.merge!(max_per_order: nil, low_stock_threshold: nil) if raw[:own_orders] == "0"
       permitted.merge!(seating_mode: nil, seat_chart_id: nil) if raw[:own_seating] == "0"
-      permitted.merge!(title: nil, door_note: nil, accessibility_note: nil) if raw[:own_page] == "0"
+      permitted.merge!(title: nil, door_note: nil, accessibility_note: nil, performers: []) if raw[:own_page] == "0"
       if raw[:own_colors] == "0"
         permitted.merge!(HasPageColors.attributes_from(nil))
       elsif raw[:page_colors]

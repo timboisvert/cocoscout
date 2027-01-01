@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
+ActiveRecord::Schema[8.1].define(version: 2027_01_01_161700) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1733,6 +1733,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.index ["token"], name: "index_donation_letters_on_token", unique: true
   end
 
+  create_table "donation_thank_yous", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.integer "floor_cents", null: false
+    t.integer "amount_cents", default: 0, null: false
+    t.integer "tickets_count"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_id", "floor_cents"], name: "index_donation_thank_yous_on_organization_id_and_floor_cents", unique: true
+    t.index ["organization_id"], name: "index_donation_thank_yous_on_organization_id"
+  end
+
   create_table "email_batches", force: :cascade do |t|
     t.bigint "user_id", null: false
     t.string "subject"
@@ -2856,12 +2867,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.bigint "fund_id"
+    t.index ["fund_id"], name: "index_money_records_on_fund_id"
     t.index ["organization_id", "on"], name: "index_money_records_on_organization_id_and_on"
     t.index ["organization_id"], name: "index_money_records_on_organization_id"
     t.index ["production_id"], name: "index_money_records_on_production_id"
     t.index ["recorded_by_id"], name: "index_money_records_on_recorded_by_id"
     t.index ["show_id"], name: "index_money_records_on_show_id"
-    t.index ["fund_id"], name: "index_money_records_on_fund_id"
   end
 
   create_table "newsletter_templates", force: :cascade do |t|
@@ -3834,6 +3845,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.integer "pwyc_amounts", array: true
     t.boolean "pwyc_another_amount"
     t.jsonb "waitlist_rules"
+    t.string "performers", default: [], null: false, array: true
     t.index ["organization_id", "page_key"], name: "index_production_ticketings_on_org_and_page_key", unique: true, where: "(page_key IS NOT NULL)"
     t.index ["organization_id"], name: "index_production_ticketings_on_organization_id"
     t.index ["production_id"], name: "index_production_ticketings_on_production_id", unique: true
@@ -5861,6 +5873,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.bigint "fund_id"
     t.string "check_number"
     t.string "description"
+    t.boolean "thank_you_declined", default: false, null: false
+    t.integer "thank_you_value_cents", default: 0, null: false
+    t.string "thank_you_words"
+    t.index ["donation_campaign_id"], name: "index_ticket_donations_on_donation_campaign_id"
+    t.index ["fund_id"], name: "index_ticket_donations_on_fund_id"
     t.index ["organization_id", "donor_email"], name: "index_ticket_donations_on_organization_id_and_donor_email"
     t.index ["organization_id", "status", "paid_at"], name: "idx_on_organization_id_status_paid_at_836b0112c1"
     t.index ["organization_id"], name: "index_ticket_donations_on_organization_id"
@@ -5870,8 +5887,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.index ["ticket_order_id"], name: "index_ticket_donations_on_ticket_order_id"
     t.index ["ticket_purchase_id"], name: "index_ticket_donations_on_ticket_purchase_id"
     t.index ["token"], name: "index_ticket_donations_on_token", unique: true
-    t.index ["donation_campaign_id"], name: "index_ticket_donations_on_donation_campaign_id"
-    t.index ["fund_id"], name: "index_ticket_donations_on_fund_id"
   end
 
   create_table "ticket_door_actions", force: :cascade do |t|
@@ -5930,6 +5945,24 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.index ["to_order_id"], name: "index_ticket_exchanges_on_to_order_id", unique: true
   end
 
+  create_table "ticket_gift_certificate_batches", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "issued_by_id"
+    t.bigint "ticket_listing_id"
+    t.string "name", null: false
+    t.string "origin", default: "batch", null: false
+    t.string "delivery", default: "sheet", null: false
+    t.integer "quantity", default: 0, null: false
+    t.integer "amount_cents", default: 0, null: false
+    t.integer "tickets_count"
+    t.date "expires_on"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["issued_by_id"], name: "index_ticket_gift_certificate_batches_on_issued_by_id"
+    t.index ["organization_id"], name: "index_ticket_gift_certificate_batches_on_organization_id"
+    t.index ["ticket_listing_id"], name: "index_ticket_gift_certificate_batches_on_ticket_listing_id"
+  end
+
   create_table "ticket_gift_certificate_redemptions", force: :cascade do |t|
     t.bigint "ticket_gift_certificate_id", null: false
     t.bigint "ticket_purchase_id"
@@ -5939,6 +5972,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.string "status", default: "held", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.integer "tickets_count", default: 0, null: false
     t.index ["ticket_gift_certificate_id"], name: "idx_on_ticket_gift_certificate_id_76e6329b38"
     t.index ["ticket_order_id"], name: "index_ticket_gift_certificate_redemptions_on_ticket_order_id"
     t.index ["ticket_purchase_id"], name: "idx_on_ticket_purchase_id_4bbc861a65"
@@ -5974,9 +6008,21 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.integer "paid_cents"
     t.string "paid_into"
     t.date "paid_on"
+    t.boolean "promotional", default: true, null: false
+    t.integer "tickets_count"
+    t.integer "remaining_tickets"
+    t.date "expires_on"
+    t.string "origin", default: "issued", null: false
+    t.bigint "ticket_gift_certificate_batch_id"
+    t.string "source_type"
+    t.bigint "source_id"
+    t.integer "stated_value_cents"
     t.index ["code"], name: "index_ticket_gift_certificates_on_code", unique: true
     t.index ["issued_by_id"], name: "index_ticket_gift_certificates_on_issued_by_id"
+    t.index ["organization_id", "recipient_email"], name: "index_gift_certificates_on_org_and_recipient"
     t.index ["organization_id"], name: "index_ticket_gift_certificates_on_organization_id"
+    t.index ["source_type", "source_id"], name: "index_gift_certificates_on_source"
+    t.index ["ticket_gift_certificate_batch_id"], name: "index_gift_certificates_on_batch_id"
     t.index ["voided_by_id"], name: "index_ticket_gift_certificates_on_voided_by_id"
   end
 
@@ -6080,6 +6126,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.jsonb "waitlist_rules"
     t.datetime "waitlist_told_at"
     t.integer "extra_places", default: 0, null: false
+    t.datetime "first_starts_at"
+    t.string "performers", default: [], null: false, array: true
     t.index ["contract_id"], name: "index_ticket_listings_on_contract_id"
     t.index ["organization_id", "slug"], name: "index_ticket_listings_on_organization_id_and_slug", unique: true
     t.index ["organization_id", "status"], name: "index_ticket_listings_on_organization_id_and_status"
@@ -6259,6 +6307,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.integer "pwyc_amount_cents"
     t.boolean "pwyc_cover_fees"
     t.jsonb "comp_added_seats", default: {}, null: false
+    t.integer "certificate_discount_cents", default: 0, null: false
     t.index ["api_key_id"], name: "index_ticket_orders_on_api_key_id"
     t.index ["buyer_email"], name: "index_ticket_orders_on_buyer_email"
     t.index ["code"], name: "index_ticket_orders_on_code", unique: true
@@ -6513,6 +6562,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.string "policy_words"
     t.text "buyer_message"
     t.integer "gift_certificate_cents", default: 0, null: false
+    t.integer "certificate_returned_cents", default: 0, null: false
+    t.integer "certificate_returned_tickets", default: 0, null: false
     t.index ["organization_id"], name: "index_ticket_refunds_on_organization_id"
     t.index ["refunded_by_id"], name: "index_ticket_refunds_on_refunded_by_id"
     t.index ["ticket_order_id"], name: "index_ticket_refunds_on_ticket_order_id"
@@ -6879,6 +6930,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.boolean "benefit_tickets_enabled", default: false, null: false
     t.string "ticket_tax_exemptions", default: "none", null: false
     t.jsonb "waitlist_rules", default: {}, null: false
+    t.string "gift_certificate_expiry", default: "one_year", null: false
+    t.boolean "donation_thanks_enabled", default: false, null: false
     t.index ["organization_id"], name: "index_ticketing_profiles_on_organization_id", unique: true
     t.index ["previous_slugs"], name: "index_ticketing_profiles_on_previous_slugs", using: :gin
     t.index ["slug"], name: "index_ticketing_profiles_on_slug", unique: true
@@ -6908,6 +6961,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.string "access_place"
     t.integer "benefit_value_cents"
     t.bigint "replaced_by_id"
+    t.integer "certificate_discount_cents", default: 0, null: false
     t.index ["bundle_tier_id"], name: "index_tickets_on_bundle_tier_id"
     t.index ["checked_in_by_id"], name: "index_tickets_on_checked_in_by_id"
     t.index ["code"], name: "index_tickets_on_code", unique: true
@@ -7099,6 +7153,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.boolean "private_home", default: false, null: false
     t.bigint "added_by_organization_id"
     t.bigint "joined_into_id"
+    t.string "phone"
+    t.string "website"
+    t.string "google_place_id"
     t.index ["added_by_organization_id"], name: "index_venues_on_added_by_organization_id"
     t.index ["city", "state"], name: "index_venues_on_city_and_state"
     t.index ["city_hub_id"], name: "index_venues_on_city_hub_id"
@@ -7155,6 +7212,28 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.index ["organization_staff_member_id"], name: "index_w9_submissions_on_organization_staff_member_id"
     t.index ["person_id"], name: "index_w9_submissions_on_person_id"
     t.index ["uploaded_by_id"], name: "index_w9_submissions_on_uploaded_by_id"
+  end
+
+  create_table "wallet_pass_registrations", force: :cascade do |t|
+    t.bigint "wallet_pass_id", null: false
+    t.string "device_library_identifier", null: false
+    t.string "push_token", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["device_library_identifier", "wallet_pass_id"], name: "index_wallet_pass_registrations_on_device_and_pass", unique: true
+    t.index ["wallet_pass_id"], name: "index_wallet_pass_registrations_on_wallet_pass_id"
+  end
+
+  create_table "wallet_passes", force: :cascade do |t|
+    t.bigint "ticket_id", null: false
+    t.string "serial", null: false
+    t.string "auth_token", null: false
+    t.datetime "changed_at", null: false
+    t.datetime "google_saved_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["serial"], name: "index_wallet_passes_on_serial", unique: true
+    t.index ["ticket_id"], name: "index_wallet_passes_on_ticket_id", unique: true
   end
 
   create_table "webhook_deliveries", force: :cascade do |t|
@@ -7487,6 +7566,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
   add_foreign_key "donation_campaigns", "funds"
   add_foreign_key "donation_campaigns", "organizations"
   add_foreign_key "donation_letters", "organizations"
+  add_foreign_key "donation_thank_yous", "organizations"
   add_foreign_key "email_batches", "users"
   add_foreign_key "email_drafts", "shows"
   add_foreign_key "email_groups", "audition_cycles"
@@ -7727,8 +7807,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
   add_foreign_key "role_vacancy_shows", "shows"
   add_foreign_key "roles", "order_segments", on_delete: :nullify
   add_foreign_key "roles", "productions"
-  add_foreign_key "roles", "shows", on_delete: :cascade
   add_foreign_key "roles", "shows", column: "guest_show_id", on_delete: :nullify
+  add_foreign_key "roles", "shows", on_delete: :cascade
   add_foreign_key "room_ticketing_settings", "location_spaces"
   add_foreign_key "room_ticketing_settings", "organizations"
   add_foreign_key "run_casts", "people"
@@ -7927,6 +8007,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
   add_foreign_key "ticket_exchanges", "ticket_orders", column: "to_order_id"
   add_foreign_key "ticket_exchanges", "ticket_refunds"
   add_foreign_key "ticket_exchanges", "users", column: "exchanged_by_id"
+  add_foreign_key "ticket_gift_certificate_batches", "organizations"
+  add_foreign_key "ticket_gift_certificate_batches", "ticket_listings"
+  add_foreign_key "ticket_gift_certificate_batches", "users", column: "issued_by_id"
   add_foreign_key "ticket_gift_certificate_redemptions", "ticket_gift_certificates"
   add_foreign_key "ticket_gift_certificate_redemptions", "ticket_orders"
   add_foreign_key "ticket_gift_certificate_redemptions", "ticket_purchases"
@@ -7935,6 +8018,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
   add_foreign_key "ticket_gift_certificate_scopes", "ticket_gift_certificates"
   add_foreign_key "ticket_gift_certificate_scopes", "ticket_listings"
   add_foreign_key "ticket_gift_certificates", "organizations"
+  add_foreign_key "ticket_gift_certificates", "ticket_gift_certificate_batches"
   add_foreign_key "ticket_gift_certificates", "users", column: "issued_by_id"
   add_foreign_key "ticket_gift_certificates", "users", column: "voided_by_id"
   add_foreign_key "ticket_group_bookings", "invoices"
@@ -8097,6 +8181,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
   add_foreign_key "w9_submissions", "organizations"
   add_foreign_key "w9_submissions", "people"
   add_foreign_key "w9_submissions", "users", column: "uploaded_by_id"
+  add_foreign_key "wallet_pass_registrations", "wallet_passes"
+  add_foreign_key "wallet_passes", "tickets"
   add_foreign_key "webhook_deliveries", "webhook_endpoints"
   add_foreign_key "webhook_endpoints", "organizations"
   add_foreign_key "webhook_endpoints", "users", column: "created_by_user_id"

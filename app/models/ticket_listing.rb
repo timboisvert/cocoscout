@@ -123,7 +123,31 @@ class TicketListing < ApplicationRecord
   end
 
   def note_first_public
-    self.first_public_at ||= Time.current if PUBLIC_STATUSES.include?(status)
+    return unless PUBLIC_STATUSES.include?(status)
+
+    self.first_public_at ||= Time.current
+    self.first_starts_at ||= show&.date_and_time
+  end
+
+  # The time this date was first announced for, when it has moved since
+  # (the 1.7 plan's §1, step 3): search engines are told Rescheduled and
+  # the previous start. nil for a date still at its first time.
+  def rescheduled_from
+    return nil unless announced? && first_starts_at && show&.date_and_time
+    return nil if first_starts_at.to_i == show.date_and_time.to_i
+
+    first_starts_at
+  end
+
+  # Who's billed on this date: its own names, else the production's ticket
+  # page's. Search engines list them as the performers.
+  def effective_performers
+    performers.presence || production_ticketing&.performers.presence || []
+  end
+
+  # "Ada Lopez, The Late Crew" as typed, to a list of names.
+  def self.performer_names(words)
+    words.to_s.split(/[,\n]/).map(&:squish).compact_blank.uniq.first(20)
   end
 
   def publish_words_change

@@ -13,15 +13,15 @@ module Manage
     # The tabs' order (Tim, 2026-11-13): fees and taxes beside the box office,
     # comps left of refunds, the pages just left of sales visibility.
     # 1.4's Rooms and seating follows them, at the end.
-    SECTIONS = %w[box_office tax comps refunds donations notifications door page sharing rooms sets].freeze
+    SECTIONS = %w[box_office tax comps refunds donations notifications door page sharing google rooms sets].freeze
     SECTION_LABELS = { "box_office" => "Basic info", "page" => "Pages", "refunds" => "Refunds", "tax" => "Fees and taxes", "notifications" => "Notifications and emails",
                        "door" => "Work the door", "sharing" => "Sales visibility", "comps" => "Comps", "rooms" => "Rooms and seating", "sets" => "Ticket sets",
-                       "donations" => "Donations" }.freeze
+                       "donations" => "Donations", "google" => "On Google" }.freeze
     # The headings the sections sit under in the side list and the phone's
     # sheet (SectionNavHelper#section_groups).
     SECTION_GROUPS = { "box_office" => "Box office", "page" => "Box office", "door" => "Box office", "rooms" => "Box office", "sets" => "Box office",
                        "tax" => "Money", "comps" => "Money", "refunds" => "Money", "donations" => "Money",
-                       "notifications" => "Emails and sharing", "sharing" => "Emails and sharing" }.freeze
+                       "notifications" => "Emails and sharing", "sharing" => "Emails and sharing", "google" => "Emails and sharing" }.freeze
     DEFAULT_SECTION = "box_office"
 
     before_action :set_section, only: %i[show]
@@ -32,6 +32,7 @@ module Manage
       @notifications = TicketingNotifications.new(Current.organization) if @section == "notifications"
       load_rooms if @section == "rooms"
       load_ticket_sets if @section == "sets"
+      @google = Ticketing::GoogleReadiness.new(ticketing_profile) if @section == "google"
     end
 
     # Ticketing's side of one room (RoomTicketingSetting): how tickets in it

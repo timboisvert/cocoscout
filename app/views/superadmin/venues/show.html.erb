@@ -61,6 +61,10 @@
         <div><label for="venue-state" class="<%= label %>">State</label><select id="venue-state" name="venue[state]" class="<%= field %>"><%= options_for_select([ *venue_state_options, *([ @venue.state ] - venue_state_options) ], @venue.state) %></select></div>
         <div><label for="venue-zip" class="<%= label %>">ZIP code</label><input type="text" id="venue-zip" name="venue[postal_code]" value="<%= @venue.postal_code %>" class="<%= field %>"></div>
       </div>
+      <%# What search engines are told about the venue (the 1.7 plan's §1, step 5). %>
+      <% [ [ :phone, "Phone" ], [ :website, "Website" ], [ :google_place_id, "Google Place ID" ] ].each do |name, words| %>
+        <div><label for="venue-<%= name %>" class="<%= label %>"><%= words %></label><input type="text" id="venue-<%= name %>" name="venue[<%= name %>]" value="<%= @venue[name] %>" class="<%= field %>"></div>
+      <% end %>
       <div><label for="venue-neighborhood" class="<%= label %>">Neighborhood</label><input type="text" id="venue-neighborhood" name="venue[neighborhood]" value="<%= @venue.neighborhood %>" class="<%= field %>"></div>
       <div><label for="venue-also" class="<%= label %>">Also called</label><textarea id="venue-also" name="venue[also_called]" rows="3" aria-describedby="venue-also-help" class="<%= field %>"><%= @venue.also_called.join("\n") %></textarea>
         <p id="venue-also-help" class="mt-1.5 text-sm text-gray-600">One name on each line. Searching for any of them finds this venue.</p></div>

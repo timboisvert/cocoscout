@@ -452,6 +452,7 @@ module Manage
       raw = params.require(:production_ticketing)
       permitted = raw.permit(:max_per_order, :fee_mode, :cash_tax, :price_display, :low_stock_threshold, :title, :description, :page_key,
                              :door_note, :age_note, :accessibility_note).to_h.transform_values(&:presence)
+      permitted[:performers] = TicketListing.performer_names(raw[:performers]) if raw.key?(:performers)
       if raw.key?(:age_choice)
         age = AgeLimit.value_for(raw[:age_choice], raw[:age_other])
         return redirect_to(section_path("sales"), alert: "Type an age from 1 to 99.") if age == :invalid

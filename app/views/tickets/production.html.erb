@@ -51,9 +51,9 @@
   # all-in offers). Only a date's own page carries it (the 1.7 plan's §1,
   # step 1): the production's page with no date chosen was marking up its
   # next date at a second address. An online-only date has none, since
-  # search engines no longer list those. There is no performer until an
-  # organization can name who's billed (1.7's "Who's performing"); the
-  # production's own name as a performing group was wrong.
+  # search engines no longer list those. The performers are the names the
+  # organization typed under "Who's performing", and none when it typed
+  # none: the production's own name as a performing group was wrong.
   structured = if selected && @dated && !@preview && !show.is_online
     payload = Ticketing::ListingPayload.for(selected)
     pv = payload[:venue]
@@ -68,7 +68,14 @@
     {
       "@context" => "https://schema.org", "@type" => "Event", "name" => payload[:title],
       "startDate" => payload[:starts_at], "endDate" => payload[:ends_at],
-      "eventStatus" => show.canceled || selected.status == "canceled" ? "https://schema.org/EventCancelled" : "https://schema.org/EventScheduled",
+      # Canceled wins; a moved date says so, with the time it was first
+      # announced for (TicketListing#rescheduled_from).
+      "eventStatus" => if show.canceled || selected.status == "canceled" then "https://schema.org/EventCancelled"
+                       elsif payload[:rescheduled_from] then "https://schema.org/EventRescheduled"
+                       else "https://schema.org/EventScheduled"
+                       end,
+      "previousStartDate" => (payload[:rescheduled_from] unless show.canceled || selected.status == "canceled"),
+      "performer" => payload[:performers].map { |name| { "@type" => "Person", "name" => name } }.presence,
       "eventAttendanceMode" => "https://schema.org/OfflineEventAttendanceMode",
       # Search Console asks every Event for a description (2026-10-27); a date
       # with none of its own says what and where in a line.
@@ -76,10 +83,14 @@
         [ "#{payload[:title]}#{" at #{pv[:name]}" if pv}", show.date_and_time.strftime("%A, %B %-d, %Y at %-l:%M %p") ].join(", ") + ".",
       "image" => full_image_address(image),
       "typicalAgeRange" => (selected.effective_minimum_age && "#{selected.effective_minimum_age}-"),
-      "organizer" => { "@type" => "Organization", "name" => @organization.name, "url" => tickets_box_office_url(org: @ticketing_profile.slug) },
+      "organizer" => { "@type" => "Organization", "name" => @organization.name,
+                       "url" => @organization.email_website_url.presence || tickets_box_office_url(org: @ticketing_profile.slug) },
       "location" => pv && { "@type" => "Place", "name" => pv[:name],
                             "address" => { "@type" => "PostalAddress", "streetAddress" => pv[:address1], "addressLocality" => pv[:city],
-                                           "addressRegion" => pv[:state], "postalCode" => pv[:postal_code], "addressCountry" => "US" }.compact },
+                                           "addressRegion" => pv[:state], "postalCode" => pv[:postal_code], "addressCountry" => pv[:country] }.compact,
+                            "telephone" => pv[:phone], "url" => pv[:website],
+                            "sameAs" => (pv[:google_place_id] && "https://www.google.com/maps/place/?q=place_id:#{pv[:google_place_id]}"),
+                            "geo" => (pv[:lat] && pv[:lng] && { "@type" => "GeoCoordinates", "latitude" => pv[:lat], "longitude" => pv[:lng] }) }.compact,
       "offers" => offers.presence
     }.compact
   end
