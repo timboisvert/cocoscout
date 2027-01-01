@@ -139,6 +139,7 @@ class ShowChangePlan
       def run
         shows = plan.acting_shows
         buyers = plan.buyers
+        held = plan.held
         cast = plan.cast
         staff = plan.staff
         signups = plan.signups
@@ -160,6 +161,7 @@ class ShowChangePlan
         end
 
         buyers!(buyers) if buyers.any?
+        held!(held) if held.any?
         cast!(cast) if cast.any?
         staff!(staff, undo_shifts) if staff.any?
         signups!(signups) if signups.registrations.any?
@@ -301,6 +303,30 @@ class ShowChangePlan
           parts << "#{counts[:requests]} comp #{counts[:requests] == 1 ? 'request' : 'requests'} closed, and #{counts[:requests] == 1 ? 'the person' : 'each person'} who requested notified" if counts[:requests].positive?
           change.mark_step!(:comps, status: "done", detail: parts.join("; "))
         end
+      end
+
+      # Seats held while a season or pass is paid over time: released, and
+      # the date off what each buyer owes (HeldSeats). One buyer's failing
+      # is a problem on the change, and the others go on.
+      def held!(held)
+        change.mark_step!(:held, label: "Releasing seats held on payments", status: "running")
+        results = []
+        emailed = 0
+        failed = 0
+        held.group_by { |row| row.plan.id }.each_value do |rows|
+          done, error = HeldSeats.cancel!(rows, by: by)
+          if error
+            failed += 1
+            row = rows.first
+            change.add_problem!(key: "held-#{row.order.id}", kind: "held", order_id: row.order.id, detail: error.message,
+                                label: "#{row.name}'s held seats couldn't be released, and #{row.name}'s payments weren't changed.")
+            next
+          end
+          results << done
+          emailed += 1 if HeldSeats.email_canceled(change, done)
+        end
+        remember!(:held_order_ids, results.flat_map { |result| result.orders.map(&:id) })
+        change.mark_step!(:held, status: (failed.positive? ? "problem" : "done"), detail: HeldSeats.canceled_detail(results, emailed: emailed, failed: failed))
       end
 
       def other_label(buyers, mark)

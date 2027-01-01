@@ -35,6 +35,14 @@ class DateChangeTemplates
       variables: BUYER_VARS + [
         { "name" => "what_changed", "description" => "date, time, place, or a combination" },
         { "name" => "changes", "description" => "Each of their dates, was and now" } ] },
+    # A buyer whose seats are held while a season or pass is paid over time
+    # (Ticketing::SeatPayments): no tickets are issued yet.
+    { key: "date_change_buyers_moved_held", name: "Dates moved (to buyers whose seats are held on payments)", category: "ticketing", channel: "email",
+      subject: "{{show_title}} has a new {{what_changed}}",
+      body: %(<p>Hi {{first_name}},</p><p><strong>{{show_title}}</strong> has a new {{what_changed}}.</p><p>{{changes}}</p><p>Your seats stay held, and your payments don't change. If the change doesn't work for you, just reply to this email.</p><p>{{organization_name}}</p>),
+      variables: BUYER_VARS + [
+        { "name" => "what_changed", "description" => "date, time, place, or a combination" },
+        { "name" => "changes", "description" => "Each of their dates, was and now, and when their tickets arrive" } ] },
     { key: "date_change_buyers_rebooked", name: "Tickets moved to another date when a date is canceled (to ticket buyers)", category: "ticketing", channel: "email",
       subject: "{{show_title}}: your tickets are now for {{now}}",
       body: %(<p>Hi {{first_name}},</p><p>We're sorry: <strong>{{show_title}}</strong> on {{was}} is canceled, so {{organization_name}} moved your tickets to {{now}}. The old ones no longer work. Your new tickets: {{order_url}}</p><p>If that date doesn't work for you, just reply to this email.</p><p>{{organization_name}}</p>),

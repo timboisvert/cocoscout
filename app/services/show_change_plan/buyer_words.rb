@@ -8,7 +8,7 @@ class ShowChangePlan
   module BuyerWords
     module_function
 
-    KEYS = { cancel: "date_change_buyers_canceled", move: "date_change_buyers_moved",
+    KEYS = { cancel: "date_change_buyers_canceled", move: "date_change_buyers_moved", move_held: "date_change_buyers_moved_held",
              rebook: "date_change_buyers_rebooked", back_on: "date_change_buyers_back_on" }.freeze
 
     def draft(kind)

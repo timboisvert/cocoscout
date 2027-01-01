@@ -152,6 +152,25 @@
   <% end %>
 <% end %>
 
+<%# Seats held while a season or a multi-show pass is paid over time
+    (ShowChangePlan::HeldSeats): nothing to choose, so it says what happens. %>
+<% held = plan.held %>
+<% if held.any? %>
+  <% held_buyers = ShowChangePlan::HeldSeats.buyer_count(held) %>
+  <%= render "manage/date_changes/section", key: "held", title: "Seats held on payments", summary: "Release the seats and email #{held_buyers == 1 ? 'the buyer' : "all #{held_buyers}"}",
+        intro: "#{pluralize(held_buyers, 'buyer')} paying over time #{held_buyers == 1 ? 'holds' : 'hold'} #{pluralize(held.sum(&:seats), 'seat')}" do %>
+    <p class="py-3 text-sm text-gray-700" data-held-seats>
+      The seats are released, and <%= plan.acting_shows.size == 1 ? "the date's" : "those dates'" %> price and tax come off the payments each buyer has left.
+      Anyone who has paid more than their other dates cost is refunded the difference, and each buyer gets the same email as the other buyers.
+    </p>
+    <ul class="pb-3 text-sm text-gray-700 space-y-1">
+      <% held.group_by { |row| row.plan.id }.each_value do |rows| %>
+        <li><span class="font-medium text-gray-900"><%= rows.first.name %></span>, <%= rows.first.pass_name %>: <%= pluralize(rows.sum(&:seats), "seat") %></li>
+      <% end %>
+    </ul>
+  <% end %>
+<% end %>
+
 <% if cast.any? %>
   <% summary = [ (cast.people.any? ? (change.on?(:cast_notify) ? (cast.people.size == 1 ? "Notify 1 person" : "Notify all #{cast.people.size}") : "Don't notify") : nil), (cast.vacancies.any? ? "close #{cast.vacancies.size} cover #{cast.vacancies.size == 1 ? 'request' : 'requests'}" : nil) ].compact.join(", ") %>
   <%= render "manage/date_changes/section", key: "cast", title: "Cast", summary: summary,

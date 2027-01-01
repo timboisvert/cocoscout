@@ -18,6 +18,7 @@ RSpec.describe "Services that change a ticket keep its wallet pass true" do
     app/services/show_changes.rb
     app/services/ticket_show_change.rb
     app/services/ticketing/seat_payments.rb
+    app/services/ticketing/seat_payments/date_canceled.rb
   ].freeze
 
   # TicketDoorActions (the door's taps, replayed) changes a ticket only

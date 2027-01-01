@@ -24,13 +24,22 @@
   second = ->(words, name) { words.sub(/\A#{Regexp.escape(name)} is /, "You're ").sub(/\A#{Regexp.escape(name)} marked /, "You marked ") }
 %>
 
-<% if plan.listings.any? && b.orders.any? %>
+<%# Seats held while a season or a multi-show pass is paid over time
+    (ShowChangePlan::HeldSeats) stay held, and those buyers get the email too. %>
+<% held = plan.held %>
+<% held_buyers = ShowChangePlan::HeldSeats.buyer_count(held) %>
+<% if plan.listings.any? && (b.orders.any? || held.any?) %>
+  <% everyone = b.buyer_count + held_buyers %>
+  <% held_intro = held.any? ? "#{pluralize(held_buyers, 'buyer')} paying over time #{held_buyers == 1 ? 'holds' : 'hold'} #{pluralize(held.sum(&:seats), 'seat')}" : nil %>
+  <% paid_intro = b.orders.any? ? "#{pluralize(b.buyer_count(b.paying), 'buyer')} #{b.buyer_count(b.paying) == 1 ? 'holds' : 'hold'} #{pluralize(b.paying.sum(&:tickets), 'ticket')}#{b.comps.any? ? "; #{pluralize(b.buyer_count(b.comps), 'person', plural: 'people')} #{b.buyer_count(b.comps) == 1 ? 'holds' : 'hold'} comps" : ''}" : nil %>
   <%= render "manage/date_changes/section", key: "buyers", title: "Ticket buyers",
-        summary: change.on?(:buyers_email) ? "Email #{b.buyer_count == 1 ? 'the buyer' : "all #{b.buyer_count}"} the new date" : "Don't email them",
-        intro: "#{pluralize(b.buyer_count(b.paying), 'buyer')} #{b.buyer_count(b.paying) == 1 ? 'holds' : 'hold'} #{pluralize(b.paying.sum(&:tickets), 'ticket')}#{b.comps.any? ? "; #{pluralize(b.buyer_count(b.comps), 'person', plural: 'people')} #{b.buyer_count(b.comps) == 1 ? 'holds' : 'hold'} comps" : ''}" do %>
+        summary: change.on?(:buyers_email) ? "Email #{everyone == 1 ? 'the buyer' : "all #{everyone}"} the new date" : "Don't email them",
+        intro: [ paid_intro, held_intro ].compact.join("; ") do %>
     <%= render "manage/date_changes/toggle", change: change, key: :buyers_email,
           title: "Email everyone the #{place_only ? 'new place' : 'new date and time'}#{b.comps.any? ? ', comp holders too' : ''}.",
-          detail: "Their tickets work #{place_only ? 'there' : 'at the new time'} as they are. Anyone it doesn't work for replies to the email.",
+          detail: [ (b.orders.any? ? "Their tickets work #{place_only ? 'there' : 'at the new time'} as they are." : nil),
+                    (held.any? ? "Seats held on payments stay held, and the payments don't change." : nil),
+                    "Anyone it doesn't work for replies to the email." ].compact.join(" "),
           review: { text: "Review and edit the notification sent to the buyers", modal: "msg-buyers" } %>
   <% end %>
   <%= render "manage/date_changes/message_modal", id: "msg-buyers", title: "The notification sent to the buyers", prefix: "buyers",

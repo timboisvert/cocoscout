@@ -111,6 +111,11 @@ class ShowChangePlan
     end
   end
 
+  # Seats held on these dates while a season or a multi-show pass is paid
+  # over time: their orders aren't paid yet, so they aren't among the buyers
+  # (ShowChangePlan::HeldSeats).
+  def held = @held ||= HeldSeats.rows(listings.map(&:id))
+
   # The refunded orders of a cancel (what a restore can email).
   def refunded_orders
     TicketOrder.where(id: Array(change.restores&.undo&.dig("refunded_order_ids"))).includes(ticket_listing: :show).to_a

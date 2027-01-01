@@ -22,6 +22,12 @@ module Ticketing
   #   end_unpaid!  the seats go back on sale, and what was paid is refunded,
   #                less card processing, or kept, by the organization's
   #                setting.
+  #   date_canceled!  a date canceled while its seats are held: the date
+  #                comes off what's left to pay (SeatPayments::DateCanceled).
+  #
+  # The organization's owner, managers, and anyone whose role gives them
+  # Ticketing are notified (a notification, never an email) when a payment's
+  # third try fails and when a plan ends unpaid by its day.
   #
   # The fees: the sale keeps the 50 cents per ticket and the card processing
   # it has paid in full, and each payment after the first adds 50 cents and
@@ -77,6 +83,20 @@ module Ticketing
       plans = plans_for(purchase).includes(:payments).to_a
       plans.find { |plan| plan.status != "pending" } || plans.first
     end
+
+    # The orders a plan still pays off: a date canceled while its seats were
+    # held is no longer one of them (DateCanceled).
+    def self.standing(purchase) = purchase.ticket_orders.reject { |order| order.status == "canceled" }
+
+    # The orders on these dates whose seats are held while payments are under way.
+    def self.held_orders(listing_ids)
+      under_way = TicketPaymentPlan.where(kind: KIND, status: "active", subject_type: "TicketPurchase").select(:subject_id)
+      TicketOrder.where(ticket_listing_id: listing_ids, status: "pending", ticket_purchase_id: under_way)
+    end
+
+    # Dates canceled while their seats are held on payments: one purchase's
+    # held orders on them, taken together.
+    def self.date_canceled!(orders, by: nil) = DateCanceled.call(orders, by: by)
 
     # ---- What a checkout offers ----
 
@@ -491,7 +511,10 @@ module Ticketing
     def self.failed!(payment, reason)
       plan = payment.plan
       payment.update!(status: "failed", tries: payment.tries + 1, last_tried_at: Time.current, failure: reason.to_s.first(250))
-      TicketSeatPaymentMailer.failed(plan, payment, last: payment.tries >= TicketPlanPayment::MAX_TRIES).deliver_later if plan.email.present?
+      last = payment.tries >= TicketPlanPayment::MAX_TRIES
+      TicketSeatPaymentMailer.failed(plan, payment, last: last).deliver_later if plan.email.present?
+      # Once per payment, after the last try: it waits for the box office now.
+      notify_team(plan, TicketSeatPaymentTemplates::MISSED_TEAM, amount: sentence_money(payment.total_cents)) if last
       payment
     end
 
@@ -541,11 +564,12 @@ module Ticketing
 
     # The last payment: the tickets are issued, and the whole sale is
     # recorded as a sale.
-    def self.paid_off!(plan)
+    # quiet: the buyer is told another way (a date canceled left nothing to pay).
+    def self.paid_off!(plan, quiet: false)
       purchase = plan.subject
       now = Time.current
       paid = plan.payments.select { |payment| payment.status == "paid" }
-      orders = purchase.ticket_orders.to_a
+      orders = standing(purchase)
       plan.transaction do
         plan.update!(status: "paid_off", next_due_on: nil)
         spread!(purchase, paid)
@@ -557,7 +581,7 @@ module Ticketing
       purchase.ticket_subscriptions.each { |subscription| TicketSubscriptionMailer.welcome(subscription).deliver_later if subscription.buyer_email.present? && !subscription.chooses_dates? }
       purchase.ticket_pass_holdings.each { |holding| holding.update!(credits_arrived: nil) }
       SavedCards.forget_if_unused!(plan.patron)
-      TicketSeatPaymentMailer.paid_off(plan).deliver_later if plan.email.present?
+      TicketSeatPaymentMailer.paid_off(plan).deliver_later if plan.email.present? && !quiet
       plan
     end
 
@@ -590,7 +614,7 @@ module Ticketing
     # of: how much of the sale the payments cover (a pass that keeps only
     # the credits paid for).
     def self.spread!(purchase, paid, of: 1)
-      parts = purchase.ticket_orders.to_a + purchase.ticket_pass_holdings.to_a
+      parts = standing(purchase) + purchase.ticket_pass_holdings.to_a
       return if parts.empty?
 
       bases = parts.map { |part| part.total_cents - part.buyer_fee_cents }
@@ -635,6 +659,8 @@ module Ticketing
       end
       SavedCards.forget_if_unused!(plan.patron)
       TicketSeatPaymentMailer.ended(plan).deliver_later if plan.email.present?
+      # A manager who ended it knows; its day passing is news.
+      notify_team(plan, TicketSeatPaymentTemplates::ENDED_TEAM, ended_words: ended_team_words(plan, keeps_credits)) unless by
       plan
     end
 
@@ -753,6 +779,41 @@ module Ticketing
       first
     end
 
+    # The owner, the managers, and anyone whose role gives them Ticketing.
+    def self.team(organization)
+      ids = organization.organization_roles.pluck(:user_id) + [ organization.owner_id ]
+      User.where(id: ids.compact.uniq).select { |user| OrganizationAccess.allows?(user, organization, :ticketing) }
+    end
+
+    # A notification to the team, opening Plans and renewals. One person's
+    # failing never stops the others', or the payment's own work.
+    def self.notify_team(plan, key, **more)
+      organization = plan.organization
+      path = Rails.application.routes.url_helpers.manage_ticket_plans_path
+      variables = { person_name: plan.name.presence || plan.email.presence || "A buyer", pass_name: pass_for(plan.subject)&.name || "a season",
+                    organization_name: organization.name, last_day: day(plan.last_due_on), plans_url: path }.merge(more)
+      team(organization).each do |user|
+        Notifier.deliver(user: user, category: "ticketing_money", kind: key, template_key: key, path: path, organization: organization,
+                         subject: plan, variables: variables)
+      rescue StandardError => e
+        Rails.logger.error("[SeatPayments] plan #{plan.id} #{key} to user #{user.id}: #{e.class}: #{e.message}")
+      end
+    rescue StandardError => e
+      raise if Rails.env.test?
+
+      Rails.logger.error("[SeatPayments] plan #{plan.id} #{key}: #{e.class}: #{e.message}")
+    end
+
+    # What became of the seats or credits and the money, from what was done.
+    def self.ended_team_words(plan, keeps_credits)
+      return "The credits already paid for stay on the pass, and nothing was refunded." if keeps_credits
+      return "The seats are back on sale, and what was paid is kept, as the buyer agreed to at checkout." if plan.unpaid == "keep"
+
+      refunded = plan.payments.sum(&:ended_refund_cents)
+      words = "The seats are back on sale, and #{sentence_money(refunded)} went back to the card: what was paid, less card processing."
+      plan.payments.any? { |payment| payment.status == "paid" } ? "#{words} A refund didn't go through, so part of what was paid hasn't gone back." : words
+    end
+
     # How much of a plan's money in the balance waits on shows still to
     # come (TicketBalance): all of it while payments are under way; paid
     # off, the share of dates that haven't happened; a pass's until it ends.
@@ -773,7 +834,7 @@ module Ticketing
       Rational(orders.reject { |order| order.ticket_listing.released_at }.sum(&:org_net_cents), total)
     end
 
-    private_class_method :line, :started!, :subscribe!, :refund_first!, :money_in!, :arrived!, :stripe_fee, :charge_id, :paid!, :failed!, :sale_entries!,
-                         :spread!, :release!, :keep_credits!, :refund!, :keep!, :charge_params
+    private_class_method :started!, :subscribe!, :refund_first!, :money_in!, :arrived!, :stripe_fee, :charge_id, :paid!, :failed!, :sale_entries!,
+                         :spread!, :release!, :keep_credits!, :refund!, :keep!, :charge_params, :notify_team, :ended_team_words
   end
 end

@@ -123,8 +123,35 @@ class ShowChangePlan
             TicketOrderMailer.date_change(list.first, subject: subject, body: body, variables: variables).deliver_later
           end
           orders.group_by(&:ticket_listing).each { |listing, list| TicketShowChange.mark_told!(listing, TicketOrder.where(id: list.map(&:id))) }
-          "#{groups.size} #{groups.size == 1 ? 'buyer' : 'buyers'} emailed"
+          held = held!(moving)
+          "#{groups.size + held} #{groups.size + held == 1 ? 'buyer' : 'buyers'} emailed"
         end
+      end
+
+      # Buyers whose seats are held while a season or pass is paid over
+      # time: the seats stay held on the date as it is now, and each buyer
+      # gets the moved email in words true for held seats. A last payment
+      # that's on or after the new date is the manager's to know about.
+      def held!(moving)
+        ids = moving.filter_map { |dest| TicketListing.find_by(show_id: dest.show.id)&.id }
+        changed = ids.flat_map { |id| HeldSeats.moved_orders(TicketListing.find(id)).pluck(:id) }
+        rows = HeldSeats.rows(ids).select { |row| changed.include?(row.order.id) }
+        return 0 if rows.empty?
+
+        subject, body = HeldSeats.moved_words(change)
+        groups = rows.group_by(&:email)
+        groups.each_value do |list|
+          TicketOrderMailer.date_change(list.first.order, subject: subject, body: body, variables: HeldSeats.moved_variables(list)).deliver_later
+          list.each do |row|
+            words = HeldSeats.late_warning(row)
+            next unless words
+
+            change.add_problem!(key: "held-late-#{row.order.id}", kind: "held_late", order_id: row.order.id, label: "#{words}.",
+                                detail: "#{row.name} was emailed how to pay the rest sooner. Nothing about the payments changed.")
+          end
+        end
+        rows.group_by { |row| row.order.ticket_listing }.each { |listing, list| TicketShowChange.mark_told!(listing, TicketOrder.where(id: list.map { |row| row.order.id })) }
+        groups.size
       end
 
       def cast!(moving, conflicts)

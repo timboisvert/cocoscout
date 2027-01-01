@@ -72,6 +72,9 @@
                 <% when "refund" %>
                   <%= render "shared/button", text: "Try again", variant: "primary", size: "small", path: manage_retry_date_change_problem_path(change, p["key"]), method: :post %>
                   <%= render "shared/button", text: "Refunded another way", variant: "secondary", size: "small", path: manage_resolve_date_change_problem_path(change, p["key"]), method: :post %>
+                <% when "held" %>
+                  <%= render "shared/button", text: "Try again", variant: "primary", size: "small", path: manage_retry_date_change_problem_path(change, p["key"]), method: :post %>
+                  <%= render "shared/button", text: "Mark as dealt with", variant: "secondary", size: "small", path: manage_resolve_date_change_problem_path(change, p["key"]), method: :post %>
                 <% when "untold" %>
                   <%= render "shared/button", text: "Mark as told", variant: "secondary", size: "small", path: manage_resolve_date_change_problem_path(change, p["key"]), method: :post %>
                 <% else %>

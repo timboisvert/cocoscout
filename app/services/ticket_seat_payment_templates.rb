@@ -6,6 +6,9 @@
 # receipt, a payment that didn't go through, the box office waiting for a
 # payment, the last payment, and payments that ended unpaid. The mailer
 # fills in the sentences that differ between held seats and a pass's credits.
+# And two notifications to the organization's team (Ticketing::SeatPayments
+# .notify_team): a payment missed after three tries, and a plan that ended
+# unpaid by its day.
 class TicketSeatPaymentTemplates
   STARTED = "ticket_seat_payment_started"
   REMINDER = "ticket_seat_payment_reminder"
@@ -15,6 +18,21 @@ class TicketSeatPaymentTemplates
   WAITING = "ticket_seat_payment_waiting"
   PAID_OFF = "ticket_seat_payment_paid_off"
   ENDED = "ticket_seat_payment_ended"
+  # To the organization's team, as notifications (never an email): the
+  # subject is what the notification says.
+  MISSED_TEAM = "ticket_seat_payment_missed_team"
+  ENDED_TEAM = "ticket_seat_payment_ended_team"
+  TEAM_KEYS = [ MISSED_TEAM, ENDED_TEAM ].freeze
+
+  TEAM_VARIABLES = [
+    { "name" => "person_name", "description" => "The buyer" },
+    { "name" => "pass_name", "description" => "The season or multi-show pass" },
+    { "name" => "organization_name", "description" => "The organization" },
+    { "name" => "amount", "description" => "The payment that didn't go through, e.g. $80.50" },
+    { "name" => "last_day", "description" => "The day it must be paid off by" },
+    { "name" => "ended_words", "description" => "What became of the seats or credits and of the money" },
+    { "name" => "plans_url", "description" => "Plans and renewals" }
+  ].freeze
 
   VARIABLES = [
     { "name" => "first_name", "description" => "The buyer's first name" },
@@ -67,7 +85,16 @@ class TicketSeatPaymentTemplates
     { key: ENDED, name: "Paid over time: payments ended before it was paid off",
       subject: "Your payments for {{pass_name}} have ended",
       body: %(<p>Hi {{first_name}},</p><p>{{pass_name}} at {{organization_name}} wasn't paid off by {{last_day}}, so your payments have ended and you won't be charged again.</p>) +
-            %(<p>{{ended_words}}</p><p>If you have a question, reply to this email.</p>) }
+            %(<p>{{ended_words}}</p><p>If you have a question, reply to this email.</p>) },
+    { key: MISSED_TEAM, name: "Paid over time: a buyer missed a payment (team)", channel: "message", variables: TEAM_VARIABLES,
+      subject: "{{person_name}} missed a payment for {{pass_name}}",
+      body: %(<p>{{person_name}}'s card couldn't be charged {{amount}} for <strong>{{pass_name}}</strong> after three tries, and it isn't tried again by itself. ) +
+            %(If it isn't paid off by {{last_day}}, the payments end.</p>) +
+            %(<p><a href="{{plans_url}}">Open Plans and renewals to wait for the payment or end the plan</a></p>) },
+    { key: ENDED_TEAM, name: "Paid over time: payments ended before it was paid off (team)", channel: "message", variables: TEAM_VARIABLES,
+      subject: "{{person_name}}'s payments for {{pass_name}} ended unpaid",
+      body: %(<p><strong>{{pass_name}}</strong> wasn't paid off by {{last_day}}, so {{person_name}}'s payments ended. {{ended_words}}</p>) +
+            %(<p><a href="{{plans_url}}">Open Plans and renewals</a></p>) }
   ].freeze
 
   def self.ensure!(keys: nil, overwrite: false)
@@ -77,8 +104,8 @@ class TicketSeatPaymentTemplates
       template = ContentTemplate.find_or_initialize_by(key: spec[:key])
       next if template.persisted? && !overwrite
 
-      template.assign_attributes(name: spec[:name], category: "ticketing", channel: "email", template_type: "structured",
-                                 active: true, subject: spec[:subject], body: spec[:body], available_variables: VARIABLES)
+      template.assign_attributes(name: spec[:name], category: "ticketing", channel: spec[:channel] || "email", template_type: "structured",
+                                 active: true, subject: spec[:subject], body: spec[:body], available_variables: spec[:variables] || VARIABLES)
       template.save!
     end
   end

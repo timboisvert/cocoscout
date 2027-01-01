@@ -169,8 +169,11 @@ class CocoScoutLedgerPoster
     credit = cash(payment, "seat_payment")
     return {} if credit.nil?
 
+    # The payment's own processing, which is what it was charged less the
+    # credit and our 50 cents, and stays that when part of the payment goes
+    # back for a canceled date (Ticketing::SeatPayments::DateCanceled).
     { "ticket_fee" => payment.platform_fee_cents.to_i,
-      "ticket_processing" => payment.total_cents.to_i - credit - payment.platform_fee_cents.to_i,
+      "ticket_processing" => payment.processing_cents.to_i,
       "processing_cost" => -payment.stripe_fee_cents.to_i,
       "ticket_refund" => -(payment.ended_refund_cents.to_i - payment.ended_org_debit_cents.to_i) }
   end
