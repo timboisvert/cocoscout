@@ -31,6 +31,8 @@ class CocoScoutLedgerPoster
     "TicketPassHolding" => %w[ticket_fee ticket_processing processing_cost ticket_refund],
     "TicketMembership" => %w[ticket_fee ticket_processing processing_cost],
     "TicketDonation" => %w[ticket_fee ticket_processing processing_cost ticket_refund],
+    # A payment on a season or pass paid over time, or on a course paid over time.
+    "TicketPlanPayment" => %w[ticket_fee ticket_processing processing_cost ticket_refund course_fee course_processing course_refund],
     "TicketRefund" => %w[ticket_refund],
     "TicketMembershipRefund" => %w[ticket_refund],
     "TicketGroupBooking" => %w[ticket_fee],
@@ -44,7 +46,7 @@ class CocoScoutLedgerPoster
   }.freeze
 
   # Sources an OrgCashEntry can point at whose CocoScout share depends on it.
-  CASH_SOURCES = %w[TicketOrder TicketPassHolding TicketMembership TicketDonation TicketRefund TicketMembershipRefund TicketGroupBooking
+  CASH_SOURCES = %w[TicketOrder TicketPassHolding TicketMembership TicketDonation TicketPlanPayment TicketRefund TicketMembershipRefund TicketGroupBooking
                     CourseRegistration ContractPayment OrgPayout CourseInstructorPayFee].freeze
 
   def self.post_for!(record)
@@ -91,6 +93,7 @@ class CocoScoutLedgerPoster
     when TicketPassHolding then pass_holding(record)
     when TicketMembership then membership(record)
     when TicketDonation then donation(record)
+    when TicketPlanPayment then plan_payment(record)
     when TicketRefund then ticket_refund(record)
     when TicketMembershipRefund then membership_refund(record)
     when TicketGroupBooking then group_booking(record)
@@ -133,6 +136,9 @@ class CocoScoutLedgerPoster
   # A credit pass, like a ticket order: our 50¢ a credit, and the processing.
   def self.pass_holding(holding)
     credit = cash(holding, "pass_sale")
+    # Paid over time, its fees came in with each payment (plan_payment);
+    # refunded, what we gave back is still the pass's.
+    return { "ticket_refund" => -(holding.refunded_cents.to_i - holding.refund_org_debit_cents.to_i) } if credit.nil? && cash(holding, "pass_refund")
     return {} if credit.nil?
 
     { "ticket_fee" => holding.platform_fee_cents.to_i,
@@ -150,6 +156,26 @@ class CocoScoutLedgerPoster
     { "ticket_fee" => membership.platform_fee_cents.to_i,
       "ticket_processing" => membership.total_cents.to_i - credit - membership.platform_fee_cents.to_i,
       "processing_cost" => -membership.stripe_fee_cents.to_i }
+  end
+
+  # One payment on a season or a multi-show pass paid over time
+  # (Ticketing::SeatPayments): its share of the 50 cents per ticket, the 50
+  # cents a later payment adds, and its own processing. When the plan
+  # wasn't paid off and the money went back, the buyer got back more than
+  # the organization gave up: our 50 cents.
+  def self.plan_payment(payment)
+    return course_plan_payment(payment) if payment.plan.kind == CoursePaymentPlans::KIND
+
+    credit = cash(payment, "seat_payment")
+    return {} if credit.nil?
+
+    # The payment's own processing, which is what it was charged less the
+    # credit and our 50 cents, and stays that when part of the payment goes
+    # back for a canceled date (Ticketing::SeatPayments::DateCanceled).
+    { "ticket_fee" => payment.platform_fee_cents.to_i,
+      "ticket_processing" => payment.processing_cents.to_i,
+      "processing_cost" => -payment.stripe_fee_cents.to_i,
+      "ticket_refund" => -(payment.ended_refund_cents.to_i - payment.ended_org_debit_cents.to_i) }
   end
 
   # A donation counts as one paid ticket (Tim, 2026-12-08): our 50¢, and the
@@ -181,6 +207,21 @@ class CocoScoutLedgerPoster
     return {} if debit.nil?
 
     { "ticket_refund" => -(refund.amount_cents.to_i + debit) }
+  end
+
+  # One payment of a course paid over time (CoursePaymentPlans): our fee
+  # and the processing on that payment; refunded, our fee given back.
+  def self.course_plan_payment(payment)
+    credit = cash(payment, "course_registration")
+    return {} if credit.nil?
+
+    entries = { "course_fee" => payment.platform_fee_cents.to_i,
+                "course_processing" => payment.total_cents.to_i - credit - payment.platform_fee_cents.to_i,
+                "processing_cost" => -payment.stripe_fee_cents.to_i }
+    if (back = cash(payment, "refund"))
+      entries["course_refund"] = -(payment.refunded_cents.to_i + back)
+    end
+    entries
   end
 
   def self.course_registration(registration)
@@ -281,7 +322,7 @@ class CocoScoutLedgerPoster
 
   def self.occurred_at_for(record)
     case record
-    when TicketOrder, TicketPassHolding, TicketMembership, TicketDonation then record.paid_at || record.created_at
+    when TicketOrder, TicketPassHolding, TicketMembership, TicketDonation, TicketPlanPayment then record.paid_at || record.created_at
     when CourseRegistration then record.paid_at || record.registered_at || record.created_at
     when ContractPayment then record.paid_date&.in_time_zone || record.updated_at
     # A bill is earned in the month it covers, not the day it's paid.
@@ -341,6 +382,9 @@ class CocoScoutLedgerPoster
     when TicketPassHolding then "Pass #{record.ticket_pass.name} ##{record.id}"
     when TicketMembership then "Membership #{record.level.name} ##{record.id}"
     when TicketDonation then "Donation ##{record.id}, #{record.for_words}"
+    when TicketPlanPayment
+      what = record.plan.kind == CoursePaymentPlans::KIND ? "a course paid over time" : "a season or pass paid over time"
+      "Payment #{record.position} on #{what} (plan ##{record.ticket_payment_plan_id})"
     when TicketRefund then "Ticket refund, order ##{record.ticket_order_id}"
     when TicketMembershipRefund then "Membership refund, membership ##{record.ticket_membership_id}"
     when TicketGroupBooking then "Group tickets, #{record.name}"
@@ -354,6 +398,6 @@ class CocoScoutLedgerPoster
     end
   end
 
-  private_class_method :entries_for, :cash, :ticket_order, :pass_holding, :membership, :donation, :ticket_refund, :membership_refund, :group_booking, :course_registration, :contract_payment,
+  private_class_method :entries_for, :cash, :ticket_order, :pass_holding, :membership, :donation, :plan_payment, :course_plan_payment, :ticket_refund, :membership_refund, :group_booking, :course_registration, :contract_payment,
                        :billing_invoice, :org_payout, :billing_refund, :stripe_line, :occurred_at_for, :fee_period_end, :description_for
 end

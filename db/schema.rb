@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
+ActiveRecord::Schema[8.1].define(version: 2027_01_01_240000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1489,6 +1489,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.integer "pwyc_amounts", array: true
     t.boolean "pwyc_another_amount"
     t.string "payout_timing"
+    t.string "pay_over_time_choices", array: true
     t.index ["cancelled_by_user_id"], name: "index_course_offerings_on_cancelled_by_user_id"
     t.index ["contract_id"], name: "index_course_offerings_on_contract_id"
     t.index ["created_by_user_id"], name: "index_course_offerings_on_created_by_user_id"
@@ -1559,11 +1560,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.bigint "decided_by_id"
     t.boolean "pwyc_chosen"
     t.boolean "pwyc_cover_fees"
+    t.bigint "patron_id"
     t.index ["added_by_id"], name: "index_course_registrations_on_added_by_id"
     t.index ["api_key_id"], name: "index_course_registrations_on_api_key_id"
     t.index ["course_offering_id", "person_id"], name: "idx_course_registrations_active_unique", unique: true, where: "((status)::text <> ALL (ARRAY[('cancelled'::character varying)::text, ('refunded'::character varying)::text, ('expired'::character varying)::text, ('declined'::character varying)::text]))"
     t.index ["course_offering_id"], name: "index_course_registrations_on_course_offering_id"
     t.index ["expires_at"], name: "index_course_registrations_on_expires_at", where: "((status)::text = 'pending'::text)"
+    t.index ["patron_id"], name: "index_course_registrations_on_patron_id"
     t.index ["person_id"], name: "index_course_registrations_on_person_id"
     t.index ["status"], name: "index_course_registrations_on_status"
     t.index ["stripe_checkout_session_id"], name: "index_course_registrations_on_stripe_checkout_session_id", unique: true
@@ -1589,6 +1592,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.integer "pwyc_amounts", array: true
     t.boolean "pwyc_another_amount"
     t.string "payout_timing", default: "each_session", null: false
+    t.string "pay_over_time_choices", array: true
     t.index ["production_id"], name: "index_course_setups_on_production_id", unique: true
   end
 
@@ -1731,6 +1735,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.index ["organization_id", "year", "donor_key"], name: "idx_on_organization_id_year_donor_key_f1a0d72b23", unique: true
     t.index ["organization_id"], name: "index_donation_letters_on_organization_id"
     t.index ["token"], name: "index_donation_letters_on_token", unique: true
+  end
+
+  create_table "donation_thank_yous", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.integer "floor_cents", null: false
+    t.integer "amount_cents", default: 0, null: false
+    t.integer "tickets_count"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_id", "floor_cents"], name: "index_donation_thank_yous_on_organization_id_and_floor_cents", unique: true
+    t.index ["organization_id"], name: "index_donation_thank_yous_on_organization_id"
   end
 
   create_table "email_batches", force: :cascade do |t|
@@ -2856,12 +2871,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.bigint "fund_id"
+    t.index ["fund_id"], name: "index_money_records_on_fund_id"
     t.index ["organization_id", "on"], name: "index_money_records_on_organization_id_and_on"
     t.index ["organization_id"], name: "index_money_records_on_organization_id"
     t.index ["production_id"], name: "index_money_records_on_production_id"
     t.index ["recorded_by_id"], name: "index_money_records_on_recorded_by_id"
     t.index ["show_id"], name: "index_money_records_on_show_id"
-    t.index ["fund_id"], name: "index_money_records_on_fund_id"
   end
 
   create_table "newsletter_templates", force: :cascade do |t|
@@ -3201,6 +3216,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.boolean "course_pwyc_another_amount", default: true, null: false
     t.string "course_instructor_pay", default: "self", null: false
     t.boolean "nonprofit", default: false, null: false
+    t.boolean "course_pay_over_time", default: false, null: false
+    t.string "course_pay_over_time_choices", default: [], null: false, array: true
     t.index ["books_categories_set_up_by_id"], name: "index_organizations_on_books_categories_set_up_by_id"
     t.index ["books_locked_by_id"], name: "index_organizations_on_books_locked_by_id"
     t.index ["invite_token"], name: "index_organizations_on_invite_token", unique: true
@@ -3260,6 +3277,65 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.datetime "updated_at", null: false
     t.index ["external_id"], name: "index_passkeys_on_external_id", unique: true
     t.index ["user_id"], name: "index_passkeys_on_user_id"
+  end
+
+  create_table "patron_emails", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "patron_id", null: false
+    t.string "email", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_id", "email"], name: "index_patron_emails_on_organization_id_and_email", unique: true
+    t.index ["organization_id"], name: "index_patron_emails_on_organization_id"
+    t.index ["patron_id"], name: "index_patron_emails_on_patron_id"
+  end
+
+  create_table "patron_households", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.boolean "one_letter", default: false, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_id"], name: "index_patron_households_on_organization_id"
+  end
+
+  create_table "patron_notes", force: :cascade do |t|
+    t.bigint "patron_id", null: false
+    t.bigint "user_id"
+    t.string "written_by"
+    t.text "body", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["patron_id"], name: "index_patron_notes_on_patron_id"
+    t.index ["user_id"], name: "index_patron_notes_on_user_id"
+  end
+
+  create_table "patrons", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "person_id"
+    t.bigint "patron_household_id"
+    t.string "name"
+    t.string "phone"
+    t.string "origin", default: "purchase", null: false
+    t.datetime "first_seen_at"
+    t.datetime "last_visit_at"
+    t.integer "tickets_count", default: 0, null: false
+    t.integer "dates_attended", default: 0, null: false
+    t.integer "spent_cents", default: 0, null: false
+    t.integer "given_cents", default: 0, null: false
+    t.integer "gifts_count", default: 0, null: false
+    t.boolean "member", default: false, null: false
+    t.boolean "subscriber", default: false, null: false
+    t.datetime "figured_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.string "stripe_customer_id"
+    t.string "card_payment_method_id"
+    t.string "card_brand"
+    t.string "card_last4"
+    t.index ["organization_id", "last_visit_at"], name: "index_patrons_on_organization_id_and_last_visit_at"
+    t.index ["organization_id"], name: "index_patrons_on_organization_id"
+    t.index ["patron_household_id"], name: "index_patrons_on_patron_household_id"
+    t.index ["person_id"], name: "index_patrons_on_person_id"
   end
 
   create_table "payout_batch_items", force: :cascade do |t|
@@ -3834,6 +3910,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.integer "pwyc_amounts", array: true
     t.boolean "pwyc_another_amount"
     t.jsonb "waitlist_rules"
+    t.string "performers", default: [], null: false, array: true
+    t.boolean "transfers_enabled"
+    t.integer "transfer_cutoff_hours"
+    t.boolean "comp_transfers_enabled"
     t.index ["organization_id", "page_key"], name: "index_production_ticketings_on_org_and_page_key", unique: true, where: "(page_key IS NOT NULL)"
     t.index ["organization_id"], name: "index_production_ticketings_on_organization_id"
     t.index ["production_id"], name: "index_production_ticketings_on_production_id", unique: true
@@ -5861,17 +5941,22 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.bigint "fund_id"
     t.string "check_number"
     t.string "description"
+    t.boolean "thank_you_declined", default: false, null: false
+    t.integer "thank_you_value_cents", default: 0, null: false
+    t.string "thank_you_words"
+    t.bigint "patron_id"
+    t.index ["donation_campaign_id"], name: "index_ticket_donations_on_donation_campaign_id"
+    t.index ["fund_id"], name: "index_ticket_donations_on_fund_id"
     t.index ["organization_id", "donor_email"], name: "index_ticket_donations_on_organization_id_and_donor_email"
     t.index ["organization_id", "status", "paid_at"], name: "idx_on_organization_id_status_paid_at_836b0112c1"
     t.index ["organization_id"], name: "index_ticket_donations_on_organization_id"
+    t.index ["patron_id"], name: "index_ticket_donations_on_patron_id"
     t.index ["production_id"], name: "index_ticket_donations_on_production_id"
     t.index ["recorded_by_id"], name: "index_ticket_donations_on_recorded_by_id"
     t.index ["ticket_listing_id"], name: "index_ticket_donations_on_ticket_listing_id"
     t.index ["ticket_order_id"], name: "index_ticket_donations_on_ticket_order_id"
     t.index ["ticket_purchase_id"], name: "index_ticket_donations_on_ticket_purchase_id"
     t.index ["token"], name: "index_ticket_donations_on_token", unique: true
-    t.index ["donation_campaign_id"], name: "index_ticket_donations_on_donation_campaign_id"
-    t.index ["fund_id"], name: "index_ticket_donations_on_fund_id"
   end
 
   create_table "ticket_door_actions", force: :cascade do |t|
@@ -5930,6 +6015,24 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.index ["to_order_id"], name: "index_ticket_exchanges_on_to_order_id", unique: true
   end
 
+  create_table "ticket_gift_certificate_batches", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "issued_by_id"
+    t.bigint "ticket_listing_id"
+    t.string "name", null: false
+    t.string "origin", default: "batch", null: false
+    t.string "delivery", default: "sheet", null: false
+    t.integer "quantity", default: 0, null: false
+    t.integer "amount_cents", default: 0, null: false
+    t.integer "tickets_count"
+    t.date "expires_on"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["issued_by_id"], name: "index_ticket_gift_certificate_batches_on_issued_by_id"
+    t.index ["organization_id"], name: "index_ticket_gift_certificate_batches_on_organization_id"
+    t.index ["ticket_listing_id"], name: "index_ticket_gift_certificate_batches_on_ticket_listing_id"
+  end
+
   create_table "ticket_gift_certificate_redemptions", force: :cascade do |t|
     t.bigint "ticket_gift_certificate_id", null: false
     t.bigint "ticket_purchase_id"
@@ -5939,6 +6042,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.string "status", default: "held", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.integer "tickets_count", default: 0, null: false
     t.index ["ticket_gift_certificate_id"], name: "idx_on_ticket_gift_certificate_id_76e6329b38"
     t.index ["ticket_order_id"], name: "index_ticket_gift_certificate_redemptions_on_ticket_order_id"
     t.index ["ticket_purchase_id"], name: "idx_on_ticket_purchase_id_4bbc861a65"
@@ -5974,9 +6078,23 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.integer "paid_cents"
     t.string "paid_into"
     t.date "paid_on"
+    t.boolean "promotional", default: true, null: false
+    t.integer "tickets_count"
+    t.integer "remaining_tickets"
+    t.date "expires_on"
+    t.string "origin", default: "issued", null: false
+    t.bigint "ticket_gift_certificate_batch_id"
+    t.string "source_type"
+    t.bigint "source_id"
+    t.integer "stated_value_cents"
+    t.bigint "patron_id"
     t.index ["code"], name: "index_ticket_gift_certificates_on_code", unique: true
     t.index ["issued_by_id"], name: "index_ticket_gift_certificates_on_issued_by_id"
+    t.index ["organization_id", "recipient_email"], name: "index_gift_certificates_on_org_and_recipient"
     t.index ["organization_id"], name: "index_ticket_gift_certificates_on_organization_id"
+    t.index ["patron_id"], name: "index_ticket_gift_certificates_on_patron_id"
+    t.index ["source_type", "source_id"], name: "index_gift_certificates_on_source"
+    t.index ["ticket_gift_certificate_batch_id"], name: "index_gift_certificates_on_batch_id"
     t.index ["voided_by_id"], name: "index_ticket_gift_certificates_on_voided_by_id"
   end
 
@@ -6005,10 +6123,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.datetime "warned_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.bigint "patron_id"
     t.index ["created_by_id"], name: "index_ticket_group_bookings_on_created_by_id"
     t.index ["invoice_id"], name: "index_ticket_group_bookings_on_invoice_id"
     t.index ["organization_id", "status"], name: "index_ticket_group_bookings_on_organization_id_and_status"
     t.index ["organization_id"], name: "index_ticket_group_bookings_on_organization_id"
+    t.index ["patron_id"], name: "index_ticket_group_bookings_on_patron_id"
     t.index ["ticket_listing_id"], name: "index_ticket_group_bookings_on_ticket_listing_id"
     t.index ["ticket_order_id"], name: "index_ticket_group_bookings_on_ticket_order_id"
     t.index ["ticket_tier_id"], name: "index_ticket_group_bookings_on_ticket_tier_id"
@@ -6080,6 +6200,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.jsonb "waitlist_rules"
     t.datetime "waitlist_told_at"
     t.integer "extra_places", default: 0, null: false
+    t.datetime "first_starts_at"
+    t.string "performers", default: [], null: false, array: true
+    t.boolean "transfers_enabled"
+    t.integer "transfer_cutoff_hours"
+    t.boolean "comp_transfers_enabled"
     t.index ["contract_id"], name: "index_ticket_listings_on_contract_id"
     t.index ["organization_id", "slug"], name: "index_ticket_listings_on_organization_id_and_slug", unique: true
     t.index ["organization_id", "status"], name: "index_ticket_listings_on_organization_id_and_status"
@@ -6087,6 +6212,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.index ["production_id"], name: "index_ticket_listings_on_production_id"
     t.index ["seat_chart_id"], name: "index_ticket_listings_on_seat_chart_id"
     t.index ["show_id"], name: "index_ticket_listings_on_show_id", unique: true
+  end
+
+  create_table "ticket_membership_level_perks", force: :cascade do |t|
+    t.bigint "ticket_membership_level_id", null: false
+    t.bigint "ticket_membership_perk_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["ticket_membership_level_id", "ticket_membership_perk_id"], name: "index_level_perks_on_level_and_perk", unique: true
+    t.index ["ticket_membership_level_id"], name: "idx_on_ticket_membership_level_id_3768212c61"
+    t.index ["ticket_membership_perk_id"], name: "idx_on_ticket_membership_perk_id_ab67cab0a6"
   end
 
   create_table "ticket_membership_levels", force: :cascade do |t|
@@ -6105,7 +6240,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.text "extras"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.boolean "renews_on_card", default: false, null: false
+    t.boolean "pays_monthly", default: false, null: false
+    t.integer "certificate_cents", default: 0, null: false
+    t.integer "guest_tickets", default: 0, null: false
     t.index ["organization_id"], name: "index_ticket_membership_levels_on_organization_id"
+  end
+
+  create_table "ticket_membership_perks", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.string "name", null: false
+    t.integer "position", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_id"], name: "index_ticket_membership_perks_on_organization_id"
   end
 
   create_table "ticket_membership_refunds", force: :cascade do |t|
@@ -6151,9 +6299,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.jsonb "perks", default: {}, null: false
+    t.bigint "patron_id"
+    t.string "pay_mode", default: "full", null: false
+    t.integer "monthly_cents"
+    t.date "paid_through"
+    t.boolean "renews", default: false, null: false
+    t.datetime "renew_stopped_at"
+    t.jsonb "tax_lines", default: [], null: false
     t.index ["follower_id"], name: "index_ticket_memberships_on_follower_id"
     t.index ["organization_id", "holder_email"], name: "index_ticket_memberships_on_organization_id_and_holder_email"
     t.index ["organization_id"], name: "index_ticket_memberships_on_organization_id"
+    t.index ["patron_id"], name: "index_ticket_memberships_on_patron_id"
     t.index ["renewed_from_id"], name: "index_ticket_memberships_on_renewed_from_id"
     t.index ["ticket_membership_level_id"], name: "index_ticket_memberships_on_ticket_membership_level_id"
     t.index ["ticket_purchase_id"], name: "index_ticket_memberships_on_ticket_purchase_id"
@@ -6259,6 +6415,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.integer "pwyc_amount_cents"
     t.boolean "pwyc_cover_fees"
     t.jsonb "comp_added_seats", default: {}, null: false
+    t.integer "certificate_discount_cents", default: 0, null: false
+    t.bigint "patron_id"
+    t.string "gift_name"
+    t.string "gift_email"
+    t.text "gift_message"
+    t.datetime "gift_send_at"
+    t.boolean "gift_hide_price", default: false, null: false
     t.index ["api_key_id"], name: "index_ticket_orders_on_api_key_id"
     t.index ["buyer_email"], name: "index_ticket_orders_on_buyer_email"
     t.index ["code"], name: "index_ticket_orders_on_code", unique: true
@@ -6267,6 +6430,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.index ["issued_by_id"], name: "index_ticket_orders_on_issued_by_id"
     t.index ["organization_id", "created_at"], name: "index_ticket_orders_on_organization_id_and_created_at"
     t.index ["organization_id"], name: "index_ticket_orders_on_organization_id"
+    t.index ["patron_id"], name: "index_ticket_orders_on_patron_id"
     t.index ["short_link_id"], name: "index_ticket_orders_on_short_link_id"
     t.index ["stripe_payment_intent_id"], name: "index_ticket_orders_on_stripe_payment_intent_id", unique: true, where: "(stripe_payment_intent_id IS NOT NULL)"
     t.index ["ticket_discount_code_id"], name: "index_ticket_orders_on_ticket_discount_code_id"
@@ -6334,7 +6498,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.integer "refund_org_debit_cents", default: 0, null: false
     t.string "stripe_refund_id"
     t.datetime "refunded_at"
+    t.bigint "patron_id"
+    t.integer "credits_arrived"
     t.index ["organization_id"], name: "index_ticket_pass_holdings_on_organization_id"
+    t.index ["patron_id"], name: "index_ticket_pass_holdings_on_patron_id"
     t.index ["stripe_refund_id"], name: "index_ticket_pass_holdings_on_stripe_refund_id"
     t.index ["ticket_pass_id"], name: "index_ticket_pass_holdings_on_ticket_pass_id"
     t.index ["ticket_purchase_id"], name: "index_ticket_pass_holdings_on_ticket_purchase_id"
@@ -6387,9 +6554,76 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.datetime "renewal_closes_at"
     t.jsonb "zone_prices", default: {}, null: false
     t.string "subscriber_dates", default: "series", null: false
+    t.string "pay_over_time_choices", array: true
     t.index ["organization_id", "slug"], name: "index_ticket_passes_on_organization_id_and_slug", unique: true
     t.index ["organization_id"], name: "index_ticket_passes_on_organization_id"
     t.index ["renews_from_id"], name: "index_ticket_passes_on_renews_from_id"
+  end
+
+  create_table "ticket_payment_plans", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "patron_id"
+    t.string "subject_type"
+    t.bigint "subject_id"
+    t.string "kind", null: false
+    t.string "status", default: "active", null: false
+    t.string "token", null: false
+    t.string "email"
+    t.string "name"
+    t.integer "payments_count"
+    t.integer "amount_cents", default: 0, null: false
+    t.date "next_due_on"
+    t.date "last_due_on"
+    t.string "unpaid"
+    t.jsonb "consent", default: {}, null: false
+    t.datetime "stopped_at"
+    t.bigint "stopped_by_id"
+    t.bigint "donation_campaign_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["donation_campaign_id"], name: "index_ticket_payment_plans_on_donation_campaign_id"
+    t.index ["organization_id"], name: "index_ticket_payment_plans_on_organization_id"
+    t.index ["patron_id"], name: "index_ticket_payment_plans_on_patron_id"
+    t.index ["status", "next_due_on"], name: "index_ticket_payment_plans_on_status_and_next_due_on"
+    t.index ["subject_type", "subject_id"], name: "index_ticket_payment_plans_on_subject"
+    t.index ["token"], name: "index_ticket_payment_plans_on_token", unique: true
+  end
+
+  create_table "ticket_plan_payments", force: :cascade do |t|
+    t.bigint "ticket_payment_plan_id", null: false
+    t.bigint "organization_id", null: false
+    t.integer "position", default: 1, null: false
+    t.date "due_on", null: false
+    t.string "status", default: "due", null: false
+    t.integer "amount_cents", default: 0, null: false
+    t.integer "tax_cents", default: 0, null: false
+    t.jsonb "tax_lines", default: [], null: false
+    t.integer "platform_fee_cents", default: 0, null: false
+    t.integer "processing_cents", default: 0, null: false
+    t.integer "buyer_fee_cents", default: 0, null: false
+    t.integer "total_cents", default: 0, null: false
+    t.integer "org_net_cents", default: 0, null: false
+    t.integer "stripe_fee_cents"
+    t.string "stripe_payment_intent_id"
+    t.string "stripe_charge_id"
+    t.datetime "paid_at"
+    t.integer "tries", default: 0, null: false
+    t.datetime "last_tried_at"
+    t.string "failure"
+    t.integer "reminders", default: 0, null: false
+    t.string "made_type"
+    t.bigint "made_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.integer "refunded_cents", default: 0, null: false
+    t.integer "ended_refund_cents", default: 0, null: false
+    t.integer "ended_org_debit_cents", default: 0, null: false
+    t.jsonb "stripe_refund_ids", default: [], null: false
+    t.index ["made_type", "made_id"], name: "index_ticket_plan_payments_on_made"
+    t.index ["organization_id"], name: "index_ticket_plan_payments_on_organization_id"
+    t.index ["status", "due_on"], name: "index_ticket_plan_payments_on_status_and_due_on"
+    t.index ["stripe_payment_intent_id"], name: "index_ticket_plan_payments_on_stripe_payment_intent_id"
+    t.index ["ticket_payment_plan_id"], name: "index_ticket_plan_payments_on_ticket_payment_plan_id"
   end
 
   create_table "ticket_price_changes", force: :cascade do |t|
@@ -6513,6 +6747,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.string "policy_words"
     t.text "buyer_message"
     t.integer "gift_certificate_cents", default: 0, null: false
+    t.integer "certificate_returned_cents", default: 0, null: false
+    t.integer "certificate_returned_tickets", default: 0, null: false
     t.index ["organization_id"], name: "index_ticket_refunds_on_organization_id"
     t.index ["refunded_by_id"], name: "index_ticket_refunds_on_refunded_by_id"
     t.index ["ticket_order_id"], name: "index_ticket_refunds_on_ticket_order_id"
@@ -6657,8 +6893,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.text "seat_request"
     t.datetime "seat_requested_at"
     t.datetime "seat_request_answered_at"
+    t.bigint "patron_id"
     t.index ["follower_id"], name: "index_ticket_subscriptions_on_follower_id"
     t.index ["organization_id"], name: "index_ticket_subscriptions_on_organization_id"
+    t.index ["patron_id"], name: "index_ticket_subscriptions_on_patron_id"
     t.index ["renewal_pass_id"], name: "index_ticket_subscriptions_on_renewal_pass_id"
     t.index ["renewal_series_id"], name: "index_ticket_subscriptions_on_renewal_series_id"
     t.index ["renewed_from_id"], name: "index_ticket_subscriptions_on_renewed_from_id"
@@ -6714,6 +6952,44 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.index ["ticket_listing_id"], name: "index_ticket_tiers_on_ticket_listing_id"
   end
 
+  create_table "ticket_transfers", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "ticket_id", null: false
+    t.bigint "ticket_order_id", null: false
+    t.bigint "patron_id"
+    t.bigint "transferred_by_id"
+    t.bigint "taken_back_by_id"
+    t.string "token", null: false
+    t.string "kind", default: "transfer", null: false
+    t.string "from_name"
+    t.string "from_email"
+    t.string "to_name", null: false
+    t.string "to_email", null: false
+    t.text "note"
+    t.string "old_code", null: false
+    t.string "new_code", null: false
+    t.boolean "hide_price", default: false, null: false
+    t.datetime "send_at"
+    t.datetime "sent_at"
+    t.datetime "reminded_at"
+    t.datetime "taken_back_at"
+    t.datetime "notified_starts_at"
+    t.boolean "notified_canceled", default: false, null: false
+    t.datetime "stopped_notice_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["new_code"], name: "index_ticket_transfers_on_new_code"
+    t.index ["old_code"], name: "index_ticket_transfers_on_old_code"
+    t.index ["organization_id", "to_email"], name: "index_ticket_transfers_on_organization_id_and_to_email"
+    t.index ["organization_id"], name: "index_ticket_transfers_on_organization_id"
+    t.index ["patron_id"], name: "index_ticket_transfers_on_patron_id"
+    t.index ["taken_back_by_id"], name: "index_ticket_transfers_on_taken_back_by_id"
+    t.index ["ticket_id"], name: "index_ticket_transfers_on_ticket_id"
+    t.index ["ticket_order_id"], name: "index_ticket_transfers_on_ticket_order_id"
+    t.index ["token"], name: "index_ticket_transfers_on_token"
+    t.index ["transferred_by_id"], name: "index_ticket_transfers_on_transferred_by_id"
+  end
+
   create_table "ticket_unchecks", force: :cascade do |t|
     t.bigint "ticket_id", null: false
     t.bigint "ticket_listing_id", null: false
@@ -6766,8 +7042,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.string "token", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.bigint "patron_id"
     t.index ["offer_order_id"], name: "index_ticket_waitlist_entries_on_offer_order_id"
     t.index ["organization_id"], name: "index_ticket_waitlist_entries_on_organization_id"
+    t.index ["patron_id"], name: "index_ticket_waitlist_entries_on_patron_id"
     t.index ["ticket_listing_id", "email"], name: "index_ticket_waitlist_entries_one_live_per_email", unique: true, where: "((status)::text = ANY (ARRAY[('waiting'::character varying)::text, ('offered'::character varying)::text]))"
     t.index ["ticket_listing_id", "status", "position"], name: "idx_on_ticket_listing_id_status_position_868817f215"
     t.index ["ticket_listing_id"], name: "index_ticket_waitlist_entries_on_ticket_listing_id"
@@ -6879,6 +7157,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.boolean "benefit_tickets_enabled", default: false, null: false
     t.string "ticket_tax_exemptions", default: "none", null: false
     t.jsonb "waitlist_rules", default: {}, null: false
+    t.string "gift_certificate_expiry", default: "one_year", null: false
+    t.boolean "donation_thanks_enabled", default: false, null: false
+    t.boolean "members_renew_on_card", default: false, null: false
+    t.boolean "members_pay_monthly", default: false, null: false
+    t.string "membership_tax", default: "none", null: false
+    t.string "membership_tax_name"
+    t.decimal "membership_tax_percent", precision: 6, scale: 3
+    t.boolean "pay_over_time", default: false, null: false
+    t.string "pay_over_time_choices", default: [], null: false, array: true
+    t.string "pay_over_time_unpaid", default: "refund", null: false
+    t.boolean "transfers_enabled", default: true, null: false
+    t.integer "transfer_cutoff_hours", default: 2, null: false
+    t.boolean "comp_transfers_enabled", default: false, null: false
     t.index ["organization_id"], name: "index_ticketing_profiles_on_organization_id", unique: true
     t.index ["previous_slugs"], name: "index_ticketing_profiles_on_previous_slugs", using: :gin
     t.index ["slug"], name: "index_ticketing_profiles_on_slug", unique: true
@@ -6908,6 +7199,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.string "access_place"
     t.integer "benefit_value_cents"
     t.bigint "replaced_by_id"
+    t.integer "certificate_discount_cents", default: 0, null: false
+    t.string "holder_email"
+    t.bigint "ticket_transfer_id"
     t.index ["bundle_tier_id"], name: "index_tickets_on_bundle_tier_id"
     t.index ["checked_in_by_id"], name: "index_tickets_on_checked_in_by_id"
     t.index ["code"], name: "index_tickets_on_code", unique: true
@@ -6921,6 +7215,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.index ["ticket_pass_holding_id"], name: "index_tickets_on_ticket_pass_holding_id"
     t.index ["ticket_pass_id"], name: "index_tickets_on_ticket_pass_id"
     t.index ["ticket_tier_id"], name: "index_tickets_on_ticket_tier_id"
+    t.index ["ticket_transfer_id"], name: "index_tickets_on_ticket_transfer_id", where: "(ticket_transfer_id IS NOT NULL)"
   end
 
   create_table "tip_rules", force: :cascade do |t|
@@ -7099,6 +7394,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.boolean "private_home", default: false, null: false
     t.bigint "added_by_organization_id"
     t.bigint "joined_into_id"
+    t.string "phone"
+    t.string "website"
+    t.string "google_place_id"
     t.index ["added_by_organization_id"], name: "index_venues_on_added_by_organization_id"
     t.index ["city", "state"], name: "index_venues_on_city_and_state"
     t.index ["city_hub_id"], name: "index_venues_on_city_hub_id"
@@ -7155,6 +7453,32 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.index ["organization_staff_member_id"], name: "index_w9_submissions_on_organization_staff_member_id"
     t.index ["person_id"], name: "index_w9_submissions_on_person_id"
     t.index ["uploaded_by_id"], name: "index_w9_submissions_on_uploaded_by_id"
+  end
+
+  create_table "wallet_pass_registrations", force: :cascade do |t|
+    t.bigint "wallet_pass_id", null: false
+    t.string "device_library_identifier", null: false
+    t.string "push_token", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["device_library_identifier", "wallet_pass_id"], name: "index_wallet_pass_registrations_on_device_and_pass", unique: true
+    t.index ["wallet_pass_id"], name: "index_wallet_pass_registrations_on_wallet_pass_id"
+  end
+
+  create_table "wallet_passes", force: :cascade do |t|
+    t.bigint "ticket_id", null: false
+    t.string "serial", null: false
+    t.string "auth_token", null: false
+    t.datetime "changed_at", null: false
+    t.datetime "google_saved_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.datetime "retired_at"
+    t.string "retired_code"
+    t.string "retired_words"
+    t.index ["serial"], name: "index_wallet_passes_on_serial", unique: true
+    t.index ["ticket_id"], name: "index_wallet_passes_on_live_ticket", unique: true, where: "(retired_at IS NULL)"
+    t.index ["ticket_id"], name: "index_wallet_passes_on_ticket_id"
   end
 
   create_table "webhook_deliveries", force: :cascade do |t|
@@ -7462,6 +7786,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
   add_foreign_key "course_price_periods", "productions"
   add_foreign_key "course_registrations", "api_keys"
   add_foreign_key "course_registrations", "course_offerings"
+  add_foreign_key "course_registrations", "patrons", on_delete: :nullify
   add_foreign_key "course_registrations", "people"
   add_foreign_key "course_registrations", "users"
   add_foreign_key "course_registrations", "users", column: "added_by_id"
@@ -7487,6 +7812,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
   add_foreign_key "donation_campaigns", "funds"
   add_foreign_key "donation_campaigns", "organizations"
   add_foreign_key "donation_letters", "organizations"
+  add_foreign_key "donation_thank_yous", "organizations"
   add_foreign_key "email_batches", "users"
   add_foreign_key "email_drafts", "shows"
   add_foreign_key "email_groups", "audition_cycles"
@@ -7640,6 +7966,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
   add_foreign_key "outside_shows", "shows", on_delete: :nullify
   add_foreign_key "outside_shows", "venues"
   add_foreign_key "passkeys", "users"
+  add_foreign_key "patron_emails", "organizations"
+  add_foreign_key "patron_emails", "patrons", on_delete: :cascade
+  add_foreign_key "patron_households", "organizations"
+  add_foreign_key "patron_notes", "patrons", on_delete: :cascade
+  add_foreign_key "patron_notes", "users", on_delete: :nullify
+  add_foreign_key "patrons", "organizations"
+  add_foreign_key "patrons", "patron_households", on_delete: :nullify
+  add_foreign_key "patrons", "people", on_delete: :nullify
   add_foreign_key "payout_batch_items", "payout_batches"
   add_foreign_key "payout_batches", "organizations"
   add_foreign_key "payout_batches", "users", column: "closed_out_by_id"
@@ -7727,8 +8061,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
   add_foreign_key "role_vacancy_shows", "shows"
   add_foreign_key "roles", "order_segments", on_delete: :nullify
   add_foreign_key "roles", "productions"
-  add_foreign_key "roles", "shows", on_delete: :cascade
   add_foreign_key "roles", "shows", column: "guest_show_id", on_delete: :nullify
+  add_foreign_key "roles", "shows", on_delete: :cascade
   add_foreign_key "room_ticketing_settings", "location_spaces"
   add_foreign_key "room_ticketing_settings", "organizations"
   add_foreign_key "run_casts", "people"
@@ -7910,6 +8244,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
   add_foreign_key "ticket_discount_codes", "productions"
   add_foreign_key "ticket_discount_codes", "ticket_listings"
   add_foreign_key "ticket_donations", "organizations"
+  add_foreign_key "ticket_donations", "patrons", on_delete: :nullify
   add_foreign_key "ticket_donations", "productions", on_delete: :nullify
   add_foreign_key "ticket_donations", "ticket_listings", on_delete: :nullify
   add_foreign_key "ticket_donations", "ticket_orders", on_delete: :nullify
@@ -7927,6 +8262,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
   add_foreign_key "ticket_exchanges", "ticket_orders", column: "to_order_id"
   add_foreign_key "ticket_exchanges", "ticket_refunds"
   add_foreign_key "ticket_exchanges", "users", column: "exchanged_by_id"
+  add_foreign_key "ticket_gift_certificate_batches", "organizations"
+  add_foreign_key "ticket_gift_certificate_batches", "ticket_listings"
+  add_foreign_key "ticket_gift_certificate_batches", "users", column: "issued_by_id"
   add_foreign_key "ticket_gift_certificate_redemptions", "ticket_gift_certificates"
   add_foreign_key "ticket_gift_certificate_redemptions", "ticket_orders"
   add_foreign_key "ticket_gift_certificate_redemptions", "ticket_purchases"
@@ -7935,10 +8273,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
   add_foreign_key "ticket_gift_certificate_scopes", "ticket_gift_certificates"
   add_foreign_key "ticket_gift_certificate_scopes", "ticket_listings"
   add_foreign_key "ticket_gift_certificates", "organizations"
+  add_foreign_key "ticket_gift_certificates", "patrons", on_delete: :nullify
+  add_foreign_key "ticket_gift_certificates", "ticket_gift_certificate_batches"
   add_foreign_key "ticket_gift_certificates", "users", column: "issued_by_id"
   add_foreign_key "ticket_gift_certificates", "users", column: "voided_by_id"
   add_foreign_key "ticket_group_bookings", "invoices"
   add_foreign_key "ticket_group_bookings", "organizations"
+  add_foreign_key "ticket_group_bookings", "patrons", on_delete: :nullify
   add_foreign_key "ticket_group_bookings", "ticket_listings"
   add_foreign_key "ticket_group_bookings", "ticket_orders"
   add_foreign_key "ticket_group_bookings", "ticket_tiers"
@@ -7948,12 +8289,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
   add_foreign_key "ticket_listings", "productions"
   add_foreign_key "ticket_listings", "seat_charts"
   add_foreign_key "ticket_listings", "shows"
+  add_foreign_key "ticket_membership_level_perks", "ticket_membership_levels"
+  add_foreign_key "ticket_membership_level_perks", "ticket_membership_perks"
   add_foreign_key "ticket_membership_levels", "organizations"
+  add_foreign_key "ticket_membership_perks", "organizations"
   add_foreign_key "ticket_membership_refunds", "organizations"
   add_foreign_key "ticket_membership_refunds", "ticket_memberships"
   add_foreign_key "ticket_membership_refunds", "users", column: "refunded_by_id"
   add_foreign_key "ticket_memberships", "followers"
   add_foreign_key "ticket_memberships", "organizations"
+  add_foreign_key "ticket_memberships", "patrons", on_delete: :nullify
   add_foreign_key "ticket_memberships", "ticket_membership_levels"
   add_foreign_key "ticket_memberships", "ticket_memberships", column: "renewed_from_id"
   add_foreign_key "ticket_memberships", "ticket_purchases"
@@ -7967,6 +8312,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
   add_foreign_key "ticket_order_items", "users", column: "fulfilled_by_id"
   add_foreign_key "ticket_orders", "api_keys"
   add_foreign_key "ticket_orders", "organizations"
+  add_foreign_key "ticket_orders", "patrons", on_delete: :nullify
   add_foreign_key "ticket_orders", "short_links"
   add_foreign_key "ticket_orders", "ticket_discount_codes", on_delete: :nullify
   add_foreign_key "ticket_orders", "ticket_gift_certificates"
@@ -7983,6 +8329,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
   add_foreign_key "ticket_pass_coverages", "productions"
   add_foreign_key "ticket_pass_coverages", "ticket_passes"
   add_foreign_key "ticket_pass_holdings", "organizations"
+  add_foreign_key "ticket_pass_holdings", "patrons", on_delete: :nullify
   add_foreign_key "ticket_pass_holdings", "ticket_passes"
   add_foreign_key "ticket_pass_holdings", "ticket_purchases"
   add_foreign_key "ticket_pass_series", "ticket_passes", on_delete: :cascade
@@ -7992,6 +8339,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
   add_foreign_key "ticket_pass_shows", "ticket_tiers"
   add_foreign_key "ticket_passes", "organizations"
   add_foreign_key "ticket_passes", "ticket_passes", column: "renews_from_id"
+  add_foreign_key "ticket_payment_plans", "organizations"
+  add_foreign_key "ticket_payment_plans", "patrons"
+  add_foreign_key "ticket_plan_payments", "organizations"
+  add_foreign_key "ticket_plan_payments", "ticket_payment_plans"
   add_foreign_key "ticket_price_changes", "organizations"
   add_foreign_key "ticket_price_changes", "ticket_listings"
   add_foreign_key "ticket_price_changes", "ticket_price_rules"
@@ -8029,6 +8380,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
   add_foreign_key "ticket_sources", "organizations"
   add_foreign_key "ticket_subscriptions", "followers"
   add_foreign_key "ticket_subscriptions", "organizations"
+  add_foreign_key "ticket_subscriptions", "patrons", on_delete: :nullify
   add_foreign_key "ticket_subscriptions", "ticket_pass_holdings", on_delete: :nullify
   add_foreign_key "ticket_subscriptions", "ticket_pass_series", column: "renewal_series_id", on_delete: :nullify
   add_foreign_key "ticket_subscriptions", "ticket_pass_series", on_delete: :nullify
@@ -8042,6 +8394,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
   add_foreign_key "ticket_tiers", "ticket_listings"
   add_foreign_key "ticket_tiers", "ticket_tiers", column: "bundle_of_tier_id"
   add_foreign_key "ticket_tiers", "ticket_tiers", column: "source_tier_id"
+  add_foreign_key "ticket_transfers", "organizations"
+  add_foreign_key "ticket_transfers", "patrons"
+  add_foreign_key "ticket_transfers", "ticket_orders"
+  add_foreign_key "ticket_transfers", "tickets"
+  add_foreign_key "ticket_transfers", "users", column: "taken_back_by_id"
+  add_foreign_key "ticket_transfers", "users", column: "transferred_by_id"
   add_foreign_key "ticket_unchecks", "ticket_listings", on_delete: :cascade
   add_foreign_key "ticket_unchecks", "tickets", on_delete: :cascade
   add_foreign_key "ticket_unchecks", "users", column: "checked_in_by_id", on_delete: :nullify
@@ -8053,6 +8411,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
   add_foreign_key "ticket_upgrades", "ticket_orders"
   add_foreign_key "ticket_upgrades", "users", column: "created_by_id"
   add_foreign_key "ticket_waitlist_entries", "organizations"
+  add_foreign_key "ticket_waitlist_entries", "patrons", on_delete: :nullify
   add_foreign_key "ticket_waitlist_entries", "ticket_listings"
   add_foreign_key "ticket_waitlist_entries", "ticket_orders", column: "offer_order_id"
   add_foreign_key "ticketing_access_grants", "organizations"
@@ -8069,6 +8428,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
   add_foreign_key "tickets", "ticket_passes"
   add_foreign_key "tickets", "ticket_tiers"
   add_foreign_key "tickets", "ticket_tiers", column: "bundle_tier_id"
+  add_foreign_key "tickets", "ticket_transfers", on_delete: :nullify
   add_foreign_key "tickets", "users", column: "checked_in_by_id", on_delete: :nullify
   add_foreign_key "tip_rules", "organizations"
   add_foreign_key "tip_shares", "house_roles"
@@ -8097,6 +8457,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
   add_foreign_key "w9_submissions", "organizations"
   add_foreign_key "w9_submissions", "people"
   add_foreign_key "w9_submissions", "users", column: "uploaded_by_id"
+  add_foreign_key "wallet_pass_registrations", "wallet_passes"
+  add_foreign_key "wallet_passes", "tickets"
   add_foreign_key "webhook_deliveries", "webhook_endpoints"
   add_foreign_key "webhook_endpoints", "organizations"
   add_foreign_key "webhook_endpoints", "users", column: "created_by_user_id"

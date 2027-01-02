@@ -12,6 +12,7 @@
 class TicketCheckoutsController < ApplicationController
   include TicketingEmbeddable
   include VerifiedBuyer
+  include PaysOverTime
 
   allow_unauthenticated_access
   # Buying never rides on a signed-in session: the order's secret token is the
@@ -28,6 +29,8 @@ class TicketCheckoutsController < ApplicationController
   GIFT_MISSES_PER_HOUR = 5
 
   before_action :set_order, except: :create
+  # A season or pass being paid over time: its seats are held, and nothing about it changes here anymore.
+  before_action :stop_if_paying_over_time, only: %i[items donation amount apply_gift_certificate remove_gift_certificate pay]
 
   def create
     # A filled-in honeypot (tickets/_bot_trap): no seats held, nothing to learn.
@@ -59,7 +62,16 @@ class TicketCheckoutsController < ApplicationController
   def show
     return redirect_to(tickets_order_path(token: @order.token, **embed_params)) if @order.paid?
 
+    # A season or pass paid over time: the first payment is made and the seats are held.
+    if paying_over_time?(@purchase)
+      @plan = Ticketing::SeatPayments.plan_for(@purchase)
+      return render("ticket_checkouts/held")
+    end
+
     @expired = @order.hold_expired? || @order.status != "pending"
+    return if @expired || chose_way_to_pay?(@purchase, tickets_checkout_path(token: @order.token, **embed_params))
+
+    load_ways_to_pay(@purchase)
   end
 
   # Is this hold still the buyer's? The show's page asks when they come back
@@ -197,6 +209,12 @@ class TicketCheckoutsController < ApplicationController
       return render(json: { error: waiting.sub(" above.", " first.") }, status: :unprocessable_content)
     end
     @order.save!
+    # "Send these tickets as a gift": who they go to, and when (TicketTransfers).
+    begin
+      TicketTransfers.save_gift!(@order, params[:gift]&.permit(:on, :name, :email, :message, :when, :at, :hide_price))
+    rescue TicketTransfers::Error => e
+      return render(json: { error: e.message }, status: :unprocessable_content)
+    end
     # Their access needs for the visit (accessibility plan §4), on every show's order.
     if params.key?(:access_request_keys) || params.key?(:access_note)
       TicketOrderAccessRequest.record!(@purchase ? @purchase.ticket_orders.to_a : [ @order ], keys: params[:access_request_keys], note: params[:access_note])
@@ -206,6 +224,11 @@ class TicketCheckoutsController < ApplicationController
       @purchase.ticket_orders.where.not(id: @order.id).update_all(buyer_name: @order.buyer_name, buyer_email: @order.buyer_email,
                                                                   buyer_phone: @order.buyer_phone, follow_list_ids: @order.follow_list_ids,
                                                                   marketing_opt_in: @order.marketing_opt_in, updated_at: Time.current)
+    end
+
+    # A season or pass paid over time: the payments agreed to, and the box to keep the card for next season.
+    if @purchase && (error = agree_to_way_to_pay(@purchase, email: @order.buyer_email, name: @order.buyer_name))
+      return render(json: { error: error }, status: :unprocessable_content)
     end
 
     # Nothing for a card to pay (free, or a gift certificate covers it all).
@@ -235,6 +258,9 @@ class TicketCheckoutsController < ApplicationController
         return redirect_to(tickets_checkout_path(token: @order.token, **embed_params), alert: "That payment didn't go through. Please try another way to pay.")
       end
     end
+    # Paid over time, the seats are held and the tickets come with the last payment: the checkout says so.
+    return redirect_to(tickets_checkout_path(token: @order.token, **embed_params)) if paying_over_time?(@purchase)
+
     redirect_to tickets_order_path(token: @order.token, **embed_params)
   rescue Stripe::StripeError => e
     Rails.logger.error("[TicketCheckouts] done for order #{@order.id}: #{e.message}")
@@ -362,10 +388,19 @@ class TicketCheckoutsController < ApplicationController
     false
   end
 
+  def stop_if_paying_over_time
+    return unless paying_over_time?(@purchase)
+
+    render json: { redirect: tickets_checkout_path(token: @order.token, **embed_params) }
+  end
+
   def payment_intent
+    # Paid over time, the card pays the first payment today and is saved for the rest.
+    due_now = due_now_cents(payable.card_cents)
+    keep_card = @purchase ? keep_card_params(@purchase, email: @order.buyer_email, name: @order.buyer_name) : {}
     if intent_id.present?
       intent = Stripe::PaymentIntent.retrieve(intent_id)
-      return intent if intent.amount == payable.card_cents && intent.status != "canceled"
+      return intent if intent.amount == due_now && intent.status != "canceled" && intent.try(:setup_future_usage).present? == keep_card.any?
     end
 
     metadata = { type: "ticket_order", ticket_order_id: @order.id, ticket_order_code: @order.code,
@@ -374,7 +409,8 @@ class TicketCheckoutsController < ApplicationController
     intent = Stripe::PaymentIntent.create(
       {
         # The card pays what a gift certificate didn't.
-        amount: payable.card_cents,
+        amount: due_now,
+        **keep_card,
         currency: "usd",
         automatic_payment_methods: { enabled: true },
         description: "#{@listing.display_title} · #{@listing.organization.name}".first(250),
@@ -384,7 +420,7 @@ class TicketCheckoutsController < ApplicationController
         # The organization's name on the buyer's card statement.
         **StatementDescriptor.params_for(@listing.organization)
       },
-      { idempotency_key: @purchase ? "ticket-purchase-#{@purchase.id}-#{@purchase.card_cents}" : "ticket-order-#{@order.id}-#{@order.card_cents}" }
+      { idempotency_key: @purchase ? "ticket-purchase-#{@purchase.id}-#{due_now}#{'-kept' if keep_card.any?}" : "ticket-order-#{@order.id}-#{@order.card_cents}" }
     )
     # The first order carries the payment's id too, so everything that finds
     # an order by its payment still does.

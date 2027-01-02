@@ -5,6 +5,9 @@
 # /tickets/my-membership/<token>; the holder's email is their identity
 # (an emailed code, Ticketing::BuyerVerification).
 class TicketMembership < ApplicationRecord
+  # The patron this belongs to (Patrons, the 1.7 plan's §3).
+  include PatronSource
+
   STATUSES = %w[pending active expired canceled renewed].freeze
   STATUS_LABELS = { "pending" => "Not paid", "active" => "Active", "expired" => "Expired", "canceled" => "Canceled", "renewed" => "Renewed" }.freeze
   RENEW_BEFORE = 45.days
@@ -52,6 +55,11 @@ class TicketMembership < ApplicationRecord
   def refunded_cents = refunds.succeeded.sum(:amount_cents)
   def refundable_cents = paid_by_card? ? [ total_cents - refunded_cents, 0 ].max : 0
   def paid_by_card? = paid_at.present? && total_cents.positive? && ticket_purchase&.stripe_payment_intent_id.present?
+
+  # Sales tax (Ticketing::MembershipTax): what was added on top of the
+  # price, and what the price already held.
+  def added_tax_cents = tax_lines.sum { |line| line["included"] ? 0 : line["tax_cents"].to_i }
+  def included_tax_cents = tax_cents - added_tax_cents
 
   # Their own copy of a perk (the level's, for a membership made before copies were kept).
   def perk(name) = perks.key?(name.to_s) ? perks[name.to_s] : level.public_send(name)

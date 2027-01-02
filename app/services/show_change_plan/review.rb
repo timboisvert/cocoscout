@@ -66,10 +66,21 @@ class ShowChangePlan
     def warnings
       return [] unless change.move?
 
-      dests.select(&:moves?).reject(&:linked_to).flat_map do |dest|
+      rooms = dests.select(&:moves?).reject(&:linked_to).flat_map do |dest|
         probe = change.contract_id ? dest.with(now_starts: Moves.contract_times(dest.show, change.move)[:rental_starts], now_ends: Moves.contract_times(dest.show, change.move)[:rental_ends]) : dest
         Moves.room_conflicts(probe, change).map { |c| "#{day(dest.now_starts)}: #{c.words}." }
-      end.uniq
+      end
+      (rooms + held_late).uniq
+    end
+
+    # A buyer paying over time whose last payment, which brings the tickets,
+    # is on or after the date's new day.
+    def held_late
+      starts = dests.select(&:moves?).to_h { |dest| [ dest.show.id, dest.now_starts ] }
+      plan.held.filter_map do |row|
+        words = starts[row.show.id] && HeldSeats.late_warning(row, starts[row.show.id])
+        words && "#{words}. #{row.name} is emailed how to pay the rest sooner."
+      end
     end
 
     def sentences
@@ -95,6 +106,8 @@ class ShowChangePlan
           list << "Move #{b.buyer_count == 1 ? "1 buyer's" : "#{b.buyer_count} buyers'"} tickets to #{target ? day_time(target.show.date_and_time) : 'the date you chose'}, and email #{b.buyer_count == 1 ? 'them' : 'each of them'}."
         else
           list << "Refund #{people(b.buyer_count(b.card), 'buyer', 'buyers')} #{money(b.card_cents)}, tax and fees included, and email #{b.buyer_count(b.card) == 1 ? 'them' : 'each of them'}."
+          apology = Apology.new(change, plan)
+          list << apology.review_line if apology.on?
         end
       end
       if b.other.any?
@@ -106,6 +119,11 @@ class ShowChangePlan
         parts << "#{on?(:comps_email) ? 'Email' : 'Cancel the tickets of'} the #{people(b.buyer_count(b.comps), 'comp holder', 'comp holders')}" if b.comps.any?
         parts << "close #{b.comp_requests.map { |r| "#{r.requested_by.person&.name || r.requested_by.email_address}'s comp request" }.to_sentence}, notifying #{b.comp_requests.size == 1 ? 'them' : 'each of them'}" if b.comp_requests.any?
         list << "#{parts.join(', and ').upcase_first}."
+      end
+      if plan.held.any?
+        n = HeldSeats.buyer_count(plan.held)
+        list << "Release the seats #{people(n, 'buyer', 'buyers')} paying over time #{n == 1 ? 'holds' : 'hold'}, take #{plan.acting_shows.size == 1 ? 'the date' : 'those dates'} off what " \
+                "#{n == 1 ? 'that buyer owes' : 'they owe'}, refund anything paid beyond #{n == 1 ? "that buyer's" : 'their'} other dates, and email #{n == 1 ? 'that buyer' : 'each of them'}."
       end
       c = plan.cast
       if c.people.any? || c.vacancies.any?
@@ -158,7 +176,11 @@ class ShowChangePlan
       list << "Leave #{canceling.map { |d| day(d.was_starts) }.to_sentence} on the old day for now; the change's page offers to cancel #{canceling.one? ? 'it' : 'them'} next." if canceling.any?
       if plan.listings.any?
         b = plan.buyers
-        list << (on?(:buyers_email) ? "Email #{people(b.buyer_count, 'buyer', 'buyers')} the #{place_only ? 'new place' : 'new date and time'}." : "Don't email the buyers. Their tickets work #{place_only ? 'at the new place' : 'at the new time'}.")
+        list << (on?(:buyers_email) ? "Email #{people(b.buyer_count, 'buyer', 'buyers')} the #{place_only ? 'new place' : 'new date and time'}." : "Don't email the buyers. Their tickets work #{place_only ? 'at the new place' : 'at the new time'}.") if b.orders.any?
+        if plan.held.any?
+          n = HeldSeats.buyer_count(plan.held)
+          list << (on?(:buyers_email) ? "Email #{people(n, 'buyer', 'buyers')} paying over time the #{place_only ? 'new place' : 'new date and time'}. The seats stay held, and the payments don't change." : "Don't email the #{people(n, 'buyer', 'buyers')} paying over time. The seats stay held #{place_only ? 'at the new place' : 'at the new time'}.")
+        end
       end
       cast = plan.cast.people
       if cast.any?
@@ -203,6 +225,8 @@ class ShowChangePlan
     def restore_sentences
       list = [ "Bring back #{dates_words(plan.acting_shows)}." ]
       list << "Reopen ticket sales on the same ticket types. The refunds stand." if plan.listings.any?
+      released = Array(change.restores&.undo&.dig("held_order_ids")).size
+      list << "The seats that were held on payments stay released: #{released == 1 ? "that order doesn't" : "those #{released} orders don't"} come back." if released.positive?
       list << "Email the #{people(plan.refunded_orders.map(&:buyer_email).compact.uniq.size, 'refunded buyer', 'refunded buyers')} that it's back on, with a link to buy again." if on?(:buyers_email, default: false) && plan.refunded_orders.any?
       list << "Notify the #{people(plan.cast.people.size, 'cast member', 'cast members')} that it's back on." if on?(:cast_notify) && plan.cast.people.any?
       list << "Put the staff back on their shifts and notify them; a shift whose person has since taken another that overlaps opens for cover." if on?(:staff_back) && change.restores&.undo&.dig("shifts").present?
@@ -224,7 +248,7 @@ class ShowChangePlan
       when "cancel"
         b = plan.buyers
         draft = BuyerWords.draft(:cancel)
-        count = b.emailable.reject { |o| (o.kind == :other && !on?(:other_paid)) || (o.kind == :comp && !on?(:comps_email)) }.map(&:email).uniq.size
+        count = (b.emailable.reject { |o| (o.kind == :other && !on?(:other_paid)) || (o.kind == :comp && !on?(:comps_email)) }.map(&:email) | HeldSeats.emails(plan.held)).uniq.size
         rows << Message.new(who: "Ticket buyers", how: "email", count: count, subject: titled(change.choice(:buyers_subject).presence || draft[:subject]), body: change.choice(:buyers_body).presence || draft[:body]) if count.positive?
         rows << Message.new(who: "Cast", how: "notification and email", count: plan.cast.people.count(&:reachable?), subject: notice_words(:cast, "cast_off").first, body: notice_words(:cast, "cast_off").last) if on?(:cast_notify) && plan.cast.people.any?
         rows << Message.new(who: "Staff", how: "email and notification", count: plan.staff.people.size, subject: notice_words(:staff, "staff_off").first, body: notice_words(:staff, "staff_off").last) if on?(:staff_notify) && plan.staff.people.any?
@@ -235,6 +259,10 @@ class ShowChangePlan
         b = plan.buyers
         draft = BuyerWords.draft(:move)
         rows << Message.new(who: "Ticket buyers", how: "email", count: b.emailable.map(&:email).uniq.size, subject: titled(change.choice(:buyers_subject).presence || draft[:subject]), body: change.choice(:buyers_body).presence || draft[:body]) if on?(:buyers_email) && b.emailable.any?
+        if on?(:buyers_email) && HeldSeats.emails(plan.held).any?
+          subject, body = HeldSeats.moved_words(change)
+          rows << Message.new(who: "Buyers paying over time", how: "email", count: HeldSeats.emails(plan.held).size, subject: titled(subject), body: body)
+        end
         rows << Message.new(who: "Cast", how: "notification and email", count: plan.cast.people.count(&:reachable?), subject: notice_words(:cast, "cast_moved").first, body: notice_words(:cast, "cast_moved").last) if on?(:cast_notify) && plan.cast.people.any?
         rows << Message.new(who: "Staff", how: "email and notification", count: plan.staff.people.size, subject: notice_words(:staff, "staff_moved").first, body: notice_words(:staff, "staff_moved").last) if on?(:staff_notify) && plan.staff.people.any?
         rows << Message.new(who: "Sign-ups", how: "notification, or email for those without a login", count: plan.signups.registrations.size, subject: "Your slot has a new time", body: nil) if on?(:signups_notify) && plan.signups.registrations.any?
@@ -255,6 +283,7 @@ class ShowChangePlan
         k << (change.choice(:buyers_action) == "rebook" ? %w[rebook Moving the buyers' tickets] : %w[refunds Refunding the buyers]) if b.card.any?
         k << %w[other_paid Orders paid another way] if b.other.any? || b.pass.any?
         k << %w[comps Comp holders] if b.comps.any? || b.comp_requests.any?
+        k << %w[held Seats held on payments] if plan.held.any?
         k << %w[cast Notifying the cast] if plan.cast.any?
         k << %w[staff The staff and their shifts] if plan.staff.any?
         k << %w[signups Sign-ups] if plan.signups.registrations.any?

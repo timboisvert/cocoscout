@@ -27,6 +27,10 @@
       <% donations.each do |donation| %>
         <div class="flex justify-between py-2 text-sm"><span class="text-gray-700"><%= donation.summary_label %></span><span class="tabular-nums text-gray-900"><%= money.call(donation.total_cents) %></span></div>
       <% end %>
+      <%# A gift certificate the organization issued comes off the price (1.7). %>
+      <% if @order.certificate_discount_cents.positive? %>
+        <div class="flex justify-between py-2 text-sm"><span class="text-gray-700">Gift certificate<%= " #{@order.ticket_gift_certificate.code}" if @order.ticket_gift_certificate %></span><span class="tabular-nums text-gray-900">−<%= money.call(@order.certificate_discount_cents) %></span></div>
+      <% end %>
       <div class="flex justify-between py-2 text-base font-semibold"><span>Total</span><span class="tabular-nums"><%= money.call(@order.total_cents + donations.sum(&:total_cents)) %></span></div>
       <% if @order.gift_certificate_cents.positive? %>
         <div class="flex justify-between py-2 text-sm"><span class="text-gray-700">Paid with gift certificate</span><span class="tabular-nums text-gray-900"><%= money.call(@order.gift_certificate_cents) %></span></div>

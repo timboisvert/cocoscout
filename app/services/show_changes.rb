@@ -14,6 +14,8 @@ module ShowChanges
   end
 
   def record_cancel(show)
+    # Every ticket's pass in a wallet says so, whoever else is notified.
+    WalletPasses.show_changed!(show, notice: "canceled")
     record(show, kind: "canceled", was_starts_at: show.date_and_time, was_ends_at: show.ends_at)
   end
 
@@ -25,6 +27,7 @@ module ShowChanges
   end
 
   def record_move(show, was_starts_at:, was_ends_at:)
+    WalletPasses.show_changed!(show, notice: "moved")
     return if show.canceled?
 
     record(show, kind: "moved", was_starts_at: was_starts_at, was_ends_at: was_ends_at,
@@ -45,6 +48,7 @@ module ShowChanges
   # A show canceled again after being brought back, or brought back: its
   # waiting cancel is no longer news.
   def close_cancel(show)
+    WalletPasses.show_changed!(show)
     ShowChange.open.where(show_id: show.id, kind: "canceled").update_all(closed_at: Time.current)
   end
 

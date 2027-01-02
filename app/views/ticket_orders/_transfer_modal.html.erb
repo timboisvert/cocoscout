@@ -1,0 +1,43 @@
+<%# The Transfer this ticket window on a buyer's order page (1.7 plan §6):
+    the other person's name and email and an optional note. A sheet on a
+    phone, a window from sm up. Locals: order, ticket, show, about (the line
+    naming the ticket). %>
+<%
+  mid = "transfer-ticket-#{ticket.id}"
+  input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
+  label_class = "block text-sm font-medium text-gray-700 mb-1.5"
+%>
+<div id="<%= mid %>" class="hidden fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center sm:p-4" data-controller="modal" data-action="click->modal#closeOnBackdrop">
+  <div class="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full sm:max-w-md sm:mx-4 overflow-hidden max-h-[90dvh] overflow-y-auto text-left" data-action="click->modal#stopPropagation">
+    <div class="flex items-center justify-between bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4">
+      <h3 class="text-lg font-semibold text-white">Transfer this ticket</h3>
+      <button type="button" data-action="click->modal#close" class="rounded-full p-1 text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer" aria-label="Close">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+      </button>
+    </div>
+    <%= form_with url: tickets_order_transfers_path(token: order.token, **(respond_to?(:embed_params) ? embed_params : {})), method: :post, data: { turbo: false } do %>
+      <%= hidden_field_tag :ticket_id, ticket.id, id: nil %>
+      <div class="px-6 py-5 space-y-4 text-sm text-gray-700">
+        <p class="text-gray-600"><%= about %></p>
+        <div>
+          <label for="<%= mid %>-name" class="<%= label_class %>">Their name</label>
+          <%= text_field_tag :name, nil, id: "#{mid}-name", required: true, autocomplete: "off", class: input_class %>
+        </div>
+        <div>
+          <label for="<%= mid %>-email" class="<%= label_class %>">Their email</label>
+          <%= email_field_tag :email, nil, id: "#{mid}-email", required: true, autocomplete: "off", class: input_class %>
+          <p class="text-xs text-gray-500 mt-1">We'll email the ticket to this address.</p>
+        </div>
+        <div>
+          <label for="<%= mid %>-note" class="<%= label_class %>">A note <span class="font-normal text-gray-500">(optional)</span></label>
+          <%= text_area_tag :note, nil, id: "#{mid}-note", rows: 2, maxlength: TicketTransfers::NOTE_LIMIT, class: input_class %>
+        </div>
+        <p class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700">They get a ticket of their own. Your copy of this ticket stops working, and you can't take it back.</p>
+      </div>
+      <div class="px-6 py-4 border-t border-gray-200 bg-gray-50 flex justify-end gap-2">
+        <%= render "shared/button", text: "Cancel", variant: "secondary", size: "small", type: :button, data: { action: "click->modal#close" } %>
+        <%= render "shared/button", text: "Transfer it", variant: "primary", size: "small", type: :submit %>
+      </div>
+    <% end %>
+  </div>
+</div>

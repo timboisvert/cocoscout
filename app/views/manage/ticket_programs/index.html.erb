@@ -30,7 +30,8 @@
 %>
 <div class="w-full mb-10">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
-  <%= render partial: "shared/top_menu", locals: { breadcrumbs: [ [ "Ticketing", manage_ticketing_path ] ], text: Ticketing::ProgramsPage::NAME } %>
+  <%= render partial: "shared/top_menu", locals: { breadcrumbs: [ [ "Ticketing", manage_ticketing_path ] ], text: Ticketing::ProgramsPage::NAME,
+                                                   links: [ { text: "Plans and renewals", path: manage_ticket_plans_path, color: "white" } ] } %>
 
   <p class="text-sm text-gray-600 mb-5 max-w-3xl">What you sell around your tickets: a season, a pass to several shows, a membership, or a block of seats for a group. Everyday ticket sales stay on Ticketing.</p>
 

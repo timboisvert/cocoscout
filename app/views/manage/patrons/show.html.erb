@@ -1,0 +1,233 @@
+<% content_for :title, @patron.display_name %>
+<%# One patron's page (the 1.7 plan's §3): who they are, three totals, the
+    history, the team's notes, contact details with the household, and what
+    the patron holds now. Its windows: merge, household, remove details,
+    and add a note. %>
+<%
+  patron = @patron
+  first = patron.first_name
+  can_change = module_change?(:ticketing)
+  tags = [ ("Member" if patron.member), ("Subscriber" if patron.subscriber), ("Household" if patron.household) ].compact
+  since = patron.first_seen_at || patron.created_at
+  rows = @history.rows
+  holds = @history.holds
+  # Nothing is "free": a patron who spent nothing spent $0.00.
+  money = ->(cents) { number_to_currency(cents.to_i / 100.0) }
+  open_words = { order: "Open the order", membership: "Open the membership" }
+  open_path = lambda do |row|
+    case row.kind
+    when :order then manage_ticket_order_path(row.record.id)
+    when :membership then manage_ticket_membership_path(row.record.token)
+    end
+  end
+  menu_items = [
+    { text: "Merge with another patron", data: { controller: "modal", action: "click->modal#open", modal_id: "patron-merge" } },
+    { text: "Add to a household", data: { controller: "modal", action: "click->modal#open", modal_id: "patron-household" } },
+    { text: "Remove details", data: { controller: "modal", action: "click->modal#open", modal_id: "patron-remove" } }
+  ]
+  input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
+  avatar = ->(one, size = "w-10 h-10") { content_tag(:div, one.initials, class: "#{size} flex-none rounded-lg bg-gray-200 flex items-center justify-center text-gray-600 font-bold text-sm") }
+%>
+
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: {
+    breadcrumbs: [ [ "Ticketing", manage_ticketing_path ], [ "Patrons", manage_patrons_path ] ],
+    text: patron.display_name,
+    links: []
+  } %>
+
+  <div class="grid grid-cols-1 xl:grid-cols-3 gap-6" data-patron-page>
+    <div class="xl:col-span-2 space-y-6">
+      <div class="bg-white border border-gray-200 rounded-lg px-5 py-4 flex flex-wrap items-center gap-4">
+        <%= avatar.call(patron, "w-14 h-14") %>
+        <div class="min-w-0 flex-1">
+          <h2 class="text-lg font-semibold text-gray-900"><%= patron.display_name %></h2>
+          <p class="text-sm text-gray-600">A patron since <%= since.strftime("%B %-d, %Y") %>
+            <% tags.each do |tag| %><span class="inline-flex items-center rounded-full bg-pink-50 text-pink-700 px-2 py-0.5 text-[11px] font-medium"><%= tag %></span> <% end %>
+          </p>
+        </div>
+        <% if can_change %>
+          <div class="flex-none flex items-center" data-row-actions>
+            <%= render "shared/action_menu", id: "patron-page", title: patron.display_name, label: "More for #{patron.display_name}", items: menu_items %>
+          </div>
+        <% end %>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <% [ [ "Dates attended", patron.dates_attended.to_s, "since #{since.strftime('%B %Y')}" ],
+             [ "Money spent", money.call(patron.spent_cents), "on tickets, memberships, passes, and courses" ],
+             ([ "Money given", money.call(patron.given_cents), "in #{pluralize(patron.gifts_count, 'gift')}" ] if @sees_gifts) ].compact.each do |label, value, under| %>
+          <div class="rounded-lg border border-gray-200 bg-white px-4 py-3">
+            <div class="text-xs font-medium text-gray-600"><%= label %></div>
+            <div class="text-2xl font-bold tabular-nums text-gray-900 mt-0.5"><%= value %></div>
+            <div class="text-xs text-gray-600 mt-0.5"><%= under %></div>
+          </div>
+        <% end %>
+      </div>
+
+      <div class="bg-white border border-gray-200 rounded-lg overflow-hidden" data-patron-history>
+        <%= render "shared/section_heading", title: "History",
+              intro: "Tickets and which were used, memberships, season seats, certificates, #{'gifts, ' if @sees_gifts}and courses, under #{patron.emails.size > 1 ? "any of #{first}'s emails" : "#{first}'s email"}." %>
+        <% if rows.any? %>
+          <ul class="divide-y divide-gray-100">
+            <% rows.each do |row| %>
+              <li class="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3">
+                <div class="min-w-0 flex-1"><p class="text-sm font-medium text-gray-900 truncate"><%= row.title %></p><p class="text-xs text-gray-600"><%= row.detail %></p></div>
+                <% if row.amount_cents %><span class="text-sm font-semibold tabular-nums text-gray-900"><%= money.call(row.amount_cents) %></span><% end %>
+                <% if (path = open_path.call(row)) %>
+                  <%= render "shared/button", text: open_words.fetch(row.kind), variant: "secondary", size: "xs", path: path %>
+                <% end %>
+              </li>
+            <% end %>
+          </ul>
+        <% else %>
+          <p class="px-5 py-4 text-sm text-gray-600">Nothing yet.</p>
+        <% end %>
+      </div>
+
+      <%# Plans and renewals, for this patron (Ticketing::PlansPage): payments on the saved card that failed or are coming up. %>
+      <% plan_rows = (@plans.failed + @plans.renewing + @plans.due).uniq { |row| row.payment.id } %>
+      <% if plan_rows.any? %>
+        <%= render "manage/ticket_plans/card", key: "patron", rows: plan_rows, patron: patron, names: false,
+              title: "Payments on #{first}'s card",
+              foot: "#{@plans.plans.first.card_words.upcase_first} is charged for each of these on its day. A payment that didn't go through is tried three times over 7 days." %>
+      <% end %>
+
+      <div class="bg-white border border-gray-200 rounded-lg overflow-hidden" data-patron-notes>
+        <%= render "shared/section_heading", title: "Notes from the team", intro: "Each note shows who wrote it and when. #{first} may request to see what's written here." do %>
+          <% if can_change %>
+            <%= render "shared/button", text: "Add a note", variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "patron-note" } %>
+          <% end %>
+        <% end %>
+        <% if @notes.any? %>
+          <ul class="divide-y divide-gray-100">
+            <% @notes.each do |note| %>
+              <li class="px-5 py-3"><p class="text-sm text-gray-900 whitespace-pre-line break-words"><%= note.body %></p><p class="text-xs text-gray-600"><%= note.author %> · <%= note.created_at.strftime("%B %-d, %Y") %></p></li>
+            <% end %>
+          </ul>
+        <% else %>
+          <p class="px-5 py-4 text-sm text-gray-600">No notes yet.</p>
+        <% end %>
+      </div>
+    </div>
+
+    <div class="space-y-6">
+      <div class="bg-white border border-gray-200 rounded-lg overflow-hidden" data-patron-contact>
+        <%= render "shared/section_heading", title: "Contact" %>
+        <dl class="px-5 py-4 space-y-3 text-sm">
+          <div class="flex items-start justify-between gap-3"><dt class="text-gray-600"><%= "Email".pluralize(patron.emails.size) %></dt><dd class="text-right text-gray-900 break-all"><%= safe_join(patron.email_list, tag.br) %></dd></div>
+          <% if patron.phone.present? %><div class="flex items-start justify-between gap-3"><dt class="text-gray-600">Phone</dt><dd class="text-right text-gray-900"><%= patron.phone %></dd></div><% end %>
+          <% if patron.person&.user_id %><div class="flex items-start justify-between gap-3"><dt class="text-gray-600">CocoScout account</dt><dd class="text-right text-gray-900"><%= patron.person.name %></dd></div><% end %>
+          <% if patron.household %><div class="flex items-start justify-between gap-3"><dt class="text-gray-600">Household</dt><dd class="text-right text-gray-900"><%= patron.household.name %></dd></div><% end %>
+          <% if @lists.any? %><div class="flex items-start justify-between gap-3"><dt class="text-gray-600">Newsletters</dt><dd class="text-right text-gray-900"><%= safe_join(@lists.map(&:name), tag.br) %></dd></div><% end %>
+        </dl>
+      </div>
+
+      <div class="bg-white border border-gray-200 rounded-lg overflow-hidden" data-patron-holds>
+        <%= render "shared/section_heading", title: "What #{first} holds now" %>
+        <% if holds.any? %>
+          <ul class="divide-y divide-gray-100">
+            <% holds.each do |title, under| %><li class="px-5 py-3"><p class="text-sm font-medium text-gray-900"><%= title %></p><p class="text-xs text-gray-600"><%= under %></p></li><% end %>
+          </ul>
+        <% else %>
+          <p class="px-5 py-4 text-sm text-gray-600">Nothing now.</p>
+        <% end %>
+      </div>
+    </div>
+  </div>
+</div>
+
+<% if can_change %>
+  <%# Merge: first find the other record, then compare the two. %>
+  <% if @other %>
+    <% other = @other %>
+    <%= render layout: "manage/patrons/window", locals: { id: "patron-merge", title: "Merge these two patrons?", open: true, confirm: "Merge", form: "patron-merge-form" } do %>
+      <%= form_with url: manage_patron_merge_path(patron), id: "patron-merge-form" do %>
+        <%= hidden_field_tag :other_id, other.id %>
+        <p>These look like the same person under two emails. Choose which record stays. Nothing changes until you merge.</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
+          <% [ [ patron, true ], [ other, false ] ].each do |one, first_choice| %>
+            <% holds_words = Patrons::History.new(one).holds.map(&:first).to_sentence.presence || "Nothing now" %>
+            <label class="block rounded-lg border border-gray-200 bg-white p-4 cursor-pointer has-[:checked]:border-pink-300 has-[:checked]:bg-pink-50">
+              <span class="flex items-center gap-2 text-sm font-medium text-gray-900">
+                <%= radio_button_tag :keep, one.id, first_choice, id: "keep_#{one.id}", class: "peer h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500" %>
+                <span class="hidden peer-checked:inline">This one stays</span><span class="peer-checked:hidden">Keep this one instead</span>
+              </span>
+              <span class="mt-3 flex items-center gap-3"><%= avatar.call(one) %><span class="min-w-0"><span class="block text-sm font-medium text-gray-900"><%= one.display_name %></span><span class="block text-xs text-gray-600 truncate"><%= one.primary_email %></span></span></span>
+              <dl class="mt-3 space-y-1.5 text-xs">
+                <% [ [ "A patron since", (one.first_seen_at || one.created_at).strftime("%B %-d, %Y") ], [ "Dates attended", one.dates_attended ], [ "Money spent", money.call(one.spent_cents) ], [ "Holds", holds_words ] ].each do |label, value| %>
+                  <div class="flex justify-between gap-3"><dt class="text-gray-600"><%= label %></dt><dd class="text-gray-900 text-right"><%= value %></dd></div>
+                <% end %>
+              </dl>
+            </label>
+          <% end %>
+        </div>
+        <div class="mt-4">
+          <p class="text-sm font-medium text-gray-900 mb-1.5">What moves to the one that stays</p>
+          <ul class="list-disc pl-5 space-y-1">
+            <li>Both records' emails. A purchase under any of them lands on the one patron from now on.</li>
+            <li>Every order, membership, pass, certificate, and gift of the other record.</li>
+            <li>The team's notes.</li>
+          </ul>
+        </div>
+        <p class="text-xs text-gray-600 mt-4">Afterward the one patron shows <%= pluralize(patron.dates_attended + other.dates_attended, "date") %> attended and <%= money.call(patron.spent_cents + other.spent_cents) %> spent. The other record is gone, and this can't be undone.</p>
+      <% end %>
+    <% end %>
+  <% else %>
+    <%= render layout: "manage/patrons/window", locals: { id: "patron-merge", title: "Merge with another patron", open: @window == "merge", width: "max-w-lg" } do %>
+      <div data-controller="patron-pick" data-patron-pick-url-value="<%= manage_patrons_search_path(except: patron.id) %>" data-patron-pick-visit-value="<%= manage_patron_path(patron, merge_with: "PATRON") %>">
+        <p>Find the other record of <%= patron.display_name %>. You'll see both side by side before anything changes.</p>
+        <label class="block text-sm font-medium text-gray-700 mb-1.5 mt-4" for="merge_find">The other patron</label>
+        <input id="merge_find" type="text" placeholder="Name or email" autocomplete="off" class="<%= input_class %>" data-patron-pick-target="query" data-action="input->patron-pick#find">
+        <div class="mt-2 rounded-lg border border-gray-200 divide-y divide-gray-100 empty:hidden" data-patron-pick-target="results"></div>
+      </div>
+    <% end %>
+  <% end %>
+
+  <%# The household: who's in it, adding a patron, and one year-end letter. %>
+  <% household = patron.household %>
+  <%= render layout: "manage/patrons/window", locals: { id: "patron-household", title: "#{patron.display_name}'s household", open: @window == "household", width: "max-w-lg", confirm: "Save", form: "patron-household-form" } do %>
+    <%= form_with url: manage_patron_household_path(patron), method: :patch, id: "patron-household-form", class: "space-y-4",
+          data: { controller: "patron-pick", patron_pick_url_value: manage_patrons_search_path(except: patron.id) } do %>
+      <p>A household groups people who share an address or a membership. They show together on each other's pages.</p>
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1.5" for="household_find">Add a patron</label>
+        <input id="household_find" type="text" placeholder="Name or email" autocomplete="off" class="<%= input_class %>" data-patron-pick-target="query" data-action="input->patron-pick#find">
+        <div class="mt-2 rounded-lg border border-gray-200 divide-y divide-gray-100 empty:hidden" data-patron-pick-target="results"></div>
+      </div>
+      <div>
+        <p class="text-sm font-medium text-gray-900 mb-1.5">In this household</p>
+        <ul class="rounded-lg border border-gray-200 divide-y divide-gray-100" data-patron-pick-target="members">
+          <li class="flex items-center gap-3 px-4 py-2.5"><%= avatar.call(patron) %><span class="min-w-0 flex-1"><span class="block text-sm font-medium text-gray-900"><%= patron.display_name %></span><span class="block text-xs text-gray-600 truncate"><%= patron.primary_email %></span></span></li>
+          <% patron.household_members.each do |member| %>
+            <li class="flex items-center gap-3 px-4 py-2.5" data-member="<%= member.id %>">
+              <%= avatar.call(member) %><span class="min-w-0 flex-1"><span class="block text-sm font-medium text-gray-900"><%= member.display_name %></span><span class="block text-xs text-gray-600 truncate"><%= member.primary_email %></span></span>
+              <%= render "shared/button", text: "Take out", variant: "secondary", size: "xs", type: :button, data: { action: "patron-pick#takeOut", member_id: member.id } %>
+            </li>
+          <% end %>
+        </ul>
+      </div>
+      <label class="flex items-start gap-3 rounded-lg border border-gray-200 px-4 py-3 cursor-pointer">
+        <%= check_box_tag :one_letter, "1", household&.one_letter, class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %>
+        <span><span class="block text-sm font-medium text-gray-900">Send one year-end letter for the household</span><span class="block text-xs text-gray-600">Everyone's gifts are added together in one letter, addressed to the household.</span></span>
+      </label>
+    <% end %>
+  <% end %>
+
+  <%= render layout: "manage/patrons/window", locals: { id: "patron-note", title: "Add a note", open: @window == "note", width: "max-w-lg", confirm: "Add the note", form: "patron-note-form" } do %>
+    <%= form_with url: manage_patron_notes_path(patron), id: "patron-note-form" do %>
+      <label class="block text-sm font-medium text-gray-700 mb-1.5" for="patron_note_body">Note</label>
+      <%= text_area_tag :body, nil, id: "patron_note_body", rows: 4, maxlength: 2000, required: true, class: input_class %>
+      <p class="text-xs text-gray-600 mt-2">The note shows your name and today's date. <%= first %> may request to see what's written here.</p>
+    <% end %>
+  <% end %>
+
+  <%= render layout: "manage/patrons/window", locals: { id: "patron-remove", title: "Remove #{patron.display_name}'s details?", open: @window == "remove", width: "max-w-lg", confirm: "Remove details", form: "patron-remove-form" } do %>
+    <%= form_with url: manage_patron_path(patron), method: :delete, id: "patron-remove-form" do %>
+      <p><%= patron.display_name %>'s patron record, extra emails, and the team's notes are removed.</p>
+      <p class="mt-3">The orders, memberships, and gifts stay as they are, since they're the record of each sale. A later purchase makes a new patron.</p>
+      <p class="mt-3">This can't be undone.</p>
+    <% end %>
+  <% end %>
+<% end %>

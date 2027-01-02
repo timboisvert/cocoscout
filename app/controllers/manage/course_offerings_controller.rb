@@ -59,6 +59,9 @@ module Manage
         .where(status: %i[confirmed refunded])
         .includes(:person)
         .order(registered_at: :desc)
+      # Students paying over time, by registration (CoursePaymentPlans).
+      @pay_plans = TicketPaymentPlan.where(subject_type: "CourseRegistration", subject_id: @registrations.map(&:id), kind: CoursePaymentPlans::KIND)
+                                    .includes(:payments).order(:id).index_by(&:subject_id)
       @sessions = @course_offering.sessions.to_a
       @other_runs = CourseRegistrationMove.destinations(@course_offering)
 

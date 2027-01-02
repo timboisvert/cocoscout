@@ -2,6 +2,7 @@
   total = @purchase.total_cents
   box = DonationCheckout.for_purchase(@purchase)
   listing = @donation.ticket_listing
+  monthly = @monthly.present?
 %>
 <% content_for :title, "Donation · #{@organization.name}" %>
 <% content_for :head do %>
@@ -37,7 +38,7 @@
       <%= render "tickets/bot_trap", id: "checkout_website" %>
       <div class="rounded-2xl border border-gray-200 bg-white overflow-hidden">
         <div class="px-5 py-4">
-          <div class="font-semibold text-gray-900">A donation to <%= @organization.name %></div>
+          <div class="font-semibold text-gray-900"><%= monthly ? "A monthly donation to" : "A donation to" %> <%= @organization.name %></div>
           <% if listing %><div class="text-sm text-gray-600">Given at <%= listing.display_title %></div><% end %>
         </div>
         <div data-checkout-target="summary"><%= render "ticket_donation_purchases/summary", purchase: @purchase %></div>
@@ -50,9 +51,12 @@
       <%= render "shared/checkout/buyer_details", name: @donation.donor_name, email: @donation.donor_email, phone: nil, required: !@at_door,
             email_note: "Your receipt goes to this address.", no_phone: true %>
       <%= render "shared/checkout/payment" %>
+      <% if monthly %>
+        <div data-checkout-target="consent"><%= render "ticket_donation_purchases/monthly", purchase: @purchase %></div>
+      <% end %>
       <p data-checkout-target="error" class="hidden text-sm text-red-600 text-center" role="alert"></p>
-      <%= render "shared/button", text: "Give #{number_to_currency(total / 100.0)}", variant: "primary", size: "jumbo", type: :submit,
-            classes: "disabled:opacity-50", data: { checkout_target: "submit", pay_prefix: "Give " } %>
+      <%= render "shared/button", text: "Give #{number_to_currency(total / 100.0)}#{' monthly' if monthly}", variant: "primary", size: "jumbo", type: :submit,
+            classes: "disabled:opacity-50", data: { checkout_target: "submit", pay_prefix: "Give ", pay_suffix: (" monthly" if monthly) } %>
       <p data-checkout-target="donationHint" class="page-faint hidden text-xs text-center text-gray-500"></p>
     <% end %>
   <% end %>

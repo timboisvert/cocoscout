@@ -32,6 +32,8 @@
       </fieldset>
     </div>
 
+    <%= render "manage/ticketing_settings/donation_thanks_card", profile: profile %>
+
     <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="donation-places">
       <div class="px-6 py-4 border-b border-gray-200">
         <h2 class="text-lg font-semibold text-gray-900">Where a donation is requested</h2>
@@ -60,6 +62,9 @@
       </div>
     </div>
   <% end %>
+
+  <%# The windows of Thank-yous for donors sit outside the form above. %>
+  <%= render "manage/ticketing_settings/donation_thanks_windows" %>
 
   <%# What a donor reads for their taxes is the organization's own answer
       (Organization settings → Nonprofit; NonprofitStatus), never a switch

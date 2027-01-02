@@ -40,7 +40,7 @@ RSpec.describe "Ticket memberships", type: :request do
     get tickets_membership_purchase_done_path(token: purchase.token)
   end
 
-  it "edits every level in one grid, leaves today's members their perks, and opens a member's page" do
+  it "changes a level in its window, leaves today's members their perks, and opens a member's page" do
     sign_in_manager
     post manage_ticket_membership_levels_path, params: { ticket_membership_level: { name: "Friend" } }
     post manage_ticket_membership_levels_path, params: { ticket_membership_level: { name: "Patron" } }
@@ -48,15 +48,15 @@ RSpec.describe "Ticket memberships", type: :request do
     expect(friend).to have_attributes(status: "draft", price_cents: 0, discount_percent: 0)
     expect(flash[:notice]).to include("Patron added")
 
-    column = ->(extra) { { name: "Friend", status: "on_sale", price: "60", period_months: "12", discount_on: "0", discount_percent: "", presale_on: "0", presale_days: "",
-                           free_exchanges: "0", better_seats: "0", section_upgrade: "0", extras: "" }.merge(extra) }
-    patch manage_ticket_membership_levels_path, params: { levels: {
-      friend.id => column.call(discount_on: "1", discount_percent: "10", presale_on: "1", presale_days: "2"),
-      patron.id => column.call(name: "Patron", price: "150.00", discount_on: "1", discount_percent: "15", free_exchanges: "1", extras: "A drink at every show")
-    } }
-    expect(response).to redirect_to(manage_ticket_memberships_path)
+    window = ->(extra) { { name: "Friend", status: "on_sale", price: "60", period_months: "12", discount_on: "0", discount_percent: "", presale_on: "0", presale_days: "",
+                           free_exchanges: "0", better_seats: "0", section_upgrade: "0" }.merge(extra) }
+    patch manage_ticket_membership_level_path(friend), params: { ticket_membership_level: window.call(discount_on: "1", discount_percent: "10", presale_on: "1", presale_days: "2") }
+    expect(response).to redirect_to(manage_ticket_membership_levels_path)
+    patch manage_ticket_membership_level_path(patron), params: { ticket_membership_level:
+      window.call(name: "Patron", price: "150.00", discount_on: "1", discount_percent: "15", free_exchanges: "1", new_perks: [ "A drink at every show" ]) }
     expect(friend.reload).to have_attributes(status: "on_sale", price_cents: 6_000, discount_percent: 10, presale_days: 2, free_exchanges: false)
     expect(patron.reload).to have_attributes(price_cents: 15_000, discount_percent: 15, presale_days: 0, free_exchanges: true, extras: "A drink at every show")
+    expect(patron.own_perks.map(&:name)).to eq([ "A drink at every show" ])
 
     # Two members: Bella joined Friend at 10% off; Marcus is a Patron whose membership ended.
     bella = org.ticket_memberships.create!(level: friend, holder_name: "Bella Swan", holder_email: "bella@example.com", status: "active", paid_at: Time.current,
@@ -65,14 +65,12 @@ RSpec.describe "Ticket memberships", type: :request do
                                             starts_on: Date.current - 13.months, ends_on: Date.current - 1.month, price_cents: 15_000)
     expect(bella.perks).to include("discount_percent" => 10, "presale_days" => 2)
 
-    # The switch off sends the number to none, and a bad column saves nothing.
-    patch manage_ticket_membership_levels_path, params: { levels: {
-      friend.id => column.call(discount_on: "0", discount_percent: "10", presale_on: "1", presale_days: "5", extras: "A poster"),
-      patron.id => column.call(name: "", price: "150")
-    } }
+    # A box that isn't checked sends its number to none, and a level with no name saves nothing.
+    patch manage_ticket_membership_level_path(patron), params: { ticket_membership_level: window.call(name: "", price: "150") }
     expect(flash[:alert]).to include("Name can't be blank")
-    expect(friend.reload.discount_percent).to eq(10)
-    patch manage_ticket_membership_levels_path, params: { levels: { friend.id => column.call(discount_on: "0", discount_percent: "10", presale_on: "1", presale_days: "5", extras: "A poster") } }
+    expect(patron.reload.discount_percent).to eq(15)
+    patch manage_ticket_membership_level_path(friend), params: { ticket_membership_level:
+      window.call(discount_on: "0", discount_percent: "10", presale_on: "1", presale_days: "5", new_perks: [ "A poster" ]) }
     expect(friend.reload).to have_attributes(discount_percent: 0, presale_days: 5, extras: "A poster")
     expect(friend.perk_words).to eq([ "Tickets 5 days before everyone else", "A poster" ])
     # Bella keeps what she joined with until her membership ends.
@@ -83,12 +81,22 @@ RSpec.describe "Ticket memberships", type: :request do
     order.update!(status: "paid", buyer_name: "Bella Swan", buyer_email: "bella@example.com")
     order.tickets.update_all(status: "valid")
 
+    # Members: the four figures and the list, the email under the name.
     get manage_ticket_memberships_path
-    expect(response.body).to include("Levels and their perks", "A percentage off tickets", "Early access", "Members-only seats", "Anything else", "Save the levels",
-                                     "Up for renewal", "Dues this year", "$60.00", "in Books as Membership dues", "Tickets at the member price", "See the members page",
-                                     "Bella Swan", "reminded", "1 member")
-    expect(response.body).not_to include("Marcus Okafor")
-    expect(Nokogiri::HTML(response.body).css("[data-membership-grid] thead th").size).to eq(3)
+    expect(response.body).to include("Up for renewal", "Dues this year", "$60.00", "in Books as Membership dues", "Tickets at the member price", "See the members page",
+                                     "Bella Swan", "reminded")
+    expect(response.body).not_to include("Marcus Okafor", "Save the levels")
+    page = Nokogiri::HTML(response.body)
+    expect(page.css("[data-section-list] a").map { |a| a.text.strip }).to eq(%w[Members Levels Perks])
+    expect(page.at_css("[data-member-email]").text).to eq("bella@example.com")
+    # Levels: a row to read per level, with its perks in words, and the window.
+    get manage_ticket_membership_levels_path
+    page = Nokogiri::HTML(response.body)
+    expect(page.css("[data-level-row]").size).to eq(2)
+    expect(page.at_css("[data-level-row='#{friend.id}']").text).to include("Friend", "On sale", "Tickets 5 days before everyone else · A poster", "$60.00", "per year", "1 member")
+    expect(page.at_css("[data-level-row='#{patron.id}']").text).to include("No members yet")
+    expect(response.body).to include("+ Add a level", "Change Friend", "What CocoScout does for its members", "A percentage off tickets", "Members-only seats",
+                                     "What you do for its members", "What its box says")
     get manage_ticket_memberships_path(show: "ended")
     expect(response.body).to include("Marcus Okafor", "Expired")
     expect(response.body).not_to include("bella@example.com")
@@ -119,15 +127,16 @@ RSpec.describe "Ticket memberships", type: :request do
 
   it "sells a level built from perks, books the dues, signs the member in, and prices their tickets" do
     sign_in_manager
-    get manage_ticket_memberships_path
+    get manage_ticket_membership_levels_path
     expect(response.body).to include("No levels yet")
     post manage_ticket_membership_levels_path, params: { ticket_membership_level: { name: "Friend", price: "60", period_months: 12, status: "on_sale",
-                                                                            discount_percent: 10, presale_days: 7, free_exchanges: "1", extras: "A free drink at every show" } }
+                                                                            discount_on: "1", discount_percent: 10, presale_on: "1", presale_days: 7, free_exchanges: "1",
+                                                                            new_perks: [ "A drink at every show" ] } }
     level = org.ticket_membership_levels.last
     expect(level).to have_attributes(name: "Friend", price_cents: 6_000, discount_percent: 10, presale_days: 7, free_exchanges: true)
-    expect(level.perk_words).to eq([ "10% off tickets", "Tickets 7 days before everyone else", "Date exchanges at no charge", "A free drink at every show" ])
-    get manage_ticket_memberships_path
-    expect(response.body).to include("Friend", "0 members", "/tickets/starsandgarters/members")
+    expect(level.perk_words).to eq([ "10% off tickets", "Tickets 7 days before everyone else", "Date exchanges at no charge", "A drink at every show" ])
+    get manage_ticket_membership_levels_path
+    expect(response.body).to include("Friend", "No members yet", "/tickets/starsandgarters/members")
     delete session_path rescue nil
     reset!
 
@@ -157,11 +166,12 @@ RSpec.describe "Ticket memberships", type: :request do
     expect(ActionMailer::Base.deliveries.map(&:subject)).to include("Welcome to Friend at Stars & Garters")
     expect(BooksReconciliation.check(org)).to eq([])
 
-    # The card signs them in; the members page knows them.
+    # The card signs them in; the members page knows them, and sends them to Your account.
     follow_redirect!
     expect(response.body).to include("Member through", "Your perks", "10% off tickets")
     get tickets_members_path(org: "starsandgarters")
-    expect(response.body).to include("Your membership", "bella", "Sign out").or include("Your membership")
+    expect(response.body).to include("You're a member", "Your account")
+    expect(response.body).not_to include("Already a member?")
 
     # Buying tickets: the member price, applied at checkout and remembered on the order.
     get tickets_event_path(org: "starsandgarters", event: listing.slug)
@@ -176,17 +186,23 @@ RSpec.describe "Ticket memberships", type: :request do
     delete tickets_members_signout_path(org: "starsandgarters")
     get tickets_event_path(org: "starsandgarters", event: listing.slug)
     expect(response.body).not_to include("member price")
-    perform_enqueued_jobs { post tickets_members_code_path(org: "starsandgarters"), params: { email: "Bella@example.com" } }
-    expect(response).to redirect_to(tickets_members_path(org: "starsandgarters", email: "bella@example.com"))
+    perform_enqueued_jobs { post tickets_account_code_path(org: "starsandgarters"), params: { email: "Bella@example.com" } }
+    expect(response).to redirect_to(tickets_account_path(org: "starsandgarters", email: "bella@example.com"))
+    follow_redirect!
+    expect(response.body).to include("Enter your code", "We sent a 6-digit code to", "bella@example.com", "It works for 15 minutes.", "Send a new code", "data-controller=\"code-field\"")
     code_mail = ActionMailer::Base.deliveries.last
     code = code_mail.subject[/\d{6}/]
     expect(code).to be_present
-    post tickets_members_verify_path(org: "starsandgarters"), params: { email: "bella@example.com", code: "000000" }
+    post tickets_account_verify_path(org: "starsandgarters"), params: { email: "bella@example.com", code: "000000" }
     expect(flash[:alert]).to include("not the code") unless code == "000000"
-    post tickets_members_verify_path(org: "starsandgarters"), params: { email: "bella@example.com", code: code }
-    expect(flash[:notice]).to eq("You're signed in.")
-    get tickets_members_path(org: "starsandgarters")
-    expect(response.body).to include("Your membership")
+    post tickets_account_verify_path(org: "starsandgarters"), params: { email: "bella@example.com", code: code }
+    expect(response).to redirect_to(tickets_account_path(org: "starsandgarters"))
+    follow_redirect!
+    expect(response.body).to include("Your account at Stars &amp; Garters", "Membership", "Friend", "Member through", "10% off tickets", "Sign out")
+    # The card's old address sends a signed-in member to Your account.
+    get tickets_membership_path(token: membership.token)
+    expect(response).to redirect_to(tickets_account_path(org: "starsandgarters"))
+    delete tickets_account_signout_path(org: "starsandgarters")
 
     # Renewal: the reminder at 30 days, then the renew link carries the dates on.
     travel_to(membership.ends_on - 20.days) do
@@ -228,10 +244,10 @@ RSpec.describe "Ticket memberships", type: :request do
 
     # Marcus, who proves the email with the emailed code, reaches his own.
     reset!
-    perform_enqueued_jobs { post tickets_members_code_path(org: "starsandgarters"), params: { email: "marcus@example.com" } }
+    perform_enqueued_jobs { post tickets_account_code_path(org: "starsandgarters"), params: { email: "marcus@example.com" } }
     code = ActionMailer::Base.deliveries.last.subject[/\d{6}/]
-    post tickets_members_verify_path(org: "starsandgarters"), params: { email: "marcus@example.com", code: code }
-    expect(flash[:notice]).to eq("You're signed in.")
+    post tickets_account_verify_path(org: "starsandgarters"), params: { email: "marcus@example.com", code: code }
+    expect(response).to redirect_to(tickets_account_path(org: "starsandgarters"))
     get tickets_members_path(org: "starsandgarters")
     expect(controller.send(:current_membership, org)).to eq(theirs)
   end

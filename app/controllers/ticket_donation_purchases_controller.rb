@@ -30,6 +30,7 @@ class TicketDonationPurchasesController < ApplicationController
     render json: { total_cents: @purchase.total_cents, card_cents: @purchase.card_cents,
                    summary_html: render_to_string(partial: "ticket_donation_purchases/summary", formats: [ :html ], locals: { purchase: @purchase }),
                    donation_html: render_to_string(partial: "ticket_checkouts/donation", formats: [ :html ], locals: { box: box, change_link: start_over_path }),
+                   consent_html: (render_to_string(partial: "ticket_donation_purchases/monthly", formats: [ :html ], locals: { purchase: @purchase }) if @monthly),
                    donation_waiting: box.waiting_words.to_s }
   rescue Ticketing::Donations::Error => e
     render json: { error: e.message }, status: :unprocessable_content
@@ -52,7 +53,13 @@ class TicketDonationPurchasesController < ApplicationController
       message = @at_door ? "Check your email address, or leave it blank." : "Add your name and a valid email so we can send your receipt."
       return render(json: { error: message }, status: :unprocessable_content)
     end
-    @donation.update!(donor_name: name.presence, donor_email: email.presence)
+    # Skip the thank-you: nothing is issued, and the receipt says nothing
+    # was received in return (DonationThanks).
+    @donation.update!(donor_name: name.presence, donor_email: email.presence, thank_you_declined: params[:skip_thank_you] == "1")
+    # Give monthly: the box has to be checked, and what it said is kept.
+    if @monthly && (problem = Ticketing::MonthlyGiving.agree!(@monthly, @donation, agreed: params[:give_monthly] == "1", request: request))
+      return render(json: { error: problem }, status: :unprocessable_content)
+    end
 
     render json: { client_secret: payment_intent.client_secret }
   rescue Stripe::StripeError => e
@@ -88,6 +95,8 @@ class TicketDonationPurchasesController < ApplicationController
     @organization = @purchase.organization
     @ticketing_profile = TicketingProfile.for(@organization)
     @at_door = @donation.channel.start_with?("door_")
+    # "Give monthly" was chosen on the page (Ticketing::MonthlyGiving).
+    @monthly = Ticketing::MonthlyGiving.plan_for(@donation)
     @page_colors = with_embed_colors(PageColors.for(@ticketing_profile, @donation.ticket_listing&.production_ticketing, @donation.ticket_listing))
     use_time_zone_of(@organization)
   end
@@ -115,15 +124,18 @@ class TicketDonationPurchasesController < ApplicationController
   def payment_intent
     if @purchase.stripe_payment_intent_id.present?
       intent = Stripe::PaymentIntent.retrieve(@purchase.stripe_payment_intent_id)
-      return intent if intent.amount == @purchase.total_cents && intent.status != "canceled"
+      return intent if intent.amount == @purchase.total_cents && intent.status != "canceled" && intent.try(:setup_future_usage).present? == @monthly.present?
     end
 
+    # A monthly donation saves the card it's paid with, on the donor's own
+    # customer record (Ticketing::SavedCards).
+    saved = @monthly ? Ticketing::MonthlyGiving.saved_card_params(@monthly) : {}
     intent = Stripe::PaymentIntent.create(
       { amount: @purchase.total_cents, currency: "usd", automatic_payment_methods: { enabled: true },
-        description: "Donation · #{@organization.name}".first(250),
+        description: "#{@monthly ? 'Monthly donation' : 'Donation'} · #{@organization.name}".first(250),
         metadata: { type: "ticket_purchase", ticket_purchase_id: @purchase.id, organization_id: @organization.id, ticket_donation_id: @donation.id },
-        transfer_group: "org_#{@organization.id}", **StatementDescriptor.params_for(@organization) },
-      { idempotency_key: "ticket-purchase-#{@purchase.id}-#{@purchase.total_cents}" }
+        transfer_group: "org_#{@organization.id}", **StatementDescriptor.params_for(@organization), **saved },
+      { idempotency_key: "ticket-purchase-#{@purchase.id}-#{@purchase.total_cents}#{'-saved' if saved.any?}" }
     )
     @purchase.update!(stripe_payment_intent_id: intent.id)
     intent

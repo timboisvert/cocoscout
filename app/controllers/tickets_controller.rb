@@ -112,7 +112,10 @@ class TicketsController < ApplicationController
 
   # What a phone camera opens from a ticket's QR code: the ticket itself.
   def ticket
-    @ticket = Ticket.includes(ticket_order: { ticket_listing: [ :organization, { show: :location } ] }).find_by!(code: params[:code])
+    @ticket = Ticket.includes(ticket_order: { ticket_listing: [ :organization, { show: :location } ] }).find_by(code: params[:code])
+    # The code a ticket had before it was transferred: the page says where it went.
+    return transferred_ticket unless @ticket
+
     # A code from an earlier email opens the ticket that replaced it.
     now = @ticket.current
     return redirect_to(tickets_ticket_path(code: now.code), status: :see_other) unless now == @ticket
@@ -122,6 +125,16 @@ class TicketsController < ApplicationController
   end
 
   private
+
+  # A code that stopped working when its ticket was transferred (or taken
+  # back): no code is drawn, only where the ticket went.
+  def transferred_ticket
+    @transfer = TicketTransfers.trace(params[:code]) or raise ActiveRecord::RecordNotFound
+    @words = TicketTransfers.scan_words(@transfer)
+    @listing = @transfer.ticket.ticket_listing
+    @ticketing_profile = TicketingProfile.for(@listing.organization)
+    render :transferred
+  end
 
   def pages_only
     # A client that accepts anything ("*/*") gets the page, as before.

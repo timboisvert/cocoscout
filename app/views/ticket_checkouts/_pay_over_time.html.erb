@@ -1,0 +1,44 @@
+<%# "How would you like to pay?" at the checkout of a season or a multi-show
+    pass (Ticketing::SeatPayments): Pay in full, or the payments the
+    organization allows. Each choice is a link that draws the page again
+    with its payments; the unchecked box is the buyer's agreement.
+    Locals: choices, plan (the pending plan, nil for Pay in full),
+    total_cents (what paying in full charges), url (a lambda: key -> the
+    checkout's address with that choice). %>
+<%
+  chosen = plan ? plan.consent["choice"] : "full"
+  ways = [ [ "full", "Pay in full" ] ] + choices.map { |choice| [ choice.key, choice.label ] }
+  cols = { 2 => "sm:grid-cols-2", 3 => "sm:grid-cols-3", 4 => "sm:grid-cols-4" }.fetch(ways.size, "sm:grid-cols-2")
+  row = "flex items-baseline justify-between gap-3"
+  today = Ticketing::SeatPayments.today_for(plan.organization) if plan
+%>
+<div class="rounded-2xl border border-gray-200 bg-white px-5 py-5 space-y-4">
+  <h2 class="font-semibold text-gray-900">How would you like to pay?</h2>
+  <div class="grid grid-cols-1 <%= cols %> gap-2">
+    <% ways.each do |key, label| %>
+      <%= render "shared/button", text: label, path: url.call(key), variant: (key == chosen ? "primary" : "secondary"), size: "medium",
+            classes: "w-full justify-center tabular-nums", data: { turbo_action: "replace" } %>
+    <% end %>
+  </div>
+  <%= hidden_field_tag :pay_choice, chosen, id: nil %>
+  <% if plan %>
+    <div class="space-y-2 text-sm">
+      <% plan.payments.each do |payment| %>
+        <div class="<%= row %>">
+          <span class="text-gray-900"><%= payment.due_on == today ? "Today" : Ticketing::SeatPayments.day(payment.due_on) %></span>
+          <span class="tabular-nums text-gray-900"><%= number_to_currency(payment.total_cents / 100.0) %></span>
+        </div>
+      <% end %>
+      <div class="<%= row %> pt-2 border-t border-gray-100">
+        <span class="font-semibold text-gray-900">Total</span>
+        <span class="text-lg font-bold tabular-nums text-gray-900"><%= number_to_currency(plan.payments.sum(&:total_cents) / 100.0) %></span>
+      </div>
+    </div>
+    <p class="text-xs text-gray-500"><%= Ticketing::SeatPayments.schedule_words(plan) %></p>
+    <p class="text-sm text-gray-800 rounded-lg bg-gray-50 border border-gray-200 px-3 py-2"><%= Ticketing::SeatPayments.unpaid_words(plan) %></p>
+    <label class="flex items-start gap-3 text-sm text-gray-800 cursor-pointer">
+      <%= check_box_tag :plan_ok, "1", false, id: "plan_ok", class: "mt-0.5 h-[18px] w-[18px] flex-none text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %>
+      <span><%= Ticketing::SeatPayments.consent_words(plan) %></span>
+    </label>
+  <% end %>
+</div>

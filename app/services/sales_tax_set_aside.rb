@@ -15,6 +15,7 @@
 #                          organization pools (otherwise the money rides the
 #                          payout run to its own bank, tax and all)
 #   credit passes        — once the pass has ended and its money is theirs
+#   memberships          — once settled (1.7), set aside with the ticket tax
 #
 # Only tax collected on or after organizations.sales_tax_set_aside_since
 # counts (a refund's line goes by its original sale), and none from a period
@@ -60,7 +61,7 @@ class SalesTaxSetAside
   end
 
   def self.parts(organization, select:, group: nil)
-    kinds = %i[tickets products passes]
+    kinds = %i[tickets products passes memberships]
     kinds << :courses if CocoScoutBalance.pooled?(organization)
     kinds.map { |kind| part(organization, kind, select: select, group: group) }
   end
@@ -84,6 +85,9 @@ class SalesTaxSetAside
     when :passes
       [ "JOIN ticket_pass_holdings h ON tl.taxable_type = 'TicketPassHolding' AND h.id = tl.taxable_id",
         "h.status = 'ended'" ]
+    when :memberships
+      [ "JOIN ticket_memberships m ON tl.taxable_type = 'TicketMembership' AND m.id = tl.taxable_id",
+        "m.status <> 'pending' AND m.paid_at <= :settled" ]
     end
 
     if relief_ids

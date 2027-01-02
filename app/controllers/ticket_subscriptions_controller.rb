@@ -15,10 +15,20 @@ class TicketSubscriptionsController < ApplicationController
     @orders = @subscription.orders.select { |o| o.status == "paid" }.sort_by { |o| o.ticket_listing.show.date_and_time }
     @renewal = TicketSubscription.where.not(status: %w[pending canceled]).find_by(renewed_from_id: @subscription.id)
     @choices = Ticketing::Subscriptions.choices(@subscription) if @subscription.chooses_dates? && @subscription.ticket_pass_holding
+    # A season being paid over time: its seats are held until the last payment (Ticketing::SeatPayments).
+    @seat_plan = Ticketing::SeatPayments.plan_for(@subscription.ticket_purchase) if @subscription.ticket_purchase
+    @seat_plan = nil unless @seat_plan&.active?
+    # One button renews on the card the subscriber saved (Ticketing::SeasonCards).
+    if @subscription.renewable? && @renewal.nil? && (@saved_card = Ticketing::SeasonCards.plan_for(@subscription))
+      @renew_cents = Ticketing::SeasonCards.price_cents(@subscription)
+      @saved_card = nil unless @renew_cents
+    end
   end
 
   def renew
     raise ActiveRecord::RecordNotFound unless @subscription.renewable?
+
+    return renew_on_saved_card if params[:card] == "saved"
 
     pass = @subscription.renewal_pass
     if @subscription.chooses_dates?
@@ -61,6 +71,20 @@ class TicketSubscriptionsController < ApplicationController
   end
 
   private
+
+  # "Renew with the Visa ending 4242: $240": the saved card pays for next
+  # season now, and only the amount the button named (Ticketing::SeasonCards).
+  def renew_on_saved_card
+    plan = Ticketing::SeasonCards.plan_for(@subscription)
+    renewed = Ticketing::SeasonCards.renew!(@subscription, plan, expected_cents: params[:amount], request: request)
+    redirect_to tickets_subscription_path(token: renewed.token, **embed_params),
+                notice: "You renewed for #{renewed.ticket_pass.name}. We charged #{Ticketing::SeasonCards.money(renewed.ticket_purchase.total_cents)} to #{plan.card_words}."
+  rescue Ticketing::SeasonCards::Error => e
+    redirect_to tickets_subscription_path(token: @subscription.token, **embed_params), alert: e.message
+  rescue Stripe::StripeError => e
+    Rails.logger.error("[TicketSubscriptions] renewing #{@subscription.id} on the saved card: #{e.message}")
+    redirect_to tickets_subscription_path(token: @subscription.token, **embed_params), alert: "We couldn't reach our payment provider, so nothing was charged. Try again in a moment."
+  end
 
   def set_subscription
     @subscription = TicketSubscription.includes(:organization, :ticket_pass).find_by!(token: params[:token].to_s)

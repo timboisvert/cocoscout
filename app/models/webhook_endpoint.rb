@@ -6,11 +6,12 @@
 # person who made it gets a notification.
 class WebhookEndpoint < ApplicationRecord
   EVENTS = %w[
-    order.paid order.refunded order.moved ticket.checked_in
+    order.paid order.refunded order.moved ticket.checked_in ticket.transferred
     checkout.expired
     show.changed show.canceled show.sold_out production.changed
     registration.confirmed registration.refunded
     follower.added follower.unsubscribed
+    patron.created
   ].freeze
   DISABLE_AFTER = 50
 

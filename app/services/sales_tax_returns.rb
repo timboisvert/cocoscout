@@ -18,6 +18,8 @@
 #   the tax lines under that name   tickets, products, classes, and passes
 #                                   CocoScout sold (TicketTaxReport), by the
 #                                   day sold or the day of the show, as entered
+#   the same tax on memberships     on a line of its own (1.7), by the day
+#                                   each was paid
 #   the register's sales tax        on settled days (RegisterSalesTax), in the
 #                                   return of the one schedule that includes
 #                                   the register, else a tax of its own
@@ -36,6 +38,9 @@ class SalesTaxReturns
     def taxable_cents = sales_cents - exempt_cents
     def to_pay_cents = collected_cents + refunded_cents
     def tax? = kind == :tax
+    # A line with a rate of its own, which a payment is marked against: a
+    # tax's rate, and the same tax on memberships.
+    def rated? = kind.in?(%i[tax memberships])
     def activity? = !sales_cents.zero? || !collected_cents.zero? || !refunded_cents.zero?
   end
 
@@ -73,7 +78,7 @@ class SalesTaxReturns
     def paid?
       return false if remittances.empty?
 
-      lines.select(&:tax?).all? { |line| line.to_pay_cents.zero? || remittances.any? { |paid| paid.rate_bps == line.rate_bps } }
+      lines.select(&:rated?).all? { |line| line.to_pay_cents.zero? || remittances.any? { |paid| paid.rate_bps == line.rate_bps } }
     end
 
     def state
@@ -211,6 +216,12 @@ class SalesTaxReturns
       Line.new(kind: :tax, label: label, rate_bps: rate, sales_cents: rows.sum(&:gross_cents), exempt_cents: rows.sum(&:exempt_cents),
                collected_cents: rows.sum(&:collected_cents), refunded_cents: rows.sum(&:refunded_cents), note: nil)
     end
+    # Tax on memberships (1.7) is the same tax, on a line of its own.
+    lines += months.flat_map { |month| membership_report(basis).rows_by_month[month] || [] }.select { |row| row.name == tax.name }
+                   .group_by(&:rate_bps).sort.map do |rate, rows|
+      Line.new(kind: :memberships, label: "#{tax.name} #{rows.first.rate_label} on memberships", rate_bps: rate, sales_cents: rows.sum(&:gross_cents),
+               exempt_cents: rows.sum(&:exempt_cents), collected_cents: rows.sum(&:collected_cents), refunded_cents: rows.sum(&:refunded_cents), note: nil)
+    end
     if tax.name == register_tax_name
       lines += months.flat_map { |month| register_rows[month] || [] }.group_by(&:name).sort.map do |name, rows|
         days = rows.sum(&:days)
@@ -233,6 +244,7 @@ class SalesTaxReturns
   # The months in which this tax has anything, by its own basis.
   def activity_months(tax)
     months = report(tax.basis).rows_by_month.select { |_, rows| rows.any? { |row| row.name == tax.name } }.keys
+    months += membership_report(tax.basis).rows_by_month.select { |_, rows| rows.any? { |row| row.name == tax.name } }.keys
     months += register_rows.keys if tax.name == register_tax_name
     months += outside_rows.keys if tax.name == outside_tax_name
     months.uniq
@@ -267,6 +279,7 @@ class SalesTaxReturns
     words = []
     words << "tickets" if kinds.include?("tickets") || types.intersect?(%w[Ticket TicketOrderItem TicketPassHolding])
     words << "classes" if kinds.include?("courses") || types.include?("CourseRegistration")
+    words << "memberships" if types.include?("TicketMembership")
     words << "what your register sells" if name == register_tax_name
     words << "tickets other sites sold" if name == outside_tax_name && outside_rows.any?
     words
@@ -292,7 +305,11 @@ class SalesTaxReturns
   end
 
   def report(basis)
-    @reports[basis] ||= TicketTaxReport.new(@organization, from: first_day, to: last_day, basis: basis, kind: "all")
+    @reports[basis] ||= TicketTaxReport.new(@organization, from: first_day, to: last_day, basis: basis, kind: "all", memberships: false)
+  end
+
+  def membership_report(basis)
+    (@membership_reports ||= {})[basis] ||= TicketTaxReport.new(@organization, from: first_day, to: last_day, basis: basis, kind: "memberships")
   end
 
   def register_rows

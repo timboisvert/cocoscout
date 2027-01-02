@@ -10,6 +10,13 @@
     links: []
   } %>
 
+  <%# The Apple Wallet pass certificate lasts a year: said here from 30 days before it runs out (WalletPasses::Apple). %>
+  <% if (wallet_warning = WalletPasses::Apple.warning) %>
+    <div class="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800" data-wallet-certificate-warning>
+      <span class="font-semibold">Apple Wallet.</span> <%= wallet_warning %>
+    </div>
+  <% end %>
+
   <%# ===== Headline: the three core things — People, Organizations, Mics ===== %>
   <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mt-4">
     <%= render "superadmin/metric_column",

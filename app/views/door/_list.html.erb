@@ -7,8 +7,9 @@
   <p class="py-6 text-center text-sm text-gray-500">Nobody holds a ticket yet.</p>
 <% else %>
   <ul class="divide-y divide-gray-100" data-door-target="list">
-    <% orders.each do |order| %>
-      <%= render "door/party", order: order, listing: listing, ahead: ahead %>
+    <%# One row per party: whoever a ticket was transferred to has their own (TicketDoorParty). %>
+    <% TicketDoorParty.all(orders).each do |party| %>
+      <%= render "door/party", party: party, listing: listing, ahead: ahead %>
     <% end %>
   </ul>
   <p class="hidden py-6 text-center text-sm text-gray-500" data-door-target="nobody">Nobody matching.</p>

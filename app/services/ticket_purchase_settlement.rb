@@ -12,6 +12,14 @@ class TicketPurchaseSettlement
   # amount_cents: what the card paid; it must be the purchase's total (see
   # TicketOrderSettlement.settle!). Anything else is refunded and canceled.
   def self.settle!(purchase, payment_intent_id: nil, charge_id: nil, amount_cents: nil)
+    # A season or a pass paid over time: this is its first payment, not the
+    # whole sale. The seats are held and the rest follows (Ticketing::SeatPayments).
+    if Ticketing::SeatPayments.plans_for(purchase).exists?
+      Ticketing::SeatPayments.first_paid!(purchase, payment_intent_id: payment_intent_id, charge_id: charge_id, amount_cents: amount_cents)
+      Ticketing::SeasonCards.activate!(purchase, payment_intent_id || purchase.stripe_payment_intent_id) if Ticketing::SeatPayments.plan_for(purchase)&.active?
+      return purchase
+    end
+
     go = false
     purchase.with_lock do
       next if purchase.paid? || purchase.status == "canceled"
@@ -55,6 +63,8 @@ class TicketPurchaseSettlement
     settle_passes!(purchase, payment_intent_id)
     settle_memberships!(purchase, payment_intent_id)
     purchase.ticket_subscriptions.each { |subscription| Ticketing::Subscriptions.settle!(subscription, paid_at: purchase.paid_at || Time.current) }
+    # A subscriber who checked the box keeps this card to renew next season with one button.
+    Ticketing::SeasonCards.activate!(purchase, payment_intent_id || purchase.stripe_payment_intent_id)
     settle_donations!(purchase, payment_intent_id)
     purchase
   end
@@ -69,6 +79,8 @@ class TicketPurchaseSettlement
 
     order = purchase.primary_order
     donations.each { |donation| Ticketing::Donations.settle!(donation, paid_at: purchase.paid_at || Time.current, order: order) }
+    # "Give monthly": the plan starts with this payment's card.
+    Ticketing::MonthlyGiving.activate!(purchase, payment_intent_id || purchase.stripe_payment_intent_id)
     carried = purchase.ticket_orders.any? { |o| o.total_cents.positive? } || purchase.ticket_pass_holdings.any? || purchase.ticket_memberships.any?
     record_stripe_fee!(donations.first, payment_intent_id || purchase.stripe_payment_intent_id) unless carried
     donations.each { |donation| CocoScoutLedgerPoster.post_for!(donation.reload) }
@@ -118,6 +130,7 @@ class TicketPurchaseSettlement
     purchase.ticket_orders.each do |order|
       order.update!(status: "canceled", canceled_at: now)
       order.tickets.update_all(status: "void", updated_at: now)
+      WalletPasses.changed!(order.tickets)
     end
     purchase.ticket_donations.where(status: "pending").update_all(status: "canceled", updated_at: now)
     Rails.logger.warn("[TicketPurchaseSettlement] purchase #{purchase.id} paid after its seats were gone; refunded")

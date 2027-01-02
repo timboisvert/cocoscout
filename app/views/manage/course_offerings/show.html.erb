@@ -70,6 +70,11 @@
             answers = @questionnaire_responses_by_person&.dig(registration.person_id)
             by_card = registration.stripe_payment_intent_id.present?
             paid = registration.paid_words.presence || (money.call(registration.total_cents) if registration.total_cents.to_i.positive?)
+            # Paying over time (CoursePaymentPlans): how far along, and a missed payment.
+            pay_plan = @pay_plans[registration.id]
+            plan_words = CoursePaymentPlans.roster_words(pay_plan)
+            missed = pay_plan && CoursePaymentPlans.missed?(pay_plan)
+            paid = "#{money.call(CoursePaymentPlans.paid_cents(pay_plan))} of #{money.call(CoursePaymentPlans.paid_cents(pay_plan) + CoursePaymentPlans.left_cents(pay_plan))} paid" if pay_plan&.active?
             pill = pills[registration.status]
             came = only && registration.attended_show_ids.include?(only.id)
             point = ->(sheet, url, fill) { { action: "course-run#point", course_run_sheet_param: sheet, course_run_url_param: url, course_run_fill_param: fill.to_json } }
@@ -81,7 +86,23 @@
               if @other_runs.any?
                 items << { text: "Move to another run", data: point.call("move-student", manage_course_offering_move_registration_path(run, registration), { name: name }) }
               end
-              if by_card
+              if pay_plan&.active?
+                waiting = pay_plan.payments.find { |row| row.status == "failed" }
+                if waiting
+                  items << { text: "Try the card again", data: point.call("retry-payment", manage_course_offering_retry_payment_path(run, registration),
+                               { name: name, amount: money.call(waiting.total_cents) }) }
+                end
+                items << { text: "Stop the payments", data: point.call("stop-payments", manage_course_offering_stop_payments_path(run, registration),
+                             { name: name, paid: money.call(CoursePaymentPlans.paid_cents(pay_plan)), left: money.call(CoursePaymentPlans.left_cents(pay_plan)) }) }
+              end
+              if by_card && pay_plan && pay_plan.status != "pending"
+                # Paid over time: what goes back is what was paid so far.
+                made = pay_plan.payments.select { |row| row.status == "paid" }
+                fee = made.sum(&:buyer_fee_cents)
+                items << { text: "Refund and remove", data: point.call("refund-student", manage_course_offering_refund_registration_path(run, registration),
+                             { name: name, paid: money.call(made.sum(&:total_cents)), fee: (money.call(fee) if fee.positive?), kept: money.call(made.sum(&:amount_cents)),
+                               rest: (pay_plan.active? ? "The payments still to come are never charged." : nil) }) }
+              elsif by_card
                 fee = registration.buyer_fee_cents.to_i
                 items << { text: "Refund and remove", data: point.call("refund-student", manage_course_offering_refund_registration_path(run, registration),
                              { name: name, paid: money.call(registration.total_cents), fee: (money.call(fee) if fee.positive?), kept: money.call(registration.refund_amount_cents(keep_fees: true)) }) }
@@ -101,8 +122,9 @@
             <% end %>
             <div class="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-3">
               <p class="truncate sm:flex-none sm:max-w-[60%] text-[15px] font-semibold text-gray-900"><%= name %></p>
-              <p class="truncate sm:min-w-0 text-[13px] text-gray-600">Registered <%= registration.registered_at.strftime("%B %-d") %><% if paid %> · <%= paid %><% end %><% if came %> · Attended<% end %></p>
+              <p class="truncate sm:min-w-0 text-[13px] text-gray-600">Registered <%= registration.registered_at.strftime("%B %-d") %><% if paid %> · <%= paid %><% end %><% if plan_words %> · <%= plan_words %><% end %><% if came %> · Attended<% end %></p>
             </div>
+            <% if missed %><span class="flex-none rounded-full px-2.5 py-0.5 text-xs font-semibold bg-amber-100 text-amber-800" data-missed-payment>Missed a payment</span><% end %>
             <% if pill %><span class="flex-none rounded-full px-2.5 py-0.5 text-xs font-semibold <%= pill.last %>"><%= pill.first %></span><% end %>
             <%= render "shared/action_menu", id: "student-#{registration.id}", title: name, label: "More for #{name}", fixed: true, items: items %>
           </div>
@@ -118,11 +140,27 @@
           render("shared/button", text: "Refund and remove", variant: "primary", size: "medium", type: :submit, form_id: "refund-student-form") ]) } do %>
       <%= form_with url: "#", method: :post, id: "refund-student-form", authenticity_token: form_authenticity_token do %>
         <p class="text-[15px] text-gray-700"><span class="font-semibold text-gray-900" data-fill="name"></span> is refunded <span data-fill="paid"></span> to the card they paid with, and comes off this run. Their seat opens for someone else. This can't be undone.</p>
+        <p class="mt-2 text-[15px] text-gray-700" data-show-if="rest"><span data-fill="rest"></span></p>
         <%# Fees a student paid on top can be kept on a refund, as with a ticket. %>
         <label class="mt-4 flex items-start gap-3 cursor-pointer" data-show-if="fee">
           <%= check_box_tag :keep_fees, "1", false, class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %>
           <span class="text-sm text-gray-700">Keep the <span data-fill="fee"></span> in fees, and refund <span data-fill="kept"></span>.</span>
         </label>
+      <% end %>
+    <% end %>
+
+    <%# Paying over time (CoursePaymentPlans): what the team chooses after a missed payment, or any time. %>
+    <%= render layout: "shared/sheet", locals: { id: "retry-payment", title: "Try the card again", footer: safe_join([ cancel,
+          render("shared/button", text: "Try the card again", variant: "primary", size: "medium", type: :submit, form_id: "retry-payment-form") ]) } do %>
+      <%= form_with url: "#", method: :post, id: "retry-payment-form", authenticity_token: form_authenticity_token do %>
+        <p class="text-[15px] text-gray-700"><span class="font-semibold text-gray-900" data-fill="name"></span>'s saved card is charged <span data-fill="amount"></span> now. If it doesn't go through, nothing changes: <span data-fill="name"></span> is emailed, and stays registered.</p>
+      <% end %>
+    <% end %>
+
+    <%= render layout: "shared/sheet", locals: { id: "stop-payments", title: "Stop the payments", footer: safe_join([ cancel,
+          render("shared/button", text: "Stop the payments", variant: "primary", size: "medium", type: :submit, form_id: "stop-payments-form") ]) } do %>
+      <%= form_with url: "#", method: :post, id: "stop-payments-form", authenticity_token: form_authenticity_token do %>
+        <p class="text-[15px] text-gray-700"><span class="font-semibold text-gray-900" data-fill="name"></span> stays registered. The <span data-fill="paid"></span> already paid is kept, the <span data-fill="left"></span> still to come is never charged, and their saved card is removed. <span data-fill="name"></span> is emailed. This can't be undone.</p>
       <% end %>
     <% end %>
 

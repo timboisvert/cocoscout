@@ -20,6 +20,22 @@
                 note: (left_on_code.positive? ? "#{number_to_currency(left_on_code / 100.0)} stays on the certificate for next time." : nil) }
   end
 %>
+<%# A certificate the organization issued is a discount: its line sits
+    above the total, with Remove, and the total is what's left. %>
+<%
+  lines = checkout_summary_lines(order)
+  if certificate&.promotional?
+    lines = lines.map do |text, cents, muted|
+      next [ text, cents, muted ] unless text.to_s.start_with?(TicketingHelper::CERTIFICATE_LINE)
+
+      [ safe_join([ "Gift certificate ", content_tag(:span, certificate.code, class: "font-mono text-xs text-gray-600"), " · ",
+                    content_tag(:button, "Remove", type: "button", class: "font-medium text-pink-700 hover:text-pink-800 cursor-pointer",
+                                                   data: { action: "checkout#removeGift" }) ]), cents, muted ]
+    end
+  end
+  left_words = certificate&.promotional? && !certificate.nothing_left? ? "#{certificate.left_words} left on the certificate for next time." : nil
+%>
 <%# A donation is a line of its own, after the tickets, fees, and tax. %>
 <% donations = order.ticket_purchase ? order.ticket_purchase.ticket_donations.where(status: %w[pending paid]).map { |d| [ d.summary_label, d.total_cents, false ] } : [] %>
-<%= render "shared/checkout/summary", lines: checkout_summary_lines(order) + donations, total_cents: paying.total_cents, tenders: tenders %>
+<%= render "shared/checkout/summary", lines: lines + donations, total_cents: paying.total_cents, tenders: tenders %>
+<% if left_words %><p class="px-5 pb-3 -mt-2 text-xs text-gray-500"><%= left_words %></p><% end %>

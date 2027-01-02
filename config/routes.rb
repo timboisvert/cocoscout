@@ -149,6 +149,7 @@ Rails.application.routes.draw do
         end
       end
       resources :mailing_lists, only: %i[index show]
+      resources :patrons, only: %i[index show]
       resources :followers, only: %i[index show create] do
         member { post :unsubscribe }
       end
@@ -743,6 +744,18 @@ Rails.application.routes.draw do
   get "/sitemap-tickets-:org.xml", to: "ticket_sitemaps#organization", as: "ticket_sitemap", format: false,
       defaults: { format: :xml }, constraints: { org: /[a-z0-9][a-z0-9-]*/ }
 
+  # Apple's web service for passes in Wallet: the addresses an iPhone calls to
+  # keep a ticket's pass current (AppleWalletServiceController). Apple sets
+  # their shape; every pass names /wallet/apple.
+  scope "/wallet/apple", format: false, constraints: { pass_type: %r{[^/]+}, device: %r{[^/]+}, serial: %r{[^/]+} } do
+    get    "/", to: "apple_wallet_service#root", as: "apple_wallet_service"
+    post   "v1/devices/:device/registrations/:pass_type/:serial", to: "apple_wallet_service#register"
+    delete "v1/devices/:device/registrations/:pass_type/:serial", to: "apple_wallet_service#unregister"
+    get    "v1/devices/:device/registrations/:pass_type",         to: "apple_wallet_service#updated"
+    get    "v1/passes/:pass_type/:serial",                        to: "apple_wallet_service#latest"
+    post   "v1/log",                                              to: "apple_wallet_service#log"
+  end
+
   # CocoScout Ticketing: the public box office (no sign-in). Orders, checkout
   # and ticket links come first so an org's address can never shadow them
   # (they're also reserved slugs). /t/CODE is the short link (ShortLinksController).
@@ -761,6 +774,17 @@ Rails.application.routes.draw do
     post "orders/:token/resend",       to: "ticket_orders#resend",    as: "order_resend"
     get  "orders/:token/reminders",    to: "ticket_orders#reminders", as: "order_reminders"
     post "orders/:token/reminders/stop", to: "ticket_orders#stop_reminders", as: "order_stop_reminders"
+    # Transferring tickets (1.7): a buyer transfers one ticket from their order page, and
+    # whoever received tickets has a page of their own (TicketTransfersController).
+    post "orders/:token/transfers",    to: "ticket_transfers#create", as: "order_transfers"
+    get  "my-tickets/:token",          to: "ticket_transfers#show",     as: "transferred"
+    get  "my-tickets/:token/pdf",      to: "ticket_transfers#pdf",      as: "transferred_pdf"
+    get  "my-tickets/:token/calendar", to: "ticket_transfers#calendar", as: "transferred_calendar"
+    # Add to Apple Wallet and Add to Google Wallet, for an order and for one ticket (WalletPassesController).
+    get  "orders/:token/wallet/apple",  to: "wallet_passes#order_apple",  as: "order_wallet_apple"
+    get  "orders/:token/wallet/google", to: "wallet_passes#order_google", as: "order_wallet_google"
+    get  "v/:code/wallet/apple",        to: "wallet_passes#ticket_apple",  as: "ticket_wallet_apple"
+    get  "v/:code/wallet/google",       to: "wallet_passes#ticket_google", as: "ticket_wallet_google"
     # A test key's checkout link: a sample page that needs no order (Api::SampleCheckout).
     get  "checkout/sample/:token",      to: "ticket_sample_checkouts#show", as: "sample_checkout"
     get  "checkout/sample/:token/done", to: "ticket_sample_checkouts#done", as: "sample_checkout_done"
@@ -808,12 +832,25 @@ Rails.application.routes.draw do
     post  "donation-checkout/:token/pay",      to: "ticket_donation_purchases#pay",      as: "donation_purchase_pay"
     get   "donation-checkout/:token/done",     to: "ticket_donation_purchases#done",     as: "donation_purchase_done"
     get   "donation/:token",                   to: "ticket_donations#show",              as: "donation"
+    # A monthly donation's own page, from any receipt: what's given, and Stop giving monthly.
+    get   "monthly-donation/:token",           to: "ticket_monthly_donations#show",      as: "monthly_donation"
+    post  "monthly-donation/:token/stop",      to: "ticket_monthly_donations#stop",      as: "stop_monthly_donation"
     get  ":org",                       to: "tickets#box_office",      as: "box_office"
     get  ":org/give",                  to: "ticket_giving#show",      as: "give"
     post ":org/give",                  to: "ticket_giving#create"
     # The Follow box on an organization's ticket page (TicketPageFollow).
     post ":org/follow",                to: "ticket_page_follows#create", as: "page_follow"
     # The members page (advanced ticketing §2b): join, or sign in with an emailed code.
+    # Your account (1.7): a buyer's own page, signed in to with an emailed code.
+    get    ":org/account",             to: "ticket_accounts#show",    as: "account"
+    post   ":org/account/code",        to: "ticket_accounts#code",    as: "account_code"
+    post   ":org/account/verify",      to: "ticket_accounts#verify",  as: "account_verify"
+    delete ":org/account/session",     to: "ticket_accounts#signout", as: "account_signout"
+    post   ":org/account/plans/:token/stop", to: "ticket_accounts#stop_plan", as: "account_stop_plan"
+    post   ":org/account/plans/:token/pay-rest", to: "ticket_accounts#pay_rest", as: "account_pay_rest"
+    post   ":org/account/plans/:token/remove-card", to: "ticket_accounts#remove_card", as: "account_remove_card"
+    post   ":org/account/card",        to: "ticket_accounts#card",    as: "account_card"
+    get    ":org/account/card/done",   to: "ticket_accounts#card_done", as: "account_card_done"
     get    ":org/members",             to: "ticket_members#show",     as: "members"
     post   ":org/members/join",        to: "ticket_members#join",     as: "members_join"
     post   ":org/members/code",        to: "ticket_members#code",     as: "members_code"
@@ -1075,6 +1112,9 @@ Rails.application.routes.draw do
       get  "/checkout/:token",      to: "course_checkouts#show",   as: "course_checkout_show"
       post "/checkout/:token/pay",  to: "course_checkouts#pay",    as: "course_checkout_pay"
       post "/checkout/:token/amount", to: "course_checkouts#amount", as: "course_checkout_amount"
+      post "/checkout/:token/plan", to: "course_checkouts#plan", as: "course_checkout_plan"
+      post "/checkout/:token/card", to: "course_checkouts#card", as: "course_checkout_card"
+      get  "/checkout/:token/card/done", to: "course_checkouts#card_done", as: "course_checkout_card_done"
       get  "/checkout/:token/done", to: "course_checkouts#done",   as: "course_checkout_done"
       get  "/checkout/:token/requested", to: "course_checkouts#requested", as: "course_checkout_requested"
       get "/success",  to: "course_registrations#success",  as: "course_success"
@@ -1680,6 +1720,7 @@ Rails.application.routes.draw do
       get "/ticket-sales-by-channel", to: "reports#ticket_sales_by_channel", as: "report_ticket_sales_by_channel"
       get "/ticket-buyers",         to: "reports#ticket_buyers",         as: "report_ticket_buyers"
       get "/donations",             to: "reports#donations",             as: "report_donations"
+      get "/gift-certificates",     to: "reports#gift_certificates",     as: "report_gift_certificates"
       get "/contract-money-by-date",     to: "reports#contract_money_by_date",     as: "report_contract_money_by_date"
       get "/contract-money-by-contract", to: "reports#contract_money_by_contract", as: "report_contract_money_by_contract"
       get "/contract-payments",          to: "reports#contract_payments",          as: "report_contract_payments"
@@ -1829,6 +1870,8 @@ Rails.application.routes.draw do
     patch "ticketing/settings/waitlist",          to: "ticketing_settings#update_waitlist", as: "ticketing_settings_waitlist"
     patch "ticketing/settings/donations",         to: "ticketing_settings#update_donations", as: "ticketing_settings_donations"
     patch "ticketing/settings/pricing",           to: "ticketing_settings#update_pricing", as: "ticketing_settings_pricing"
+    patch "ticketing/settings/renewals",          to: "ticketing_settings#update_renewals", as: "ticketing_settings_renewals"
+    patch "ticketing/settings/transfers",         to: "ticketing_settings#update_transfers", as: "ticketing_settings_transfers"
     patch "ticketing/settings/notifications",     to: "ticketing_settings#update_notifications", as: "ticketing_settings_notifications"
     patch "ticketing/settings/sharing",           to: "ticketing_settings#update_sharing", as: "ticketing_settings_sharing"
     # Seat charts (advanced ticketing §1), drawn for a room from Rooms and seating.
@@ -1850,6 +1893,7 @@ Rails.application.routes.draw do
     post   "ticketing/settings/ticket-sets/:id/copy", to: "ticket_sets#copy",    as: "copy_ticket_set"
     post   "ticketing/settings/ticket-sets/:id/default", to: "ticket_sets#make_default", as: "default_ticket_set"
     patch "ticketing/settings/comps",             to: "ticketing_settings#update_comps",   as: "ticketing_settings_comps"
+    patch "ticketing/settings/gift-certificates", to: "ticketing_settings#update_gift_certificates", as: "ticketing_settings_gift_certificates"
     # Ticketing's side of each room (RoomTicketingSetting): how it sells, its charts, buyer directions.
     patch "ticketing/settings/rooms/:id",         to: "ticketing_settings#update_room",  as: "ticketing_settings_room"
     post  "ticketing/settings/rooms/:id/default-chart", to: "ticketing_settings#default_chart", as: "ticketing_settings_room_default_chart"
@@ -1891,16 +1935,40 @@ Rails.application.routes.draw do
     # Ticket packages: the one page for what is sold around the tickets.
     get    "ticketing/programs",                      to: "ticket_programs#index",      as: "ticket_programs"
     # Memberships (advanced ticketing §2b): levels from a menu of perks, and who's a member.
+    # Plans and renewals (Ticketing::PlansPage): payments on saved cards that failed or are coming up.
+    get    "ticketing/plans",                         to: "ticket_plans#index",         as: "ticket_plans"
+    post   "ticketing/plans/:id/wait",                to: "ticket_plans#wait",          as: "ticket_plan_wait"
+    post   "ticketing/plans/:id/end",                 to: "ticket_plans#finish",        as: "ticket_plan_finish"
+    post   "ticketing/plans/:id/stop-renewing",       to: "ticket_plans#stop_renewing", as: "ticket_plan_stop_renewing"
     get    "ticketing/memberships",                   to: "ticket_memberships#index",   as: "ticket_memberships"
     post   "ticketing/memberships/levels",            to: "ticket_memberships#create",  as: "ticket_membership_levels"
-    # The grid of levels by perks, saved whole.
-    patch  "ticketing/memberships/levels",            to: "ticket_memberships#update"
-    delete "ticketing/memberships/levels/:id",        to: "ticket_memberships#destroy", as: "ticket_membership_level"
+    # Memberships as three pages (1.7): Members (above), Levels, and Perks.
+    get    "ticketing/memberships/levels",            to: "ticket_memberships#levels"
+    patch  "ticketing/memberships/levels/order",      to: "ticket_memberships#reorder", as: "ticket_membership_levels_order"
+    patch  "ticketing/memberships/levels/:id",        to: "ticket_memberships#update",  as: "ticket_membership_level"
+    delete "ticketing/memberships/levels/:id",        to: "ticket_memberships#destroy"
+    get    "ticketing/memberships/perks",             to: "ticket_membership_perks#index",   as: "ticket_membership_perks"
+    post   "ticketing/memberships/perks",             to: "ticket_membership_perks#create"
+    patch  "ticketing/memberships/perks/order",       to: "ticket_membership_perks#reorder", as: "ticket_membership_perks_order"
+    patch  "ticketing/memberships/perks/:id",         to: "ticket_membership_perks#update",  as: "ticket_membership_perk"
+    delete "ticketing/memberships/perks/:id",         to: "ticket_membership_perks#destroy"
     get    "ticketing/memberships/:token",            to: "ticket_memberships#show",    as: "ticket_membership"
     post   "ticketing/memberships/:token/cancel",     to: "ticket_memberships#cancel",  as: "cancel_ticket_membership"
     post   "ticketing/memberships/:token/refund",     to: "ticket_memberships#refund",  as: "refund_ticket_membership"
     # Gift certificates (TicketGiftCertificate): issued here, spent at checkout.
     get    "ticketing/gift-certificates",         to: "ticket_gift_certificates#index",  as: "ticket_gift_certificates"
+    # Batches (1.7): issued together, with a page of what they did, a sheet
+    # of eight to print, and a list of codes.
+    post   "ticketing/gift-certificates/batches",           to: "ticket_gift_certificate_batches#create",  as: "ticket_gift_certificate_batches"
+    get    "ticketing/gift-certificates/batches/:id",       to: "ticket_gift_certificate_batches#show",    as: "ticket_gift_certificate_batch"
+    get    "ticketing/gift-certificates/batches/:id/print", to: "ticket_gift_certificate_batches#print",   as: "print_ticket_gift_certificate_batch"
+    get    "ticketing/gift-certificates/batches/:id/codes", to: "ticket_gift_certificate_batches#codes",   as: "codes_ticket_gift_certificate_batch"
+    patch  "ticketing/gift-certificates/batches/:id/void",  to: "ticket_gift_certificate_batches#void",    as: "void_ticket_gift_certificate_batch"
+    # Thank-yous for donors (1.7), set in Donations settings.
+    post   "ticketing/donation-thank-yous",        to: "donation_thank_yous#create",  as: "donation_thank_yous"
+    patch  "ticketing/donation-thank-yous/enabled", to: "donation_thank_yous#enabled", as: "donation_thank_yous_enabled"
+    patch  "ticketing/donation-thank-yous/:id",    to: "donation_thank_yous#update",  as: "donation_thank_you"
+    delete "ticketing/donation-thank-yous/:id",    to: "donation_thank_yous#destroy"
     post   "ticketing/gift-certificates",         to: "ticket_gift_certificates#create"
     patch  "ticketing/gift-certificates/:id/void", to: "ticket_gift_certificates#void", as: "ticket_gift_certificate_void"
     patch  "ticketing/gift-certificates/:id/paid", to: "ticket_gift_certificates#record_paid", as: "ticket_gift_certificate_paid"
@@ -2010,6 +2078,14 @@ Rails.application.routes.draw do
     get    "ticketing/donations/sign",            to: "ticket_donations#sign",           as: "ticket_donation_sign"
     post   "ticketing/donations/:id/resend",      to: "ticket_donations#resend",         as: "resend_ticket_donation"
     post   "ticketing/donations/:id/refund",      to: "ticket_donations#refund",         as: "refund_ticket_donation"
+    # Patrons (1.7): everyone who purchased or gave, one record per person.
+    get    "ticketing/patrons",                   to: "patrons#index",                   as: "patrons"
+    get    "ticketing/patrons/search",            to: "patrons#search",                  as: "patrons_search"
+    get    "ticketing/patrons/:id",               to: "patrons#show",                    as: "patron"
+    delete "ticketing/patrons/:id",               to: "patrons#destroy"
+    post   "ticketing/patrons/:id/notes",         to: "patrons#note",                    as: "patron_notes"
+    post   "ticketing/patrons/:id/merge",         to: "patrons#merge",                   as: "patron_merge"
+    patch  "ticketing/patrons/:id/household",     to: "patrons#household",               as: "patron_household"
     get    "ticketing/orders",                    to: "ticket_orders#index",             as: "ticket_orders"
     get    "ticketing/orders/:id",                to: "ticket_orders#show",              as: "ticket_order"
     get    "ticketing/orders/:id/refund",         to: "ticket_orders#refund_review",     as: "ticket_order_refund"
@@ -2017,6 +2093,9 @@ Rails.application.routes.draw do
     post   "ticketing/orders/:id/refund",         to: "ticket_orders#refund"
     post   "ticketing/orders/:id/refund/top-up",  to: "ticket_orders#refund_top_up",     as: "ticket_order_refund_top_up"
     post   "ticketing/orders/:id/resend",         to: "ticket_orders#resend",            as: "ticket_order_resend"
+    # Transferring tickets (1.7): a manager transfers a ticket for a buyer, and takes one back.
+    post   "ticketing/orders/:order_id/transfers",               to: "ticket_transfers#create",    as: "ticket_order_transfers"
+    post   "ticketing/orders/:order_id/transfers/:id/take-back", to: "ticket_transfers#take_back", as: "ticket_order_transfer_take_back"
     patch  "ticketing/orders/:id/email",          to: "ticket_orders#update_email",      as: "ticket_order_email"
     get    "ticketing/orders/:id/move",           to: "ticket_orders#exchange_review",   as: "ticket_order_exchange"
     post   "ticketing/orders/:id/move",           to: "ticket_orders#exchange"
@@ -2852,6 +2931,7 @@ Rails.application.routes.draw do
     patch  "courses/settings/tax",             to: "course_settings#update_tax",     as: "course_settings_tax"
     patch  "courses/settings/fees",            to: "course_settings#update_fees",    as: "course_settings_fees"
     patch  "courses/settings/pricing",         to: "course_settings#update_pricing", as: "course_settings_pricing"
+    patch  "courses/settings/pay_over_time",   to: "course_settings#update_pay_over_time", as: "course_settings_pay_over_time"
     patch  "courses/settings/seats",           to: "course_settings#update_seats",   as: "course_settings_seats"
     patch  "courses/settings/approval",        to: "course_settings#update_approval", as: "course_settings_approval"
     patch  "courses/settings/reminders",       to: "course_settings#update_reminders", as: "course_settings_reminders"
@@ -2929,6 +3009,10 @@ Rails.application.routes.draw do
     post "courses/:id/invite_instructor",  to: "course_offerings#invite_instructor",  as: "course_offering_invite_instructor"
     post "courses/:id/registrations/:registration_id/cancel", to: "course_offerings#cancel_registration", as: "course_offering_cancel_registration"
     post "courses/:id/registrations/:registration_id/resend", to: "course_offerings#resend_confirmation", as: "course_offering_resend_confirmation"
+    # Paying for a course over time (CoursePaymentPlans): a run's own ways, and what the team chooses about a student's payments.
+    patch "courses/:id/pay_over_time", to: "course_payment_plans#ways", as: "course_offering_pay_over_time"
+    post "courses/:id/registrations/:registration_id/payments/retry", to: "course_payment_plans#retry", as: "course_offering_retry_payment"
+    post "courses/:id/registrations/:registration_id/payments/stop", to: "course_payment_plans#stop", as: "course_offering_stop_payments"
     get  "courses/:id/students/new", to: "course_offerings#new_student",    as: "new_course_offering_student"
     # A run's page: its sections down the left (the courses refresh).
     get  "courses/:id/approve",  to: "course_offerings#approvals",     as: "course_offering_approvals"

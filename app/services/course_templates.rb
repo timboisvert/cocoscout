@@ -93,6 +93,31 @@ class CourseTemplates
       subject: "{{person_name}} requested a seat in {{course_title}}",
       body: %(<p>{{person_name}} requested a seat in <strong>{{course_title}}</strong>. Their card is charged only if you approve.</p><p><a href="{{run_url}}">Approve or decline</a></p>),
       variables: v(:person_name, :course_title, :run_url) },
+    # Paying for a course over time (1.7, CoursePaymentPlans).
+    { key: "course_payment_reminder", name: "Course payments: a payment is coming", channel: "email",
+      subject: "Your next payment for {{course_title}} is on {{due_on}}",
+      body: %(<p>Hi {{first_name}},</p><p>Your next payment for <strong>{{course_title}}</strong> at {{organization_name}} is on {{due_on}}: {{amount}}, {{which}}, charged to {{card}}.</p><p>To change your card, open <a href="{{registration_url}}">your registration</a>.</p>),
+      variables: STUDENT_VARS + v(:due_on, :amount, :which, :card) },
+    { key: "course_payment_receipt", name: "Course payments: a payment's receipt", channel: "email",
+      subject: "Your payment for {{course_title}}: {{amount}}",
+      body: %(<p>Hi {{first_name}},</p><p>We charged {{amount}} to {{card}} on {{paid_on}} for <strong>{{course_title}}</strong> at {{organization_name}}: {{which}}. {{next_line}}</p><p>Your payments are on <a href="{{registration_url}}">your registration</a>.</p>),
+      variables: STUDENT_VARS + v(:paid_on, :amount, :which, :card, :next_line) },
+    { key: "course_payment_failed", name: "Course payments: a payment didn't go through", channel: "email",
+      subject: "Your payment for {{course_title}} didn't go through",
+      body: %(<p>Hi {{first_name}},</p><p>We couldn't charge {{amount}} to {{card}} for <strong>{{course_title}}</strong> at {{organization_name}}: {{which}}. We'll try again in a few days.</p><p>To change your card, open <a href="{{registration_url}}">your registration</a>. A new card is charged as soon as it's saved.</p>),
+      variables: STUDENT_VARS + v(:amount, :which, :card) },
+    { key: "course_payment_failed_last", name: "Course payments: a payment was missed after three tries", channel: "email",
+      subject: "Your payment for {{course_title}} was missed",
+      body: %(<p>Hi {{first_name}},</p><p>We tried three times and couldn't charge {{amount}} to {{card}} for <strong>{{course_title}}</strong>: {{which}}. You're still registered, and {{organization_name}} has been notified and will be in touch.</p><p>To pay it now, open <a href="{{registration_url}}">your registration</a> and change your card. A new card is charged as soon as it's saved.</p>),
+      variables: STUDENT_VARS + v(:amount, :which, :card) },
+    { key: "course_payments_stopped", name: "Course payments: the organization stopped them", channel: "email",
+      subject: "No more payments for {{course_title}}",
+      body: %(<p>Hi {{first_name}},</p><p>{{organization_name}} stopped the payments left for <strong>{{course_title}}</strong>. You paid {{paid_total}}, your card won't be charged again, and you're still registered.</p>),
+      variables: STUDENT_VARS + v(:paid_total) },
+    { key: "course_payment_missed_team", name: "Course payments: a student missed a payment (team)", channel: "message",
+      subject: "{{person_name}} missed a payment for {{course_title}}",
+      body: %(<p>{{person_name}}'s card couldn't be charged {{amount}} for <strong>{{course_title}}</strong> after three tries. {{person_name}} is still registered, and nothing changes until you choose.</p><p><a href="{{run_url}}">Open the run to try the card again, stop the payments, or refund and remove</a></p>),
+      variables: v(:person_name, :course_title, :amount, :run_url) },
     { key: "course_waitlist_team", name: "Course waitlist: someone joined (team)", channel: "message",
       subject: "{{person_name}} joined {{list_name}} for {{course_title}}",
       body: %(<p>{{person_name}} joined {{list_name}} for <strong>{{course_title}}</strong>.</p><p><a href="{{list_url}}">See the list</a></p>),
@@ -100,6 +125,9 @@ class CourseTemplates
   ].freeze
 
   WAITLIST_KEYS = %w[course_waitlist_joined course_waitlist_offer course_waitlist_missed course_next_run_joined course_next_run_open course_waitlist_team].freeze
+
+  PAYMENT_PLAN_KEYS = %w[course_payment_reminder course_payment_receipt course_payment_failed course_payment_failed_last course_payments_stopped
+                         course_payment_missed_team].freeze
 
   APPROVAL_KEYS = %w[course_request_received course_request_declined course_request_approved_pay course_request_team].freeze
 

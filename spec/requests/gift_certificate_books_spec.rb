@@ -2,12 +2,13 @@
 
 require "rails_helper"
 
-# A gift certificate's sale in Books (the 1.7 plan's "Fix on main first" item
-# 2; Tim, 2026-12-13): issuing one says whether it was paid for. Its value
-# goes on Gift certificates outstanding (2230), what was paid into the bank
-# or the door cash, and the rest, all of it for one given away, to
-# Marketing. Spending it takes 2230 down; voiding it takes what was left off.
-# One issued before this records nothing until its page says what was paid.
+# A sold gift certificate in Books (the 1.7 plan's "Fix on main first" item
+# 2; Tim, 2026-12-13). Since 1.7 nobody pays for a certificate and issuing
+# one posts nothing; these are the ones that were sold before: money owed.
+# Its value is on Gift certificates outstanding (2230), what was paid into
+# the bank or the door cash, and the rest to Marketing. Spending it takes
+# 2230 down; voiding it takes what was left off. One with nothing recorded
+# posts nothing until its page says what was paid.
 RSpec.describe "A gift certificate's sale in Books", type: :request do
   let(:password) { "Password123!" }
   let(:manager) { create(:user, email_address: "tim@example.com", password: password) }
@@ -28,12 +29,11 @@ RSpec.describe "A gift certificate's sale in Books", type: :request do
   end
 
   def balance(key) = ChartOfAccounts.account(org, key).natural_balance_cents
-  def issue(**paid) = post(manage_ticket_gift_certificates_path, params: { ticket_gift_certificate: { amount: "50" }, good_for: "any", **paid })
+  # One that was sold before 1.7: money owed, not promotional.
+  def sold(**paid) = org.ticket_gift_certificates.create!(amount_cents: 5_000, promotional: false, **paid)
 
   it "records one purchased for less than its value: what was paid into the door cash, the rest as Marketing, its value owed" do
-    issue(paid_for: "yes", paid_amount: "40", paid_into: "door_cash")
-    certificate = org.ticket_gift_certificates.last
-    expect([ certificate.paid_cents, certificate.paid_into, certificate.paid_on ]).to eq([ 4_000, "door_cash", Date.current ])
+    certificate = sold(paid_cents: 4_000, paid_into: "door_cash", paid_on: Date.current)
     expect([ balance(:door_cash), balance(:marketing), balance(:gift_certificates_outstanding) ]).to eq([ 4_000, 1_000, 5_000 ])
 
     get manage_ticket_gift_certificate_path(certificate)
@@ -59,25 +59,25 @@ RSpec.describe "A gift certificate's sale in Books", type: :request do
   end
 
   it "records one given away as Marketing, at its value" do
-    issue(paid_for: "no")
-    certificate = org.ticket_gift_certificates.last
-    expect(certificate.paid_cents).to eq(0)
+    certificate = sold(paid_cents: 0, paid_on: Date.current)
     expect([ balance(:bank), balance(:marketing), balance(:gift_certificates_outstanding) ]).to eq([ 0, 5_000, 5_000 ])
 
     get manage_ticket_gift_certificate_path(certificate)
     expect(Nokogiri::HTML(response.body).at_css("[data-gift-paid]").text.squish).to start_with("Given away")
   end
 
-  it "says what's wrong with a purchase with no amount, or more than its value" do
-    expect { issue(paid_for: "yes", paid_amount: "") }.not_to change(TicketGiftCertificate, :count)
+  it "says what's wrong with what was paid: no amount, or more than its value" do
+    certificate = sold
+    patch manage_ticket_gift_certificate_paid_path(certificate), params: { paid_for: "yes", paid_amount: "" }
     expect(flash[:alert]).to eq("Enter what was paid for it, or choose that it was given away.")
 
-    expect { issue(paid_for: "yes", paid_amount: "60", paid_into: "bank") }.not_to change(TicketGiftCertificate, :count)
+    patch manage_ticket_gift_certificate_paid_path(certificate), params: { paid_for: "yes", paid_amount: "60", paid_into: "bank" }
     expect(flash[:alert]).to eq("What was paid for it can't be more than its value.")
+    expect(certificate.reload.paid_cents).to be_nil
   end
 
   it "records nothing for one issued before, until its page records what was paid, on the day it was paid" do
-    certificate = org.ticket_gift_certificates.create!(amount_cents: 5_000, created_at: 20.days.ago)
+    certificate = sold(created_at: 20.days.ago)
     expect(JournalEntry.where(source_type: "TicketGiftCertificate")).to be_empty
 
     get manage_ticket_gift_certificate_path(certificate)
@@ -96,10 +96,21 @@ RSpec.describe "A gift certificate's sale in Books", type: :request do
     expect([ balance(:bank), balance(:marketing), balance(:gift_certificates_outstanding) ]).to eq([ 0, 5_000, 5_000 ])
   end
 
-  it "asks whether it was paid for when issuing" do
+  # 1.7: nobody pays for a certificate the organization issues, so issuing
+  # one asks nothing about money and posts nothing, and there's nothing to
+  # record on its page.
+  it "asks nothing about money when issuing, and posts nothing" do
     get manage_ticket_gift_certificates_path
-    fields = Nokogiri::HTML(response.body).at_css("#issue-gift-certificate [data-gift-paid-fields]")
-    expect(fields.text.squish).to include("Was it paid for?", "No, it was given away", "Yes, someone purchased it", "Amount paid", "Paid into")
-    expect(fields.css("input[name=paid_for][required]").size).to eq(2)
+    expect(Nokogiri::HTML(response.body).at_css("#issue-gift-certificate [data-gift-paid-fields]")).to be_nil
+
+    post manage_ticket_gift_certificates_path, params: { worth: "amount", amount: "50", good_for: "any" }
+    certificate = org.ticket_gift_certificates.sole
+    expect([ certificate.promotional?, certificate.paid_cents ]).to eq([ true, nil ])
+    expect(JournalEntry.count).to eq(0)
+
+    patch manage_ticket_gift_certificate_paid_path(certificate), params: { paid_for: "yes", paid_amount: "50", paid_into: "bank" }
+    expect(flash[:alert]).to eq("Nobody pays for a gift certificate, so there's nothing to record.")
+    patch manage_ticket_gift_certificate_void_path(certificate)
+    expect(JournalEntry.count).to eq(0)
   end
 end

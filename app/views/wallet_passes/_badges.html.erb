@@ -1,0 +1,23 @@
+<%# Add to Apple Wallet and Add to Google Wallet, as each company's own badge
+    (1.7 plan §5). Locals: apple_path and google_path (nil leaves that one
+    out: the wallet isn't set up, or the order is too big for one Apple
+    bundle); line, the words under them; centered. Nothing is drawn with
+    neither. The badge art is the image itself, so these are links, not
+    shared/button. %>
+<% centered = local_assigns.fetch(:centered, false) %>
+<% new_tab = respond_to?(:embed?) && embed? %>
+<% if apple_path || google_path %>
+  <div class="mt-4 flex flex-wrap items-center gap-2 <%= 'justify-center' if centered %>" data-wallet-badges>
+    <% if apple_path %>
+      <%= link_to apple_path, data: { turbo: false }, target: (new_tab ? "_blank" : nil), rel: (new_tab ? "noopener" : nil), class: "inline-block" do %>
+        <%= image_tag "wallet/add-to-apple-wallet.svg", alt: "Add to Apple Wallet", width: 127, height: 40, class: "block h-10 w-auto" %>
+      <% end %>
+    <% end %>
+    <% if google_path %>
+      <%= link_to google_path, data: { turbo: false }, target: (new_tab ? "_blank" : nil), rel: (new_tab ? "noopener" : nil), class: "inline-block" do %>
+        <%= image_tag "wallet/add-to-google-wallet.svg", alt: "Add to Google Wallet", width: 145, height: 40, class: "block h-10 w-auto" %>
+      <% end %>
+    <% end %>
+  </div>
+  <% if local_assigns[:line].present? %><p class="mt-2 text-xs text-gray-500"><%= line %></p><% end %>
+<% end %>

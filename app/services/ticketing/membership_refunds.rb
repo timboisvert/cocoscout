@@ -48,6 +48,8 @@ module Ticketing
         # two days counts.
         kept = membership.org_net_cents - membership.refunds.succeeded.sum(:org_debit_cents)
         available = OrgCashEntry.available_cents(organization) + CocoScoutBalance.own_settling_cents(membership, "membership_sale")
+        # Its sales tax goes back with it, so the refund may spend that much of what's set aside.
+        available += [ tax_back(membership, membership.total_cents - left, amount_cents), SalesTaxSetAside.cents(organization) ].min
         if available < [ kept, debit ].min
           raise Error, "Your CocoScout balance has #{money([ available, 0 ].max)}, not enough to refund #{money(debit)}. " \
                        "This membership's money was already spent or withdrawn."
@@ -71,6 +73,7 @@ module Ticketing
         membership.update!(status: "canceled") if full && membership.status == "active"
         LedgerPosting.post!(organization: organization, source: refund, kind: "refund", entry_date: Date.current, cash_date: Date.current,
                             memo: "Membership refund, #{membership.level.name}", lines: books_lines(membership, refund, refunded_before))
+        MembershipTax.reverse!(membership, tax_back(membership, refunded_before, refund.amount_cents))
       end
       CocoScoutLedgerPoster.post_for!(refund.reload)
       refund
@@ -90,10 +93,22 @@ module Ticketing
       total = membership.total_cents
       buyer_fees = ->(refunded) { total.zero? ? 0 : (refunded * membership.buyer_fee_cents.to_r / total).round }
       fees_back = buyer_fees.call(refunded_before + refund.amount_cents) - buyer_fees.call(refunded_before)
+      tax = tax_back(membership, refunded_before, refund.amount_cents)
       [ { account: :cocoscout_balance, amount_cents: -refund.org_debit_cents },
-        { account: :membership_dues, amount_cents: refund.amount_cents - fees_back },
+        { account: :membership_dues, amount_cents: refund.amount_cents - fees_back - tax },
+        ({ account: :tax_to_remit, amount_cents: tax } if tax.positive?),
         { account: :fees_paid_by_buyers, amount_cents: fees_back },
-        { account: :ticketing_fees, amount_cents: -refund.platform_fee_waived_cents } ]
+        { account: :ticketing_fees, amount_cents: -refund.platform_fee_waived_cents } ].compact
+    end
+
+    # The sales tax in a refund (Ticketing::MembershipTax): its share of
+    # the whole, worked out on what's been refunded in all, as the fees are.
+    def self.tax_back(membership, refunded_before, amount_cents)
+      total = membership.total_cents
+      return 0 if total.zero? || membership.tax_cents.zero?
+
+      share = ->(refunded) { (refunded * membership.tax_cents.to_r / total).round }
+      share.call(refunded_before + amount_cents) - share.call(refunded_before)
     end
 
     # What the member saved with the membership so far: the discounts on the
@@ -104,6 +119,6 @@ module Ticketing
     end
 
     def self.money(cents) = ActiveSupport::NumberHelper.number_to_currency(cents / 100.0)
-    private_class_method :books_lines, :money
+    private_class_method :books_lines, :tax_back, :money
   end
 end

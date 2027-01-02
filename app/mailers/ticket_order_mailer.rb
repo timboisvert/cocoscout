@@ -22,7 +22,23 @@ class TicketOrderMailer < ApplicationMailer
     @donations_html.unshift(self.class.benefit_html(order)) if BenefitTickets.receipt(order)
     pdf = pdf_tickets(order)
     attachments[TicketPdf.filename(order)] = { mime_type: "application/pdf", content: pdf } if pdf
+    # Sent as a gift (TicketTransfers): the buyer's email is the receipt, and the codes went to the other person.
+    return deliver_tickets(order, **render_words(TicketTransferTemplates::GIFT_RECEIPT, self.class.gift_variables(order))) if TicketTransfers.gift?(order)
+
     deliver_tickets(order, **render_words("ticket_order_confirmation", self.class.ticket_variables(order).merge(pdf_attached: pdf ? "yes" : "")))
+  end
+
+  # The words of a gift's receipt: who the tickets went to, and when they
+  # were or will be emailed.
+  def self.gift_variables(order)
+    count = order.tickets.count { |t| Ticket::SOLD_STATUSES.include?(t.status) }
+    them = count == 1 ? "it" : "them"
+    transfer = TicketTransfer.where(ticket_order_id: order.id, kind: "gift").live.order(:id).first
+    send_words = if transfer&.sent_at then "We emailed #{them} to #{order.gift_name} on #{transfer.sent_at.strftime('%A, %B %-d')}."
+    elsif order.gift_send_at then "We'll email #{them} to #{order.gift_name} on #{order.gift_send_at.strftime('%A, %B %-d at %-l:%M %p')}."
+    else "We're emailing #{them} to #{order.gift_name} now."
+    end
+    ticket_variables(order).merge(to_name: order.gift_name, send_words: send_words, ticket_verb: count == 1 ? "is" : "are")
   end
 
   def self.benefit_html(order)
@@ -101,13 +117,14 @@ class TicketOrderMailer < ApplicationMailer
     })
     @intro_html = words[:body_html]
     @sections = @orders.map do |order|
-      tickets = order.tickets.where(status: Ticket::SOLD_STATUSES).includes(:ticket_tier, :ticket_pass, :bundle_tier).order(:id).to_a
+      tickets = order.tickets.where(status: Ticket::SOLD_STATUSES).with_buyer.includes(:ticket_tier, :ticket_pass, :bundle_tier).order(:id).to_a
       tickets.each do |ticket|
         png = RQRCode::QRCode.new(tickets_ticket_url(code: ticket.code)).as_png(size: 360, border_modules: 2)
         attachments.inline["ticket-#{ticket.id}.png"] = png.to_s
       end
       { order: order, when_where: self.class.when_where(order.ticket_listing), tickets: tickets }
     end
+    attach_wallet_badges
     deliver_from_theater(words[:subject])
   end
 
@@ -329,7 +346,8 @@ class TicketOrderMailer < ApplicationMailer
   def deliver_tickets(order, subject:, body_html:)
     @order = order
     @listing = order.ticket_listing
-    @tickets = order.tickets.where(status: Ticket::SOLD_STATUSES).includes(:ticket_tier).order(:id).to_a
+    # A ticket transferred to someone else is in their email, not the buyer's.
+    @tickets = order.tickets.where(status: Ticket::SOLD_STATUSES).with_buyer.includes(:ticket_tier).order(:id).to_a
     @items = order.ticket_order_items.sold.order(:id).to_a
     @intro_html = body_html
     @when_where = self.class.when_where(@listing)
@@ -338,7 +356,17 @@ class TicketOrderMailer < ApplicationMailer
       png = RQRCode::QRCode.new(tickets_ticket_url(code: ticket.code)).as_png(size: 360, border_modules: 2)
       attachments.inline["ticket-#{ticket.id}.png"] = png.to_s
     end
+    attach_wallet_badges if @tickets.any?
     deliver_from_theater(subject, template_name: "confirmation")
+  end
+
+  # Apple's and Google's "Add to Wallet" badges, for the wallets that are
+  # set up (ticket_order_mailer/_wallet draws the ones attached).
+  WALLET_BADGES = Rails.root.join("app/assets/images/wallet")
+
+  def attach_wallet_badges
+    attachments.inline["add-to-apple-wallet.png"] = WALLET_BADGES.join("add-to-apple-wallet-email.png").binread if WalletPasses.apple?
+    attachments.inline["add-to-google-wallet.png"] = WALLET_BADGES.join("add-to-google-wallet-email.png").binread if WalletPasses.google?
   end
 
   # A template's words. The subject is plain text; in the body every value

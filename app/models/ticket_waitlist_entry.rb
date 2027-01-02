@@ -5,6 +5,9 @@
 # pending order held for the offer window, with a checkout link by email; a
 # missed offer passes to the next person. One live entry per email per date.
 class TicketWaitlistEntry < ApplicationRecord
+  # The patron this belongs to (Patrons, the 1.7 plan's §3).
+  include PatronSource
+
   STATUSES = %w[waiting offered bought missed removed].freeze
   LIVE_STATUSES = %w[waiting offered].freeze
   PREFERENCES = { "any" => "Any seats", "together" => "Only seats together" }.freeze

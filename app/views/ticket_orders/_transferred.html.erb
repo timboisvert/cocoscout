@@ -1,0 +1,11 @@
+<%# A ticket on the buyer's order page that someone else holds now (1.7
+    plan §6): who, since when, and that the buyer's code stopped working.
+    A gift with a day to arrive says when it goes out. Locals: ticket,
+    transfer. %>
+<% name = transfer&.to_name || ticket.holder_name %>
+<div class="mt-3 text-sm font-semibold text-gray-900" data-transferred-ticket><%= transfer&.gift? ? "A gift to #{name}" : "Transferred to #{name}" %><% if transfer %> on <%= transfer.day_words %><% end %>.</div>
+<% if transfer && transfer.sent_at.nil? && transfer.send_at %>
+  <p class="mt-1 text-sm text-gray-600">This ticket goes to <%= name %> by email on <%= transfer.send_at.strftime("%A, %B %-d at %-l:%M %p") %>.</p>
+<% else %>
+  <p class="mt-1 text-sm text-gray-600">The code you had for this ticket no longer works. <%= name %> was emailed a ticket with a new code.</p>
+<% end %>

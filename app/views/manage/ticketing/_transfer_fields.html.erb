@@ -1,0 +1,45 @@
+<%# The questions of Transferring tickets (1.7 plan §6), the same at the box
+    office, on a production, and on a date: whether buyers can transfer
+    their own tickets and until when, and whether comps can be. Locals:
+    scope (the param scope), rules (TransferRules), states (what
+    TransferRules.open_states found for the venues these shows are at). %>
+<%
+  select_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition max-w-[16rem]"
+  states = local_assigns[:states] || { always: [], seasons: [], notes: [] }
+%>
+<div class="divide-y divide-gray-100">
+  <div class="px-6 py-4 flex items-start gap-3">
+    <%= render "shared/toggle_switch", name: "#{scope}[transfers_enabled]", checked: rules.enabled, hidden_false: true, id: "#{scope}_transfers_enabled",
+          aria_label: "Can buyers transfer their own tickets?" %>
+    <div class="min-w-0 flex-1">
+      <label for="<%= scope %>_transfers_enabled" class="block text-sm font-medium text-gray-900 cursor-pointer">Can buyers transfer their own tickets?</label>
+      <p class="text-sm text-gray-600 mt-0.5">Yes: each ticket on a buyer's order page has a Transfer this ticket button. No: the button isn't shown. A ticket is never tied to a name, so whoever holds it is still admitted when you work the door.</p>
+      <div class="mt-4">
+        <label for="<%= scope %>_transfer_cutoff_hours" class="block text-sm font-medium text-gray-700 mb-1.5">A ticket can be transferred until</label>
+        <%= select_tag "#{scope}[transfer_cutoff_hours]", options_for_select(TransferRules::CUTOFFS.map { |hours, words| [ words, hours ] }, rules.cutoff_hours),
+              id: "#{scope}_transfer_cutoff_hours", class: select_class %>
+        <p class="text-xs text-gray-500 mt-1">Two hours gives every phone working the door with no connection time to learn of the new ticket.</p>
+      </div>
+      <% if states[:always].any? || states[:seasons].any? || states[:notes].any? %>
+        <div class="mt-4 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-600 space-y-1" data-transfer-states>
+          <% if states[:always].any? %>
+            <p>For shows at a venue in <%= states[:always].to_sentence(two_words_connector: " or ", last_word_connector: ", or ") %>, the button is always shown. The law there doesn't let a ticket's terms stop a transfer.</p>
+          <% end %>
+          <% if states[:seasons].any? %>
+            <p>For shows at a venue in <%= states[:seasons].to_sentence(two_words_connector: " or ", last_word_connector: ", or ") %>, the button is always shown on season and subscription tickets.</p>
+          <% end %>
+          <% states[:notes].each do |note| %><p><%= note %></p><% end %>
+        </div>
+      <% end %>
+    </div>
+  </div>
+  <div class="px-6 py-4 flex items-start gap-3">
+    <%= render "shared/toggle_switch", name: "#{scope}[comp_transfers_enabled]", checked: rules.comps, hidden_false: true, id: "#{scope}_comp_transfers_enabled",
+          aria_label: "Can comps be transferred?" %>
+    <div class="min-w-0 flex-1">
+      <label for="<%= scope %>_comp_transfers_enabled" class="block text-sm font-medium text-gray-900 cursor-pointer">Can comps be transferred?</label>
+      <p class="text-sm text-gray-600 mt-0.5">No: a comp stays with the person you issued it to. Yes: that person can transfer their comp to someone else, the same way a buyer does.</p>
+    </div>
+  </div>
+</div>
+<div class="px-6 pb-5"><p class="text-sm text-gray-600 rounded-lg bg-gray-50 border border-gray-200 px-3 py-2"><span class="font-medium text-gray-900">Buyers see:</span> <%= rules.enabled ? rules.buyer_words : "Nothing about transferring a ticket." %></p></div>

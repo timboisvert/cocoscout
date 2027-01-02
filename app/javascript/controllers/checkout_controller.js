@@ -14,7 +14,7 @@ export default class extends Controller {
                       "products", "productRow", "productCount", "productMinus", "productPlus",
                       "gift", "giftClosed", "giftOpen", "giftCode", "giftApply", "giftError",
                       "donation", "donationOther", "donationAmount", "donationError", "donationHint",
-                      "pwyc", "pwycOther", "pwycAmount", "pwycError"]
+                      "pwyc", "pwycOther", "pwycAmount", "pwycError", "consent"]
     static values = {
         publishableKey: String,
         // The page's accent (PageColors#accent) for the card form; pink by default.
@@ -28,6 +28,10 @@ export default class extends Controller {
         // and charged on approval (CourseApproval), so Stripe sets it up
         // rather than taking a payment.
         saveCard: Boolean,
+        // A season or pass paid over time (Ticketing::SeatPayments): the
+        // card is charged today's payment and kept for the rest, so
+        // Stripe's form is told the same as the payment will be.
+        keepCard: Boolean,
         returnUrl: String,
         expiresAt: String,
         holdKey: String,
@@ -53,6 +57,7 @@ export default class extends Controller {
         this.stripe = window.Stripe(this.publishableKeyValue)
         this.elements = this.stripe.elements({
             ...(this.saveCardValue ? { mode: "setup" } : { mode: "payment", amount: this.amountValue }),
+            ...(this.keepCardValue ? { setupFutureUsage: "off_session" } : {}),
             currency: "usd",
             appearance: {
                 theme: this.appearanceValue.theme || "stripe",
@@ -64,6 +69,13 @@ export default class extends Controller {
 
     disconnect() {
         clearInterval(this.timer)
+    }
+
+    // A season's box, "Save my card to renew next season with one button":
+    // checked, the card is kept as it pays.
+    keepCard(event) {
+        if (!this.elements) return
+        this.elements.update({ setupFutureUsage: (event.currentTarget.checked || this.keepCardValue) ? "off_session" : null })
     }
 
     rememberHold() {
@@ -180,6 +192,8 @@ export default class extends Controller {
     applyState(data) {
         const cents = data.card_cents ?? data.total_cents
         if (this.hasSummaryTarget) this.summaryTarget.innerHTML = data.summary_html
+        // A monthly donation's box names the amount: it comes back unchecked.
+        if (this.hasConsentTarget && data.consent_html) this.consentTarget.innerHTML = data.consent_html
         const wasFree = this.amountValue === 0
         this.amountValue = cents
         if (wasFree !== (cents === 0)) return window.location.reload()
@@ -349,6 +363,15 @@ export default class extends Controller {
         await this.sendGift("POST", { code })
     }
 
+    // A certificate waiting under the signed-in buyer's email: no code to type.
+    async useGift(event) {
+        event?.preventDefault()
+        this.giftCodeTarget.value = event.currentTarget.dataset.code
+        this.giftClosedTarget.classList.add("hidden")
+        this.giftOpenTarget.classList.remove("hidden")
+        await this.sendGift("POST", { code: this.giftCodeTarget.value })
+    }
+
     async removeGift(event) {
         event?.preventDefault()
         await this.sendGift("DELETE")
@@ -399,7 +422,7 @@ export default class extends Controller {
         const span = this.submitTarget.querySelector("span") || this.submitTarget
         const prefix = this.submitTarget.dataset.payPrefix
         if (prefix === undefined || prefix === "") return
-        span.textContent = `${prefix}$${(cents / 100).toFixed(2)}`
+        span.textContent = `${prefix}$${(cents / 100).toFixed(2)}${this.submitTarget.dataset.paySuffix || ""}`
     }
 
     startCountdown() {

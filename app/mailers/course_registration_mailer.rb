@@ -66,6 +66,29 @@ class CourseRegistrationMailer < ApplicationMailer
                            pay_url: self.class.routes.my_course_checkout_show_url(code: offering.short_code, token: registration.token, **self.class.url_options) })
   end
 
+  # Paying over time (CoursePaymentPlans): 3 days before a payment, each
+  # payment's receipt, a payment that didn't go through, and payments the
+  # course's team stopped.
+  def payment_reminder(registration, payment)
+    deliver_words(registration, "course_payment_reminder", template_name: "words", extra: payment_words(registration, payment))
+  end
+
+  def payment_receipt(registration, payment)
+    plan = payment.plan
+    upcoming = plan.payments.select { |other| other.status.in?(%w[due failed]) }.min_by(&:due_on)
+    next_line = upcoming ? "The next payment, #{money(upcoming.total_cents)}, is on #{upcoming.due_on.strftime('%B %-d, %Y')}." : "That was the last payment: #{registration.course_offering.title} is paid in full."
+    deliver_words(registration, "course_payment_receipt", template_name: "words", extra: payment_words(registration, payment).merge(next_line: next_line))
+  end
+
+  def payment_failed(registration, payment, last:)
+    deliver_words(registration, last ? "course_payment_failed_last" : "course_payment_failed", template_name: "words", extra: payment_words(registration, payment))
+  end
+
+  def payments_stopped(registration, plan)
+    deliver_words(registration, "course_payments_stopped", template_name: "words",
+                  extra: { paid_total: money(CoursePaymentPlans.paid_cents(plan)), organization_name: plan.organization.name })
+  end
+
   # The words every email can use.
   def self.variables(registration)
     offering = registration.course_offering
@@ -79,9 +102,16 @@ class CourseRegistrationMailer < ApplicationMailer
       first_session: first ? first.date_and_time.strftime("%A, %B %-d at %-l:%M %p") : "",
       session_count: ActionController::Base.helpers.pluralize(sessions.size, "session"),
       venue: [ first&.location&.name, first&.room_name ].compact.uniq.join(", "),
-      amount_paid: ActiveSupport::NumberHelper.number_to_currency(registration.total_cents / 100.0),
+      amount_paid: ActiveSupport::NumberHelper.number_to_currency(paid_so_far(registration) / 100.0),
       registration_url: routes.my_course_success_url(code: offering.short_code, token: registration.token, **url_options)
     }
+  end
+
+  # What they've paid: everything, or the payments made so far of a course
+  # paid over time (CoursePaymentPlans).
+  def self.paid_so_far(registration)
+    plan = CoursePaymentPlans.plan_for(registration)
+    plan && plan.status != "pending" ? CoursePaymentPlans.paid_cents(plan) : registration.total_cents
   end
 
   # Where a student's questions go: the theater's support address, else the owner.
@@ -98,6 +128,15 @@ class CourseRegistrationMailer < ApplicationMailer
   end
 
   private
+
+  def money(cents) = ActiveSupport::NumberHelper.number_to_currency(cents.to_i / 100.0)
+
+  def payment_words(registration, payment)
+    plan = payment.plan
+    { amount: money(payment.total_cents), due_on: payment.due_on.strftime("%B %-d, %Y"),
+      which: "payment #{payment.position} of #{plan.payments.size}", card: CoursePaymentPlans.card_words(registration),
+      paid_on: (payment.paid_at || Time.current).in_time_zone(CoursePrices.zone(plan.organization)).strftime("%B %-d, %Y") }
+  end
 
   def deliver_words(registration, key, template_name:, extra: {}, session: nil, subject: nil)
     load(registration, session)

@@ -181,6 +181,7 @@ class TicketPassCredits
     listing = order.ticket_listing
     ActiveRecord::Base.transaction do
       Ticket.where(id: tickets.map(&:id)).update_all(status: "void", updated_at: Time.current)
+      WalletPasses.changed!(tickets)
       order.update!(status: "canceled")
       # Posting the credit again with nothing left in it withdraws the one
       # that stood (LedgerPosting is restated per source and kind).
@@ -194,6 +195,7 @@ class TicketPassCredits
   def self.refund!(holding, by: nil)
     raise Error, "Only a live pass can be refunded." unless holding.status == "active"
     raise Error, "This pass has been used, so it can't be refunded here." if holding.credits_used.positive?
+    raise Error, "This pass is being paid over time. End the plan from Plans and renewals first." if Ticketing::SeatPayments.plan_for(holding.ticket_purchase)&.active?
 
     organization = holding.organization
     amount = holding.total_cents
@@ -207,8 +209,10 @@ class TicketPassCredits
       end
     end
     stripe_refund = if amount.positive? && intent_id.present?
-      Stripe::Refund.create({ payment_intent: intent_id, amount: amount, metadata: { ticket_pass_holding_id: holding.id } },
-                            { idempotency_key: "pass-refund-#{holding.id}" })
+      # Paid over time, it goes back across the payments that were made.
+      Ticketing::SeatPayments.card_refund!(holding.ticket_purchase, amount, metadata: { ticket_pass_holding_id: holding.id }, key: "pass-refund-#{holding.id}") ||
+        Stripe::Refund.create({ payment_intent: intent_id, amount: amount, metadata: { ticket_pass_holding_id: holding.id } },
+                              { idempotency_key: "pass-refund-#{holding.id}" })
     end
 
     ActiveRecord::Base.transaction do

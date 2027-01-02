@@ -4,6 +4,9 @@
 # subscription pass, the seats they keep on every date, and their renewal.
 # Their page is /tickets/my-subscription/<token>.
 class TicketSubscription < ApplicationRecord
+  # The patron this belongs to (Patrons, the 1.7 plan's §3).
+  include PatronSource
+
   STATUSES = %w[pending active renewal_open renewed released canceled].freeze
   STATUS_LABELS = { "pending" => "Not paid", "active" => "Subscribed", "renewal_open" => "Renewal open", "renewed" => "Renewed",
                     "released" => "Not renewed", "canceled" => "Canceled" }.freeze

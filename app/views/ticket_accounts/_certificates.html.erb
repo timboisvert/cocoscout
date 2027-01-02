@@ -1,0 +1,16 @@
+<%# Your account: the gift certificates waiting under this email (a member's
+    perk, an apology, a thank-you). Signed in, they're offered at checkout
+    with no code to type. Locals: certificates, card. %>
+<div class="<%= card %> px-5 py-4 space-y-3" data-account-certificates>
+  <h2 class="font-semibold text-gray-900">Gift certificates</h2>
+  <% certificates.each do |certificate| %>
+    <div class="flex items-start justify-between gap-3 text-sm">
+      <div class="min-w-0">
+        <div class="font-medium text-gray-900"><%= certificate.left_words %> left</div>
+        <div class="text-gray-600"><%= certificate.expires_on ? "Good through #{certificate.expires_on.strftime('%B %-d, %Y')}" : "It never expires" %></div>
+      </div>
+      <span class="font-mono text-xs text-gray-600 flex-none pt-0.5"><%= certificate.code %></span>
+    </div>
+  <% end %>
+  <p class="text-xs text-gray-500">Signed in, you'll see <%= certificates.size == 1 ? "it" : "them" %> at checkout, with no code to type.</p>
+</div>

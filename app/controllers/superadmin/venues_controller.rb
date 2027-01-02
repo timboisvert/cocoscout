@@ -123,7 +123,8 @@ module Superadmin
     end
 
     def venue_params
-      given = params.expect(venue: %i[name address1 address2 city state postal_code neighborhood also_called seen_by])
+      given = params.expect(venue: %i[name address1 address2 city state postal_code neighborhood also_called seen_by phone website google_place_id])
+      %i[phone website google_place_id].each { |key| given[key] = given[key].to_s.squish.presence if given.key?(key) }
       given[:also_called] = given[:also_called].to_s.lines.map(&:squish).compact_blank.uniq(&:downcase).reject { |name| name.casecmp?(given[:name].to_s.squish) } if given.key?(:also_called)
       seen_by = given.delete(:seen_by)
       # Only a place one organization uses, and no open mic or performer

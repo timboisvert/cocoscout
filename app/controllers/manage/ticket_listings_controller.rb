@@ -19,11 +19,11 @@ module Manage
     # ticket page; the keys stay as they were so old links keep working.
     # 1.4's Seating tab follows, where it was: at the end.
     SETTINGS = { "sales" => "Basic info", "tickets" => "Tickets", "fees" => "Fees and taxes", "comps" => "Comps", "refunds" => "Refunds", "donations" => "Donations",
-                 "codes" => "Discount codes", "products" => "Products", "page" => "Ticket page", "seating" => "Seating" }.freeze
+                 "codes" => "Discount codes", "products" => "Products", "page" => "Ticket page", "transfers" => "Transferring tickets", "seating" => "Seating" }.freeze
     # The headings the sections sit under in the side list and the phone's
     # sheet (SectionNavHelper#section_groups).
     SETTINGS_GROUPS = { "sales" => "What you sell", "tickets" => "What you sell", "products" => "What you sell", "codes" => "What you sell", "seating" => "What you sell",
-                        "fees" => "Money", "comps" => "Money", "refunds" => "Money", "donations" => "Money", "page" => "Buyers' pages" }.freeze
+                        "fees" => "Money", "comps" => "Money", "refunds" => "Money", "donations" => "Money", "page" => "Buyers' pages", "transfers" => "Buyers' pages" }.freeze
 
     before_action :set_listing, only: %i[show guests door_list edit update change_status destroy create_code update_code destroy_code export_codes import_codes cancel
                                            change_review tell_change mark_change_told outside_sales add_product remove_product tier_availability]
@@ -179,6 +179,7 @@ module Manage
       return update_comps if @section == "comps"
       return update_own_codes if @section == "codes"
       return update_refunds if @section == "refunds"
+      return update_transfers if @section == "transfers"
       return update_waitlist if @section == "sales" && params[:waitlist].present?
       return update_donations if @section == "donations"
 
@@ -324,6 +325,16 @@ module Manage
       @listing.update!(attrs)
       notice = @listing.refund_policy.present? ? "Saved. This date has its own refund policy." : "Saved. This date uses the refund policy above it."
       redirect_to settings_path("refunds"), notice: notice
+    end
+
+    # Transferring tickets: this date's own answers (the override on), or
+    # the ones above it (off: every column cleared). TransferRules.
+    def update_transfers
+      raw = params.require(:ticket_listing)
+      own = raw[:own_transfers] == "1"
+      @listing.update!(TransferRules.attributes_from(raw, own: own))
+      redirect_to settings_path("transfers"),
+                  notice: own ? "Saved. This date has its own settings for transferring tickets." : "Saved. This date uses the settings for transferring tickets above it."
     end
 
     def update_own_codes
@@ -499,9 +510,10 @@ module Manage
     def listing_params
       permitted = params.require(:ticket_listing).permit(
         :title, :on_sale_at, :off_sale_at, :members_on_sale_at, :max_per_order, :fee_mode, :cash_tax, :price_display, :low_stock_threshold,
-        :door_note, :age_note, :accessibility_note, :sell_products, :seating_mode, :seat_chart_id,
+        :door_note, :age_note, :accessibility_note, :sell_products, :seating_mode, :seat_chart_id, :performers,
         ticket_tiers_attributes: %i[id name price quantity admits bundle_of_tier_id description position sells_at benefit_value _destroy]
       )
+      permitted[:performers] = TicketListing.performer_names(permitted[:performers]) if permitted.key?(:performers)
       permitted[:fee_mode] = permitted[:fee_mode].presence if permitted.key?(:fee_mode)
       permitted[:cash_tax] = permitted[:cash_tax].presence if permitted.key?(:cash_tax)
       permitted[:price_display] = permitted[:price_display].presence if permitted.key?(:price_display)
@@ -524,7 +536,7 @@ module Manage
       permitted.merge!(fee_mode: nil, cash_tax: nil, price_display: nil) if raw[:own_fees] == "0"
       permitted.merge!(max_per_order: nil, low_stock_threshold: nil) if raw[:own_orders] == "0"
       permitted.merge!(seating_mode: nil, seat_chart_id: nil) if raw[:own_seating] == "0"
-      permitted.merge!(title: nil, door_note: nil, accessibility_note: nil) if raw[:own_page] == "0"
+      permitted.merge!(title: nil, door_note: nil, accessibility_note: nil, performers: []) if raw[:own_page] == "0"
       if raw[:own_colors] == "0"
         permitted.merge!(HasPageColors.attributes_from(nil))
       elsif raw[:page_colors]

@@ -10,6 +10,8 @@
   </div>
 <% end %>
 
+<%= render "ticket_order_mailer/wallet", order: @order, count: @tickets.size %>
+
 <% if @items.any? %>
   <div style="margin: 20px 0; padding: 16px; border: 1px solid #e5e7eb; border-radius: 12px;">
     <div style="font-size: 14px; font-weight: 600; color: #111827;">Also with this order</div>

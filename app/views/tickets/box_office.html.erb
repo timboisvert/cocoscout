@@ -24,6 +24,12 @@
       <% if !@contract_page && DonationSettings.for_organization(@organization).page? %>
         <%= render "shared/button", text: "Give", variant: "secondary", size: "small", path: tickets_give_path(org: @ticketing_profile.slug, **embed_params), data: { give_button: true } %>
       <% end %>
+      <%# Your account (1.7). This page has no bar at the top, so the link is here. %>
+      <% if @ticketing_profile.enabled? && !@contract_page %>
+        <div class="sm:ml-auto" data-your-account-link>
+          <%= render "shared/button", text: "Your account", variant: "secondary", size: "small", path: tickets_account_path(org: @ticketing_profile.slug, **embed_params) %>
+        </div>
+      <% end %>
     </div>
     <% if @ticketing_profile.welcome_line.present? %>
       <p class="page-text text-base sm:text-lg text-gray-600 mt-2 max-w-xl"><%= @ticketing_profile.welcome_line %></p>

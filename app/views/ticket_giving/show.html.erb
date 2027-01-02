@@ -18,10 +18,19 @@
     <% end %>
   </div>
 
-  <%= form_with url: tickets_give_path(org: @ticketing_profile.slug, **embed_params), method: :post, class: "rounded-2xl border border-gray-200 bg-white overflow-hidden" do %>
+  <% monthly = Ticketing::MonthlyGiving.offered?(@organization) %>
+  <%= form_with url: tickets_give_path(org: @ticketing_profile.slug, **embed_params), method: :post, class: "group rounded-2xl border border-gray-200 bg-white overflow-hidden" do %>
     <%= render "tickets/bot_trap", id: "give_website" %>
+    <% if monthly %><%= render "ticket_giving/how_often" %><% end %>
     <div class="px-5 py-4">
-      <h2 class="font-semibold text-gray-900">Choose an amount</h2>
+      <h2 class="font-semibold text-gray-900">
+        <% if monthly %>
+          <span class="group-has-[#often_monthly:checked]:hidden">Choose an amount</span>
+          <span class="hidden group-has-[#often_monthly:checked]:inline">Choose an amount for each month</span>
+        <% else %>
+          Choose an amount
+        <% end %>
+      </h2>
       <div class="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2">
         <% @settings.amounts.each do |cents| %>
           <%= render "shared/button", text: number_to_currency(cents / 100.0).delete_suffix(".00"), variant: "secondary", size: "large", type: :submit,
@@ -40,9 +49,15 @@
       </div>
     </div>
     <div class="border-t border-gray-100 bg-gray-50 px-5 py-3">
-      <p class="page-faint text-xs text-gray-500">
+      <p class="page-faint text-xs text-gray-500 <%= 'group-has-[#often_monthly:checked]:hidden' if monthly %>">
         <% if @settings.cover_fees? %>On the next page you choose whether to cover the fees, and pay by card, Apple Pay, or Google Pay.<% else %>On the next page you pay by card, Apple Pay, or Google Pay.<% end %>
       </p>
+      <% if monthly %>
+        <p class="page-faint hidden text-xs text-gray-500 group-has-[#often_monthly:checked]:block" data-give-monthly-note>
+          <% if @settings.cover_fees? %>On the next page you choose whether to cover the fees, agree to the monthly donation, and pay by card, Apple Pay, or Google Pay.<% else %>On the next page you agree to the monthly donation, and pay by card, Apple Pay, or Google Pay.<% end %>
+          You can stop it any time from any receipt.
+        </p>
+      <% end %>
     </div>
   <% end %>
 </div>

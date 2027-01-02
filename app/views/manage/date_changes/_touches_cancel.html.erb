@@ -44,6 +44,54 @@
           </span>
         </label>
       </div>
+      <%# A gift certificate with each refund (1.7): off until it's enabled,
+          and gone when the tickets move to another date instead. %>
+      <% apology = ShowChangePlan::Apology.new(change, plan) %>
+      <% certificate_input = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition" %>
+      <div class="py-3 border-t border-gray-100 <%= 'group-has-[.rebook-choice:checked]/buyers:hidden' if targets.any? %>" data-choice="buyers_certificate">
+        <div class="flex items-start gap-3">
+          <span class="shrink-0">
+            <%= render "shared/toggle_switch", name: "choices[buyers_certificate]", checked: change.on?(:buyers_certificate, default: false), id: "choice-buyers_certificate",
+                  hidden_false: true, aria_label: "Add a gift certificate for each order." %>
+          </span>
+          <label for="choice-buyers_certificate" class="pt-0.5 text-sm text-gray-700 leading-relaxed cursor-pointer">
+            <span class="font-medium text-gray-900">Add a gift certificate for each order.</span> It comes with the refund, never in place of it, in the same email.
+          </label>
+        </div>
+        <div class="mt-3 ml-14 space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label for="choice-certificate_amount" class="block text-sm font-medium text-gray-700 mb-1.5">Each order gets</label>
+              <div class="relative">
+                <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-gray-500">$</span>
+                <%= text_field_tag "choices[certificate_amount]", apology.amount_words, id: "choice-certificate_amount", inputmode: "decimal", autocomplete: "off", class: "#{certificate_input} pl-7" %>
+              </div>
+            </div>
+            <div>
+              <label for="choice-certificate_good_for" class="block text-sm font-medium text-gray-700 mb-1.5">Good for</label>
+              <%= select_tag "choices[certificate_good_for]", options_for_select([ [ "Any show", "any" ], [ "Only this production", "production" ] ], change.choice(:certificate_good_for, "any")),
+                    id: "choice-certificate_good_for", class: certificate_input %>
+            </div>
+            <div>
+              <label for="choice-certificate_expires_on" class="block text-sm font-medium text-gray-700 mb-1.5">It expires on</label>
+              <%= text_field_tag "choices[certificate_expires_on]", apology.expires_words, id: "choice-certificate_expires_on", autocomplete: "off", class: certificate_input %>
+            </div>
+          </div>
+          <% if apology.never_expires_here? %>
+            <p class="text-xs text-gray-500">This show is in Washington, where an apology certificate never expires, so these say only PROMOTIONAL. Empty the day anywhere else for ones that never expire.</p>
+          <% else %>
+            <p class="text-xs text-gray-500">Empty the day for certificates that never expire.</p>
+          <% end %>
+          <% if change.on?(:buyers_certificate, default: false) && apology.error.nil? %>
+            <p class="text-xs text-gray-500" data-certificate-summary><%= apology.summary %></p>
+          <% else %>
+            <p class="text-xs text-gray-500" data-certificate-summary>One for each of the <%= pluralize(apology.count, "order") %> refunded. Each one says PROMOTIONAL and the day it expires on its front. Nothing goes in your books until one is used, and then it's a discount on that order.</p>
+          <% end %>
+          <% if (last_time = apology.last_time) %>
+            <p class="text-xs text-gray-500"><%= last_time %></p>
+          <% end %>
+        </div>
+      </div>
     <% end %>
     <% if b.orders.any? %>
       <%# One button, for whichever of the two is chosen above: each buyer
@@ -101,6 +149,25 @@
     <%= render "manage/date_changes/message_modal", id: "msg-rebook", title: "The notification sent to the buyers, tickets moved to another date", prefix: "rebook",
           subject: change.choice(:rebook_subject).presence || rebook_draft[:subject], body: change.choice(:rebook_body).presence || rebook_draft[:body],
           hint: "{{was}}, {{now}}, and {{order_url}} are filled in for each buyer." %>
+  <% end %>
+<% end %>
+
+<%# Seats held while a season or a multi-show pass is paid over time
+    (ShowChangePlan::HeldSeats): nothing to choose, so it says what happens. %>
+<% held = plan.held %>
+<% if held.any? %>
+  <% held_buyers = ShowChangePlan::HeldSeats.buyer_count(held) %>
+  <%= render "manage/date_changes/section", key: "held", title: "Seats held on payments", summary: "Release the seats and email #{held_buyers == 1 ? 'the buyer' : "all #{held_buyers}"}",
+        intro: "#{pluralize(held_buyers, 'buyer')} paying over time #{held_buyers == 1 ? 'holds' : 'hold'} #{pluralize(held.sum(&:seats), 'seat')}" do %>
+    <p class="py-3 text-sm text-gray-700" data-held-seats>
+      The seats are released, and <%= plan.acting_shows.size == 1 ? "the date's" : "those dates'" %> price and tax come off the payments each buyer has left.
+      Anyone who has paid more than their other dates cost is refunded the difference, and each buyer gets the same email as the other buyers.
+    </p>
+    <ul class="pb-3 text-sm text-gray-700 space-y-1">
+      <% held.group_by { |row| row.plan.id }.each_value do |rows| %>
+        <li><span class="font-medium text-gray-900"><%= rows.first.name %></span>, <%= rows.first.pass_name %>: <%= pluralize(rows.sum(&:seats), "seat") %></li>
+      <% end %>
+    </ul>
   <% end %>
 <% end %>
 

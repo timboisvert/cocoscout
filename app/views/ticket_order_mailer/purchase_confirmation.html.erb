@@ -11,6 +11,7 @@
       <div style="font-size: 12px; color: #9ca3af;">Order <%= order.code %> · <%= link_to "View online", tickets_order_url(token: order.token) %></div>
     </div>
   <% end %>
+  <%= render "ticket_order_mailer/wallet", order: order, count: section[:tickets].size %>
 <% end %>
 
 <%# The receipt: every line they paid for, adding up to what their card shows. %>

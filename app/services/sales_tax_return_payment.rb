@@ -37,7 +37,7 @@ class SalesTaxReturnPayment
   # with no rate of its own (a register's) gets one payment at rate 0.
   def self.shares(the_return, amount_cents)
     covered = the_return.remittances.map(&:rate_bps)
-    wants = the_return.lines.select(&:tax?).group_by(&:rate_bps)
+    wants = the_return.lines.select(&:rated?).group_by(&:rate_bps)
                       .transform_values { |lines| [ lines.sum(&:to_pay_cents), 0 ].max }
                       .reject { |rate, _| covered.include?(rate) }.to_a
     return [ [ 0, amount_cents ] ] if wants.empty?

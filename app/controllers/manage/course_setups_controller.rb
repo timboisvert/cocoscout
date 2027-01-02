@@ -22,7 +22,7 @@ module Manage
                        "seats" => "Registration", "approval" => "Registration", "waitlist" => "Registration", "next_run_list" => "Registration" }.freeze
     # Where each card's Save returns to.
     SECTION_OF_CARD = { "price" => "price", "spots" => "seats", "fees" => "fees", "waitlist" => "waitlist", "approval" => "approval",
-                        "payouts" => "payouts" }.freeze
+                        "payouts" => "payouts", "payments" => "price" }.freeze
 
     before_action :set_course
     before_action :ensure_user_is_manager, except: :show
@@ -47,6 +47,7 @@ module Manage
       when "waitlist" then save_waitlist
       when "approval" then save_approval
       when "payouts" then save_payouts
+      when "payments" then save_payments
       else redirect_to manage_course_setup_path(@production)
       end
     end
@@ -101,6 +102,17 @@ module Manage
       attrs[:show_seats_left] = params[:show_seats_left] == "1" if params.key?(:show_seats_left)
       @setup.update!(attrs)
       back(notice: limited ? "Saved. Each run that uses this course's seats has #{seats}." : "Saved. Runs that use this course's seats have no limit.")
+    end
+
+    # The ways this course's students can pay over time: Courses settings',
+    # or its own choice of them (CoursePaymentPlans).
+    def save_payments
+      own = params[:own_ways] == "1"
+      @setup.update!(pay_over_time_choices: own ? CoursePaymentPlans.allowed(Current.organization) & Array(params[:ways]).map(&:to_s) : nil)
+      back(notice: if !own then "Saved. #{@production.name} uses Courses settings' ways to pay over time."
+                   elsif @setup.pay_over_time_choices.empty? then "Saved. #{@production.name}'s students pay in full."
+                   else "Saved."
+                   end)
     end
 
     def save_fees

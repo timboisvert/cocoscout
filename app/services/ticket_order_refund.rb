@@ -183,7 +183,10 @@ class TicketOrderRefund
 
     # The card gets back what the card paid; the certificate's part goes back on it (complete!).
     if order.money_path == "cocoscout" && (refund.amount_cents - refund.gift_certificate_cents).positive?
-      stripe_refund = Stripe::Refund.create(
+      # Paid over time, it goes back across the payments that were made.
+      stripe_refund = Ticketing::SeatPayments.card_refund!(order.ticket_purchase, refund.amount_cents - refund.gift_certificate_cents,
+                                                           metadata: { ticket_order_id: order.id, ticket_refund_id: refund.id }, key: "ticket-refund-#{refund.id}")
+      stripe_refund ||= Stripe::Refund.create(
         { payment_intent: order.payment_intent_id, amount: refund.amount_cents - refund.gift_certificate_cents,
           metadata: { ticket_order_id: order.id, ticket_refund_id: refund.id } },
         { idempotency_key: "ticket-refund-#{refund.id}" }
@@ -236,9 +239,19 @@ class TicketOrderRefund
     ActiveRecord::Base.transaction do
       refund.update!(status: "succeeded")
       TicketGiftCertificates.refund!(order, refund, refund.gift_certificate_cents)
+      # What a certificate took off these tickets goes back on it, and Books
+      # takes "Certificates used" back (its own entry: a $0 order's refund
+      # posts nothing else).
+      returned = TicketGiftCertificates.return_discount!(order, refund)
+      if returned.positive?
+        LedgerPosting.post!(organization: order.organization, source: refund, kind: "certificate_returned", entry_date: Date.current,
+                            memo: "Gift certificate back on #{order.ticket_gift_certificate.code}, order #{order.code}",
+                            lines: TicketGiftCertificates.used_lines(-returned, listing))
+      end
       now = Time.current
       tickets = Ticket.where(id: refund.ticket_ids)
       tickets.update_all(status: order.money_path == "none" ? "void" : "refunded", refunded_at: now, updated_at: now)
+      WalletPasses.changed!(refund.ticket_ids)
       reverse_tax!(order, tickets)
       items = TicketOrderItem.where(id: refund.item_ids)
       items.update_all(status: order.money_path == "none" ? "void" : "refunded", refunded_at: now, updated_at: now)

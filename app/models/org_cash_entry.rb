@@ -25,6 +25,8 @@
 #   ticket_exchange_out → negative  (a moved order's money leaving its old show)
 #   ticket_exchange_in  → positive  (the same money joining the new show)
 #   top_up              → positive  (money the theater added from its bank)
+#   seat_payment        → positive  (one payment on a season or pass paid over time)
+#   seat_payment_refund → negative  (what went back when it wasn't paid off)
 #   partner_payment_in  → positive  (a contract share another organization's
 #                                    payout run paid into this one's balance;
 #                                    the payer's side is that run item's
@@ -37,7 +39,8 @@ class OrgCashEntry < ApplicationRecord
                    refund transfer_reversal opening_balance adjustment
                    ticket_sale ticket_refund ticket_dispute ticket_exchange_out ticket_exchange_in
                    top_up pass_sale pass_refund partner_payment_in membership_sale
-                   donation donation_refund membership_refund instructor_pay_fee].freeze
+                   donation donation_refund membership_refund instructor_pay_fee
+                   seat_payment seat_payment_refund].freeze
 
   # Namespace for pg_advisory_xact_lock so our (ns, org_id) pairs can't collide
   # with any other advisory-lock user in the app.

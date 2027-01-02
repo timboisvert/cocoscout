@@ -6,6 +6,9 @@
 # can use one too. Its money stays held until the pass ends, then what's left
 # unused is the organization's (TicketPassCredits).
 class TicketPassHolding < ApplicationRecord
+  # The patron this belongs to (Patrons, the 1.7 plan's §3).
+  include PatronSource
+
   STATUSES = %w[pending active ended canceled].freeze
 
   belongs_to :organization
@@ -30,8 +33,12 @@ class TicketPassHolding < ApplicationRecord
     tickets.where(status: Ticket::SOLD_STATUSES).count
   end
 
+  # Paid over time, credits arrive a share with each payment
+  # (Ticketing::SeatPayments): the holder never has more than they've paid for.
+  def credits_here = credits_arrived || credits
+
   def credits_left
-    [ credits - credits_used, 0 ].max
+    [ credits_here - credits_used, 0 ].max
   end
 
   def usable?(on = Date.current)

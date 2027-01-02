@@ -1,0 +1,28 @@
+<%# What a certificate is worth: an amount, or a number of tickets
+    (gift_worth_controller keeps the field of the one not chosen quiet and
+    writes the window's summary line). Locals: prefix, legend, tickets
+    (the count to start with), and, when changing one, chosen ("amount" or
+    "tickets") and amount_value. %>
+<%
+  radio_class = "h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500"
+  small_class = "w-24 px-2 py-1.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-right tabular-nums focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 disabled:bg-gray-50 disabled:text-gray-400"
+%>
+<% in_tickets = local_assigns[:chosen] == "tickets" %>
+<fieldset>
+  <legend class="block text-sm font-medium text-gray-700 mb-2"><%= legend %></legend>
+  <div class="space-y-2.5">
+    <label class="flex items-center gap-3 text-sm text-gray-800 cursor-pointer">
+      <%= radio_button_tag :worth, "amount", !in_tickets, id: "#{prefix}_worth_amount", class: radio_class, data: { gift_worth_target: "kind", action: "change->gift-worth#refresh" } %>
+      <span class="w-24">An amount</span><span class="text-gray-500">$</span>
+      <%= text_field_tag :amount, local_assigns[:amount_value], id: "#{prefix}_amount", inputmode: "decimal", placeholder: "25.00", autocomplete: "off", "aria-label": "Amount", class: small_class,
+            data: { gift_worth_target: "amount", action: "input->gift-worth#refresh" } %>
+    </label>
+    <label class="flex items-center gap-3 text-sm text-gray-800 cursor-pointer">
+      <%= radio_button_tag :worth, "tickets", in_tickets, id: "#{prefix}_worth_tickets", class: radio_class, data: { gift_worth_target: "kind", action: "change->gift-worth#refresh" } %>
+      <span class="w-24">Tickets</span><span class="text-gray-500 invisible">$</span>
+      <%= text_field_tag :tickets, local_assigns.fetch(:tickets, 2), id: "#{prefix}_tickets", inputmode: "numeric", autocomplete: "off", "aria-label": "Tickets", disabled: true, class: small_class,
+            data: { gift_worth_target: "tickets", action: "input->gift-worth#refresh" } %>
+    </label>
+  </div>
+  <p class="mt-2 text-xs text-gray-500">A certificate in tickets works like comps issued ahead of time: it brings that many tickets to $0.00 at checkout.</p>
+</fieldset>

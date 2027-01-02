@@ -6,6 +6,10 @@ class MembershipSweepJob < ApplicationJob
   queue_as :default
 
   def perform
+    Ticketing::PaymentPlans.run!
+    Ticketing::MonthlyGiving.run!
+    CoursePaymentPlans.run!
+    Ticketing::SeatPayments.run!
     Ticketing::Memberships.sweep!
     Ticketing::Subscriptions.sweep!
   end

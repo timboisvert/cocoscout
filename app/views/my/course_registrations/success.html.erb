@@ -60,7 +60,10 @@
     <% end %>
   </div>
 
-  <% if registration.total_cents.positive? %>
+  <% pay_plan = CoursePaymentPlans.plan_for(registration) %>
+  <% if pay_plan && pay_plan.status != "pending" %>
+    <%= render "my/course_registrations/payments", registration: registration, offering: offering, plan: pay_plan %>
+  <% elsif registration.total_cents.positive? %>
     <div class="rounded-2xl border border-gray-200 bg-white overflow-hidden">
       <div class="px-5 pt-4 font-semibold text-gray-900">What you paid</div>
       <%= render "shared/checkout/summary", lines: course_registration_lines(registration), total_cents: registration.total_cents %>

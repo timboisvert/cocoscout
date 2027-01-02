@@ -119,6 +119,90 @@ RSpec.describe "Cancel or move this date", type: :request do
       expect(line.text.squish).to include("Canceled by", "See the cancellation details")
       expect(line.at_css("a")["href"]).to eq(manage_date_change_path(change))
     end
+
+    # 1.7: an apology. A gift certificate for each refunded order, with the
+    # refund and never in place of it, in the same email.
+    it "adds a gift certificate for each refunded order, in the same email as the refund" do
+      jordan = sold(2, name: "Jordan Lee", email: "jordan@example.com")
+      riley = sold(1, name: "Riley Park", email: "riley@example.com")
+      post manage_create_date_change_path(production, dec4), params: { kind: "cancel" }
+      change = DateChange.last
+      patch manage_date_change_dates_path(change), params: { scope: "one", commit: "continue" }
+
+      get manage_date_change_touches_path(change)
+      choice = page.at_css("[data-choice='buyers_certificate']")
+      expect(choice.text.squish).to include("Add a gift certificate for each order. It comes with the refund, never in place of it, in the same email.",
+                                            "Each order gets", "Good for", "It expires on")
+      expect(choice.at_css("#choice-buyers_certificate")["checked"]).to be_nil # off until it's enabled
+
+      # Enabled with no amount, it says so and stays on the step.
+      patch manage_date_change_touches_path(change), params: { commit: "review", choices: { buyers_action: "refund", buyers_certificate: "1", certificate_amount: "" } }
+      expect(response).to redirect_to(manage_date_change_touches_path(change))
+      expect(flash[:alert]).to eq("Enter the amount of the gift certificate each order gets.")
+
+      expires = Date.current + 1.year
+      patch manage_date_change_touches_path(change), params: { commit: "review", choices: {
+        buyers_action: "refund", buyers_certificate: "1", certificate_amount: "10.00", certificate_good_for: "production", certificate_expires_on: expires.strftime("%B %-d, %Y")
+      } }
+      expect(response).to redirect_to(manage_date_change_review_path(change))
+      follow_redirect!
+      expect(page.css("[data-review-sentences] li").map(&:text)).to include("Issue 2 gift certificates of $10.00, one with each refund.")
+
+      get manage_date_change_touches_path(change)
+      expect(page.at_css("[data-certificate-summary]").text)
+        .to eq("2 certificates, $20.00 at most. Each one says PROMOTIONAL and EXPIRES #{expires.strftime('%B %-d, %Y').upcase} on its front. " \
+               "Nothing goes in your books until one is used, and then it's a discount on that order.")
+
+      perform_enqueued_jobs(only: DateChangeApplyJob) { post manage_apply_date_change_path(change) }
+
+      # The refund happened, and the certificate came with it.
+      expect([ jordan.reload.status, riley.reload.status ]).to eq(%w[refunded refunded])
+      certificates = org.ticket_gift_certificates.order(:id).to_a
+      expect(certificates.map { |c| [ c.source, c.origin, c.amount_cents, c.promotional?, c.expires_on, c.recipient_email, c.covers?(listing) ] })
+        .to contain_exactly([ jordan, "apology", 1_000, true, expires, "jordan@example.com", true ], [ riley, "apology", 1_000, true, expires, "riley@example.com", true ])
+      batch = org.ticket_gift_certificate_batches.sole
+      expect([ batch.origin, batch.quantity, batch.certificates.count ]).to eq([ "apology", 2, 2 ])
+      expect(JournalEntry.where(kind: "gift_certificate")).to be_empty # nothing in Books for issuing one
+      expect(change.reload.step(:refunds)["detail"]).to include("2 orders refunded", "with 2 gift certificates")
+
+      # One email each, saying both.
+      perform_enqueued_jobs
+      mail = ActionMailer::Base.deliveries.select { |m| m.to == [ "jordan@example.com" ] }
+      expect(mail.size).to eq(1)
+      words = mail.first.text_part.body.decoded.squish
+      code = certificates.find { |c| c.source == jordan }.code
+      expect(words).to include("We've refunded", "With our apologies, here's a $10.00 gift certificate for The Friday Show, any date: #{code}.",
+                               "It's promotional and expires on #{expires.strftime('%B %-d, %Y')}.")
+
+      # Run again for the same order, there's still one.
+      expect { TicketGiftCertificateIssuing.issue_apology!(jordan, batch: batch, amount_cents: 1_000, expires_on: expires) }.not_to change(TicketGiftCertificate, :count)
+
+      # The next cancellation says how these did.
+      expect(ShowChangePlan::Apology.new(change, ShowChangePlan.new(change)).last_time)
+        .to eq("After the #{batch.created_at.strftime('%B %-d')} cancellation, none of the 2 certificates have been used yet.")
+    end
+
+    it "never expires an apology where the show is in Washington, and issues none when the tickets move instead" do
+      location = create(:location, organization: org, state: "WA")
+      dec4.update!(location: location)
+      jordan = sold(1, name: "Jordan Lee", email: "jordan@example.com")
+      post manage_create_date_change_path(production, dec4), params: { kind: "cancel" }
+      change = DateChange.last
+      patch manage_date_change_dates_path(change), params: { scope: "one", commit: "continue" }
+      get manage_date_change_touches_path(change)
+      expect(page.at_css("[data-choice='buyers_certificate']").text).to include("Washington, where an apology certificate never expires")
+
+      patch manage_date_change_touches_path(change), params: { commit: "review", choices: {
+        buyers_action: "refund", buyers_certificate: "1", certificate_amount: "10", certificate_expires_on: (Date.current + 90).iso8601
+      } }
+      perform_enqueued_jobs(only: DateChangeApplyJob) { post manage_apply_date_change_path(change) }
+      certificate = org.ticket_gift_certificates.sole
+      expect([ certificate.source, certificate.expires_on, certificate.front_words ]).to eq([ jordan, nil, [ "PROMOTIONAL" ] ])
+
+      # Tickets moved to another date get no refund, so no certificate.
+      other = ShowChangePlan::Apology.new(DateChange.new(organization: org, kind: "cancel", choices: { "buyers_certificate" => "1", "certificate_amount" => "10", "buyers_action" => "rebook" }), ShowChangePlan.new(change))
+      expect(other.on?).to be(false)
+    end
   end
 
   describe "moving" do

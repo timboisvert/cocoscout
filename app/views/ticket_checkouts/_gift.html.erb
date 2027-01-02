@@ -1,0 +1,50 @@
+<%# "Send these tickets as a gift" at checkout (1.7 plan §6), between Your
+    details and Payment: the tickets are transferred at purchase to the
+    person named here, who is emailed them at once or on a day the buyer
+    chooses; the buyer gets the receipt. The fields show once the box is
+    checked (show-when), and the line under the buyer's own email says the
+    receipt comes there (gift-note). Locals: order. %>
+<%
+  input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
+  label_class = "block text-sm font-medium text-gray-700 mb-1.5"
+  box_class = "mt-0.5 h-[18px] w-[18px] flex-none text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500"
+  radio_class = "mt-0.5 h-[18px] w-[18px] flex-none text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500"
+  on = order.gift_email.present?
+  later = order.gift_send_at.present?
+  starts = order.ticket_listing.show.date_and_time
+  count = order.tickets.size
+%>
+<div class="rounded-2xl border border-gray-200 bg-white px-5 py-5 space-y-4" data-controller="show-when gift-note" data-checkout-gift>
+  <label class="flex items-start gap-3 text-sm text-gray-800 cursor-pointer">
+    <%= check_box_tag "gift[on]", "1", on, id: "gift_on", class: box_class, data: { gift_note_target: "box", action: "change->gift-note#update" } %>
+    <span><span class="block font-semibold text-gray-900"><%= count == 1 ? "Send this ticket as a gift" : "Send these tickets as a gift" %></span><span class="block text-gray-600"><%= count == 1 ? "The ticket goes to them." : "The tickets go to them." %> The receipt comes to you.</span></span>
+  </label>
+  <div data-show-when="gift_on" hidden>
+    <label for="gift_name" class="<%= label_class %>">Their name</label>
+    <%= text_field_tag "gift[name]", order.gift_name, id: "gift_name", autocomplete: "off", class: input_class %>
+  </div>
+  <div data-show-when="gift_on" hidden>
+    <label for="gift_email" class="<%= label_class %>">Their email</label>
+    <%= email_field_tag "gift[email]", order.gift_email, id: "gift_email", autocomplete: "off", class: input_class %>
+    <p class="text-xs text-gray-500 mt-1">We'll email their <%= count == 1 ? "ticket" : "tickets" %> to this address.</p>
+  </div>
+  <div data-show-when="gift_on" hidden>
+    <label for="gift_message" class="<%= label_class %>">A message <span class="font-normal text-gray-500">(optional)</span></label>
+    <%= text_area_tag "gift[message]", order.gift_message, id: "gift_message", rows: 2, maxlength: TicketTransfers::NOTE_LIMIT, class: input_class %>
+  </div>
+  <div data-show-when="gift_on" hidden>
+    <p class="<%= label_class %>">Send them</p>
+    <div class="space-y-2.5">
+      <label class="flex items-start gap-3 text-sm text-gray-800 cursor-pointer"><%= radio_button_tag "gift[when]", "now", !later, id: "gift_when_now", class: radio_class %><span>Right away</span></label>
+      <label class="flex items-start gap-3 text-sm text-gray-800 cursor-pointer"><%= radio_button_tag "gift[when]", "later", later, id: "gift_when_later", class: radio_class %><span>On a day I choose</span></label>
+      <div data-show-when="gift_when_later" hidden>
+        <%= datetime_field_tag "gift[at]", order.gift_send_at&.strftime("%Y-%m-%dT%H:%M"), id: "gift_at", "aria-label": "The day and time to send them",
+              min: Time.current.strftime("%Y-%m-%dT%H:%M"), max: starts.strftime("%Y-%m-%dT%H:%M"), class: input_class %>
+      </div>
+    </div>
+  </div>
+  <label class="flex items-start gap-3 text-sm text-gray-800 cursor-pointer" data-show-when="gift_on" hidden>
+    <%= check_box_tag "gift[hide_price]", "1", on ? order.gift_hide_price : true, id: "gift_hide_price", class: box_class %>
+    <span>Leave the price off their email</span>
+  </label>
+</div>

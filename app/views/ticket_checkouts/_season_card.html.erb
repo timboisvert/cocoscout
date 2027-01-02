@@ -1,0 +1,10 @@
+<%# A season's checkout: keep this card to renew next season with one
+    button (Ticketing::SeasonCards). Unchecked; the words are kept as the
+    proof. The card form hears the box, so the card is saved as it pays. %>
+<div class="rounded-2xl border border-gray-200 bg-white px-5 py-4">
+  <label class="flex items-start gap-3 text-sm text-gray-800 cursor-pointer">
+    <%= check_box_tag :save_card, "1", false, id: "save_card", data: { action: "change->checkout#keepCard" },
+          class: "mt-0.5 h-[18px] w-[18px] flex-none text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %>
+    <span><%= Ticketing::SeasonCards::WORDS %></span>
+  </label>
+</div>

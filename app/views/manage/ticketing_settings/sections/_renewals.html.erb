@@ -1,0 +1,126 @@
+<%# Ticketing settings → Renewals and monthly payments (Tim, 2026-12-31; the
+    1.7 plan's §7, "Where it's set"): four questions, each off until the
+    organization enables it. They're what a new membership level, season,
+    or multi-show pass starts with; a level chooses for itself in its
+    window, and a season and a pass where their prices are set. %>
+<%
+  profile = ticketing_profile
+  ticket_tax = TicketTaxSetting.current(Current.organization)
+  taxed = profile.membership_tax != "none"
+  tax_choice = profile.membership_tax == "own" ? "own" : "tickets"
+  money = ->(cents) { number_to_currency(cents / 100.0, precision: (cents % 100).zero? ? 0 : 2) }
+  ticket_tax_words = if ticket_tax.set?
+    bps = TicketTaxSetting.to_bps(ticket_tax.percent)
+    year = ticket_tax.mode == "included" ? 120_00 : 120_00 + ((120_00 * bps) + 5_000) / 10_000
+    "#{ticket_tax.name}, #{ticket_tax.percent}%, #{ticket_tax.mode == 'included' ? 'included in the price' : 'added on top'}, as set on Fees and taxes. A $120 year is #{money.call(year)}."
+  else
+    "No ticket tax is set on Fees and taxes yet, so memberships carry none until one is."
+  end
+  own_percent = profile.membership_tax_percent ? format("%g", profile.membership_tax_percent) : nil
+  choices = [ [ "2", "2 payments", "Half today, half a month later." ],
+              [ "4", "4 payments", "A quarter today, then one each month." ],
+              [ "monthly", "Every month until the first date", "As many payments as there are months left." ] ]
+  unpaid = [ [ "refund", "The buyer gets their money back", "Everything paid is refunded, less card processing, and the seats go back on sale." ],
+             [ "keep", "You keep what was paid", "Nothing is refunded, and the seats go back on sale." ] ]
+  card_class = "flex items-start gap-3 rounded-lg border border-gray-200 px-4 py-3 cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50 transition-colors"
+  small_input = "px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+  questions = [
+    [ :members_renew_on_card, profile.members_renew_on_card, "Can members renew on their card?",
+      "At checkout, a member can check a box to renew on the card they pay with. We remind them 40 days and 14 days before, and they can stop it in one click. A season never renews by itself: its subscribers are invited, and renew with one button." ],
+    [ :members_pay_monthly, profile.members_pay_monthly, "Can members pay monthly?",
+      "A $120 year is $10 each month on the member's card, until they stop. Their perks last while it's paid, and they can stop any time." ],
+    [ :membership_taxed, taxed, "Do memberships carry sales tax?",
+      "The tax is on a year's price and on each monthly payment, is listed on your Sales tax page, and is set aside with your ticket tax. Seasons and multi-show passes already carry your ticket tax." ],
+    [ :pay_over_time, profile.pay_over_time, "Can a season or a multi-show pass be paid over time?",
+      "The payments add up to the full price, with no interest." ]
+  ]
+%>
+<%= form_with url: manage_ticketing_settings_renewals_path, method: :patch, data: { controller: "show-when" } do %>
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="renewals">
+    <div class="px-6 py-4 border-b border-gray-200">
+      <h2 class="text-lg font-semibold text-gray-900">Renewals and monthly payments</h2>
+      <p class="text-sm text-gray-600 mt-1">What a new membership level, season, or multi-show pass starts with. Each one can change it for itself. A ticket to one date is always paid in full.</p>
+    </div>
+    <div class="divide-y divide-gray-100">
+      <% questions.each do |field, on, question, words| %>
+        <% switch = "ticketing_profile_#{field}" %>
+        <div class="px-6 py-4 flex items-start gap-3" data-renewals-question="<%= field %>">
+          <div class="flex-shrink-0">
+            <%= render "shared/toggle_switch", name: "ticketing_profile[#{field}]", checked: on, hidden_false: true, id: switch, aria_label: question %>
+          </div>
+          <div class="min-w-0 flex-1">
+            <label for="<%= switch %>" class="block text-sm font-medium text-gray-900 cursor-pointer"><%= question %></label>
+            <p class="text-sm text-gray-600 mt-0.5"><%= words %></p>
+
+            <% if field == :membership_taxed %>
+              <div data-show-when="<%= switch %>" <%= "hidden" unless on %>>
+                <div class="mt-4">
+                  <div class="text-sm font-medium text-gray-700 mb-1.5">Which tax</div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <label class="<%= card_class %>">
+                      <%= radio_button_tag "ticketing_profile[membership_tax]", "tickets", tax_choice == "tickets", id: "membership_tax_tickets", class: "mt-0.5 h-4 w-4 flex-none accent-pink-500" %>
+                      <span class="min-w-0 flex-1">
+                        <span class="block text-sm font-medium text-gray-900">Your ticket tax</span>
+                        <span class="block text-xs text-gray-600 mt-0.5"><%= ticket_tax_words %></span>
+                      </span>
+                    </label>
+                    <label class="<%= card_class %>" data-controller="pick-radio">
+                      <%= radio_button_tag "ticketing_profile[membership_tax]", "own", tax_choice == "own", id: "membership_tax_own", class: "mt-0.5 h-4 w-4 flex-none accent-pink-500" %>
+                      <span class="min-w-0 flex-1">
+                        <span class="block text-sm font-medium text-gray-900">A tax of its own</span>
+                        <span class="block text-xs text-gray-600 mt-0.5">For a membership taxed at another rate than your tickets.</span>
+                        <span class="flex flex-wrap items-center gap-2 mt-2">
+                          <%= text_field_tag "ticketing_profile[membership_tax_name]", profile.membership_tax_name, id: "membership_tax_name", maxlength: 60, placeholder: "Name on receipts",
+                                "aria-label": "The tax's name on receipts", class: "#{small_input} w-full sm:w-auto sm:flex-1 min-w-0", data: { action: "focus->pick-radio#pick" } %>
+                          <%= text_field_tag "ticketing_profile[membership_tax_percent]", own_percent, id: "membership_tax_percent", inputmode: "decimal", placeholder: "0.00",
+                                "aria-label": "The tax's percentage", class: "#{small_input} w-[4.5rem] text-right tabular-nums", data: { action: "focus->pick-radio#pick" } %>
+                          <span class="text-sm text-gray-600">%</span>
+                        </span>
+                      </span>
+                    </label>
+                  </div>
+                  <p class="text-xs text-gray-500 mt-2">Whether a membership is taxed depends on your state and on what it includes. Your accountant can say.</p>
+                </div>
+              </div>
+            <% elsif field == :pay_over_time %>
+              <div data-show-when="<%= switch %>" <%= "hidden" unless on %>>
+                <div class="mt-4">
+                  <div class="text-sm font-medium text-gray-700 mb-1.5">What buyers can choose</div>
+                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <% choices.each do |value, title, hint| %>
+                      <label class="<%= card_class %>">
+                        <%= check_box_tag "ticketing_profile[pay_over_time_choices][]", value, profile.pay_over_time_choices.include?(value), id: "pay_over_time_choice_#{value}",
+                              class: "mt-0.5 h-4 w-4 flex-none text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %>
+                        <span><span class="block text-sm font-medium text-gray-900"><%= title %></span><span class="block text-xs text-gray-600 mt-0.5"><%= hint %></span></span>
+                      </label>
+                    <% end %>
+                  </div>
+                  <p class="text-xs text-gray-500 mt-2">A $240 season purchased on January 5, with its first date on June 12, is 2 payments of $120, 4 of $60, or 6 of $40. A choice is only offered while there's time for it.</p>
+                </div>
+                <div class="mt-4">
+                  <div class="text-sm font-medium text-gray-700 mb-1.5">Seats and tickets</div>
+                  <p class="text-sm text-gray-600">The seats are held from the first payment, and the tickets are issued when the last one is paid. The last payment is due 7 days before the first date.</p>
+                </div>
+                <div class="mt-4">
+                  <div class="text-sm font-medium text-gray-700 mb-1.5">If it isn't paid off by then</div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <% unpaid.each do |value, title, hint| %>
+                      <label class="<%= card_class %>">
+                        <%= radio_button_tag "ticketing_profile[pay_over_time_unpaid]", value, profile.pay_over_time_unpaid == value, id: "pay_over_time_unpaid_#{value}", class: "mt-0.5 h-4 w-4 flex-none accent-pink-500" %>
+                        <span><span class="block text-sm font-medium text-gray-900"><%= title %></span><span class="block text-xs text-gray-600 mt-0.5"><%= hint %></span></span>
+                      </label>
+                    <% end %>
+                  </div>
+                  <p class="text-xs text-gray-500 mt-2">Buyers read this before their first payment, and in each reminder 3 days before a payment.</p>
+                </div>
+              </div>
+            <% end %>
+          </div>
+        </div>
+      <% end %>
+    </div>
+    <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+      <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+    </div>
+  </div>
+<% end %>

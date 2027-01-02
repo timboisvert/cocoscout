@@ -1,0 +1,29 @@
+<%# A monthly donation on Your account (Ticketing::MonthlyGiving): what's
+    given each month, the card, the next one, Change card, and Stop giving
+    monthly. Locals: plan, card (the card's classes). %>
+<%
+  payment = plan.next_payment
+  day = ->(date) { date.strftime("%B %-d, %Y") }
+  amount = Ticketing::MonthlyGiving.money(plan.amount_cents)
+  here = { org: @ticketing_profile.slug, **embed_params }
+  campaign = DonationCampaign.find_by(id: plan.donation_campaign_id) if plan.donation_campaign_id
+%>
+<div class="<%= card %> px-5 py-4" data-account-monthly-gift>
+  <h2 class="font-semibold text-gray-900">Monthly donation</h2>
+  <p class="mt-2 text-sm text-gray-700">You give <%= amount %> each month on <%= plan.card_words %><%= ", to #{campaign.name}" if campaign&.taking_donations? %>.<% if payment %> The next donation is on <%= day.call(payment.due_on) %>.<% end %></p>
+  <p class="mt-2 text-xs text-gray-500">Each month's donation has its own receipt. If you stop, you aren't charged again, and everything you've given stays given.</p>
+  <% if payment&.status == "failed" %>
+    <p class="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Your last donation didn't go through. We'll try again in a few days; change your card if it needs changing.</p>
+  <% end %>
+  <div class="mt-3 flex flex-wrap gap-2">
+    <%= form_with url: tickets_account_card_path(**here), method: :post, data: { turbo: false } do %>
+      <%= render "shared/button", text: "Change card", variant: "secondary", size: "small", type: :submit %>
+    <% end %>
+    <%= render "shared/button", text: "Stop giving monthly", variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "stop-gift-#{plan.id}" } %>
+  </div>
+</div>
+<%= render "shared/confirm_modal", id: "stop-gift-#{plan.id}",
+      title: "Stop giving monthly?",
+      message: "Your card won't be charged again. Everything you've given stays given, with its receipts. To give monthly again, start from the donation page.",
+      confirm_text: "Stop giving monthly",
+      url: tickets_account_stop_plan_path(token: plan.token, **here), method: :post %>

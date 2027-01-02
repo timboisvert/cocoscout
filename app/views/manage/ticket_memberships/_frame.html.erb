@@ -1,0 +1,33 @@
+<%# Memberships, the frame its three pages share (Tim, 2026-12-31; the 1.7
+    plan's §7): the list down the left that the settings pages use, with
+    Members, Levels, and Perks; on a phone, the one row and its sheet. Each
+    is a page of its own, so a link can point at one.
+    Locals: current ("members", "levels", or "perks"), members_url. %>
+<%
+  sections = [
+    { label: "Members", path: manage_ticket_memberships_path, active: current == "members" },
+    { label: "Levels", path: manage_ticket_membership_levels_path, active: current == "levels" },
+    { label: "Perks", path: manage_ticket_membership_perks_path, active: current == "perks" }
+  ]
+%>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: {
+    breadcrumbs: ticket_programs_breadcrumbs, text: "Memberships",
+    links: [ { text: "See the members page", path: members_url, color: "white" } ]
+  } %>
+
+  <p class="text-sm text-gray-600 mb-6 max-w-3xl">A membership is a paid year (or less) of perks that you choose: a member price on tickets, tickets before everyone else, and whatever else you offer. Members join on your members page, and sign in to their account with an emailed code, so there's no password.</p>
+
+  <div data-settings-sections>
+    <%= render "shared/section_picker", id: "memberships-sections-sheet", list_from: "md", sections: sections %>
+  </div>
+  <div class="md:flex md:items-start md:gap-8">
+    <div class="contents" data-settings-tabs><%= render "shared/section_list", sections: sections %></div>
+    <div class="flex-1 min-w-0">
+      <div class="space-y-6">
+        <%= yield %>
+      </div>
+    </div>
+  </div>
+</div>

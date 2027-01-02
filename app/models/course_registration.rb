@@ -1,6 +1,9 @@
 # frozen_string_literal: true
 
 class CourseRegistration < ApplicationRecord
+  # The patron this belongs to (Patrons, the 1.7 plan's §3).
+  include PatronSource
+
   # A course joined or left reaches that person's own calendar.
   include KeptOnPersonalCalendars
 
@@ -195,6 +198,8 @@ class CourseRegistration < ApplicationRecord
 
   def cancel!
     update!(status: :cancelled, cancelled_at: Time.current)
+    # Paid over time: nothing more is charged.
+    CoursePaymentPlans.removed!(self)
     cleanup_questionnaire_invitation
   end
 
@@ -220,6 +225,8 @@ class CourseRegistration < ApplicationRecord
   def sync_org_cash_entries
     return unless confirmed? || refunded?
     return if stripe_payment_intent_id.blank? && stripe_checkout_session_id.blank?
+    # Paid over time: each payment posts its own line (CoursePaymentPlans).
+    return if CoursePaymentPlans.on_plan?(self)
 
     org = organization
     return unless org

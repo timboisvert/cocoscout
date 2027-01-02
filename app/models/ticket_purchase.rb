@@ -62,10 +62,12 @@ class TicketPurchase < ApplicationRecord
   def price!
     orders = ticket_orders.includes(tickets: :tax_lines, ticket_order_items: :tax_lines).to_a
     holdings = ticket_pass_holdings.includes(:tax_lines, :ticket_pass).to_a
-    memberships = ticket_memberships.to_a
+    # A membership carries sales tax when the organization says so
+    # (Ticketing::MembershipTax): worked out here while it isn't paid for.
+    memberships = ticket_memberships.to_a.each { |membership| Ticketing::MembershipTax.price!(membership) }
     fee_mode = orders.first&.fee_mode || holdings.first&.ticket_pass&.fee_mode([]) || (memberships.any? ? TicketingProfile.for(organization).default_fee_mode.presence : nil) || "buyer"
     parts = orders.map { |order| TicketCheckout.order_items(order) } + holdings.map { |holding| self.class.holding_items(holding) } +
-            memberships.map { |membership| [ { price_cents: membership.price_cents, discount_cents: 0, tax_cents: 0 } ] }
+            memberships.map { |membership| [ { price_cents: membership.price_cents, discount_cents: 0, tax_cents: membership.added_tax_cents } ] }
     # A tap on the door phone is one in-person charge (TicketPricing in_person).
     in_person = orders.any? { |order| order.channel == "door_tap" }
     quote = TicketPricing.quote(items: parts.flatten, fee_mode: fee_mode, in_person: in_person)
@@ -111,7 +113,7 @@ class TicketPurchase < ApplicationRecord
       donations.each { |donation| donation.price!(alongside_cents: [ rest_cents, 0 ].max) }
       lines = orders + holdings + memberships + donations
       update!(subtotal_cents: orders.sum(&:subtotal_cents) + holdings.sum(&:price_cents) + memberships.sum(&:price_cents), discount_cents: orders.sum(&:discount_cents),
-              tax_cents: orders.sum(&:tax_cents) + holdings.sum(&:tax_cents), platform_fee_cents: lines.sum(&:platform_fee_cents),
+              tax_cents: orders.sum(&:tax_cents) + holdings.sum(&:tax_cents) + memberships.sum(&:tax_cents), platform_fee_cents: lines.sum(&:platform_fee_cents),
               processing_cents: lines.sum(&:processing_cents), buyer_fee_cents: lines.sum(&:buyer_fee_cents),
               total_cents: lines.sum(&:total_cents), org_net_cents: lines.sum(&:org_net_cents))
     end

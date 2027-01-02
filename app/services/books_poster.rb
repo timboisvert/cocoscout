@@ -21,7 +21,7 @@
 # is removed. Both models call in from after_commit and from unpost!.
 class BooksPoster
   TICKETING_POSTS_ITSELF = %w[ticket_sale ticket_refund ticket_dispute ticket_exchange_out ticket_exchange_in top_up pass_sale pass_refund
-                              donation donation_refund membership_refund].freeze
+                              donation donation_refund membership_refund seat_payment seat_payment_refund].freeze
 
   def self.post!(row)
     case row
@@ -90,6 +90,9 @@ class BooksPoster
     source = entry.source
     case entry.entry_type
     when "course_registration"
+      # One payment of a course paid over time: held until the last one.
+      return CoursePaymentPlans.cash_lines(entry, source) if source.is_a?(TicketPlanPayment)
+
       registration = source.is_a?(CourseRegistration) ? source : nil
       amount = registration&.amount_cents.to_i
       tax = registration&.tax_cents.to_i
@@ -104,6 +107,8 @@ class BooksPoster
         [ balance, { account: :course_income, amount_cents: -cents } ]
       end
     when "refund"
+      return CoursePaymentPlans.refund_lines(entry, source) if source.is_a?(TicketPlanPayment)
+
       registration = source.is_a?(CourseRegistration) ? source : nil
       if registration
         amount = registration.amount_cents.to_i

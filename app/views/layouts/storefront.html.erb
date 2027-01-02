@@ -65,7 +65,14 @@
           <% if @preview && !@setup_preview %>
             <span class="flex-shrink-0 inline-flex items-center rounded-md bg-amber-100 px-2 py-1 text-xs font-medium text-amber-800">Preview — not public yet</span>
           <% end %>
-          <%= yield :storefront_header_right %>
+          <% if content_for?(:storefront_header_right) %>
+            <%= yield :storefront_header_right %>
+          <% elsif @ticketing_profile&.enabled? && !@contract_page && controller_name != "ticket_accounts" %>
+            <%# Your account (1.7): a buyer's own page, from any ticket page. %>
+            <div class="flex-none" data-your-account-link>
+              <%= render "shared/button", text: "Your account", variant: "secondary", size: "small", path: tickets_account_path(org: @ticketing_profile.slug, **(respond_to?(:embed_params) ? embed_params : {})) %>
+            </div>
+          <% end %>
         </div>
       </header>
     <% end %>

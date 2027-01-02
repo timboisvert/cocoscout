@@ -1,0 +1,21 @@
+<%# Your account: tickets someone transferred or gave to this email, for a
+    date still to come. One row per transfer, opening the holder's own page
+    of tickets. Locals: received ([transfer, show, count] rows). %>
+<% received.each do |transfer, listing, count| %>
+  <% at = listing.show.date_and_time %>
+  <div class="space-y-3" data-account-received>
+    <div class="flex items-center gap-3.5">
+      <div class="flex-none rounded-xl border border-pink-500 bg-pink-50 grid justify-items-center py-2 leading-tight w-[72px]">
+        <span class="font-bold uppercase tracking-widest text-pink-600 text-[10px]"><%= at.strftime("%a") %></span>
+        <span class="coustard-regular text-3xl leading-none text-gray-900"><%= at.day %></span>
+        <span class="font-bold uppercase tracking-widest text-pink-600 text-[10px]"><%= at.strftime("%b") %></span>
+      </div>
+      <div class="min-w-0 flex-1 grid gap-0.5">
+        <div class="font-semibold text-gray-900 text-lg"><%= listing.display_title %></div>
+        <div class="text-sm text-gray-800"><%= at.strftime("%A, %B %-d, %Y at %-l:%M %p") %></div>
+        <div class="text-sm text-gray-600"><%= count == 1 ? "1 ticket" : "#{count} tickets" %><%= transfer.from_name.present? ? ", #{transfer.gift? ? 'a gift from' : 'transferred by'} #{transfer.from_name}" : "" %></div>
+      </div>
+    </div>
+    <div><%= render "shared/button", text: "See your tickets", variant: "primary", size: "small", path: tickets_transferred_path(token: transfer.token, **embed_params) %></div>
+  </div>
+<% end %>

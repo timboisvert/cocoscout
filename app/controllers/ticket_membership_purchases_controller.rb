@@ -18,6 +18,13 @@ class TicketMembershipPurchasesController < ApplicationController
     return redirect_to(card_path) if @purchase.paid?
 
     @expired = @purchase.status != "pending" || @purchase.hold_expired?
+    # For the term or monthly (1.7): choosing one prices the checkout again.
+    if !@expired && params[:pay].in?(%w[full monthly]) && @membership.renewed_from_id.nil?
+      Ticketing::PaymentPlans.price_as!(@purchase, @membership, params[:pay]) if params[:pay] != @membership.pay_mode
+      return redirect_to(tickets_membership_purchase_path(token: @purchase.token, **embed_params))
+    end
+    @can_renew = Ticketing::PaymentPlans.renew?(@level, @ticketing_profile)
+    @can_pay_monthly = @membership.renewed_from_id.nil? && Ticketing::PaymentPlans.monthly?(@level, @ticketing_profile)
   end
 
   def pay
@@ -31,6 +38,9 @@ class TicketMembershipPurchasesController < ApplicationController
       return render(json: { error: "Add your name and a valid email so we can send your membership." }, status: :unprocessable_content)
     end
     @memberships.each { |membership| membership.update!(holder_name: name, holder_email: email) }
+    # Renewing on the card or paying monthly: what the buyer checked, kept as written.
+    problem = Ticketing::PaymentPlans.choose!(@purchase, @membership, renew: params[:renew] == "1", monthly_ok: params[:monthly_ok] == "1", request: request)
+    return render(json: { error: problem }, status: :unprocessable_content) if problem
     boxes = FollowCheckout.boxes_for(@purchase.organization)
     @purchase.update!(follow_list_ids: FollowCheckout.chosen_ids(params, boxes)) if boxes.any?
 
@@ -88,18 +98,28 @@ class TicketMembershipPurchasesController < ApplicationController
   def payment_intent
     if @purchase.stripe_payment_intent_id.present?
       intent = Stripe::PaymentIntent.retrieve(@purchase.stripe_payment_intent_id)
-      return intent if intent.amount == @purchase.total_cents && intent.status != "canceled"
+      return intent if intent.amount == @purchase.total_cents && intent.status != "canceled" && intent.setup_future_usage.present? == @membership.renews
     end
 
+    # A membership that renews or is paid monthly saves the card it's paid
+    # with, on the patron's own customer record (Ticketing::SavedCards).
+    saved = @membership.renews ? saved_card_params : {}
     intent = Stripe::PaymentIntent.create(
       { amount: @purchase.total_cents, currency: "usd", automatic_payment_methods: { enabled: true },
         description: "#{@level.name} membership · #{@organization.name}".first(250),
         metadata: { type: "ticket_purchase", ticket_purchase_id: @purchase.id, organization_id: @organization.id, ticket_membership_level_id: @level.id },
-        transfer_group: "org_#{@organization.id}", **StatementDescriptor.params_for(@organization) },
-      { idempotency_key: "ticket-purchase-#{@purchase.id}-#{@purchase.total_cents}" }
+        transfer_group: "org_#{@organization.id}", **StatementDescriptor.params_for(@organization), **saved },
+      { idempotency_key: "ticket-purchase-#{@purchase.id}-#{@purchase.total_cents}#{'-saved' if saved.any?}" }
     )
     @purchase.update!(stripe_payment_intent_id: intent.id)
     intent
+  end
+
+  def saved_card_params
+    patron = Patrons.attach!(@organization, email: @membership.holder_email, name: @membership.holder_name)
+    return {} unless patron
+
+    { customer: Ticketing::SavedCards.customer_for!(patron), setup_future_usage: "off_session" }
   end
 
   def superadmin_viewer?

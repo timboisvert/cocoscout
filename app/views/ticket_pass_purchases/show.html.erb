@@ -1,6 +1,9 @@
 <%
   total = @purchase.total_cents
   free = total.zero?
+  # Paid over time (Ticketing::SeatPayments), the card pays the first payment today.
+  pay_plan = @pay_plan
+  due_now = pay_plan ? pay_plan.payments.first.total_cents : total
   back_path = tickets_pass_path(org: @ticketing_profile.slug, pass: @pass.slug, **embed_params)
   subscription = @pass.subscription? ? @purchase.ticket_subscriptions.first : nil
   lines = [ [ (subscription ? "#{@pass.name}: #{pluralize(subscription.quantity, 'seat')} in #{subscription.zone_name}" : "#{@holdings.size} × #{@pass.name}"), @holdings.sum(&:price_cents), false ] ]
@@ -26,7 +29,8 @@
             action: "submit->checkout#submit",
             checkout_target: "form",
             checkout_publishable_key_value: stripe_publishable_key.to_s,
-            checkout_amount_value: total,
+            checkout_amount_value: due_now,
+            checkout_keep_card_value: pay_plan.present?,
             checkout_free_value: free,
             checkout_return_url_value: tickets_pass_purchase_done_url(token: @purchase.token, **embed_params),
             checkout_expires_at_value: @purchase.expires_at&.iso8601,
@@ -50,13 +54,20 @@
         <%= render "shared/checkout/countdown", back_path: back_path, back_text: "Change" %>
       </div>
 
+      <%# A season or a multi-show pass can be paid over time. %>
+      <% if @pay_choices.present? %>
+        <%= render "ticket_checkouts/pay_over_time", choices: @pay_choices, plan: pay_plan, total_cents: total,
+              url: ->(key) { tickets_pass_purchase_path(token: @purchase.token, pay: key, **embed_params) } %>
+      <% end %>
+
       <%= render "shared/checkout/buyer_details", name: @holdings.first.holder_name, email: @holdings.first.holder_email, phone: nil, required: true,
             email_note: (subscription ? "We'll email your subscription to this address." : "We'll email your pass to this address."),
             follow_boxes: FollowCheckout.boxes_for(@purchase.organization), follow_ticked: FollowCheckout.ticked_by_default?(@purchase.organization) %>
       <%= render "shared/checkout/payment" unless free %>
+      <%= render "ticket_checkouts/season_card" if @season_card_offered && !free %>
       <p data-checkout-target="error" class="hidden text-sm text-red-600 text-center" role="alert"></p>
-      <%= render "shared/button", text: (free ? (subscription ? "Subscribe" : "Get my pass") : "Pay #{number_to_currency(total / 100.0)}"), variant: "primary", size: "jumbo", type: :submit,
-            classes: "disabled:opacity-50", data: { checkout_target: "submit", pay_prefix: (free ? "" : "Pay ") } %>
+      <%= render "shared/button", text: (free ? (subscription ? "Subscribe" : "Get my pass") : "Pay #{number_to_currency(due_now / 100.0)}#{' today' if pay_plan}"), variant: "primary", size: "jumbo", type: :submit,
+            classes: "disabled:opacity-50", data: { checkout_target: "submit", pay_prefix: (free ? "" : "Pay "), pay_suffix: (" today" if pay_plan) } %>
     <% end %>
   <% end %>
 </div>

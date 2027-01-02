@@ -19,14 +19,22 @@
     <%= render "manage/ticketing_settings/sections/refunds" %>
   <% when "donations" %>
     <%= render "manage/ticketing_settings/sections/donations" %>
+  <% when "renewals" %>
+    <%= render "manage/ticketing_settings/sections/renewals" %>
+  <% when "gift_certificates" %>
+    <%= render "manage/ticketing_settings/sections/gift_certificates" %>
   <% when "tax" %>
     <%= render "manage/ticketing_settings/sections/tax" %>
   <% when "notifications" %>
     <%= render "manage/ticketing_settings/sections/notifications" %>
   <% when "door" %>
     <%= render "manage/ticketing_settings/sections/door" %>
+  <% when "transfers" %>
+    <%= render "manage/ticketing_settings/sections/transfers" %>
   <% when "sharing" %>
     <%= render "manage/ticketing_settings/sections/sharing" %>
+  <% when "google" %>
+    <%= render "manage/ticketing_settings/sections/google" %>
   <% when "comps" %>
     <%= render "manage/ticketing_settings/sections/comps" %>
   <% else %>

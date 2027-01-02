@@ -38,6 +38,15 @@ RSpec.describe "The apps' page rules" do
     expect(%w[/manage/ticketing /manage/ticketing/settings /tickets/basement]).to all(satisfy { |path| safari.none? { |pattern| pattern.match?(path) } })
   end
 
+  # A web view can't add a pass to a wallet (a download opens in Quick Look),
+  # so Add to Apple Wallet and Add to Google Wallet leave for Safari (1.7 plan §5).
+  it "opens the wallet addresses in Safari, and keeps the order and the ticket in the app" do
+    safari = nav2["rules"].select { |r| r.dig("properties", "open_in") == "safari" }.flat_map { |r| r["patterns"] }.map { |pattern| Regexp.new(pattern) }
+    wallet = %w[/tickets/orders/abc123/wallet/apple /tickets/orders/abc123/wallet/google /tickets/v/XK42/wallet/apple /tickets/v/XK42/wallet/google]
+    expect(wallet).to all(satisfy { |path| safari.any? { |pattern| pattern.match?(path) } })
+    expect(%w[/tickets/orders/abc123 /tickets/v/XK42 /tickets/orders/abc123/pdf]).to all(satisfy { |path| safari.none? { |pattern| pattern.match?(path) } })
+  end
+
   # From the organization menu's sheet, Create another organization opens as
   # a page of its own, not inside the sheet (Tim, 2026-11-09).
   it "opens a new organization as a page, after the rule that makes every /new a modal" do

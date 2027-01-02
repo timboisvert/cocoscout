@@ -40,7 +40,7 @@ class TicketingProfile < ApplicationRecord
   WELCOME_LINE_LIMIT = 160
   DOOR_HOURS_BEFORE = [ 1, 2, 3, 4, 6, 8, 12 ].freeze
   # Path words under /tickets that an org's slug must never shadow.
-  RESERVED_SLUGS = %w[orders checkout embed embed-js v p go door api assets help admin pass-checkout my-pass donation-checkout donation].freeze
+  RESERVED_SLUGS = %w[orders checkout embed embed-js v p go door api assets help admin pass-checkout my-pass donation-checkout donation my-tickets].freeze
   SLUG_FORMAT = /\A[a-z0-9][a-z0-9-]{1,48}[a-z0-9]\z/
   # Who sees sales (Ticketing settings → Who sees sales), by role
   # (TicketSalesAccess): a production team manager sees everything (who's
@@ -77,6 +77,16 @@ class TicketingProfile < ApplicationRecord
   CASH_TAXES = %w[same included].freeze
   validates :cash_tax, inclusion: { in: CASH_TAXES }
   validates :auto_withdraw, inclusion: { in: AUTO_WITHDRAW }
+  # Renewals and monthly payments (the 1.7 plan's §7): whether memberships
+  # carry sales tax (none, the ticket tax, or a tax of their own), what a
+  # buyer paying for a season or a pass over time can choose, and what
+  # happens to the money when it isn't paid off.
+  MEMBERSHIP_TAXES = %w[none tickets own].freeze
+  PAY_OVER_TIME_CHOICES = %w[2 4 monthly].freeze
+  PAY_OVER_TIME_UNPAID = %w[refund keep].freeze
+  validates :membership_tax, inclusion: { in: MEMBERSHIP_TAXES }
+  validates :pay_over_time_unpaid, inclusion: { in: PAY_OVER_TIME_UNPAID }
+  validates :membership_tax_percent, numericality: { greater_than: 0, less_than_or_equal_to: 100 }, if: -> { membership_tax == "own" }
   validates :default_max_per_order, numericality: { only_integer: true, in: 1..100 }
   validates :support_email, format: { with: URI::MailTo::EMAIL_REGEXP }, allow_nil: true
   # Days before a show that buyers get their reminder; nil sends none.

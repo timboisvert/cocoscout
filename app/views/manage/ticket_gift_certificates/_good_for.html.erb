@@ -1,0 +1,61 @@
+<%# "Good for" in the Issue a gift certificate and Issue a batch windows:
+    any show, or a checklist of the productions with ticketing, each
+    narrowable to some of its dates (gift_scope_controller, on the form).
+    Locals: productions ([[production, listings]] with dates still to
+    come), prefix (keeps ids unique when both windows are on the page). %>
+<%
+  check_class = "h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500"
+  radio_class = "h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500"
+%>
+<fieldset>
+  <legend class="block text-sm font-medium text-gray-700 mb-2">Good for</legend>
+  <div class="space-y-2.5">
+    <label class="flex items-center gap-3 text-sm text-gray-800 cursor-pointer">
+      <%= radio_button_tag :good_for, "any", true, id: "#{prefix}_good_for_any", class: radio_class, data: { action: "change->gift-scope#choose" } %>
+      <span>Any show you sell tickets to</span>
+    </label>
+    <label class="flex items-center gap-3 text-sm text-gray-800 cursor-pointer">
+      <%= radio_button_tag :good_for, "some", false, id: "#{prefix}_good_for_some", class: radio_class, data: { action: "change->gift-scope#choose" } %>
+      <span>Only these</span>
+    </label>
+    <div class="hidden ml-7" data-gift-scope-target="list">
+      <% if productions.empty? %>
+        <p class="text-sm text-gray-500">No productions have dates on sale yet.</p>
+      <% else %>
+        <div class="border border-gray-200 rounded-lg overflow-hidden">
+          <% if productions.size > 5 %>
+            <div class="border-b border-gray-200 bg-gray-50 px-3 py-2">
+              <input type="text" placeholder="Search productions…" autocomplete="off" aria-label="Search productions"
+                     data-gift-scope-target="search" data-action="input->gift-scope#filter"
+                     class="block w-full px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500">
+            </div>
+          <% end %>
+          <ul class="divide-y divide-gray-100 max-h-72 overflow-y-auto">
+            <% productions.each do |production, listings| %>
+              <li class="px-3 py-2.5" data-gift-scope-target="production" data-name="<%= production.name.downcase %>">
+                <div class="flex items-center justify-between gap-3">
+                  <label class="flex items-center gap-3 text-sm text-gray-900 cursor-pointer min-w-0">
+                    <%= check_box_tag "productions[#{production.id}][all]", "1", false, id: "#{prefix}_production_#{production.id}", class: check_class,
+                          data: { gift_scope_target: "all", action: "change->gift-scope#toggleProduction" } %>
+                    <span class="truncate"><span class="font-medium"><%= production.name %></span> <span class="text-xs text-gray-500">· <%= pluralize(listings.size, "date") %> on sale</span></span>
+                  </label>
+                  <%= render "shared/button", text: "All dates ▸", variant: "outline-pink", size: "xs", type: :button, classes: "flex-shrink-0",
+                        data: { gift_scope_target: "pick", action: "click->gift-scope#toggleDates", total: listings.size } %>
+                </div>
+                <div class="hidden mt-2 ml-7 space-y-1.5" data-gift-scope-target="dates">
+                  <% listings.each do |listing| %>
+                    <label class="flex items-center gap-3 text-sm text-gray-700 cursor-pointer">
+                      <%= check_box_tag "productions[#{production.id}][listing_ids][]", listing.id, false, id: "#{prefix}_listing_#{listing.id}", class: check_class,
+                            data: { gift_scope_target: "date", action: "change->gift-scope#toggleDate" } %>
+                      <span><%= listing.show.date_and_time.strftime("%a, %b %-d · %-l:%M %p") %><% if listing.own_title.present? %> <span class="text-gray-500">· <%= listing.own_title %></span><% end %></span>
+                    </label>
+                  <% end %>
+                </div>
+              </li>
+            <% end %>
+          </ul>
+        </div>
+      <% end %>
+    </div>
+  </div>
+</fieldset>

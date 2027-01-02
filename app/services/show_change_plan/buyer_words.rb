@@ -8,7 +8,7 @@ class ShowChangePlan
   module BuyerWords
     module_function
 
-    KEYS = { cancel: "date_change_buyers_canceled", move: "date_change_buyers_moved",
+    KEYS = { cancel: "date_change_buyers_canceled", move: "date_change_buyers_moved", move_held: "date_change_buyers_moved_held",
              rebook: "date_change_buyers_rebooked", back_on: "date_change_buyers_back_on" }.freeze
 
     def draft(kind)
@@ -51,14 +51,16 @@ class ShowChangePlan
 
     # What happened to each of a buyer's orders on canceled dates, in their
     # words. results: [[order, :refunded, refund] | [order, :marked, refund]
-    # | [order, :credit] | [order, :comp]]
+    # | [order, :credit] | [order, :comp]]. A refunded order's row may end
+    # with the gift certificate that came with the refund (1.7).
     def canceled_variables(results)
       orders = results.map(&:first)
-      lines = results.map do |order, outcome, refund|
+      lines = results.map do |order, outcome, refund, certificate|
         count = refund&.ticket_ids&.size.presence || order.tickets.count { |t| t.status.in?(Ticket::SOLD_STATUSES) || t.status == "refunded" }
         case outcome
         when :refunded
-          "We've refunded #{money(refund.amount_cents)} for your #{tickets(count)}. #{TicketOrderMailer.refund_where_words(refund)}"
+          [ "We've refunded #{money(refund.amount_cents)} for your #{tickets(count)}. #{TicketOrderMailer.refund_where_words(refund)}",
+            (certificate && certificate_words(certificate)) ].compact.join(" ")
         when :marked
           if order.money_path == "cash"
             "You paid #{money(refund.amount_cents)} at the door for your #{tickets(count)}. Reply to this email to arrange getting it back."
@@ -75,6 +77,16 @@ class ShowChangePlan
         "dates" => orders.map { |o| when_words(o.ticket_listing.show.date_and_time) }.uniq.to_sentence,
         "what_happens" => lines.uniq.join(" ")
       )
+    end
+
+    # "With our apologies, here's a $10.00 gift certificate for another
+    # night: GIFT-…. It's promotional and expires on December 31, 2027.
+    # Enter the code at checkout, and it comes off the price of your tickets."
+    def certificate_words(certificate)
+      terms = certificate.expires_on ? "It's promotional and expires on #{certificate.expires_on.strftime('%B %-d, %Y')}." : "It's promotional and never expires."
+      good_for = certificate.scope == "any" ? "another night" : certificate.good_for_words
+      "With our apologies, here's a #{certificate.worth_words} gift certificate for #{good_for}: #{certificate.code}. #{terms} " \
+        "Enter the code at checkout, and it comes off the price of your tickets."
     end
 
     # A buyer's orders on dates that moved: what changed (date, time, place),

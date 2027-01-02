@@ -15,13 +15,13 @@ module Manage
     # 1.4's own tabs (Seating, Pricing rules) follow, where they were: at the end.
     SECTIONS = { "dates" => "Basic info", "tickets" => "Tickets", "fees" => "Fees and taxes", "comps" => "Comps",
                  "refunds" => "Refunds", "donations" => "Donations", "codes" => "Discount codes", "products" => "Products", "sales" => "Ticket page",
-                 "boxes" => "Checkout boxes", "seating" => "Seating", "pricing" => "Pricing rules" }.freeze
+                 "boxes" => "Checkout boxes", "transfers" => "Transferring tickets", "seating" => "Seating", "pricing" => "Pricing rules" }.freeze
     # The headings the sections sit under in the side list and the phone's
     # sheet (SectionNavHelper#section_groups).
     SECTION_GROUPS = { "dates" => "What you sell", "tickets" => "What you sell", "products" => "What you sell", "codes" => "What you sell",
                        "seating" => "What you sell", "pricing" => "Money",
                        "fees" => "Money", "comps" => "Money", "refunds" => "Money", "donations" => "Money",
-                       "sales" => "Buyers' pages", "boxes" => "Buyers' pages" }.freeze
+                       "sales" => "Buyers' pages", "boxes" => "Buyers' pages", "transfers" => "Buyers' pages" }.freeze
     CLOSE_CHOICES = [ [ "At showtime", 0 ], [ "15 minutes before", 15 ], [ "30 minutes before", 30 ], [ "1 hour before", 60 ],
                       [ "2 hours before", 120 ], [ "The day before", 1440 ] ].freeze
 
@@ -81,6 +81,7 @@ module Manage
         end
       when "sales" then update_sales
       when "refunds" then update_refunds
+      when "transfers" then update_transfers
       when "donations" then update_donations
       when "products" then update_products
       when "comps" then update_comps
@@ -452,6 +453,7 @@ module Manage
       raw = params.require(:production_ticketing)
       permitted = raw.permit(:max_per_order, :fee_mode, :cash_tax, :price_display, :low_stock_threshold, :title, :description, :page_key,
                              :door_note, :age_note, :accessibility_note).to_h.transform_values(&:presence)
+      permitted[:performers] = TicketListing.performer_names(raw[:performers]) if raw.key?(:performers)
       if raw.key?(:age_choice)
         age = AgeLimit.value_for(raw[:age_choice], raw[:age_other])
         return redirect_to(section_path("sales"), alert: "Type an age from 1 to 99.") if age == :invalid
@@ -500,6 +502,16 @@ module Manage
       @setup.update!(attrs)
       notice = @setup.refund_policy.present? ? "Saved. #{@production.name} has its own refund policy." : "Saved. #{@production.name} uses your box office's refund policy."
       redirect_to section_path("refunds"), notice: notice
+    end
+
+    # Transferring tickets: its own answers (the switch on), or the box
+    # office's (off: every column cleared). TransferRules.
+    def update_transfers
+      raw = params.require(:production_ticketing)
+      own = raw[:own_transfers] == "1"
+      @setup.update!(TransferRules.attributes_from(raw, own: own))
+      redirect_to section_path("transfers"),
+                  notice: own ? "Saved. #{@production.name} has its own settings for transferring tickets." : "Saved. #{@production.name} uses your box office's settings for transferring tickets."
     end
 
     # The Donations tab: its own donation settings (the switch on: its own

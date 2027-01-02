@@ -12,7 +12,7 @@
   modal_ids = @taxes.each_with_index.to_h { |tax, index| [ tax.name, "tax-schedule-#{index}" ] }
   unpaid_cents = @unpaid.sum(&:to_pay_cents)
   unpaid_parts = [
-    [ @unpaid.sum { |r| r.lines.select(&:tax?).sum(&:to_pay_cents) }, "on what CocoScout sold" ],
+    [ @unpaid.sum { |r| r.lines.select(&:rated?).sum(&:to_pay_cents) }, "on what CocoScout sold" ],
     [ @unpaid.sum { |r| r.lines.select { |l| l.kind == :register }.sum(&:to_pay_cents) }, "at your register" ],
     [ @unpaid.sum { |r| r.lines.select { |l| l.kind == :outside }.sum(&:to_pay_cents) }, "on tickets other sites sold" ]
   ].reject { |cents, _| cents.zero? }.map { |cents, words| "#{money.call(cents)} #{words}" }
@@ -209,7 +209,13 @@
               lines.each_with_index.map do |line, index|
                 status = if tax.scheduled?
                   index.zero? ? [ :return, the_return, lines.size ] : [ :spanned ]
-                elsif line.tax?
+                elsif line.rated? && lines.index { |other| other.rated? && other.rate_bps == line.rate_bps } != index
+                  # The same rate on memberships is paid with the line above it.
+                  [ :with_above ]
+                elsif line.rated?
+                  # One payment covers a rate: its tickets and its memberships.
+                  same = lines.select { |other| other.rated? && other.rate_bps == line.rate_bps }
+                  line_to_pay = line.with(collected_cents: same.sum(&:collected_cents), refunded_cents: same.sum(&:refunded_cents))
                   paid = paid_for.call(tax.name, line.rate_bps, first, last)
                   if paid&.exact?(first, last, basis: @basis)
                     modal_id = "tax-paid-undo-#{paid.id}-#{first.strftime('%Y%m')}"
@@ -219,7 +225,7 @@
                     [ :covered, paid, nil ]
                   else
                     modal_id = "tax-paid-#{first.strftime('%Y%m')}-#{modals.size}"
-                    modals << [ :pay, modal_id, tax, line, first, last ]
+                    modals << [ :pay, modal_id, tax, line_to_pay, first, last ]
                     [ :unpaid, nil, modal_id ]
                   end
                 else
@@ -303,6 +309,8 @@
                         <% unless status[1].period.frequency == "monthly" %><div class="text-xs text-gray-500 mt-1">Part of <%= status[1].period_label %></div><% end %>
                       </td>
                     <% when :spanned %>
+                    <% when :with_above %>
+                      <td class="px-6 py-3 text-right text-xs text-gray-500">Paid with the line above</td>
                     <% when :paid, :covered, :unpaid %>
                       <td class="px-6 py-3 text-right whitespace-nowrap"><%= render "manage/ticket_taxes/paid_status", state: status[0], paid: status[1], modal_id: status[2] %></td>
                     <% else %>

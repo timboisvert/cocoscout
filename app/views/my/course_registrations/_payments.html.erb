@@ -1,0 +1,40 @@
+<%# A course paid over time, on the student's registration page
+    (CoursePaymentPlans): every payment, Paid or Due, and Change card while
+    there's something left to charge. Locals: registration, offering, plan. %>
+<%
+  payments = plan.payments.to_a
+  money = ->(cents) { number_to_currency(cents / 100.0) }
+  states = { "paid" => "Paid", "due" => "Due", "failed" => "Didn't go through", "refunded" => "Refunded", "canceled" => "Not charged" }
+  missed = payments.find { |payment| payment.status == "failed" }
+  here = { code: offering.short_code, token: registration.token }
+%>
+<div class="rounded-2xl border border-gray-200 bg-white overflow-hidden" data-course-payments="<%= plan.status %>">
+  <div class="px-5 pt-4 font-semibold text-gray-900">Your payments</div>
+  <%= render "shared/checkout/summary", lines: course_registration_lines(registration), total_cents: registration.total_cents %>
+  <ul class="border-t border-gray-100 divide-y divide-gray-100">
+    <% payments.each do |payment| %>
+      <li class="flex items-baseline justify-between gap-3 px-5 py-2.5 text-sm" data-course-payment="<%= payment.status %>">
+        <span class="text-gray-900"><%= (payment.status == "paid" && payment.paid_at ? payment.paid_at.to_date : payment.due_on).strftime("%A, %B %-d, %Y") %></span>
+        <span class="flex items-baseline gap-3">
+          <span class="<%= payment.status == 'failed' ? 'text-amber-800' : 'text-gray-600' %>"><%= states.fetch(payment.status) %></span>
+          <span class="tabular-nums text-gray-900"><%= money.call(payment.total_cents) %></span>
+        </span>
+      </li>
+    <% end %>
+  </ul>
+  <% if plan.active? %>
+    <div class="border-t border-gray-100 px-5 py-3 space-y-3">
+      <% if missed %>
+        <p class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">A payment of <%= money.call(missed.total_cents) %> didn't go through. You're still registered. Change your card, and the new one is charged as soon as it's saved.</p>
+      <% else %>
+        <p class="text-xs text-gray-500">Each payment is charged to the card you paid with. We'll remind you 3 days before each one.</p>
+      <% end %>
+      <%= form_with url: my_course_checkout_card_path(**here), method: :post, data: { turbo: false } do %>
+        <%= render "shared/button", text: "Change card", variant: "secondary", size: "small", type: :submit %>
+      <% end %>
+    </div>
+  <% end %>
+  <div class="border-t border-gray-100 bg-gray-50 px-5 py-2.5 text-xs text-gray-500">
+    Sold by <%= offering.production.organization.name %>, payment processed by CocoScout
+  </div>
+</div>

@@ -13,15 +13,16 @@ module Manage
     # The tabs' order (Tim, 2026-11-13): fees and taxes beside the box office,
     # comps left of refunds, the pages just left of sales visibility.
     # 1.4's Rooms and seating follows them, at the end.
-    SECTIONS = %w[box_office tax comps refunds donations notifications door page sharing rooms sets].freeze
+    SECTIONS = %w[box_office tax comps refunds donations renewals gift_certificates notifications door transfers page sharing google rooms sets].freeze
     SECTION_LABELS = { "box_office" => "Basic info", "page" => "Pages", "refunds" => "Refunds", "tax" => "Fees and taxes", "notifications" => "Notifications and emails",
                        "door" => "Work the door", "sharing" => "Sales visibility", "comps" => "Comps", "rooms" => "Rooms and seating", "sets" => "Ticket sets",
-                       "donations" => "Donations" }.freeze
+                       "donations" => "Donations", "google" => "On Google", "renewals" => "Renewals and monthly payments", "gift_certificates" => "Gift certificates",
+                       "transfers" => "Transferring tickets" }.freeze
     # The headings the sections sit under in the side list and the phone's
     # sheet (SectionNavHelper#section_groups).
-    SECTION_GROUPS = { "box_office" => "Box office", "page" => "Box office", "door" => "Box office", "rooms" => "Box office", "sets" => "Box office",
-                       "tax" => "Money", "comps" => "Money", "refunds" => "Money", "donations" => "Money",
-                       "notifications" => "Emails and sharing", "sharing" => "Emails and sharing" }.freeze
+    SECTION_GROUPS = { "box_office" => "Box office", "page" => "Box office", "door" => "Box office", "rooms" => "Box office", "sets" => "Box office", "transfers" => "Box office",
+                       "tax" => "Money", "comps" => "Money", "refunds" => "Money", "donations" => "Money", "renewals" => "Money", "gift_certificates" => "Money",
+                       "notifications" => "Emails and sharing", "sharing" => "Emails and sharing", "google" => "Emails and sharing" }.freeze
     DEFAULT_SECTION = "box_office"
 
     before_action :set_section, only: %i[show]
@@ -32,6 +33,7 @@ module Manage
       @notifications = TicketingNotifications.new(Current.organization) if @section == "notifications"
       load_rooms if @section == "rooms"
       load_ticket_sets if @section == "sets"
+      @google = Ticketing::GoogleReadiness.new(ticketing_profile) if @section == "google"
     end
 
     # Ticketing's side of one room (RoomTicketingSetting): how tickets in it
@@ -145,7 +147,9 @@ module Manage
           donation_amounts: DonationSettings.amounts_from(raw[:donation_amounts]).presence || DonationSettings::DEFAULT_AMOUNTS,
           donation_cover_fees: raw[:donation_cover_fees] == "1",
           donation_cover_rounding: raw[:donation_cover_rounding].presence_in(TicketDonation::ROUNDINGS) || ticketing_profile.donation_cover_rounding,
-          donations_at_checkout: raw[:donations_at_checkout] == "1", donations_at_door: raw[:donations_at_door] == "1", donation_page: raw[:donation_page] == "1" }
+          donations_at_checkout: raw[:donations_at_checkout] == "1", donations_at_door: raw[:donations_at_door] == "1", donation_page: raw[:donation_page] == "1",
+          # Thank-yous for donors (1.7): the switch is in this form; the list is its own (DonationThankYousController).
+          donation_thanks_enabled: raw.key?(:donation_thanks_enabled) ? raw[:donation_thanks_enabled] == "1" : ticketing_profile.donation_thanks_enabled }
       else
         # Off: its words and amounts stay as they were, for when it's on again.
         { donations_enabled: false }
@@ -158,6 +162,43 @@ module Manage
         flash.now[:alert] = ticketing_profile.errors.full_messages.to_sentence
         render :show, status: :unprocessable_content
       end
+    end
+
+    # Renewals and monthly payments (Tim, 2026-12-31; the 1.7 plan's §7):
+    # four questions, each off until enabled. What was entered under a
+    # question that's off is kept for when it's enabled again.
+    def update_renewals
+      raw = params.require(:ticketing_profile)
+      attrs = { members_renew_on_card: raw[:members_renew_on_card] == "1", members_pay_monthly: raw[:members_pay_monthly] == "1",
+                pay_over_time: raw[:pay_over_time] == "1" }
+      if raw[:membership_taxed] == "1"
+        attrs[:membership_tax] = raw[:membership_tax] == "own" ? "own" : "tickets"
+        if attrs[:membership_tax] == "own"
+          bps = TicketTaxSetting.to_bps(raw[:membership_tax_percent])
+          raise ArgumentError, "Enter the percentage of the membership's own tax, like 10.25." unless bps&.positive?
+
+          attrs.merge!(membership_tax_name: raw[:membership_tax_name].to_s.squish.first(60).presence || "Sales tax", membership_tax_percent: bps / 100.0)
+        end
+      else
+        attrs[:membership_tax] = "none"
+      end
+      if attrs[:pay_over_time]
+        attrs[:pay_over_time_choices] = TicketingProfile::PAY_OVER_TIME_CHOICES & Array(raw[:pay_over_time_choices]).map(&:to_s)
+        raise ArgumentError, "Choose at least one way buyers can pay over time." if attrs[:pay_over_time_choices].empty?
+
+        attrs[:pay_over_time_unpaid] = raw[:pay_over_time_unpaid] == "keep" ? "keep" : "refund"
+      end
+      ticketing_profile.update!(attrs)
+      redirect_to section_path("renewals"), notice: "Saved."
+    rescue ArgumentError, ActiveRecord::RecordInvalid => e
+      redirect_to section_path("renewals"), alert: e.message
+    end
+
+    # Transferring tickets (the 1.7 plan's §6): whether buyers can transfer
+    # their own tickets, until when, and whether comps can be (TransferRules).
+    def update_transfers
+      ticketing_profile.update!(TransferRules.attributes_from(params.require(:ticketing_profile)))
+      redirect_to section_path("transfers"), notice: "Saved."
     end
 
     # How tickets can be priced (Pay what you can, Tim 2026-12-19): whether
@@ -226,6 +267,15 @@ module Manage
         flash.now[:alert] = ticketing_profile.errors.full_messages.to_sentence
         render :show, status: :unprocessable_content
       end
+    end
+
+    # When a new gift certificate expires, unless it's changed when issuing
+    # (1.7): one year after it's issued, or never. On its own page, after
+    # Renewals and monthly payments (Tim, 2027-01-01).
+    def update_gift_certificates
+      expiry = params[:gift_certificate_expiry].presence_in(TicketGiftCertificateIssuing::EXPIRY_CHOICES.keys) || "one_year"
+      ticketing_profile.update!(gift_certificate_expiry: expiry)
+      redirect_to section_path("gift_certificates"), notice: expiry == "never" ? "Saved. A new gift certificate never expires, unless you set a date when issuing it." : "Saved. A new gift certificate expires one year after it's issued, unless you change the date when issuing it."
     end
 
     # The box office page (Tim, 2026-10-18): its layout, a welcome line, the

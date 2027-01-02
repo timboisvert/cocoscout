@@ -10,7 +10,7 @@ module VerifiedBuyer
   COOKIE_DAYS = 30
 
   included do
-    helper_method :verified_buyer_email, :current_membership if respond_to?(:helper_method)
+    helper_method :verified_buyer_email, :verified_membership_id, :current_membership if respond_to?(:helper_method)
   end
 
   def verified_buyer_email(organization)

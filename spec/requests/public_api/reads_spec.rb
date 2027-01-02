@@ -125,7 +125,7 @@ RSpec.describe "Public API reads", type: :request do
   end
 
   it "lists orders, tickets, courses, lists, and followers without error" do
-    %w[/v1/orders /v1/tickets /v1/courses /v1/mailing_lists /v1/followers /v1/passes /v1/products /v1/discount_codes /v1/locations].each do |path|
+    %w[/v1/orders /v1/tickets /v1/courses /v1/mailing_lists /v1/followers /v1/patrons /v1/passes /v1/products /v1/discount_codes /v1/locations].each do |path|
       api_get path, token: token
       expect(response).to have_http_status(:ok), "#{path}: #{response.body}"
       expect(json).to have_key("data")

@@ -31,6 +31,17 @@ class Ticket < ApplicationRecord
   has_many :replaced, class_name: "Ticket", foreign_key: :replaced_by_id, inverse_of: :replaced_by, dependent: :nullify
 
   has_many :tax_lines, as: :taxable, dependent: :delete_all
+  # This ticket in a phone's wallet, once someone adds it (WalletPasses).
+  # (The pass of whoever holds it now; ones retired by a transfer are among
+  # wallet_passes, WalletPasses.retire!.)
+  has_one :wallet_pass, -> { live }
+  has_many :wallet_passes, dependent: :destroy
+  # The transfer this ticket is held under, while someone other than the
+  # buyer holds it (TicketTransfers): holder_name and holder_email are that
+  # person's. A ticket that replaces this one (moved to another date)
+  # carries it along.
+  belongs_to :transfer, class_name: "TicketTransfer", foreign_key: :ticket_transfer_id, optional: true, inverse_of: :held_tickets
+  has_many :transfers, class_name: "TicketTransfer", dependent: :destroy, inverse_of: :ticket
   # Check-ins taken back at the door, newest last.
   has_many :unchecks, -> { order(:created_at) }, class_name: "TicketUncheck", dependent: :delete_all, inverse_of: :ticket
 
@@ -47,10 +58,24 @@ class Ticket < ApplicationRecord
   # its receipt and its year-end letter never change after the sale.
   before_create { self.benefit_value_cents ||= BenefitTickets.value_for(ticket_tier) }
 
+  # A ticket saved the ordinary way (a seat move, a new holder's name) brings
+  # its pass in a wallet up to date. Most changes skip callbacks (update_all)
+  # and call WalletPasses.changed! themselves.
+  WALLET_FIELDS = %w[status seat_id seat_section_id holder_name checked_in_at ticket_tier_id code].freeze
+  after_update_commit :wallet_pass_changed, if: -> { (saved_changes.keys & WALLET_FIELDS).any? }
+
   # The part of what was paid for this ticket that is a donation.
   def benefit_donation_cents = benefit_value_cents ? [ price_cents - discount_cents - benefit_value_cents, 0 ].max : 0
 
   scope :sold, -> { where(status: SOLD_STATUSES) }
+  # Still with whoever purchased them: not transferred to someone else.
+  scope :with_buyer, -> { where(ticket_transfer_id: nil) }
+
+  # Held by someone the buyer transferred it to, or sent it to as a gift.
+  def transferred? = ticket_transfer_id.present?
+
+  # A code nobody has seen: for a new ticket, and for one that changes hands.
+  def self.new_code = SecureRandom.urlsafe_base64(16)
 
   # A ticket by the code in a QR, or by another site's barcode on this date:
   # the ticket as it is now, so a code from the first email finds the ticket
@@ -136,6 +161,8 @@ class Ticket < ApplicationRecord
 
   private
 
+  def wallet_pass_changed = WalletPasses.changed!(self)
+
   def take_a_seat
     return if seat_id || seat_section_id || !ticket_listing&.seated?
 
@@ -168,6 +195,6 @@ class Ticket < ApplicationRecord
   end
 
   def assign_code
-    self.code ||= SecureRandom.urlsafe_base64(16)
+    self.code ||= self.class.new_code
   end
 end

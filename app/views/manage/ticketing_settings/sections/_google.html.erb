@@ -1,0 +1,69 @@
+<%# Ticketing settings → On Google (the 1.7 plan's §1, step 6): how many
+    dates are ready for Google, the ones that need a look and why, and the
+    sitemap's address. Nothing here is set; it reads Ticketing::GoogleReadiness.
+    It never says a date "is listed on Google": that's Google's to decide. %>
+<%
+  ready = @google.ready
+  look = @google.need_a_look
+  date_words = ->(listing) { "#{listing.display_title} · #{listing.show.date_and_time.strftime('%A, %B %-d')}" }
+%>
+<div class="space-y-6">
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="ready">
+    <%= render "shared/section_heading", title: "Ready for Google", intro: "The dates Google can list from your box office. Google decides what it shows, and when." %>
+    <div class="px-6 py-5">
+      <% if ready.any? %>
+        <div class="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-gray-800">
+          <b><%= pluralize(ready.size, "date") %> <%= ready.size == 1 ? "is" : "are" %> ready for Google.</b>
+          Each has its own page with the show, the time, the venue, a picture, and its prices.
+        </div>
+      <% else %>
+        <div class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-800">
+          No dates are ready for Google yet. A date is ready once it's on sale or about to be, with a venue, a picture, and an end time.
+        </div>
+      <% end %>
+    </div>
+  </div>
+
+  <% if look.any? %>
+    <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="look">
+      <%= render "shared/section_heading", title: "#{pluralize(look.size, 'date')} #{look.size == 1 ? 'needs' : 'need'} a look", intro: "Google leaves out a date that's missing one of these." %>
+      <div class="divide-y divide-gray-100">
+        <% look.each do |row| %>
+          <div class="px-6 py-3 flex items-center justify-between gap-4" data-google-date="<%= row.listing.id %>">
+            <div class="min-w-0">
+              <div class="text-sm font-medium text-gray-900"><%= date_words.call(row.listing) %></div>
+              <div class="text-xs text-gray-500 mt-0.5"><%= row.problem %></div>
+            </div>
+            <% if row.left_out %>
+              <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-700 whitespace-nowrap">Left out</span>
+            <% else %>
+              <div class="flex-none flex items-center" data-row-actions>
+                <%= render "shared/action_menu", id: "google-date-#{row.listing.id}", title: date_words.call(row.listing), label: "More for #{date_words.call(row.listing)}", fixed: true,
+                      items: [ { text: "Open this date", path: manage_ticket_listing_path(row.listing) },
+                               { text: "Open its ticket page", path: tickets_event_path(org: ticketing_profile.slug, event: row.listing.slug), target: "_blank" } ] %>
+              </div>
+            <% end %>
+          </div>
+        <% end %>
+      </div>
+    </div>
+  <% end %>
+
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="sitemap">
+    <%= render "shared/section_heading", title: "Your sitemap", intro: "The list of your ticket pages that Google reads." %>
+    <div class="px-6 py-5 space-y-3">
+      <%= render "shared/copy_url", url: ticket_sitemap_url(org: ticketing_profile.slug) %>
+      <p class="text-xs text-gray-500">Google finds it by itself. To hurry it, submit this address in Google Search Console.</p>
+    </div>
+  </div>
+
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="told">
+    <%= render "shared/section_heading", title: "What Google is told", intro: "These go out with every date, with nothing to set." %>
+    <div class="px-6 py-5 space-y-2 text-sm text-gray-800">
+      <p>A moved date says so, with the time it was first set for.</p>
+      <p>Who's performing, when you've named them on the production's ticket page or the date's.</p>
+      <p>A venue's country, phone, website, and its place on Google Maps, where we have them.</p>
+      <p>A past date's page stays up, with nothing for sale.</p>
+    </div>
+  </div>
+</div>

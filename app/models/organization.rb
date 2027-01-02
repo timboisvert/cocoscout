@@ -126,6 +126,8 @@ class Organization < ApplicationRecord
   has_many :balance_top_ups, dependent: :delete_all
   has_many :ticket_discount_codes, dependent: :destroy
   has_many :ticket_gift_certificates, dependent: :destroy
+  has_many :ticket_gift_certificate_batches, dependent: :destroy
+  has_many :donation_thank_yous, dependent: :destroy
   has_many :ticket_products, dependent: :destroy
   has_many :ticketing_access_grants, dependent: :delete_all
   has_many :ticket_sales_viewers, dependent: :delete_all
@@ -135,6 +137,7 @@ class Organization < ApplicationRecord
   has_many :ticket_sets, dependent: :destroy
   has_many :ticket_donations, dependent: :destroy
   has_many :ticket_membership_levels, dependent: :destroy
+  has_many :ticket_membership_perks, dependent: :destroy
   has_many :ticket_memberships, dependent: :destroy
   has_many :ticket_subscriptions, dependent: :destroy
   has_many :ticket_buyer_verifications, dependent: :destroy

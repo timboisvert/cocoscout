@@ -203,6 +203,9 @@ module Ticketing
       end
       return donation unless settled
 
+      # A thank-you for a donation this size (1.7), before the receipt that states its value.
+      DonationThanks.issue!(donation)
+
       TicketSalesSync.sync!(donation.ticket_listing.show) if donation.ticket_listing&.show
       thank!(donation)
       donation
@@ -213,6 +216,12 @@ module Ticketing
     # address to send it to.
     def self.thank!(donation)
       return if donation.donor_email.blank?
+
+      # A month of a monthly donation gets a receipt that says how to stop
+      # (MonthlyGiving); the first month's goes once its card is kept.
+      if (plan = MonthlyGiving.plan_for(donation))
+        return plan.status == "pending" ? nil : MonthlyGiving.receipt!(plan, donation)
+      end
 
       TicketDonationMailer.thank_you(donation).deliver_later unless rides_with_tickets?(donation)
       donation.update_columns(receipt_sent_at: Time.current)

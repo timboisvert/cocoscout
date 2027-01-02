@@ -1,0 +1,12 @@
+<%# The box a monthly donation is agreed to with (Ticketing::MonthlyGiving):
+    unchecked, and its words are the proof kept. Rendered again (over JSON)
+    when the amount or the fee choice changes, so it comes back unchecked.
+    Locals: purchase. %>
+<% first, rest = Ticketing::MonthlyGiving.consent_words(purchase.total_cents).split(". ", 2) %>
+<div class="rounded-2xl border border-gray-200 bg-white px-5 py-5 space-y-4" data-monthly-donation-box>
+  <label class="flex items-start gap-3 text-sm text-gray-800 cursor-pointer">
+    <%= check_box_tag :give_monthly, "1", false, class: "mt-0.5 h-[18px] w-[18px] flex-none text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %>
+    <span><span class="font-medium text-gray-900"><%= first %>.</span> <%= rest %></span>
+  </label>
+  <p class="text-xs text-gray-500">Each month's donation has its own receipt, with a Stop giving monthly link.</p>
+</div>

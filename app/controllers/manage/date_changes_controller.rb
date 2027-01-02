@@ -22,6 +22,7 @@ module Manage
       students_email students_subject students_body clear_pay respread followers
       buyers_email shifts_move signups_action signups_notify contract_notify staff_back
       back_on_subject back_on_body
+      buyers_certificate certificate_amount certificate_good_for certificate_expires_on
     ].freeze
 
     # Step 1: what to do with the date.
@@ -171,6 +172,11 @@ module Manage
       end
       return redirect_to(manage_date_change_touches_path(@change)) if refreshing?
 
+      # A gift certificate with each refund (1.7) needs an amount, and a day it expires that's still to come.
+      if @change.cancel? && (error = ShowChangePlan::Apology.new(@change, ShowChangePlan.new(@change)).error)
+        return redirect_to(manage_date_change_touches_path(@change), alert: error)
+      end
+
       redirect_to manage_date_change_review_path(@change)
     end
 
@@ -219,6 +225,8 @@ module Manage
       return redirect_to(manage_date_change_path(@change), alert: "That's already been dealt with.") unless problem
 
       order = TicketOrder.where(organization: Current.organization).find_by(id: problem["order_id"])
+      return retry_held(problem, order) if problem["kind"] == "held"
+
       begin
         refund = TicketOrderRefund.issue!(order, by: Current.user, reason: "Date canceled", notify: true, outside_policy: true, reprice: false)
         @change.resolve_problem!(problem["key"], status: "resolved", by: Current.user)
@@ -315,6 +323,25 @@ module Manage
     end
 
     private
+
+    # Seats held on payments that couldn't be released when the date was
+    # canceled (ShowChangePlan::HeldSeats): released now, the date off what
+    # the buyer owes, and the buyer emailed.
+    def retry_held(problem, order)
+      # Every date of this change that the buyer's payments still hold seats on.
+      held = ShowChangePlan::HeldSeats.rows(TicketListing.where(show_id: @change.show_ids).pluck(:id))
+      row = order && held.find { |one| one.order.id == order.id }
+      return redirect_to(manage_date_change_path(@change), alert: "Those seats aren't held on payments anymore.", status: :see_other) unless row
+
+      done, error = ShowChangePlan::HeldSeats.cancel!(held.select { |one| one.plan.id == row.plan.id }, by: Current.user)
+      if done
+        ShowChangePlan::HeldSeats.email_canceled(@change, done)
+        @change.resolve_problem!(problem["key"], status: "resolved", by: Current.user)
+        redirect_to manage_date_change_path(@change), notice: "#{row.name}'s held seats are released, and #{row.name} is emailed.", status: :see_other
+      else
+        redirect_to manage_date_change_path(@change), alert: "It still didn't go through: #{helpers.date_change_reason(error.message)}", status: :see_other
+      end
+    end
 
     # A choice changed and the page redraws in place (auto-submit sends no
     # button); Continue says commit.

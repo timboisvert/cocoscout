@@ -18,6 +18,9 @@ class TicketMembershipsController < ApplicationController
     # other under the same email (VerifiedBuyer#verify_buyer!). A browser
     # that proved the email with a code keeps that.
     proved = verified_buyer_email(@organization) == @membership.holder_email && verified_membership_id(@organization).nil?
+    # Signed in with a code: the membership is on Your account (1.7).
+    return redirect_to(tickets_account_path(org: @ticketing_profile.slug, **embed_params)) if proved && @ticketing_profile&.enabled?
+
     if @membership.holder_email.present? && !proved && verified_membership_id(@organization) != @membership.id
       verify_buyer!(@organization, @membership.holder_email, membership: @membership)
     end

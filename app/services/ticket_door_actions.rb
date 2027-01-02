@@ -119,7 +119,14 @@ class TicketDoorActions
   def apply_check_in(action, row)
     ticket = find_ticket(row)
     action.code = scanned_code(row[:code]).first(200).presence
+    # The copy a ticket had before it was transferred to someone else.
+    old_copy = action.code && (ticket.nil? || ticket.code != action.code) ? TicketTransfers.trace(action.code) : nil
+    old_copy = nil unless old_copy&.organization_id == @listing.organization_id
     unless ticket
+      if old_copy
+        words = TicketTransfers.scan_words(old_copy)
+        return flag(action, "not_valid", "A copy that had stopped working was let in #{by_words(action)}. #{words[:message]} #{words[:detail]}")
+      end
       what = action.code ? "A code that is not a ticket (#{action.code.truncate(40)})" : "A ticket CocoScout does not have"
       return flag(action, "unknown", "#{what} was let in #{by_words(action)}.")
     end
@@ -133,6 +140,11 @@ class TicketDoorActions
     case result.kind
     when :admitted
       action.outcome = "checked_in"
+      # The phone's saved guest list was from before the transfer, so the
+      # first copy still scanned there.
+      if old_copy
+        flag(action, "checked_in", "#{whose(ticket)} was checked in #{by_words(action)} with the copy it had before it was transferred. #{TicketTransfers.scan_words(old_copy)[:message]}")
+      end
     when :already
       return action.outcome = "already" if same_tap?(ticket.checked_in_by_id, ticket.checked_in_at, action)
 

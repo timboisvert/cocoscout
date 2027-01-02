@@ -137,6 +137,12 @@ development:
     class: TicketRemindersJob
     schedule: at 10am every day America/Chicago
 
+  # Transferring tickets: gifts whose day to arrive has come, and notices to
+  # whoever holds a transferred ticket when its date or the ticket changes.
+  ticket_transfer_sweep:
+    class: TicketTransferSweepJob
+    schedule: every 5 minutes
+
   ticket_pass_endings:
     class: TicketPassEndingJob
     schedule: at 9am every day America/Chicago
@@ -422,6 +428,12 @@ production:
     class: TicketRemindersJob
     schedule: at 10am every day America/Chicago
 
+  # Transferring tickets: gifts whose day to arrive has come, and notices to
+  # whoever holds a transferred ticket when its date or the ticket changes.
+  ticket_transfer_sweep:
+    class: TicketTransferSweepJob
+    schedule: every 5 minutes
+
   ticket_pass_endings:
     class: TicketPassEndingJob
     schedule: at 9am every day America/Chicago
@@ -467,6 +479,12 @@ production:
   production_ticketing_dates:
     class: ProductionTicketingDatesJob
     schedule: every hour
+
+  # Patrons (1.7): records with no patron yet are attached, and every
+  # patron's figures are worked out again.
+  patrons_nightly:
+    class: PatronsNightlyJob
+    schedule: at 3:40am every day
 
   # The API: request logs, Idempotency-Keys, unused sign-in codes, and old
   # webhook deliveries (ApiHousekeepingJob).

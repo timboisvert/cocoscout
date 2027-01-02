@@ -13,10 +13,12 @@
   </div>
 <% end %>
 
+<% pay_plan = CoursePaymentPlans.plan_for(@registration) %>
+<% pay_plan = nil if pay_plan&.status == "pending" %>
 <% if @receipt %>
   <table role="presentation" cellpadding="0" cellspacing="0" style="width: 100%; margin: 20px 0; border: 1px solid #e5e7eb; border-radius: 12px;">
     <tr><td style="padding: 14px 16px;">
-      <div style="font-size: 14px; font-weight: 600; color: #111827; margin-bottom: 6px;">What you paid</div>
+      <div style="font-size: 14px; font-weight: 600; color: #111827; margin-bottom: 6px;"><%= pay_plan ? "Your payments" : "What you paid" %></div>
       <table role="presentation" cellpadding="0" cellspacing="0" style="width: 100%; font-size: 14px; color: #374151;">
         <% course_registration_lines(@registration).each do |label, cents, muted| %>
           <tr>
@@ -29,7 +31,18 @@
           <td style="padding: 6px 0 0; border-top: 1px solid #e5e7eb; text-align: right; font-weight: 600; color: #111827; white-space: nowrap;"><%= number_to_currency(@registration.total_cents / 100.0) %></td>
         </tr>
       </table>
-      <div style="font-size: 12px; color: #9ca3af; margin-top: 8px;">Paid <%= @registration.paid_at&.strftime("%B %-d, %Y") %> · sold by <%= @organization.name %>, payment processed by CocoScout</div>
+      <% if pay_plan %>
+        <table role="presentation" cellpadding="0" cellspacing="0" style="width: 100%; font-size: 14px; color: #374151; margin-top: 10px;">
+          <% pay_plan.payments.each do |payment| %>
+            <tr>
+              <td style="padding: 2px 0;"><%= payment.status == "paid" ? "Paid" : "Due" %> <%= (payment.status == "paid" && payment.paid_at ? payment.paid_at.to_date : payment.due_on).strftime("%B %-d, %Y") %></td>
+              <td style="padding: 2px 0; text-align: right; white-space: nowrap;"><%= number_to_currency(payment.total_cents / 100.0) %></td>
+            </tr>
+          <% end %>
+        </table>
+        <div style="font-size: 12px; color: #6b7280; margin-top: 8px;">Each payment is charged to the card you paid with. We'll remind you 3 days before each one.</div>
+      <% end %>
+      <div style="font-size: 12px; color: #9ca3af; margin-top: 8px;"><%= pay_plan ? "First payment" : "Paid" %> <%= @registration.paid_at&.strftime("%B %-d, %Y") %> · sold by <%= @organization.name %>, payment processed by CocoScout</div>
     </td></tr>
   </table>
 <% end %>

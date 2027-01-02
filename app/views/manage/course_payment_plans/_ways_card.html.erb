@@ -1,0 +1,38 @@
+<%# "Paying over time" for one course, or one run with its own prices
+    (CoursePaymentPlans): Courses settings' ways, or its own choice of them.
+    Shown only while Courses settings let students pay over time.
+    Locals: url (where it saves), own (its own choice, an array, or nil),
+    follows, settings_path, only (own_switch's words), card (a hidden
+    "card" param for a course's page, or nil). %>
+<%
+  allowed = CoursePaymentPlans.allowed(Current.organization)
+  labels = { "2" => "2 payments", "4" => "4 payments", "monthly" => "Every month until it starts" }
+  can = current_user_can_manage?
+%>
+<% if allowed.any? %>
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="pay-over-time" data-controller="fieldset-toggle">
+    <%= form_with url: url, method: :patch, data: { turbo_action: "replace" } do %>
+      <%= hidden_field_tag :card, card, id: nil if local_assigns[:card] %>
+      <%= render "manage/ticketing/own_switch", title: "Paying over time", what: "ways to pay over time", follows: follows,
+            settings_path: settings_path, only: only, name: "own_ways", id: "own_pay_over_time_ways", checked: !own.nil?,
+            intro: "The ways a student can pay in equal payments a month apart, the last one before the first session." %>
+      <fieldset data-fieldset-toggle-target="fields" class="px-6 py-5 disabled:opacity-50" <%= "disabled" if own.nil? || !can %>>
+        <div class="space-y-2">
+          <% allowed.each do |value| %>
+            <label class="flex items-center gap-3 cursor-pointer">
+              <%= check_box_tag "ways[]", value, own.nil? || own.include?(value), id: "pay_way_#{value}",
+                    class: "h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %>
+              <span class="text-sm text-gray-900"><%= labels.fetch(value) %></span>
+            </label>
+          <% end %>
+        </div>
+        <p class="text-xs text-gray-500 mt-3">With none checked, students pay in full.</p>
+      </fieldset>
+      <% if can %>
+        <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+          <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+        </div>
+      <% end %>
+    <% end %>
+  </div>
+<% end %>

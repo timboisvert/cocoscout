@@ -7,8 +7,9 @@
 # comp may still take. With since:, only the parties that changed after
 # that time, and the ids of those that left the list.
 #
-# The codes of tickets no longer good (refunded, moved, never paid for) come
-# along every time, so the phone can say so when one is scanned. A ticket
+# The codes of tickets no longer good (refunded, moved, never paid for, or
+# the copy a ticket had before it was transferred) come along every time,
+# so the phone can say so when one is scanned. A ticket
 # that replaced another carries the replaced one's code too (codes), so the
 # first email's code lets its holder in.
 class TicketDoorGuestList
@@ -30,7 +31,7 @@ class TicketDoorGuestList
     window = DoorTonight.window(show, @listing.organization.ticketing_profile)
     changed = since ? changed_orders(since) : nil
     listed = (changed || @listing.ticket_orders).paid_like.includes(:ticket_order_items, :access_request,
-                                                                   tickets: [ :ticket_tier, :ticket_pass, :bundle_tier, :seat, :seat_section, { checked_in_by: :default_person } ])
+                                                                   tickets: [ :ticket_tier, :ticket_pass, :bundle_tier, :seat, :seat_section, :transfer, { checked_in_by: :default_person } ])
                                                 .order(Arel.sql("LOWER(COALESCE(NULLIF(ticket_orders.buyer_name, ''), 'zzzz')), ticket_orders.id")).to_a
     {
       listing: { id: @listing.id, title: @listing.display_title, starts_at: show.date_and_time.iso8601,
@@ -42,7 +43,8 @@ class TicketDoorGuestList
       counts: TicketDoor.new(@listing, @user).counts,
       comps: comps,
       selling: selling,
-      orders: with_earlier_codes(listed).map { |order| party(order) },
+      # One entry per party: whoever a ticket was transferred to has their own (TicketDoorParty).
+      orders: with_earlier_codes(listed).flat_map { |order| TicketDoorParty.of(order).map { |party| party(party) } },
       removed_order_ids: changed ? changed.where.not(id: listed.map(&:id)).pluck(:id) : [],
       gone: gone
     }
@@ -67,21 +69,25 @@ class TicketDoorGuestList
     orders
   end
 
-  def party(order)
-    tickets = order.tickets.select { |ticket| Ticket::SOLD_STATUSES.include?(ticket.status) }
+  # order_id: the order a party is on, so a changed order's parties are
+  # all replaced on the phone. by: who transferred these tickets to them.
+  def party(party)
+    order = party.order
+    tickets = party.tickets
     {
-      id: order.id, code: order.code, name: order.buyer_name.presence, email: order.buyer_email.presence,
+      id: party.saved_id, order_id: order.id, code: order.code, name: party.name, email: party.email,
       how: if order.channel == "comp" then "Comp"
            elsif order.channel.to_s.start_with?("door") then "Door"
            end,
-      access: (order.access_request.words if order.access_request && !order.access_request.empty?),
+      access: party.access, notes: party.notes.presence, search: party.search, by: (party.from_name if party.received?),
+      away: party.away.any? || nil,
       table: @helpers.party_table_words(@listing, tickets),
       tickets: tickets.sort_by { |ticket| [ -ticket.price_cents, ticket.id ] }.map do |ticket|
         { id: ticket.id, code: ticket.code, codes: @earlier_codes[ticket.id].presence, barcode: ticket.external_barcode.presence, holder: ticket.holder_name.presence,
           type: ticket.type_label, seat: ticket.seat_label, in: ticket.checked_in?,
           in_at: ticket.checked_in_at&.iso8601, in_by: ticket.checked_in_by&.person&.name.presence }
       end,
-      items: order.ticket_order_items.select(&:sold?).map do |item|
+      items: party.items.map do |item|
         { id: item.id, label: item.label, quantity: item.quantity, delivered: item.fulfilled?,
           fulfill_url: @helpers.door_fulfill_path(@listing, item_id: item.id) }
       end
@@ -116,6 +122,21 @@ class TicketDoorGuestList
           .where("tickets.replaced_by_id IS NULL OR tickets.replaced_by_id NOT IN (?)", here)
           .pluck(:code, :external_barcode, :status).map do |code, barcode, status|
       { code: code, barcode: barcode.presence, words: GONE_WORDS.fetch(status, "This ticket was refunded") }
+    end + transferred
+  end
+
+  # The codes tickets on this date had before they were transferred to
+  # someone else (or taken back): scanned, the phone says where the ticket
+  # went and admits nobody, as the server does (TicketTransfers.scan_words).
+  def transferred
+    on_date = Ticket.where(ticket_listing_id: @listing.id).select(:id)
+    live = TicketTransfer.live.where(id: Ticket.where(ticket_listing_id: @listing.id).where.not(ticket_transfer_id: nil).select(:ticket_transfer_id))
+    back = TicketTransfer.where.not(taken_back_at: nil).where(ticket_id: on_date)
+    live.includes(:ticket_order, held_tickets: %i[ticket_tier ticket_pass bundle_tier]).map { |transfer| [ transfer.old_code, transfer ] }
+        .concat(back.includes(:ticket_order, ticket: %i[ticket_tier ticket_pass bundle_tier]).map { |transfer| [ transfer.new_code, transfer ] })
+        .map do |code, transfer|
+      words = TicketTransfers.scan_words(transfer)
+      { code: code, barcode: nil, words: words[:message], title: words[:title], detail: words[:detail], scan: words[:scan] }
     end
   end
 end

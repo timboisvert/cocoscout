@@ -22,7 +22,10 @@ class TicketOrderSettlement
   # order's total — the checkout page can add products after the intent is
   # made, and paying the older, smaller intent mustn't get them free. A
   # payment for anything else is refunded and the order canceled.
-  def self.settle!(order, payment_intent_id: nil, charge_id: nil, seats_checked: false, confirm: true, amount_cents: nil)
+  # paid_over_time: the last payment of a season or pass paid over time
+  # (Ticketing::SeatPayments): the money arrived with each payment and the
+  # sales tax was set aside with the first, so neither is recorded again.
+  def self.settle!(order, payment_intent_id: nil, charge_id: nil, seats_checked: false, confirm: true, amount_cents: nil, paid_over_time: false)
     settled = false
     wrong_amount = false
     order.with_lock do
@@ -55,15 +58,19 @@ class TicketOrderSettlement
         order.tickets.where(status: "reserved").update_all(status: "valid", updated_at: Time.current)
       end
       order.ticket_order_items.where(status: "reserved").update_all(status: "valid", updated_at: Time.current)
+      WalletPasses.changed!(order.tickets)
       # Seats this checkout borrowed from a hold (the members' block, a renewal) are sold now.
       TicketSeatHoldSeat.sold!(order.ticket_listing_id, order.tickets.where.not(seat_id: nil).pluck(:seat_id))
-      TaxLine.where(taxable_type: "Ticket", taxable_id: order.tickets.select(:id)).update_all(sale_date: Date.current)
+      TaxLine.where(taxable_type: "Ticket", taxable_id: order.tickets.select(:id)).update_all(sale_date: Date.current) unless paid_over_time
       TaxLine.where(taxable_type: "TicketOrderItem", taxable_id: order.ticket_order_items.select(:id)).update_all(sale_date: Date.current)
-      post_money!(order)
+      post_money!(order) unless paid_over_time
       settled = true
     end
 
     if settled
+      # Sent as a gift: the tickets are transferred now, before the buyer's
+      # email is drawn, so it is a receipt with no codes (TicketTransfers).
+      TicketTransfers.gift!(order)
       Ticketing::Waitlist.bought!(order)
       TicketSalesSync.sync!(order.ticket_listing.show)
       TicketOrderConfirmationJob.perform_later(order.id) if confirm && order.buyer_email.present?
@@ -99,7 +106,10 @@ class TicketOrderSettlement
       { account: :fees_paid_by_buyers, amount_cents: -order.buyer_fee_cents },
       { account: :advance_ticket_sales, amount_cents: -face, **dims },
       { account: :advance_product_sales, amount_cents: -product_face, **dims },
-      { account: :tax_to_remit, amount_cents: -order.tax_cents, **dims }
+      { account: :tax_to_remit, amount_cents: -order.tax_cents, **dims },
+      # What a certificate the organization issued took off (1.7): a discount,
+      # named in Books, that nets to nothing against the tickets' income.
+      *TicketGiftCertificates.used_lines(order.certificate_discount_cents, listing)
     ]
   end
 
@@ -114,10 +124,13 @@ class TicketOrderSettlement
   end
 
   def self.post_money!(order)
-    return unless order.money_path == "cocoscout" && order.total_cents.positive?
+    return unless order.money_path == "cocoscout" && (order.total_cents.positive? || order.certificate_discount_cents.positive?)
 
-    OrgCashEntry.post!(organization: order.organization, entry_type: "ticket_sale", amount_cents: order.org_net_cents - order.gift_certificate_cents,
-                       source: order, description: "Tickets #{order.code}", occurred_at: order.paid_at)
+    # An order a certificate brought to $0 moves no money: only Books hears of it.
+    if order.total_cents.positive?
+      OrgCashEntry.post!(organization: order.organization, entry_type: "ticket_sale", amount_cents: order.org_net_cents - order.gift_certificate_cents,
+                         source: order, description: "Tickets #{order.code}", occurred_at: order.paid_at)
+    end
     LedgerPosting.post!(organization: order.organization, source: order, kind: "sale",
                         entry_date: order.paid_at.to_date, cash_date: order.paid_at.to_date,
                         memo: "Ticket order #{order.code}", lines: sale_lines(order))
@@ -157,6 +170,7 @@ class TicketOrderSettlement
     Stripe::Refund.create({ payment_intent: intent_id }, { idempotency_key: "ticket-late-refund-#{order.id}" }) if intent_id
     order.update!(status: "canceled", canceled_at: Time.current, stripe_payment_intent_id: intent_id)
     order.tickets.update_all(status: "void", updated_at: Time.current)
+    WalletPasses.changed!(order.tickets)
     TicketGiftCertificates.release!(order.ticket_purchase || order)
     Rails.logger.warn("[TicketOrderSettlement] order #{order.id} paid after its seats were gone; refunded")
   end
@@ -166,6 +180,7 @@ class TicketOrderSettlement
     Stripe::Refund.create({ payment_intent: intent_id }, { idempotency_key: "ticket-wrong-amount-refund-#{intent_id}" }) if intent_id
     order.update!(status: "canceled", canceled_at: Time.current, stripe_payment_intent_id: intent_id)
     order.tickets.update_all(status: "void", updated_at: Time.current)
+    WalletPasses.changed!(order.tickets)
     order.ticket_order_items.update_all(status: "void", updated_at: Time.current)
     TicketGiftCertificates.release!(order.ticket_purchase || order)
     Rails.logger.error("[TicketOrderSettlement] order #{order.id} paid #{amount_cents}c on #{intent_id} but its card owes #{order.card_cents}c; refunded and canceled")

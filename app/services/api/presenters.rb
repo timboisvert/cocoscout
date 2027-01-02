@@ -260,6 +260,26 @@ module Api
       )
     end
 
+    # A patron (the 1.7 plan's §3): who they are and their figures. The
+    # history is added by the endpoint that shows one patron.
+    def patron(patron)
+      {
+        id: patron.id,
+        name: patron.name,
+        emails: patron.email_list,
+        phone: patron.phone.presence,
+        since: patron.first_seen_at&.iso8601,
+        last_visit_at: patron.last_visit_at&.iso8601,
+        tickets: patron.tickets_count,
+        dates_attended: patron.dates_attended,
+        spent_cents: patron.spent_cents,
+        given_cents: patron.given_cents,
+        member: patron.member,
+        subscriber: patron.subscriber,
+        household_id: patron.patron_household_id
+      }
+    end
+
     def order(order, tickets: true)
       {
         id: order.id,
@@ -293,6 +313,9 @@ module Api
         pricing: (ticket.ticket_tier&.pay_what_you_can? ? "pay_what_you_can" : "fixed"),
         show_id: ticket.ticket_listing&.show_id,
         holder_name: ticket.holder_name.presence || ticket.ticket_order&.buyer_name,
+        # Set once the ticket was transferred to someone else, or sent as a gift.
+        holder_email: ticket.holder_email.presence,
+        transferred: ticket.transferred?,
         price_cents: ticket.price_cents,
         checked_in_at: ticket.checked_in_at&.iso8601,
         order_code: include_order ? ticket.ticket_order&.code : nil,

@@ -1,0 +1,40 @@
+<%# A season's seats on Your account: the season, the seats, and its dates. %>
+<%
+  seats = subscription.seat_ids.any? ? subscription.seat_labels : []
+  orders = subscription.orders.select { |order| order.status == "paid" }.sort_by { |order| order.ticket_listing.show.date_and_time }
+  quantity = subscription.quantity == 1 ? "1 seat" : "#{subscription.quantity} seats"
+%>
+<div class="<%= card %> px-5 py-4" data-account-season>
+  <h2 class="font-semibold text-gray-900"><%= subscription.ticket_pass.name %></h2>
+  <p class="mt-1 text-sm text-gray-700"><%= seats.any? ? "Your seats: #{seats.to_sentence}" : [ quantity, subscription.zone_name.presence ].compact.join(" in ") %></p>
+  <% if orders.any? %>
+    <h3 class="mt-4 text-sm font-semibold text-gray-900">Your dates</h3>
+    <ul class="mt-1 divide-y divide-gray-100">
+      <% orders.each do |order| %>
+        <li class="py-2.5 flex items-center justify-between gap-3">
+          <div class="min-w-0"><p class="text-sm font-medium text-gray-900"><%= order.ticket_listing.display_title %></p><p class="text-sm text-gray-600"><%= order.ticket_listing.show.date_and_time.strftime("%A, %B %-d, %Y at %-l:%M %p") %></p></div>
+          <%= render "shared/button", text: "Tickets", variant: "secondary", size: "xs", path: tickets_order_path(token: order.token, **embed_params) %>
+        </li>
+      <% end %>
+    </ul>
+  <% end %>
+  <%# The card saved to renew next season with one button (Ticketing::SeasonCards). %>
+  <% if (saved_card = local_assigns[:saved_card]) %>
+    <% here = { org: @ticketing_profile.slug, **embed_params } %>
+    <p class="mt-3 text-xs text-gray-500"><%= saved_card.card_words.upcase_first %> is saved to renew next season with one button. You aren't charged unless you renew.</p>
+    <div class="mt-2 flex flex-wrap gap-2">
+      <%= form_with url: tickets_account_card_path(**here), method: :post, data: { turbo: false } do %>
+        <%= render "shared/button", text: "Change card", variant: "secondary", size: "xs", type: :submit %>
+      <% end %>
+      <%= render "shared/button", text: "Remove card", variant: "secondary", size: "xs", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "remove-card-#{saved_card.id}" } %>
+    </div>
+  <% end %>
+  <div class="mt-3"><%= render "shared/button", text: subscription.renewable? ? "Renew your seats" : "Open your season", variant: "secondary", size: "small", path: tickets_subscription_path(token: subscription.token, **embed_params) %></div>
+</div>
+<% if (saved_card = local_assigns[:saved_card]) %>
+  <%= render "shared/confirm_modal", id: "remove-card-#{saved_card.id}",
+        title: "Remove your saved card?",
+        message: h("Your card is removed from #{@organization.name}. Your seats and your tickets stay as they are, and you can still renew by paying with any card. To save a card again, check the box when you renew."),
+        confirm_text: "Remove card",
+        url: tickets_account_remove_card_path(token: saved_card.token, org: @ticketing_profile.slug, **embed_params), method: :post %>
+<% end %>

@@ -1,0 +1,101 @@
+<%# Transferring tickets on a manager's order page (1.7 plan §6): who holds
+    each ticket, with one dot menu per row: transfer it for the buyer
+    (whatever the box office's switch and the cutoff say), or take a
+    transferred ticket back. Shown while a ticket can be transferred, or
+    once one ever was. Locals: order, tickets. %>
+<%
+  history = order.ticket_transfers.order(:id).to_a
+  live = history.select(&:live?).index_by(&:id)
+  rows = tickets.select { |ticket| Ticket::SOLD_STATUSES.include?(ticket.status) }
+  can = rows.select { |ticket| TicketTransfers.refusal(ticket, by_manager: true).nil? }.map(&:id)
+  buyer = order.buyer_name.presence || "the buyer"
+  input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
+  label_class = "block text-sm font-medium text-gray-700 mb-1.5"
+%>
+<% if can.any? || history.any? %>
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-order-transfers>
+    <div class="px-6 py-4 border-b border-gray-200">
+      <h2 class="text-lg font-semibold text-gray-900">Transferring tickets</h2>
+      <p class="text-sm text-gray-600 mt-1">Whoever holds a ticket is the one emailed it, and the one it admits. The order, the money, and any refund stay with <%= buyer %>.</p>
+    </div>
+    <ul class="divide-y divide-gray-100">
+      <% rows.each_with_index do |ticket, index| %>
+        <% transfer = live[ticket.ticket_transfer_id] %>
+        <% name = "Ticket #{index + 1} of #{rows.size}" %>
+        <li class="flex items-center gap-3 px-6 py-3" data-transfer-row="<%= ticket.id %>">
+          <div class="min-w-0 flex-1">
+            <div class="text-sm font-medium text-gray-900"><%= name %> <span class="font-normal text-gray-500"><%= ticket.type_label %><%= " · #{ticket.seat_label}" if ticket.seat_label %></span></div>
+            <div class="text-xs text-gray-500">
+              <% if transfer %>
+                <%= transfer.gift? ? "A gift to" : "Transferred to" %> <%= transfer.to_name %> (<%= transfer.to_email %>) on <%= transfer.day_words %><%= " by #{transfer.transferred_by.person&.name || transfer.transferred_by.email_address}" if transfer.transferred_by %>.
+                <% if transfer.sent_at.nil? && transfer.send_at %>The email goes out on <%= transfer.send_at.strftime("%B %-d at %-l:%M %p") %>.<% end %>
+              <% else %>
+                Held by <%= buyer %>.
+              <% end %>
+            </div>
+          </div>
+          <% if transfer && !ticket.checked_in? %>
+            <%= render "shared/row_actions", id: "transfer-actions-#{ticket.id}", title: name,
+                  remove: { text: "Take it back", data: { controller: "modal", action: "click->modal#open", modal_id: "take-back-#{transfer.id}" } } %>
+          <% elsif can.include?(ticket.id) %>
+            <%= render "shared/row_actions", id: "transfer-actions-#{ticket.id}", title: name,
+                  remove: { text: "Transfer this ticket", data: { controller: "modal", action: "click->modal#open", modal_id: "manage-transfer-#{ticket.id}" } } %>
+          <% end %>
+        </li>
+      <% end %>
+    </ul>
+    <% taken = history.reject(&:live?) %>
+    <% if taken.any? %>
+      <div class="px-6 py-3 border-t border-gray-200 bg-gray-50 text-xs text-gray-500 space-y-0.5">
+        <% taken.each do |transfer| %>
+          <div>Taken back from <%= transfer.to_name %> on <%= transfer.taken_back_at.strftime("%B %-d") %><%= " by #{transfer.taken_back_by.person&.name || transfer.taken_back_by.email_address}" if transfer.taken_back_by %>.</div>
+        <% end %>
+      </div>
+    <% end %>
+  </div>
+
+  <% rows.each_with_index do |ticket, index| %>
+    <% transfer = live[ticket.ticket_transfer_id] %>
+    <% if transfer && !ticket.checked_in? %>
+      <%= render "shared/confirm_modal", id: "take-back-#{transfer.id}", title: "Take this ticket back?",
+            message: "The ticket is #{possessive(transfer.from_name.presence || buyer)} again, with the code it had before. The code #{transfer.to_name} has stops working, and both are emailed. You can transfer it again afterward.",
+            confirm_text: "Take it back", url: manage_ticket_order_transfer_take_back_path(order.id, transfer.id), method: :post %>
+    <% elsif can.include?(ticket.id) %>
+      <% mid = "manage-transfer-#{ticket.id}" %>
+      <div id="<%= mid %>" class="hidden fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center sm:p-4" data-controller="modal" data-action="click->modal#closeOnBackdrop">
+        <div class="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full sm:max-w-md sm:mx-4 overflow-hidden max-h-[90dvh] overflow-y-auto" data-action="click->modal#stopPropagation">
+          <div class="flex items-center justify-between bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4">
+            <h3 class="text-lg font-semibold text-white">Transfer this ticket</h3>
+            <button type="button" data-action="click->modal#close" class="rounded-full p-1 text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer" aria-label="Close">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+            </button>
+          </div>
+          <%= form_with url: manage_ticket_order_transfers_path(order.id), method: :post do %>
+            <%= hidden_field_tag :ticket_id, ticket.id, id: nil %>
+            <div class="px-6 py-5 space-y-4 text-sm text-gray-700">
+              <p class="text-gray-600">Ticket <%= index + 1 %> of <%= rows.size %> · <%= ticket.type_label %> · <%= order.ticket_listing.show.date_and_time.strftime("%A, %B %-d · %-l:%M %p") %></p>
+              <div>
+                <label for="<%= mid %>-name" class="<%= label_class %>">Their name</label>
+                <%= text_field_tag :name, nil, id: "#{mid}-name", required: true, autocomplete: "off", class: input_class %>
+              </div>
+              <div>
+                <label for="<%= mid %>-email" class="<%= label_class %>">Their email</label>
+                <%= email_field_tag :email, nil, id: "#{mid}-email", required: true, autocomplete: "off", class: input_class %>
+                <p class="text-xs text-gray-500 mt-1">We'll email the ticket to this address.</p>
+              </div>
+              <div>
+                <label for="<%= mid %>-note" class="<%= label_class %>">A note <span class="font-normal text-gray-500">(optional)</span></label>
+                <%= text_area_tag :note, nil, id: "#{mid}-note", rows: 2, maxlength: TicketTransfers::NOTE_LIMIT, class: input_class %>
+              </div>
+              <p class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700">They get a ticket of their own, and the copy <%= buyer %> has stops working. You can take it back from this page.</p>
+            </div>
+            <div class="px-6 py-4 border-t border-gray-200 bg-gray-50 flex justify-end gap-2">
+              <%= render "shared/button", text: "Cancel", variant: "secondary", size: "small", type: :button, data: { action: "click->modal#close" } %>
+              <%= render "shared/button", text: "Transfer it", variant: "primary", size: "small", type: :submit %>
+            </div>
+          <% end %>
+        </div>
+      </div>
+    <% end %>
+  <% end %>
+<% end %>

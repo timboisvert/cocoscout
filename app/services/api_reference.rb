@@ -298,7 +298,7 @@ module ApiReference
       Resource.new(
         key: "tickets", name: "Tickets", intro: "One admission each, by the code in its QR. Listed for one show, it's the guest list.",
         fields: [ f("code", "string", "What the door scans."), f("status", "string", "valid, checked_in, refunded, void, or exchanged."),
-                  f("ticket_type", "object", "Its type's id and name."), f("pricing", "string", "fixed or pay_what_you_can; price_cents is then what this buyer chose to pay."), f("holder_name", "string", "Whose it is."), f("checked_in_at", "string or null", "When it was used.") ],
+                  f("ticket_type", "object", "Its type's id and name."), f("pricing", "string", "fixed or pay_what_you_can; price_cents is then what this buyer chose to pay."), f("holder_name", "string", "Whose it is."), f("holder_email", "string", "The email of whoever holds it, once it was transferred to someone else or sent as a gift."), f("transferred", "boolean", "Whether someone other than the buyer holds it."), f("checked_in_at", "string or null", "When it was used.") ],
         example: ORDER_EXAMPLE[:tickets].first.merge(order_code: "K7Q2"),
         endpoints: [
           ep("GET", "/tickets", "List tickets", "Tickets held (valid or checked in) unless status says otherwise.",
@@ -392,6 +392,21 @@ module ApiReference
           ep("POST", "/followers", "Add a follower", "To the main list, or the lists named. Each list says added, already, unsubscribed, suppressed, or invalid.",
              body: [ f("email", "string", "Their address.", required: true), f("name", "string", "Their name."), f("mailing_list_ids", "array", "Which lists.") ]),
           ep("POST", "/followers/{id}/unsubscribe", "Unsubscribe a follower", "Honor an unsubscribe from another tool.")
+        ]
+      ),
+      Resource.new(
+        key: "patrons", name: "Patrons", intro: "One record per person who purchased or gave, matched by email. The figures are worked out each night, so a sale made today shows tomorrow.",
+        fields: [ f("emails", "array", "Every address this patron purchased under."), f("since", "time", "Their first purchase or gift."),
+                  f("last_visit_at", "time", "The last date they attended."), f("dates_attended", "integer", "Dates with a ticket checked in."),
+                  f("spent_cents", "integer", "Tickets, memberships, passes, and courses."), f("given_cents", "integer", "Donations."),
+                  f("member", "boolean", "Holds a membership now."), f("subscriber", "boolean", "Holds season seats now."),
+                  f("household_id", "integer", "Patrons with the same one are a household.") ],
+        example: { id: 918, name: "Pat Kim", emails: [ "pat@example.com" ], phone: nil, since: "2026-03-02T19:12:00-06:00", last_visit_at: "2026-11-14T20:00:00-06:00",
+                   tickets: 9, dates_attended: 4, spent_cents: 21_600, given_cents: 5_000, member: true, subscriber: false, household_id: nil },
+        endpoints: [
+          ep("GET", "/patrons", "List patrons", "Every patron.",
+             params: [ f("email", "string", "The patron with this address."), f("q", "string", "Part of a name, email, or phone."), f("updated_since", "time", "Changed since then.") ] + PAGING),
+          ep("GET", "/patrons/{id}", "Get a patron", "One patron.")
         ]
       ),
       Resource.new(

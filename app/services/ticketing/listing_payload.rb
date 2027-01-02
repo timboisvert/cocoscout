@@ -33,6 +33,8 @@ module Ticketing
         sold_out: sold_out,
         waitlist: @listing.waitlist_open?(inventory),
         online: @show.is_online,
+        rescheduled_from: @listing.rescheduled_from&.iso8601,
+        performers: @listing.effective_performers,
         minimum_age: @listing.effective_minimum_age,
         venue: venue,
         currency: "usd",
@@ -48,6 +50,8 @@ module Ticketing
       location = @show.location
       return nil unless location
 
+      venue_record = location.venue
+
       {
         name: location.name,
         room: @show.room_name,
@@ -55,7 +59,14 @@ module Ticketing
         address2: location.address2,
         city: location.city,
         state: location.state,
-        postal_code: location.postal_code
+        postal_code: location.postal_code,
+        # The shared venue's own facts (Venue, corrected only by CocoScout).
+        country: venue_record&.country.presence || "US",
+        phone: venue_record&.phone.presence,
+        website: venue_record&.website.presence,
+        google_place_id: venue_record&.google_place_id.presence,
+        lat: venue_record&.lat,
+        lng: venue_record&.lng
       }
     end
 
@@ -85,10 +96,12 @@ module Ticketing
     # "pre_order" before its sales open (the date's, or the type's own),
     # "sold_out" when the date is sold out or the type has none left, else
     # "in_stock". nil is no offer at all: the date is canceled, a draft,
-    # paused, or closed online (after its last moment of online sales too),
+    # paused, past, or closed online (after its last moment of online sales too),
     # or the type's own sales are over.
     def offer(tier, remaining, date_sold_out)
       return nil unless @listing.status == "on_sale" && !@show.canceled
+      # A past date's page stays up, with nothing for sale.
+      return nil if @show.date_and_time && @show.date_and_time <= @at
       return nil if @listing.off_sale_at && @listing.off_sale_at <= @at
       return nil if tier.sales_end_at && tier.sales_end_at <= @at
       return "sold_out" if date_sold_out || tier.marked_sold_out? || remaining&.zero?

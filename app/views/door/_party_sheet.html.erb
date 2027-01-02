@@ -3,18 +3,23 @@
     Check in or Uncheck on each, and everyone at once. Unchecking is how a
     mistake is put right, whenever it's found: the wrong person tapped, a
     count too high, the wrong group. Filled by door#openParty and again
-    after each tap in it. Locals: order, listing, ahead. %>
+    after each tap in it. Where a ticket on the order was transferred, the
+    sheet is one party's: the buyer's, or whoever received tickets
+    (TicketDoorParty). Locals: order, party, listing, ahead. %>
 <%
-  tickets = order.tickets.select { |t| Ticket::SOLD_STATUSES.include?(t.status) }.sort_by { |t| [ t.checked_in? ? 0 : 1, -t.price_cents, t.id ] }
+  party = local_assigns[:party] || TicketDoorParty.find(order, nil)
+  holder = party.key
+  tickets = party.tickets.sort_by { |t| [ t.checked_in? ? 0 : 1, -t.price_cents, t.id ] }
   inside = tickets.count(&:checked_in?)
   waiting = tickets.size - inside
-  name = order.buyer_name.presence || "No name"
+  name = party.name || "No name"
 %>
 <div data-door-party-title="<%= name %>" class="pb-[env(safe-area-inset-bottom)] sm:pb-0">
   <div class="text-sm text-gray-600">
     <span class="font-medium text-gray-900"><%= order.code %></span>
     · <% if tickets.size == 1 %><%= inside.positive? ? "Checked in" : "Not checked in" %><% else %><%= inside %> of <%= tickets.size %> checked in<% end %>
   </div>
+  <% party.notes.each do |note| %><div class="text-sm text-gray-600"><%= note %></div><% end %>
 
   <ul class="mt-3 divide-y divide-gray-100 border-y border-gray-100">
     <% tickets.each do |ticket| %>
@@ -35,10 +40,10 @@
         <% unless ahead %>
           <% if ticket.checked_in? %>
             <%= render "shared/button", text: "Uncheck", variant: "secondary", size: "small", type: :button, classes: "flex-shrink-0 md:min-h-14 md:!px-5 md:!text-base disabled:opacity-50",
-                  data: { action: "click->door#partyChange", url: door_uncheck_path(listing, ticket_id: ticket.id), order_id: order.id, ticket_id: ticket.id, change: "out" } %>
+                  data: { action: "click->door#partyChange", url: door_uncheck_path(listing, ticket_id: ticket.id), order_id: party.saved_id, ticket_id: ticket.id, change: "out" } %>
           <% else %>
             <%= render "shared/button", text: "Check in", variant: "outline-pink", size: "small", type: :button, classes: "flex-shrink-0 md:min-h-14 md:!px-5 md:!text-base disabled:opacity-50",
-                  data: { action: "click->door#partyChange", url: door_check_in_order_path(listing, order_id: order.id, ticket_id: ticket.id), order_id: order.id, ticket_id: ticket.id, change: "in" } %>
+                  data: { action: "click->door#partyChange", url: door_check_in_order_path(listing, order_id: order.id, ticket_id: ticket.id), order_id: party.saved_id, ticket_id: ticket.id, change: "in" } %>
           <% end %>
         <% end %>
       </li>
@@ -51,11 +56,11 @@
     <div class="mt-4 flex flex-col sm:flex-row gap-2 [&>*]:w-full sm:[&>*]:w-auto">
       <% if waiting.positive? %>
         <%= render "shared/button", text: (inside.positive? ? "Check in the other #{waiting}" : "Check in all #{waiting}"), variant: "primary", size: "medium", type: :button, classes: "justify-center md:min-h-14 md:!text-base disabled:opacity-50",
-              data: { action: "click->door#partyChange", url: door_check_in_order_path(listing, order_id: order.id), order_id: order.id, change: "in" } %>
+              data: { action: "click->door#partyChange", url: door_check_in_order_path(listing, order_id: order.id, holder: holder), order_id: party.saved_id, change: "in" } %>
       <% end %>
       <% if inside.positive? %>
         <%= render "shared/button", text: (inside == tickets.size ? "Uncheck all #{inside}" : "Uncheck the #{inside} in"), variant: "secondary", size: "medium", type: :button, classes: "justify-center md:min-h-14 md:!text-base disabled:opacity-50",
-              data: { action: "click->door#partyChange", url: door_uncheck_path(listing, order_id: order.id), order_id: order.id, change: "out" } %>
+              data: { action: "click->door#partyChange", url: door_uncheck_path(listing, order_id: order.id, holder: holder), order_id: party.saved_id, change: "out" } %>
       <% end %>
     </div>
   <% end %>

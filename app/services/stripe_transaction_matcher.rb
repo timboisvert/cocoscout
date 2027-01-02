@@ -58,6 +58,11 @@ class StripeTransactionMatcher
   def self.charge(refs)
     pi = refs["payment_intent"]
     if pi.present?
+      # One payment on a season or pass paid over time (Ticketing::SeatPayments):
+      # the first one's payment is on its order too, so it's looked for first.
+      if (seat_payment = TicketPlanPayment.joins(:ticket_payment_plan).where(ticket_payment_plans: { kind: "over_time" }).find_by(stripe_payment_intent_id: pi))
+        return [ "ticket_pass", seat_payment, seat_payment.total_cents ]
+      end
       if (order = TicketOrder.where(stripe_payment_intent_id: pi, exchanged_from_id: nil).order(:id).first)
         # A checkout with several shows is one charge for all of them.
         return [ "ticket_order", order, order.ticket_purchase&.total_cents || order.total_cents ]
@@ -70,6 +75,11 @@ class StripeTransactionMatcher
       # tickets that cost nothing: no order that took money carries the payment.
       if purchase && (donation = purchase.ticket_donations.first)
         return [ "donation", donation, purchase.total_cents ]
+      end
+      # One payment of a course paid over time (CoursePaymentPlans): the
+      # first one's payment is on its registration too, so it's looked for first.
+      if (course_payment = TicketPlanPayment.joins(:ticket_payment_plan).where(ticket_payment_plans: { kind: CoursePaymentPlans::KIND }).find_by(stripe_payment_intent_id: pi))
+        return [ "course_registration", course_payment, course_payment.total_cents ]
       end
       if (registration = CourseRegistration.find_by(stripe_payment_intent_id: pi))
         # What the student was charged: the price, its tax, and the 50 cents
@@ -112,6 +122,14 @@ class StripeTransactionMatcher
     end
     if (membership_refund = TicketMembershipRefund.find_by(stripe_refund_id: row.source_id))
       return [ "ticket_refund", membership_refund, -membership_refund.amount_cents ]
+    end
+    # A refund from one charge of a season or pass paid over time: when it
+    # wasn't paid off, or a later refund spread across its payments.
+    if row.source_id.present? && (seat_payment = TicketPlanPayment.where("stripe_refund_ids @> ?", [ row.source_id ].to_json).first)
+      # A payment of a course paid over time, refunded with its registration.
+      return [ "course_refund", seat_payment, -seat_payment.refunded_cents ] if seat_payment.plan.kind == CoursePaymentPlans::KIND
+
+      return [ "ticket_refund", seat_payment, nil ]
     end
     registration = CourseRegistration.find_by(stripe_refund_id: row.source_id) ||
                    (refs["payment_intent"].present? && CourseRegistration.find_by(stripe_payment_intent_id: refs["payment_intent"], status: "refunded"))

@@ -23,8 +23,12 @@ class TicketPdf
 
   # One order, or several (a pass's shows, in one purchase): each order's
   # tickets in turn, counted within their order.
-  def initialize(orders)
+  # only: ticket ids, for the tickets one person holds after a transfer
+  # (TicketTransfers). Without it, the buyer's own: a ticket transferred to
+  # someone else isn't in the buyer's PDF, since its code is theirs now.
+  def initialize(orders, only: nil)
     @orders = Array(orders)
+    @only = only&.map(&:to_i)
   end
 
   def self.filename(order)
@@ -55,7 +59,11 @@ class TicketPdf
 
   def tickets_for(order)
     @tickets ||= {}
-    @tickets[order.id] ||= order.tickets.where(status: Ticket::SOLD_STATUSES).includes(:ticket_tier, :ticket_pass, :bundle_tier).order(:id).to_a
+    @tickets[order.id] ||= begin
+      held = order.tickets.where(status: Ticket::SOLD_STATUSES)
+      held = @only ? held.where(id: @only) : held.with_buyer
+      held.includes(:ticket_tier, :ticket_pass, :bundle_tier).order(:id).to_a
+    end
   end
 
   def page(pdf, order, ticket, count_words)

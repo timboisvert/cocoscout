@@ -7,6 +7,32 @@
   ]
   wide = profile.safe_wide_image_variant(:small)
 %>
+<%# Links for your website (1.7): each of the box office's own pages, with
+    where it belongs on the organization's website. %>
+<% if profile.enabled? %>
+  <%
+    website_links = [
+      [ "Tickets", "Put this on your website's Tickets button.", short_link_url(code: ShortLink.canonical_for!(profile).code) ],
+      [ "Your account", "Put this in your website's menu, as Your account. Buyers sign in with an emailed code.", tickets_account_url(org: profile.slug) ],
+      ([ "Members", "Put this on your membership page's Join button.", tickets_members_url(org: profile.slug) ] if profile.organization.ticket_membership_levels.on_sale.exists?),
+      ([ "Give", "Put this on your website's Donate button.", tickets_give_url(org: profile.slug) ] if DonationSettings.for_organization(profile.organization).page?)
+    ].compact
+  %>
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="website-links">
+    <div class="px-6 py-4 border-b border-gray-200">
+      <h2 class="text-lg font-semibold text-gray-900">Links for your website</h2>
+      <p class="text-sm text-gray-600 mt-1">Each link has a line saying where it belongs on your own website. Your account is also at the top of every page of your box office, so buyers find it from any ticket page.</p>
+    </div>
+    <div class="divide-y divide-gray-100">
+      <% website_links.each do |name, where, url| %>
+        <div class="px-6 py-4 space-y-2">
+          <div class="min-w-0"><h3 class="text-sm font-semibold text-gray-900"><%= name %></h3><p class="text-xs text-gray-600 mt-0.5"><%= where %></p></div>
+          <%= render "shared/copy_url", url: url %>
+        </div>
+      <% end %>
+    </div>
+  </div>
+<% end %>
 <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="landing-page">
   <div class="px-6 py-4 border-b border-gray-200">
     <h2 class="text-lg font-semibold text-gray-900">Landing page</h2>

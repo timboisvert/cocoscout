@@ -51,6 +51,8 @@ class ReportCatalog
         # Ticketing's own, like the buyers list: it has each donor's email.
         { key: :donations, title: "Donations", path: :manage_report_donations_path, own: true, uses: :donations, module: "donations",
           description: "Every donation in a period: who gave, what for, online or at the door, and what you received." },
+        { key: :gift_certificates, title: "Gift Certificates", path: :manage_report_gift_certificates_path, uses: :gift_certificates,
+          description: "Gift certificates issued, used, and still out, by batch." },
         # Ticketing's own page, where tax is set aside and marked paid, not a
         # report page: it has no Report switch.
         { key: :ticket_taxes, title: "Sales Tax", path: :manage_ticket_taxes_path, own: true, page: true,
@@ -207,6 +209,7 @@ class ReportCatalog
     @uses[what] = case what
     when :ticket_listings then org.ticket_listings.exists?
     when :donations then org.ticket_donations.was_given.exists?
+    when :gift_certificates then org.ticket_gift_certificates.promotional.exists?
     # Books starts when its categories are set up (BooksCategoriesGate).
     when :books then org.books_categories_set_up_at.present?
     when :courses then org.productions.courses.exists?

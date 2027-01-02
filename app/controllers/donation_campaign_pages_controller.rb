@@ -30,6 +30,7 @@ class DonationCampaignPagesController < ApplicationController
     purchase = Ticketing::Donations.start_page!(organization: @organization, campaign: @campaign,
                                                 amount_cents: (amount.to_s.delete("$, ").to_f * 100).round,
                                                 donor_name: params[:donor_name], donor_email: params[:donor_email])
+    Ticketing::MonthlyGiving.start!(purchase) if params[:often] == "monthly" && Ticketing::MonthlyGiving.offered?(@organization)
     redirect_to tickets_donation_purchase_path(token: purchase.token, **embed_params)
   rescue Ticketing::Donations::Error => e
     redirect_to page_path, alert: e.message
