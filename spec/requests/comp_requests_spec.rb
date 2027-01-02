@@ -45,7 +45,7 @@ RSpec.describe "Comp requests", type: :request do
     get manage_ticketing_settings_section_path(section: "comps")
     expect(response).to have_http_status(:ok)
     doc = Nokogiri::HTML(response.body)
-    expect(doc.css("[data-settings-card]").map { |card| card["data-settings-card"] }).to eq(%w[comps house-limit team-comps gift-certificates])
+    expect(doc.css("[data-settings-card]").map { |card| card["data-settings-card"] }).to eq(%w[comps house-limit team-comps])
     expect(text).to include("Productions", "What can productions on a contract issue?", "Let productions issue their own comps",
                             "Let productions request more when they run out",
                             "Let productions on a contract request more when they run out")

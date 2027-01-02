@@ -42,7 +42,7 @@ RSpec.describe "A settings page's sections down the side", type: :request do
     expect(headings(list)).to eq([ "Box office", "Money", "Emails and sharing" ])
     expect(list.css("a").map { |a| a.text.squish }).to eq(
       [ "Basic info", "Work the door", "Transferring tickets", "Pages", "Rooms and seating", "Ticket sets", "Fees and taxes", "Comps", "Refunds", "Donations",
-        "Renewals and monthly payments", "Notifications and emails", "Sales visibility", "On Google" ]
+        "Renewals and monthly payments", "Gift certificates", "Notifications and emails", "Sales visibility", "On Google" ]
     )
     sheet = doc.at_css("#settings-sections-sheet")
     expect(sheet.css("a").map { |a| a.text.squish }).to eq(list.css("a").map { |a| a.text.squish })

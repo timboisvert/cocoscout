@@ -117,6 +117,9 @@ RSpec.describe "W-9s for performers and contract people", type: :request do
   end
 
   it "includes a contractor paid by hand: requested, shown their year, and pointed to it from My Contracts and My Payments" do
+    # Mid-year, like the first example: the payment is dated in March, which
+    # the sweep can't see from January (it stopped a deploy on 2027-01-01).
+    travel_to Time.current.change(month: 6, day: 15, hour: 12)
     contractor = create(:contractor, organization: org, name: "Thea Fox Productions", email: performer.email_address, person: person)
     contract = create(:contract, :active, organization: org, contractor: contractor, contractor_name: "Thea Fox Productions")
     contract.contract_payments.create!(description: "Mar 6 show", amount: 1_600, direction: "outgoing", due_date: Date.current.beginning_of_year + 2.months)
@@ -141,6 +144,9 @@ RSpec.describe "W-9s for performers and contract people", type: :request do
   end
 
   it "shows the manager who's been paid and requested, and generates their 1099 with the staff's" do
+    # Mid-year, like the first example: the payment is dated in March, which
+    # the sweep can't see from January (it stopped a deploy on 2027-01-01).
+    travel_to Time.current.change(month: 6, day: 15, hour: 12)
     pay!(2_100_00)
     PerformerW9SweepJob.perform_now
     sign_in(owner)
