@@ -28,6 +28,10 @@ class EmailLog < ApplicationRecord
     elsif respond_to?(:body) && body.present?
       body # Legacy column, if still exists
     end
+  rescue ActiveStorage::FileNotFoundError
+    # The row is here and its file isn't (a copy of production's data, or
+    # a file that was lost): the page says there's no body, and still opens.
+    nil
   end
 
   # Helper to set body content (saves to Active Storage)
