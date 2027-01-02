@@ -25,7 +25,7 @@ RSpec.describe "Ticketing settings: Comps", type: :request do
     get manage_ticketing_settings_section_path(section: "comps")
     expect(response).to have_http_status(:ok)
     doc = Nokogiri::HTML(response.body)
-    expect(doc.css("[data-settings-card]").map { |card| card["data-settings-card"] }).to eq(%w[comps house-limit team-comps gift-certificates])
+    expect(doc.css("[data-settings-card]").map { |card| card["data-settings-card"] }).to eq(%w[comps house-limit team-comps])
     expect(doc.text.squish).to include("House limit", "Productions and dates can't change it.", "Let productions issue their own comps",
                                        "What can productions on a contract issue?", "The settings above apply to them too.")
     expect(response.body).not_to include("per_performer", "One per performer")

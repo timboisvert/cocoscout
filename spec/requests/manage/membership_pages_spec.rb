@@ -32,8 +32,8 @@ RSpec.describe "Memberships: the settings page, Levels, and Perks", type: :reque
       expect(page.css("[data-renewals-question] input[type=checkbox][checked].peer")).to be_empty
       expect(response.body).to include("A ticket to one date is always paid in full.", "Which tax", "Your ticket tax", "A tax of its own", "Your accountant can say.",
                                        "What buyers can choose", "Every month until the first date", "Seats and tickets", "The buyer gets their money back",
-                                       "You keep what was paid", "our 50 cents and card processing are on each payment")
-      expect(response.body).not_to match(/turn it on|Stripe/)
+                                       "You keep what was paid")
+      expect(response.body).not_to match(/turn it on|Stripe|card processing are on each payment/)
     end
 
     it "saves the four answers, and what opens under each" do

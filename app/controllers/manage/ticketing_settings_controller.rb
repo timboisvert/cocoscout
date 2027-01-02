@@ -13,15 +13,15 @@ module Manage
     # The tabs' order (Tim, 2026-11-13): fees and taxes beside the box office,
     # comps left of refunds, the pages just left of sales visibility.
     # 1.4's Rooms and seating follows them, at the end.
-    SECTIONS = %w[box_office tax comps refunds donations renewals notifications door transfers page sharing google rooms sets].freeze
+    SECTIONS = %w[box_office tax comps refunds donations renewals gift_certificates notifications door transfers page sharing google rooms sets].freeze
     SECTION_LABELS = { "box_office" => "Basic info", "page" => "Pages", "refunds" => "Refunds", "tax" => "Fees and taxes", "notifications" => "Notifications and emails",
                        "door" => "Work the door", "sharing" => "Sales visibility", "comps" => "Comps", "rooms" => "Rooms and seating", "sets" => "Ticket sets",
-                       "donations" => "Donations", "google" => "On Google", "renewals" => "Renewals and monthly payments",
+                       "donations" => "Donations", "google" => "On Google", "renewals" => "Renewals and monthly payments", "gift_certificates" => "Gift certificates",
                        "transfers" => "Transferring tickets" }.freeze
     # The headings the sections sit under in the side list and the phone's
     # sheet (SectionNavHelper#section_groups).
     SECTION_GROUPS = { "box_office" => "Box office", "page" => "Box office", "door" => "Box office", "rooms" => "Box office", "sets" => "Box office", "transfers" => "Box office",
-                       "tax" => "Money", "comps" => "Money", "refunds" => "Money", "donations" => "Money", "renewals" => "Money",
+                       "tax" => "Money", "comps" => "Money", "refunds" => "Money", "donations" => "Money", "renewals" => "Money", "gift_certificates" => "Money",
                        "notifications" => "Emails and sharing", "sharing" => "Emails and sharing", "google" => "Emails and sharing" }.freeze
     DEFAULT_SECTION = "box_office"
 
@@ -270,12 +270,12 @@ module Manage
     end
 
     # When a new gift certificate expires, unless it's changed when issuing
-    # (1.7): one year after it's issued, or never. On the Comps page, since
-    # a certificate in tickets is comps issued ahead of time.
+    # (1.7): one year after it's issued, or never. On its own page, after
+    # Renewals and monthly payments (Tim, 2027-01-01).
     def update_gift_certificates
       expiry = params[:gift_certificate_expiry].presence_in(TicketGiftCertificateIssuing::EXPIRY_CHOICES.keys) || "one_year"
       ticketing_profile.update!(gift_certificate_expiry: expiry)
-      redirect_to section_path("comps"), notice: expiry == "never" ? "Saved. A new gift certificate never expires, unless you set a date when issuing it." : "Saved. A new gift certificate expires one year after it's issued, unless you change the date when issuing it."
+      redirect_to section_path("gift_certificates"), notice: expiry == "never" ? "Saved. A new gift certificate never expires, unless you set a date when issuing it." : "Saved. A new gift certificate expires one year after it's issued, unless you change the date when issuing it."
     end
 
     # The box office page (Tim, 2026-10-18): its layout, a welcome line, the

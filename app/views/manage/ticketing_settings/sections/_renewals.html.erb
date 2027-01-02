@@ -119,9 +119,6 @@
         </div>
       <% end %>
     </div>
-    <div class="px-6 py-4 border-t border-gray-100">
-      <p class="text-sm text-gray-600 rounded-lg bg-gray-50 border border-gray-200 px-3 py-2"><span class="font-medium text-gray-900">Fees:</span> our 50 cents and card processing are on each payment, paid the way your fees are set on <%= link_to "Fees and taxes", manage_ticketing_settings_section_path(section: "tax"), class: "underline decoration-gray-300 hover:decoration-gray-500" %>: by buyers, or absorbed by you.</p>
-    </div>
     <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
       <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
     </div>

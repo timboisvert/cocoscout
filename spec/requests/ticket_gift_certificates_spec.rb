@@ -85,7 +85,7 @@ RSpec.describe "Gift certificates", type: :request do
       get manage_ticket_gift_certificates_path
       expect(Nokogiri::HTML(response.body).at_css("#issue_one_expires_on")["value"]).to be_blank
 
-      get manage_ticketing_settings_section_path(section: "comps")
+      get manage_ticketing_settings_section_path(section: "gift_certificates")
       expect(Nokogiri::HTML(response.body).at_css("[data-settings-card='gift-certificates']").text).to include("A new gift certificate expires", "One year after it's issued", "Never")
     end
 

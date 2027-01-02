@@ -4,30 +4,3 @@
 <%= form_with url: manage_ticketing_settings_comps_path, method: :patch do %>
   <%= render "manage/ticketing_settings/comp_rules_fields", scope: "ticketing_profile", rules: ticketing_profile, level: :house, save: true %>
 <% end %>
-
-<%# Gift certificates (1.7): when a new one expires, unless the date is
-    changed when issuing it. Here because a certificate in tickets works
-    like comps issued ahead of time. %>
-<%= form_with url: manage_ticketing_settings_gift_certificates_path, method: :patch, class: "mt-6" do %>
-  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="gift-certificates">
-    <div class="px-6 py-4 border-b border-gray-200">
-      <h2 class="text-lg font-semibold text-gray-900">Gift certificates</h2>
-      <p class="text-sm text-gray-600 mt-1">A gift certificate is something you issue, and nobody pays for it. Its front says PROMOTIONAL and the day it expires. You can change the day each time you issue one or a batch.</p>
-    </div>
-    <fieldset class="px-6 py-5 space-y-2.5">
-      <legend class="block text-sm font-medium text-gray-900 mb-2">A new gift certificate expires</legend>
-      <% TicketGiftCertificateIssuing::EXPIRY_CHOICES.each do |value, words| %>
-        <label class="flex items-center gap-3 text-sm text-gray-800 cursor-pointer">
-          <%= radio_button_tag :gift_certificate_expiry, value, ticketing_profile.gift_certificate_expiry == value,
-                class: "h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500" %>
-          <span><%= words %></span>
-        </label>
-      <% end %>
-      <p class="text-xs text-gray-600 pt-1">A member's perk and a donor's thank-you never expire. An apology for a canceled date in Washington never expires.</p>
-    </fieldset>
-    <div class="px-6 py-4 border-t border-gray-200 bg-gray-50 flex items-center gap-3">
-      <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
-      <%= render "shared/button", text: "Gift certificates", variant: "secondary", size: "small", path: manage_ticket_gift_certificates_path %>
-    </div>
-  </div>
-<% end %>
