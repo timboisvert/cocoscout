@@ -163,7 +163,7 @@ env:
     # Tickets in Google Wallet (WalletPasses::Google) stay hidden until Google
     # grants publishing access (requested 2027-01-01): before that a buyer's
     # pass is refused on Google's own page. The day it's granted, uncomment
-    # these two and deploy; .kamal/secrets already fetches both.
+    # these two and the lines in .kamal/secrets, and deploy.
     # - GOOGLE_WALLET_ISSUER_ID
     # - GOOGLE_WALLET_SERVICE_ACCOUNT_JSON
   clear:
