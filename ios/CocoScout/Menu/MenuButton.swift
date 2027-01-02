@@ -12,13 +12,12 @@ final class MenuButton: UIButton {
     private static let nudge: CGFloat = { if #available(iOS 26.0, *) { 3 } else { 0 } }()
 
     private let circle = UIView()
-    private let coco = UIImageView(image: UIImage(named: "LaunchLogo"))
+    private let coco = UIImageView(image: UIImage(named: "CocoHead"))
 
     init(onTap: @escaping () -> Void) {
         super.init(frame: .zero)
         accessibilityLabel = "Menu"
 
-        // The circle clips Coco to head and collar.
         circle.backgroundColor = .white
         circle.layer.cornerRadius = Self.size / 2
         circle.layer.borderColor = AppConfig.pink.cgColor
@@ -44,11 +43,11 @@ final class MenuButton: UIButton {
             // toward the bell, the three circles sit evenly.
             circle.leadingAnchor.constraint(equalTo: leadingAnchor, constant: -Self.nudge),
             circle.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.nudge),
-            // A little wider than the circle and nudged down, so the face fills it.
+            // Coco's head alone, inside the ring.
             coco.centerXAnchor.constraint(equalTo: circle.centerXAnchor),
-            coco.topAnchor.constraint(equalTo: circle.topAnchor, constant: 4),
-            coco.widthAnchor.constraint(equalTo: circle.widthAnchor, multiplier: 1.1),
-            coco.heightAnchor.constraint(equalTo: coco.widthAnchor, multiplier: 768.0 / 721.0)
+            coco.centerYAnchor.constraint(equalTo: circle.centerYAnchor),
+            coco.widthAnchor.constraint(equalTo: circle.widthAnchor, multiplier: 0.76),
+            coco.heightAnchor.constraint(equalTo: coco.widthAnchor, multiplier: 907.0 / 1001.0)
         ])
 
         addAction(UIAction { _ in onTap() }, for: .touchUpInside)
