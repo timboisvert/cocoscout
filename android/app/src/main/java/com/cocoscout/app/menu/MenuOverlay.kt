@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -86,17 +85,16 @@ fun MenuButton() {
                 .clip(CircleShape)
                 .background(Color.White)
                 .border(2.dp, Pink, CircleShape),
-            contentAlignment = Alignment.TopCenter
+            contentAlignment = Alignment.Center
         ) {
-            // A little wider than the circle and nudged down, so the face fills it.
+            // Coco's head alone, inside the ring.
             Image(
-                painter = painterResource(R.drawable.coco),
+                painter = painterResource(R.drawable.coco_head),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
-                    .padding(top = 3.dp)
-                    .requiredWidth(40.dp)
-                    .aspectRatio(721f / 768f)
+                    .requiredWidth(27.dp)
+                    .aspectRatio(1001f / 907f)
             )
         }
     }
